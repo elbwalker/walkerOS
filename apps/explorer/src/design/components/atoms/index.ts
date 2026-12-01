@@ -22,3 +22,5 @@ export { PhotoPlaceholder } from './PhotoPlaceholder';
 export type { PhotoPlaceholderProps } from './PhotoPlaceholder';
 export { StepNumber } from './StepNumber';
 export type { StepNumberProps } from './StepNumber';
+export { WalkerosMark } from './WalkerosMark';
+export type { WalkerosMarkProps } from './WalkerosMark';

@@ -13,4 +13,21 @@
     display: flex;
     justify-content: center;
   }
+
+  // A post's cover: the title block at the post's size, placed by the caller.
+  .elb-title-cover--post {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 36px;
+
+    .elb-sh {
+      max-width: none;
+    }
+
+    .elb-sh__title--display {
+      max-width: none;
+      font-size: calc(var(--type-display-size) * 136 / 64);
+    }
+  }
 }

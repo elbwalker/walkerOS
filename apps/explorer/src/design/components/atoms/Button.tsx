@@ -9,6 +9,8 @@ import type { LinkComponent } from '../types';
 interface ButtonOwnProps {
   children: ReactNode;
   variant?: 'primary' | 'secondary';
+  /** `lg`: the size a post page or a slide reads at. */
+  size?: 'md' | 'lg';
   arrow?: boolean;
   block?: boolean;
   className?: string;
@@ -45,12 +47,14 @@ export type ButtonProps = ButtonLinkProps | ButtonElementProps;
 
 function classes({
   variant = 'primary',
+  size = 'md',
   block = false,
   className,
-}: Pick<ButtonOwnProps, 'variant' | 'block' | 'className'>): string {
+}: Pick<ButtonOwnProps, 'variant' | 'size' | 'block' | 'className'>): string {
   return cx(
     'elb-btn',
     `elb-btn--${variant}`,
+    size === 'lg' && 'elb-btn--lg',
     block && 'elb-btn--block',
     className,
   );
@@ -59,6 +63,7 @@ function classes({
 function LinkButton({
   children,
   variant,
+  size,
   arrow,
   block,
   className,
@@ -67,7 +72,7 @@ function LinkButton({
 }: ButtonLinkProps) {
   const props = {
     ...anchor,
-    className: classes({ variant, block, className }),
+    className: classes({ variant, size, block, className }),
   };
   const content = (
     <>
@@ -81,6 +86,7 @@ function LinkButton({
 function ButtonElement({
   children,
   variant,
+  size,
   arrow,
   block,
   className,
@@ -91,7 +97,7 @@ function ButtonElement({
     <button
       {...rest}
       type={type}
-      className={classes({ variant, block, className })}
+      className={classes({ variant, size, block, className })}
     >
       {children}
       {arrow && <span aria-hidden="true"> →</span>}

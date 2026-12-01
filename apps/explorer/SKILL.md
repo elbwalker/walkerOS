@@ -18,8 +18,10 @@ radius, container width, layer and motion values.
 
 - Change a token in `design/tokens.json` only. The explorer build parses it
   (`src/design/tokens.ts`; a malformed token fails the build with its JSON
-  path), regenerates `src/design/index.ts` and writes `dist/design/tokens.css`,
-  `tailwind.css` and `base.css`. Never edit generated files.
+  path), regenerates `src/design/index.ts` and writes `dist/design/tokens.css`
+  (with an `@font-face` rule per `type.fonts` file), `tailwind.css` and
+  `base.css`, and copies `design/fonts/` (the font files and their licence) to
+  `dist/design/fonts/`. Never edit generated files.
 - If the drift test in `src/design/__tests__/generate.test.ts` reports a stale
   `src/design/index.ts`, run `npm run build` in `apps/explorer`. A turbo cache
   hit restores `dist/` without running the generator, so a turbo build does not

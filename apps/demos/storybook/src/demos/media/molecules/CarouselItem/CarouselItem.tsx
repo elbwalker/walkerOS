@@ -5,8 +5,10 @@ import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 import { assign } from '@walkeros/core';
 
 export interface CarouselItemProps {
+  /** The piece's id, sent with its format on a click. */
+  id: string;
+  contentType: string;
   title: string;
-  style?: number;
   type?: ImageProps['type'];
   alt?: string;
   onClick?: () => void;
@@ -15,8 +17,9 @@ export interface CarouselItemProps {
 }
 
 export const CarouselItem = ({
+  id,
+  contentType,
   title,
-  style = 1,
   alt,
   onClick,
   type = 'thumbnail',
@@ -24,17 +27,19 @@ export const CarouselItem = ({
   dataElb,
 }: CarouselItemProps) => {
   const t = useText();
+  // A tile sends `content click`; no view of its own, since a row of tiles
+  // in view says nothing a plan needs.
   const trackingProps = createTrackingProps(
     assign(
       {
         entity: 'content',
-        action: {
-          visible: 'visible',
-          click: 'click',
-        },
+        trigger: 'click',
+        action: 'click',
         data: {
-          title: title,
-          ...(position && { position: position }),
+          id,
+          type: contentType,
+          title,
+          ...(position && { position }),
         },
       },
       dataElb,
@@ -49,13 +54,7 @@ export const CarouselItem = ({
       onClick={onClick}
     >
       <div className="transition-transform group-hover:scale-105">
-        <Image
-          type={type}
-          style={style}
-          alt={alt}
-          title={title}
-          className="mb-3"
-        />
+        <Image type={type} alt={alt} title={title} className="mb-3" />
         <Text
           variant="ui"
           tone="fg"

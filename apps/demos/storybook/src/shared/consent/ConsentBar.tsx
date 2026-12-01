@@ -1,8 +1,8 @@
-import { Text } from '../../atoms/Text';
-import { ConsentControls } from '../../molecules/ConsentControls';
-import { StatusMessage, type StatusTone } from '../../molecules/StatusMessage';
-import type { ConsentState } from '../../consent';
-import { useText } from '../../language';
+import { Button } from '../atoms/Button';
+import { Text } from '../atoms/Text';
+import { useText } from '../language';
+import { StatusMessage, type StatusTone } from '../molecules/StatusMessage';
+import type { ConsentState } from './useDemoConsent';
 
 const consentStates: ConsentState[] = ['unknown', 'accepted', 'denied'];
 
@@ -52,7 +52,17 @@ export const ConsentBar = ({
           </span>
         </StatusMessage>
       </div>
-      <ConsentControls onAccept={onAccept} onDeny={onDeny} onReset={onReset} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" size="sm" onClick={onAccept}>
+          {t('Accept')}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onReset}>
+          {t('Reset')}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onDeny}>
+          {t('Decline')}
+        </Button>
+      </div>
       {notice && (
         <StatusMessage
           tone="warning"

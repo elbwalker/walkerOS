@@ -258,10 +258,10 @@ export const codeInsertedBg = "#c3e88d26";
 export const codeDeletedBg = "#ff5d7926";
 
 /** Font family `sans`. */
-export const fontSans = "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif";
+export const fontSans = "'Geist', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif";
 
 /** Font family `mono`. */
-export const fontMono = "SFMono-Regular, ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
+export const fontMono = "'Geist Mono', SFMono-Regular, ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
 
 /** Font family `viz`. */
 export const fontViz = "'Geist', system-ui, sans-serif";

@@ -25,8 +25,9 @@ walkerOS is an open-source event data collection platform by elbwalker. This sys
 
 ## Typography
 
-- Site UI is set in the system stack (`sans`) with `mono` for commands and code: the same stacks the Docusaurus docs use, so marketing and docs feel like one product.
-- Product visualisations use **Geist** and **Geist Mono** (`viz`, `viz-mono`) to read as product UI inside the page; walkeros.io self-hosts both.
+- **Geist** is the brand font for all text (`sans`) and **Geist Mono** for commands and code (`mono`), on every surface: walkeros.io, the docs, the app and content renders. Each family falls back to the system stack where the font cannot load.
+- Product visualisations name the same fonts through `viz` and `viz-mono`, so they read as product UI inside the page.
+- The font files sit in `fonts/` under the SIL Open Font License (`fonts/OFL.txt`), listed in `type.fonts`. The explorer build declares them with `@font-face` in `tokens.css`, so a page that imports the tokens self-hosts them and sends no request to a font service.
 - Headings are bold (700) with tight negative tracking (`display` -0.025em, `heading-lg` -0.02em) and `text-wrap: balance`. All display and heading sizes are fluid `clamp()` values; the token holds the max.
 - Body is 16px / 1.65 (`body`); explainers 17px (`body-lg`); leads 18 to 21px (`lead`) in `fg-2`, max ~58ch.
 - `eyebrow`: 13px / 600 / 0.12em / uppercase in `link`, always directly above a heading. `label`: 12px / 700 / 0.12em / uppercase in `fg-3`.
@@ -84,5 +85,4 @@ Three product visualisations show the mechanism instead of describing it: `HeroT
 ## Not synced
 
 - The Bundled / Integrated / MCP setup tabs are not rebuilt as a component.
-- Font files: none are stored here. walkeros.io self-hosts Geist and Geist Mono (`website/static/fonts/geist/`); the site stacks are system fonts.
 - `@walkeros/explorer` components (ArchitectureFlow, CodeBox) used on the live site are not included.

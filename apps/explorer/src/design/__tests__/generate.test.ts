@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   loadDesignTokens,
   renderConstants,
+  renderFontFaces,
   renderTailwindCss,
   renderTokensCss,
 } from '../generate';
@@ -183,4 +184,32 @@ it('src/design/index.ts is the generator output for design/tokens.json (run `npm
   expect(readFileSync(resolve(packageDir, 'src/design/index.ts'), 'utf8')).toBe(
     renderConstants(loadDesignTokens(packageDir)),
   );
+});
+
+// Runs against dist: explorer's turbo test task depends on its build.
+it('dist/design/tokens.css declares one @font-face per font of design/tokens.json, and dist/design/fonts holds design/fonts byte for byte', () => {
+  const tokens = loadDesignTokens(packageDir);
+  const css = readFileSync(
+    resolve(packageDir, 'dist/design/tokens.css'),
+    'utf8',
+  );
+  expect(css).toBe(renderTokensCss(tokens) + renderFontFaces(tokens));
+  expect(tokens.fonts.length).toBeGreaterThan(0);
+  for (const font of tokens.fonts)
+    expect(css).toContain(
+      `@font-face {\n  font-family: '${font.family}';\n  font-style: ${font.style};\n  font-weight: ${font.weight};\n  font-display: swap;\n  src: url('./fonts/${font.file}') format('woff2');\n}`,
+    );
+  const files = readdirSync(resolve(packageDir, 'design/fonts'));
+  expect(files).toEqual(
+    expect.arrayContaining([
+      ...tokens.fonts.map((font) => font.file),
+      'OFL.txt',
+    ]),
+  );
+  for (const file of files)
+    expect(
+      readFileSync(resolve(packageDir, 'dist/design/fonts', file)).equals(
+        readFileSync(resolve(packageDir, 'design/fonts', file)),
+      ),
+    ).toBe(true);
 });

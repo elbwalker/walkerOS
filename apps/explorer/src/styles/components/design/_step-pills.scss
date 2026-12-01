@@ -1,0 +1,73 @@
+// StepPills (@walkeros/explorer/design/components): numbered step pills, an
+// overview of the steps or a stepper on one of them.
+@layer components {
+  .elb-step-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .elb-step-pills__step {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .elb-step-pills__arrow {
+    color: var(--border-strong);
+    font-size: var(--type-title-plan-size);
+    line-height: 1;
+  }
+
+  .elb-step-pills__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 26px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--fg);
+    font-family: var(--type-title-card-family);
+    font-size: calc(var(--type-title-card-size) * 28 / 19);
+    line-height: var(--type-title-card-line-height);
+    font-weight: var(--type-title-card-weight);
+    white-space: nowrap;
+  }
+
+  .elb-step-pills__number {
+    color: var(--link);
+    font-family: var(--font-mono);
+    font-size: calc(var(--type-code-step-size) * 22 / 13);
+    font-weight: var(--type-code-step-weight);
+  }
+
+  // The stepper: smaller pills in muted text, the current one filled.
+  .elb-step-pills--stepper {
+    justify-content: flex-start;
+    gap: var(--space-3);
+
+    .elb-step-pills__pill {
+      padding: 10px 20px;
+      color: var(--fg-2);
+      font-size: calc(var(--type-title-card-size) * 22 / 19);
+    }
+
+    .elb-step-pills__number {
+      color: inherit;
+      opacity: 0.8;
+      font-size: calc(var(--type-code-step-size) * 18 / 13);
+    }
+
+    .elb-step-pills__pill--current {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+  }
+}

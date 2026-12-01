@@ -90,6 +90,9 @@ Build creates:
 - `dist/index.d.ts` - TypeScript declarations
 - `dist/styles.css` - compiled SCSS styles (explorer's components; no tokens)
 - `dist/design/tokens.css`, `tailwind.css`, `base.css` - the design system CSS
+  (`tokens.css` also declares the brand fonts with `@font-face`)
+- `dist/design/fonts/` - the brand font files and their licence, copied from
+  `design/fonts/`
 - `dist/design/index.{mjs,cjs,d.ts}` - the design constants
   (`@walkeros/explorer/design`)
 - `dist/design/components/index.{mjs,cjs,d.ts}` - the design components
@@ -162,10 +165,19 @@ design tokens; walkeros.io's home page is built from it.
   StepNumber), `molecules/` (CheckList, SectionHeading, ProblemCard,
   FeatureItem, FaqItem, PlanCard, CaseCard, HighlightCard, BrowserFrame,
   EventLog, QuickstartSteps, and the walk-through parts TitleCover, Slide,
-  Captions, StepMarker, EndCard, Terminal), `layout/` (Section, CardGrid, Split,
-  Cluster (`separated` sets a call to action apart from the content above),
-  Hero) and `viz/` (TaggingViz, HeroTaggingViz, ArticleTeaserTracking,
-  DestinationMappingViz). Nothing imports upward; a demo may use atoms.
+  Captions, StepMarker, EndCard, Terminal, StepPills), `layout/` (Section,
+  CardGrid, Split, Cluster (`separated` sets a call to action apart from the
+  content above), Hero, PostPage) and `viz/` (TaggingViz, HeroTaggingViz,
+  ArticleTeaserTracking, DestinationMappingViz). Nothing imports upward; a demo
+  may use atoms.
+- A document post or carousel page is a `PostPage` (the ground and its glow, the
+  header with the logo, the progress and the counter, an optional foot and next
+  pill) around parts in their `post` variant, which the caller places: the cover
+  (`TitleCover`, with a highlight and the steps as `StepPills`), a step page's
+  text (`Slide`, with the steps as a stepper), the closing message (`EndCard`,
+  with a lead and `Button`s at `size="lg"`) and screens in a `BrowserFrame` at
+  `variant="post"`, the visualisation frame. Its sizes are a 1080 px wide
+  page's: each a type style times a factor.
 - Reuse before a new style: a molecule's buttons are the `Button` atom, its code
   chips `InlineCode`, its glyphs `Icon`. `atoms/` also keeps two pieces outside
   the entry that more than one folder uses: `CodeTokens` (code runs in the

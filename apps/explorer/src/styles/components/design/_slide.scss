@@ -25,4 +25,45 @@
   .elb-slide__visual {
     min-width: 0;
   }
+
+  // A post page's text block at the post's size, placed by the caller: the
+  // stepper, then the headline and the lead.
+  .elb-slide--post {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    color: var(--fg);
+
+    .elb-slide__copy {
+      gap: 20px;
+      max-width: none;
+    }
+
+    .elb-sh {
+      max-width: none;
+    }
+
+    .elb-sh__title {
+      font-family: var(--type-display-family);
+      font-size: calc(var(--type-display-size) * 104 / 64);
+      line-height: var(--type-display-line-height);
+      font-weight: var(--type-display-weight);
+      letter-spacing: var(--type-display-tracking);
+    }
+  }
+
+  .elb-slide__steps {
+    margin-bottom: 20px;
+  }
+
+  .elb-slide__lead {
+    margin: 0;
+    max-width: 880px;
+    color: var(--fg-2);
+    font-family: var(--type-lead-family);
+    font-size: calc(var(--type-lead-size) * 32 / 21);
+    line-height: var(--type-lead-line-height);
+    font-weight: var(--type-lead-weight);
+    text-wrap: balance;
+  }
 }

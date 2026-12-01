@@ -4,14 +4,25 @@
 import type { NavLink } from '../../shared/molecules/NavLinks';
 import type { FooterLink } from '../../shared/organisms/Footer';
 
+/** A piece in a row; its id is what a click on its tile sends. */
 export interface MediaItem {
+  id: string;
   title: string;
   alt?: string;
 }
 
+/** A row of pieces of one format, such as series or movies. */
 export interface MediaRow {
   title: string;
+  contentType: string;
   items: MediaItem[];
+}
+
+/** A promotion's tags: the id and slot no element shows, and its name. */
+export interface PromotionTags {
+  id: string;
+  name: string;
+  slot: string;
 }
 
 /** The header's links, each to a section of the page. */
@@ -20,34 +31,56 @@ export const navLinks: NavLink[] = [
   { label: 'Movies', href: '#films' },
   { label: 'Documentaries', href: '#documentaries' },
   { label: 'Kids', href: '#promotion' },
+  { label: 'Watch', href: '#watch' },
 ];
 
 export const hero = {
   title: 'Life in Code',
   subtitle: 'Balancing Passion and Work',
   buttonText: 'Explore Now',
-  style: 5,
+  ctaHref: '#watch',
+};
+
+// The hero promotes the piece the Watch section plays. Static English names,
+// so the tags do not change with the language.
+export const heroPromotion: PromotionTags = {
+  id: 'promo_life_in_code',
+  name: 'Life in Code',
+  slot: 'hero',
+};
+
+/**
+ * The piece of the Watch section and its video: one id on the content and on
+ * every video event, so a plan joins the play to the piece. 30 seconds, so
+ * the bouncing mark hits a corner at 25 and 75 percent.
+ */
+export const video = {
+  id: 'C_12345',
+  title: 'Life in Code',
+  duration: 30,
 };
 
 export const topSeries: MediaRow = {
   title: 'Our Top Series',
+  contentType: 'series',
   items: [
-    { title: 'Debugging Dreams' },
-    { title: 'Return of the Bug' },
-    { title: 'Code Wars' },
-    { title: 'Data Diaries' },
-    { title: 'Sleepless in Stack Overflow' },
+    { id: 'C_10001', title: 'Debugging Dreams' },
+    { id: 'C_10002', title: 'Return of the Bug' },
+    { id: 'C_10003', title: 'Code Wars' },
+    { id: 'C_10004', title: 'Data Diaries' },
+    { id: 'C_10005', title: 'Sleepless in Stack Overflow' },
   ],
 };
 
 export const filmRecommendations: MediaRow = {
   title: 'Movie Recommendations',
+  contentType: 'movie',
   items: [
-    { title: 'Inside Server-Side Valley' },
-    { title: 'A Beautiful Code' },
-    { title: 'The Art of Refactoring' },
-    { title: 'The Pragmatic Programmer' },
-    { title: 'A Journey into Agile' },
+    { id: 'C_20001', title: 'Inside Server-Side Valley' },
+    { id: 'C_20002', title: 'A Beautiful Code' },
+    { id: 'C_20003', title: 'The Art of Refactoring' },
+    { id: 'C_20004', title: 'The Pragmatic Programmer' },
+    { id: 'C_20005', title: 'A Journey into Agile' },
   ],
 };
 
@@ -57,44 +90,54 @@ export const promotion = {
   buttonText: 'Activate Now',
 };
 
+export const kidsPromotion: PromotionTags = {
+  id: 'promo_kids_mode',
+  name: 'Activate Kids Mode',
+  slot: 'banner',
+};
+
 export const documentaries: MediaRow = {
   title: 'Exciting Documentaries and Reports',
+  contentType: 'documentary',
   items: [
-    { title: 'The Future of Tech' },
-    { title: 'AI Revolution' },
-    { title: 'Open Source Stories' },
-    { title: 'Digital Transformation' },
+    { id: 'C_30001', title: 'The Future of Tech' },
+    { id: 'C_30002', title: 'AI Revolution' },
+    { id: 'C_30003', title: 'Open Source Stories' },
+    { id: 'C_30004', title: 'Digital Transformation' },
   ],
 };
 
 // Rows appended at runtime by the "Add row" button. Cycled so repeated clicks
-// keep producing fresh, tagged content.
+// keep producing fresh, tagged content; a piece shown again keeps its id.
 export const extraRows: MediaRow[] = [
   {
     title: 'Trending Now',
+    contentType: 'series',
     items: [
-      { title: 'The Nightly Build' },
-      { title: 'Merge Conflict' },
-      { title: 'Ship It' },
-      { title: 'Rubber Duck Tales' },
+      { id: 'C_40001', title: 'The Nightly Build' },
+      { id: 'C_40002', title: 'Merge Conflict' },
+      { id: 'C_40003', title: 'Ship It' },
+      { id: 'C_40004', title: 'Rubber Duck Tales' },
     ],
   },
   {
     title: 'New Releases',
+    contentType: 'movie',
     items: [
-      { title: 'Null and Void' },
-      { title: 'The Big O' },
-      { title: 'Race Condition' },
-      { title: 'Off By One' },
+      { id: 'C_40005', title: 'Null and Void' },
+      { id: 'C_40006', title: 'The Big O' },
+      { id: 'C_40007', title: 'Race Condition' },
+      { id: 'C_40008', title: 'Off By One' },
     ],
   },
   {
     title: 'Because You Watched',
+    contentType: 'series',
     items: [
-      { title: 'Kernel Panic' },
-      { title: 'The Legacy System' },
-      { title: 'Hotfix Heroes' },
-      { title: 'Semver Saga' },
+      { id: 'C_40009', title: 'Kernel Panic' },
+      { id: 'C_40010', title: 'The Legacy System' },
+      { id: 'C_40011', title: 'Hotfix Heroes' },
+      { id: 'C_40012', title: 'Semver Saga' },
     ],
   },
 ];

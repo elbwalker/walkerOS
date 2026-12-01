@@ -3,15 +3,13 @@ import { useRef, type MouseEvent, type ReactNode } from 'react';
 export interface OnePagerProps {
   header: ReactNode;
   footer: ReactNode;
-  /** Pinned to the bottom of the viewport, above the page. */
-  consent?: ReactNode;
   /** The page's sections, each with the id its anchor link points at. */
   children: ReactNode;
 }
 
 /**
- * A demo site's one page: a header that sticks to the top, sections, footer
- * and the consent bar.
+ * A demo site's one page: a header that sticks to the top, sections and
+ * footer.
  *
  * In-page anchor links (`#section`, `#` for the top) scroll this page's own
  * window, the target just below the sticky header, and put the hash in the
@@ -20,12 +18,7 @@ export interface OnePagerProps {
  * anchor here and its components stay unaware. A link whose click is already
  * handled (the demo's links that lead nowhere) stays where it is.
  */
-export const OnePager = ({
-  header,
-  footer,
-  consent,
-  children,
-}: OnePagerProps) => {
+export const OnePager = ({ header, footer, children }: OnePagerProps) => {
   const headerRef = useRef<HTMLDivElement>(null);
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -64,21 +57,12 @@ export const OnePager = ({
   };
 
   return (
-    // Room below the footer, so the pinned consent bar never covers it.
-    <div
-      onClick={onClick}
-      className={`min-h-screen bg-bg text-fg ${consent ? 'pb-40' : ''}`}
-    >
+    <div onClick={onClick} className="min-h-screen bg-bg text-fg">
       <div ref={headerRef} className="sticky top-0 z-(--z-sticky)">
         {header}
       </div>
       <main>{children}</main>
       {footer}
-      {consent && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-(--z-sticky) flex justify-center p-4">
-          <div className="pointer-events-auto max-w-full">{consent}</div>
-        </div>
-      )}
     </div>
   );
 };

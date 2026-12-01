@@ -59,3 +59,8 @@ export const Static: StoryObj<typeof BrowserFrame> = {};
 export const AddressOnly: StoryObj<typeof BrowserFrame> = {
   args: { bookmarks: undefined },
 };
+
+/** A screen on a post page: the visualisation frame, dark in both themes. */
+export const Post: StoryObj<typeof BrowserFrame> = {
+  args: { variant: 'post', bookmarks: undefined },
+};

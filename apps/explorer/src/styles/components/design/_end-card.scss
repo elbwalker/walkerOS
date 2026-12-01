@@ -14,6 +14,36 @@
     justify-content: center;
   }
 
+  .elb-end-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  // A post's closing message at the post's size, placed by the caller.
+  .elb-end-card--post {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 56px;
+
+    .elb-sh {
+      max-width: none;
+    }
+
+    .elb-sh__title--display {
+      max-width: none;
+      font-size: calc(var(--type-display-size) * 152 / 64);
+    }
+
+    .elb-sh__lead {
+      max-width: 780px;
+      margin-top: 40px;
+      font-size: calc(var(--type-lead-size) * 34 / 21);
+    }
+  }
+
   .elb-end-card__url {
     font-family: var(--type-title-card-family);
     font-size: var(--type-title-card-size);

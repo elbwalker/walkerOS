@@ -1,8 +1,7 @@
 import type { Elb } from '@walkeros/core';
 import type { SourceBrowser } from '@walkeros/web-source-browser';
-import type { DemoConsent } from './consent';
 import type { Language } from './language';
-import type { PersonaKey } from './personas';
+import type { PersonaAuth, PersonaKey } from './personas';
 
 /**
  * What a demo page needs from whoever runs it (the demo site or a story):
@@ -11,10 +10,11 @@ import type { PersonaKey } from './personas';
  */
 export interface DemoControls {
   persona: PersonaKey;
+  /** Set on the one load after a persona switch: it logs in or signs up. */
+  auth?: PersonaAuth;
   onPersonaSwitch: (key: PersonaKey) => void;
   language: Language;
   onLanguageToggle: (next: Language) => void;
-  consent: DemoConsent;
   /** For ViewSource: looks the running elb up when an edit is applied. */
   elb: SourceBrowser.Push;
 }

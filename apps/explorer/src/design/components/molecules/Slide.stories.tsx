@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { sceneFrame } from '../__stories__/SceneFrame';
+import { postFrame, sceneFrame } from '../__stories__/SceneFrame';
 import { CheckList } from './CheckList';
 import { Slide } from './Slide';
 import { Terminal } from './Terminal';
@@ -10,7 +10,6 @@ const meta: Meta<typeof Slide> = {
   component: Slide,
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
-  decorators: [sceneFrame('fill')],
   args: {
     eyebrow: 'Data contracts',
     headline: 'Check every event before it leaves',
@@ -19,10 +18,14 @@ const meta: Meta<typeof Slide> = {
 };
 export default meta;
 
-export const Default: StoryObj<typeof Slide> = {};
+// The video and card parts sit in a scene frame; a post part in a post page.
+const inScene = { decorators: [sceneFrame('fill')] };
+
+export const Default: StoryObj<typeof Slide> = { ...inScene };
 
 /** A list for a body, and a part beside it. */
 export const WithVisual: StoryObj<typeof Slide> = {
+  ...inScene,
   args: {
     body: (
       <CheckList
@@ -43,4 +46,17 @@ export const WithVisual: StoryObj<typeof Slide> = {
       />
     ),
   },
+};
+
+/** A post page's text block: the stepper on the current step, the headline and the lead. */
+export const Post: StoryObj<typeof Slide> = {
+  args: {
+    variant: 'post',
+    eyebrow: undefined,
+    headline: 'Shape it',
+    body: 'Every step of the pipeline sees the event before the next one does.',
+    steps: ['Collect', 'Shape', 'Deliver'],
+    current: 1,
+  },
+  decorators: [postFrame({ left: 72, right: 72, top: 156 })],
 };

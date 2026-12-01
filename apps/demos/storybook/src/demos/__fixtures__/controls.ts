@@ -3,7 +3,7 @@ import type { DemoControls } from '../../shared/controls';
 const noop = () => {};
 
 /**
- * The default demo controls (Anonymous, English, consent unknown) with no-op
+ * The default demo controls (Anonymous, English) with no-op
  * callbacks, for rendering a page in a test.
  */
 export function testControls(
@@ -14,12 +14,6 @@ export function testControls(
     onPersonaSwitch: noop,
     language: 'en',
     onLanguageToggle: noop,
-    consent: {
-      state: 'unknown',
-      onAccept: noop,
-      onDeny: noop,
-      onReset: noop,
-    },
     elb: async () => ({ ok: true }),
     ...overrides,
   };

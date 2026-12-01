@@ -1,16 +1,19 @@
 import { StrictMode, useEffect, useState, type ComponentType } from 'react';
-import { createRoot } from 'react-dom/client';
-import { useDemoConsent } from '../shared/consent';
+import { createRoot, type Root } from 'react-dom/client';
+import { ConsentBanner } from '../shared/consent';
 import {
   elbAtApplyFrom,
   type DemoControls,
   type DemoPageProps,
 } from '../shared/controls';
-import type { Language } from '../shared/language';
+import { LanguageProvider, type Language } from '../shared/language';
 import { StatusMessage } from '../shared/molecules/StatusMessage';
 import {
+  authFromSearch,
   personaFromSearch,
   searchForPersona,
+  searchWithoutAuth,
+  type PersonaAuth,
   type PersonaKey,
 } from '../shared/personas';
 import { currentElb, installElbQueue, loadWalkerJs } from './walkerjs';
@@ -22,21 +25,42 @@ const reload: Navigate = (search) => {
   window.location.search = search;
 };
 
-// One getter for consent and ViewSource: both send through whatever
-// `window.elb` is when they send, the queue first, walker.js's push after.
+// One getter for the consent banner and ViewSource: both send through
+// whatever `window.elb` is when they send, the queue first, walker.js's push
+// after.
 const pageElb = () => currentElb(window);
 const elbAtApply = elbAtApplyFrom(pageElb);
 
 interface DemoRootProps {
   Page: ComponentType<DemoPageProps>;
   persona: PersonaKey;
+  auth?: PersonaAuth;
   navigate: Navigate;
 }
 
-function DemoRoot({ Page, persona, navigate }: DemoRootProps) {
+/**
+ * Takes the `auth=` of a persona switch from the address before the first
+ * render, so only this load logs in or signs up, never a reload or a copied
+ * link. Where the address cannot change, the event still sends and a reload
+ * sends it again.
+ */
+function takeAuth(win: Window): PersonaAuth | undefined {
+  const { pathname, search, hash } = win.location;
+  const auth = authFromSearch(search);
+  const kept = searchWithoutAuth(search);
+  if (kept !== search) {
+    try {
+      win.history.replaceState(win.history.state, '', pathname + kept + hash);
+    } catch {
+      // The address keeps `auth=`; this load is still right.
+    }
+  }
+  return auth;
+}
+
+function DemoRoot({ Page, persona, auth, navigate }: DemoRootProps) {
   const [language, setLanguage] = useState<Language>('en');
   const [walkerFailed, setWalkerFailed] = useState(false);
-  const consent = useDemoConsent(pageElb, { persist: true });
 
   // After the first commit, so `data-elbuser` and the tagged elements are in
   // the DOM when walker.js runs.
@@ -46,16 +70,18 @@ function DemoRoot({ Page, persona, navigate }: DemoRootProps) {
 
   const controls: DemoControls = {
     persona,
+    auth,
     onPersonaSwitch: (key) =>
       navigate(searchForPersona(window.location.search, key)),
     language,
     onLanguageToggle: setLanguage,
-    consent,
     elb: elbAtApply,
   };
 
+  // The consent banner sits beside the page, never inside it, as a CMP script
+  // sits beside a real site; it shares the page's language.
   return (
-    <>
+    <LanguageProvider language={language}>
       {walkerFailed && (
         <StatusMessage
           tone="danger"
@@ -66,30 +92,36 @@ function DemoRoot({ Page, persona, navigate }: DemoRootProps) {
         </StatusMessage>
       )}
       <Page controls={controls} />
-    </>
+      <ConsentBanner getElb={pageElb} persist />
+    </LanguageProvider>
   );
 }
 
 /**
  * Runs a demo page on the demo site: queues elb calls until walker.js runs,
- * takes the persona from `?user=`, keeps the language in state and loads
- * walker.js after the first render.
+ * takes the persona from `?user=` and the login or signup from `auth=`, keeps
+ * the language in state and loads walker.js after the first render. Returns
+ * the React root, so a test can end one page life before the next.
  */
 export function bootDemo(
   Page: ComponentType<DemoPageProps>,
   rootElement: HTMLElement,
   navigate: Navigate = reload,
-): void {
+): Root {
   installElbQueue(window);
-  createRoot(rootElement).render(
+  const auth = takeAuth(window);
+  const root = createRoot(rootElement);
+  root.render(
     <StrictMode>
       <DemoRoot
         Page={Page}
         persona={personaFromSearch(window.location.search)}
+        auth={auth}
         navigate={navigate}
       />
     </StrictMode>,
   );
+  return root;
 }
 
 /** The page's `#root`; an entry without one is a build mistake. */

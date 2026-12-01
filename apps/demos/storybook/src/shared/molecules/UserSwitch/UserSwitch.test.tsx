@@ -1,5 +1,5 @@
-import { fireEvent, render } from '@testing-library/react';
-import type { PersonaKey } from '../../personas';
+import { fireEvent, render, within } from '@testing-library/react';
+import type { PersonaAuth, PersonaKey } from '../../personas';
 import { UserSwitch } from './UserSwitch';
 
 const noop = () => {};
@@ -14,6 +14,7 @@ test('Anonymous tags no user', () => {
 const tagged: Array<[PersonaKey, string]> = [
   ['lisa', 'id:lisa-loyal;email:lisa@example.com;segment:vip'],
   ['sam', 'id:sam-sales;email:sam@example.com'],
+  ['nina', 'id:nina-new;email:nina@example.com'],
 ];
 
 test.each(tagged)('%s tags their user', (persona, user) => {
@@ -25,7 +26,40 @@ test.each(tagged)('%s tags their user', (persona, user) => {
   expect(elements[0].getAttribute('data-elbuser')).toBe(user);
 });
 
-test('opens a menu of the personas, the current one checked', () => {
+// On the one load after a switch, the user root sends the login or signup.
+test.each<{ auth?: PersonaAuth; tags: string[] }>([
+  { tags: [] },
+  {
+    auth: 'login',
+    tags: [
+      'data-elb-user=method:password',
+      'data-elb=user',
+      'data-elbaction=load:login',
+    ],
+  },
+  {
+    auth: 'signup',
+    tags: [
+      'data-elb-user=method:password',
+      'data-elb=user',
+      'data-elbaction=load:signup',
+    ],
+  },
+])('with auth $auth the user root carries $tags', ({ auth, tags }) => {
+  const { container } = render(
+    <UserSwitch persona="lisa" auth={auth} onSwitch={noop} />,
+  );
+  const root = container.querySelector('[data-elbuser]');
+  expect(
+    root
+      ?.getAttributeNames()
+      .filter((name) => name.startsWith('data-elb') && name !== 'data-elbuser')
+      .map((name) => `${name}=${root.getAttribute(name)}`)
+      .sort(),
+  ).toEqual(tags);
+});
+
+test('opens a menu of the personas in "Log in as" and "Sign up as", the current one checked', () => {
   const { getByRole, getAllByRole } = render(
     <UserSwitch persona="lisa" onSwitch={noop} />,
   );
@@ -44,7 +78,14 @@ test('opens a menu of the personas, the current one checked', () => {
     ['Anonymous', 'false'],
     ['Lisa Loyal', 'true'],
     ['Sam Sales', 'false'],
+    ['Nina New', 'false'],
   ]);
+  const inGroup = (name: string) =>
+    within(getByRole('group', { name }))
+      .getAllByRole('menuitemradio')
+      .map((item) => item.textContent);
+  expect(inGroup('Log in as')).toEqual(['Lisa Loyal', 'Sam Sales']);
+  expect(inGroup('Sign up as')).toEqual(['Nina New']);
 });
 
 test('a choice calls back with its key and closes the menu', () => {

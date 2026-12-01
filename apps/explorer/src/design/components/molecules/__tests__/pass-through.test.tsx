@@ -14,6 +14,7 @@ import { QuickstartSteps } from '../QuickstartSteps';
 import { SectionHeading } from '../SectionHeading';
 import { Slide } from '../Slide';
 import { StepMarker } from '../StepMarker';
+import { StepPills } from '../StepPills';
 import { Terminal } from '../Terminal';
 import { TitleCover } from '../TitleCover';
 import {
@@ -98,6 +99,7 @@ it.each<[string, ReactElement, string]>([
     'div',
   ],
   ['Terminal', <Terminal lines={[]} {...PROBE} />, 'div'],
+  ['StepPills', <StepPills steps={['A']} {...PROBE} />, 'ol'],
 ])(
   '%s passes every attribute it does not own to its root',
   (_name, element, tagName) => {

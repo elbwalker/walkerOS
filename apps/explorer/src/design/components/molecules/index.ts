@@ -14,6 +14,8 @@ export { CaseCard } from './CaseCard';
 export type { CaseCardProps, CaseStat } from './CaseCard';
 export { HighlightCard } from './HighlightCard';
 export type { HighlightCardProps } from './HighlightCard';
+export { StepPills } from './StepPills';
+export type { StepPillsProps } from './StepPills';
 export { BrowserFrame } from './BrowserFrame';
 export type { BrowserBookmark, BrowserFrameProps } from './BrowserFrame';
 export { EventLog } from './EventLog';

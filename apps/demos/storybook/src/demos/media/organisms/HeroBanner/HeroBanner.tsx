@@ -3,31 +3,39 @@ import { BannerText } from '../../molecules/BannerText';
 import { TaggedButton } from '../../molecules/TaggedButton';
 import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 import { assign } from '@walkeros/core';
+import { heroPromotion, type PromotionTags } from '../../data';
 
 export interface HeroBannerProps {
   title: string;
   subtitle: string;
   buttonText: string;
-  style?: number;
+  /** Where the call to action leads, an in-page anchor such as `#watch`. */
+  ctaHref?: string;
+  promotion?: PromotionTags;
   onButtonClick?: () => void;
   dataElb?: DataElb;
 }
 
+/**
+ * The hero: an internal promotion of a featured piece. Seen once per page
+ * load (`impression`), clicked through its call to action.
+ */
 export const HeroBanner = ({
   title,
   subtitle,
   buttonText,
-  style = 1,
+  ctaHref,
+  promotion = heroPromotion,
   onButtonClick,
   dataElb,
 }: HeroBannerProps) => {
   const trackingProps = createTrackingProps(
     assign(
       {
-        entity: 'teaser',
-        trigger: 'visible',
+        entity: 'promotion',
+        trigger: 'impression',
         action: 'visible',
-        data: { type: 'hero' },
+        data: { ...promotion },
       },
       dataElb,
     ),
@@ -41,7 +49,7 @@ export const HeroBanner = ({
     >
       {/* Background Image */}
       <div className="absolute inset-0">
-        <Image type="banner" style={style} className="w-full h-full" />
+        <Image type="banner" className="w-full h-full" />
       </div>
 
       {/* Overlay: the page ground fades into the image, so the text reads in both themes */}
@@ -54,11 +62,9 @@ export const HeroBanner = ({
           <TaggedButton
             label={buttonText}
             primary={true}
+            href={ctaHref}
             onClick={onButtonClick}
-            dataElb={{
-              action: 'click:explore',
-              data: { type: 'primary' },
-            }}
+            dataElb={{ action: 'click' }}
           />
         </div>
       </div>

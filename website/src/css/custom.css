@@ -1,6 +1,7 @@
 /**
  * Global styles for walkeros.io: Tailwind on the walkerOS design system
- * (tokens, type styles and base rules from @walkeros/explorer), explorer's
+ * (tokens, the Geist font files, type styles and base rules from
+ * @walkeros/explorer), explorer's
  * component styles, and Infima pointed at the design tokens.
  */
 
@@ -8,25 +9,6 @@
 @import '@walkeros/explorer/design/tailwind.css';
 @import '@walkeros/explorer/design/base.css';
 @import '@walkeros/explorer/styles.css';
-
-/* Geist and Geist Mono, the demos' fonts (--font-viz, --font-viz-mono), as
-   variable woff2 under the SIL Open Font License (static/fonts/geist/OFL.txt).
-   Self-hosted, so no visitor request goes to a font service. */
-@font-face {
-  font-family: 'Geist';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/fonts/geist/Geist-Variable.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Geist Mono';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/fonts/geist/GeistMono-Variable.woff2') format('woff2');
-}
 
 /* Infima on design tokens. ONE block on html[data-theme], loaded after Infima:
    Infima's own dark block is html[data-theme='dark'] (0,1,1) and beats :root,

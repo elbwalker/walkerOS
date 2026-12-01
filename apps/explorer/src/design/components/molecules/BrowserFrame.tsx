@@ -20,6 +20,11 @@ export interface BrowserFrameProps extends HTMLAttributes<HTMLDivElement> {
   actions?: ReactNode;
   /** The page: fills the viewport. An `iframe` takes its full size, borderless. */
   children: ReactNode;
+  /**
+   * `site`: a window on the site theme. `post`: a screen placed on a post page,
+   * in the visualisation frame and always dark, as product screens are.
+   */
+  variant?: 'site' | 'post';
 }
 
 /**
@@ -34,11 +39,17 @@ export function BrowserFrame({
   onReload,
   actions,
   children,
+  variant = 'site',
   className,
   ...rest
 }: BrowserFrameProps) {
+  const post = variant === 'post';
   return (
-    <div {...rest} className={cx('elb-browser', className)}>
+    <div
+      {...(post && { 'data-theme': 'dark' })}
+      {...rest}
+      className={cx('elb-browser', post && 'elb-browser--post', className)}
+    >
       <div className="elb-browser__bar">
         <span className="elb-browser__dots" aria-hidden="true">
           <span />

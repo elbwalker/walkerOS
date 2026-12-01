@@ -26,9 +26,9 @@ export const CartLineItem = ({
 }: CartLineItemProps) => {
   const quantityId = useId();
   const t = useText();
-  const { name, color, size, price, currency, imageAlt } = item;
+  const { id, name, color, size, price, currency, imageAlt } = item;
   const trackingProps = createTrackingProps(
-    assign({ entity: 'product' }, dataElb),
+    assign({ entity: 'product', data: { id } }, dataElb),
   );
 
   return (

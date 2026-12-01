@@ -57,7 +57,7 @@ Explorer ships the walkerOS design system:
 
 | Import                                   | What                                                                                                                         |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `@walkeros/explorer/design/tokens.css`   | The design tokens as CSS custom properties                                                                                   |
+| `@walkeros/explorer/design/tokens.css`   | The design tokens as CSS custom properties, and the brand fonts Geist and Geist Mono as `@font-face` rules                   |
 | `@walkeros/explorer/design/tailwind.css` | The tokens as a Tailwind v4 theme                                                                                            |
 | `@walkeros/explorer/design/base.css`     | Optional base rules for a whole page                                                                                         |
 | `@walkeros/explorer/design`              | The token values as constants (colours, fonts, type styles, motion), for code that cannot read CSS variables                 |

@@ -3,15 +3,15 @@ import type { ImageProps } from '../../../../shared/atoms/Image';
 import { Heading } from '../../../../shared/atoms/Heading';
 import { useText } from '../../../../shared/language';
 import { CarouselItem } from '../../molecules/CarouselItem';
+import type { MediaItem } from '../../data';
 import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 import { assign } from '@walkeros/core';
 
 export interface CarouselSectionProps {
   title: string;
-  items: Array<{
-    title: string;
-    alt?: string;
-  }>;
+  /** The format of the row's pieces, such as series, sent on a tile's click. */
+  contentType: string;
+  items: MediaItem[];
   onItemClick?: (id: unknown) => void;
   type?: ImageProps['type'];
   dataElb?: DataElb;
@@ -21,6 +21,7 @@ export interface CarouselSectionProps {
 
 export const CarouselSection = ({
   title,
+  contentType,
   items,
   onItemClick,
   type = 'thumbnail',
@@ -51,9 +52,10 @@ export const CarouselSection = ({
             const position = index + 1;
             const card = (
               <CarouselItem
+                id={item.id}
+                contentType={contentType}
                 title={item.title}
                 position={position}
-                style={position}
                 type={type}
                 alt={item.alt}
                 onClick={() => onItemClick?.(position)}

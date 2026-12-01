@@ -5,15 +5,14 @@ import { Button } from '../../../../shared/atoms/Button';
 import { Link } from '../../../../shared/atoms/Link';
 import type { DemoPageProps } from '../../../../shared/controls';
 import { LanguageProvider, useText } from '../../../../shared/language';
-import { ConsentBar } from '../../../../shared/organisms/ConsentBar';
 import { Footer } from '../../../../shared/organisms/Footer';
 import { Header, HeaderControls } from '../../../../shared/organisms/Header';
 import { createTrackingProps } from '../../../../shared/tagger';
 import { OnePager } from '../../../../shared/templates/OnePager';
-import { SearchButton } from '../../molecules/SearchButton';
 import { CarouselSection } from '../../organisms/CarouselSection';
 import { HeroBanner } from '../../organisms/HeroBanner';
 import { PromotionBanner } from '../../organisms/PromotionBanner';
+import { WatchSection } from '../../organisms/WatchSection';
 import {
   copyright,
   documentaries,
@@ -66,11 +65,9 @@ const MediaContent = ({ controls }: DemoPageProps) => {
             }
             links={navLinks}
             controls={<HeaderControls controls={controls} />}
-            extras={<SearchButton />}
           />
         }
         footer={<Footer links={footerLinks} copyright={copyright} />}
-        consent={<ConsentBar {...controls.consent} />}
       >
         {/* data-elbobserve: the walker auto-registers rows added below at
             runtime, so a new row's tagged items fire their events without a
@@ -108,6 +105,7 @@ const MediaContent = ({ controls }: DemoPageProps) => {
                 {sectionSource(
                   <CarouselSection
                     title={`${row.title} #${index + 1}`}
+                    contentType={row.contentType}
                     items={row.items}
                     wrapItem={cardSource}
                   />,
@@ -124,6 +122,11 @@ const MediaContent = ({ controls }: DemoPageProps) => {
               {t('Add row')}
             </Button>
           </div>
+        </div>
+        {/* The page about one piece, a feature gap below the rows, as the
+            shop's virtual pages: the hero's call to action leads here. */}
+        <div id="watch" className="mt-(--feature-gap) border-t border-border">
+          {sectionSource(<WatchSection controls={controls} />)}
         </div>
       </OnePager>
     </div>

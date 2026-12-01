@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Elb, WalkerOS } from '@walkeros/core';
-import { notRunning } from './controls';
+import type { Elb } from '@walkeros/core';
+import { notRunning, type PageElb } from '../controls';
 
 export type ConsentState = 'unknown' | 'accepted' | 'denied';
 
@@ -26,6 +26,9 @@ export interface DemoConsentOptions {
 const stateKey = 'consentState';
 // Not `elbDeviceId`: that key belongs to the session source.
 const deviceKey = 'demoDeviceId';
+// The session source's own keys in storage mode. A Decline removes them, as a
+// consent tool deletes its cookies when consent is revoked.
+const sessionKeys = ['elbDeviceId', 'elbSessionId'];
 
 // Storage can be missing or blocked (private mode, blocked site data); the
 // demo then works without remembering.
@@ -58,11 +61,12 @@ function storedState(): ConsentState {
   return value === 'accepted' || value === 'denied' ? value : 'unknown';
 }
 
-// The persona owns `user.id`; consent only ever touches `user.device`.
+// The persona owns `user.id`; consent sets only `user.device` and unsets
+// `user.device` and `user.session` on a Decline.
 // A choice that a later one replaced while its first command was on the way
 // stops there (`isCurrent`): the later choice's commands stand.
 async function sendAccept(
-  elb: WalkerOS.Elb,
+  elb: PageElb,
   device: string,
   isCurrent: () => boolean,
 ): Promise<Elb.PushResult[]> {
@@ -74,27 +78,35 @@ async function sendAccept(
   return results;
 }
 
+// Decline grants no group: the session source then keeps its session in the
+// window and writes nothing to storage. The ids go first: the consent command
+// runs the session source's window start at once, and window mode never
+// unsets the ids storage mode set, so that start and every later event would
+// still carry them.
 async function sendDeny(
-  elb: WalkerOS.Elb,
+  elb: PageElb,
   isCurrent: () => boolean,
 ): Promise<Elb.PushResult[]> {
   const results = [
-    await elb('walker consent', { functional: true, marketing: false }),
+    await elb('walker user', { device: undefined, session: undefined }),
   ];
   if (isCurrent())
-    results.push(await elb('walker user', { device: undefined }));
+    results.push(
+      await elb('walker consent', { functional: false, marketing: false }),
+    );
   return results;
 }
 
 /**
  * The demo CMP behind the consent bar. Accept sends `walker user` with a short
- * random device id (made once, reused after) and `walker consent` with
- * marketing; Deny sends `walker consent` without marketing and removes the
- * device; Reset forgets the choice and sends nothing. A send that does not
- * reach walkerOS shows as the notice.
+ * random device id (made once, reused until a Decline) and `walker consent`
+ * granting `functional` and `marketing`; Decline unsets the device and the
+ * session, grants neither group and deletes every id from storage, the
+ * session source's and its own; Reset forgets the choice and sends nothing.
+ * A send that does not reach walkerOS shows as the notice.
  */
 export function useDemoConsent(
-  getElb: () => WalkerOS.Elb | undefined,
+  getElb: () => PageElb | undefined,
   options: DemoConsentOptions = {},
 ): DemoConsent {
   const persist = options.persist ?? false;
@@ -119,6 +131,13 @@ export function useDemoConsent(
   };
 
   const send = (granted: boolean) => {
+    if (!granted) {
+      sessionKeys.forEach(removeStored);
+      // A later Accept gets a new device id, so nothing joins the visitor
+      // across the Decline.
+      removeStored(deviceKey);
+      deviceRef.current = undefined;
+    }
     const attempt = ++attemptRef.current;
     const elb = getElb();
     if (!elb) {

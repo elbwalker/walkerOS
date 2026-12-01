@@ -25,6 +25,5 @@ export const LifeInCode: Story = {
     title: 'Life in Code',
     subtitle: 'Balancing Passion and Work',
     buttonText: 'Explore Now',
-    style: 1,
   },
 };

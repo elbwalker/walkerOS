@@ -85,6 +85,40 @@
               }
             }
           }
+        },
+        "click": {
+          "title": "Content click",
+          "description": "A reader clicked a piece in a list, such as a teaser or a tile. Recommended for publishers with lists of pieces.",
+          "examples": [
+            {
+              "name": "content click",
+              "data": {
+                "id": "C_12345",
+                "type": "article"
+              },
+              "trigger": "click"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The clicked piece.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the piece.",
+                  "examples": ["C_12345"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "The format of the piece, such as article or video.",
+                  "examples": ["article"]
+                }
+              }
+            }
+          }
         }
       },
       "video": {

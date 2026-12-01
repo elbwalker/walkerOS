@@ -1,11 +1,9 @@
 import { PhotoPlaceholder } from '@walkeros/explorer/design/components';
 import { useText } from '../../language';
 import { createTrackingProps, type DataElb } from '../../tagger';
-import { assign } from '@walkeros/core';
 
 export interface ImageProps {
   type: 'thumbnail' | 'banner' | 'postcard';
-  style?: number;
   alt?: string;
   title?: string;
   className?: string;
@@ -20,26 +18,14 @@ const typeClasses = {
 
 export const Image = ({
   type,
-  style = 1,
   alt,
   title,
   className = '',
   dataElb,
 }: ImageProps) => {
-  const trackingProps = createTrackingProps(
-    assign(
-      {
-        data: {
-          img: `id-${style}`,
-          type: type,
-          ...(title && { title }),
-          ...(alt && { alt }),
-        },
-      },
-      dataElb,
-    ),
-    'Image',
-  );
+  // No generic properties: they would land on every entity around an image
+  // and make its data depend on where the visitor clicked.
+  const trackingProps = createTrackingProps(dataElb, 'Image');
   // The tag keeps the English title and alt; only the shown name translates.
   const t = useText();
   const label = alt || title;

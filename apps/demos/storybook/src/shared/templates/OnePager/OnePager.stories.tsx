@@ -5,7 +5,6 @@ import { Heading } from '../../atoms/Heading';
 import { Text } from '../../atoms/Text';
 import { LanguageToggle } from '../../molecules/LanguageToggle';
 import { UserSwitch } from '../../molecules/UserSwitch';
-import { ConsentBar } from '../../organisms/ConsentBar';
 import { Footer } from '../../organisms/Footer';
 import { Header } from '../../organisms/Header';
 
@@ -14,7 +13,7 @@ const sections = [
   { id: 'second', title: 'Second section' },
 ];
 
-// No autodocs: the pinned consent bar would stack on a docs page.
+// No autodocs: the sticky header would stack on a docs page.
 const meta: Meta<typeof OnePager> = {
   title: 'Shared/Templates/OnePager',
   tags: ['shop', 'media'],
@@ -47,14 +46,6 @@ export const Default: Story = {
       <Footer
         links={[{ label: 'About', href: '#' }]}
         copyright="© 2024 Your Company, Inc. All rights reserved."
-      />
-    ),
-    consent: (
-      <ConsentBar
-        state="unknown"
-        onAccept={fn()}
-        onDeny={fn()}
-        onReset={fn()}
       />
     ),
     children: sections.map(({ id, title }) => (

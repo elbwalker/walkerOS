@@ -11,6 +11,13 @@ const realTokens = (): unknown => {
   return json;
 };
 
+const font = {
+  family: 'Geist',
+  file: 'Geist.woff2',
+  weight: '100 900',
+  style: 'normal',
+};
+
 it('accepts the fixture and design/tokens.json', () => {
   expect(parseDesignTokens(fixture()).colors).toHaveLength(7);
   expect(parseDesignTokens(realTokens()).colors.length).toBeGreaterThan(40);
@@ -180,11 +187,39 @@ it.each<readonly [string, (tokens: FixtureTokens) => void, string]>([
     'shadow.tokens[0].value',
   ],
   [
-    'a font file',
+    'a quoted font family',
     (t) => {
-      t.type.fonts = [{ family: 'Geist', file: 'Geist.woff2' }];
+      t.type.fonts = [{ ...font, family: "'Geist'" }];
     },
-    'type.fonts',
+    'type.fonts[0].family',
+  ],
+  [
+    'a font file outside design/fonts',
+    (t) => {
+      t.type.fonts = [{ ...font, file: '../Geist.woff2' }];
+    },
+    'type.fonts[0].file',
+  ],
+  [
+    'a font file that is not woff2',
+    (t) => {
+      t.type.fonts = [{ ...font, file: 'Geist.ttf' }];
+    },
+    'type.fonts[0].file',
+  ],
+  [
+    'a font weight above 1000',
+    (t) => {
+      t.type.fonts = [{ ...font, weight: '100 1100' }];
+    },
+    'type.fonts[0].weight',
+  ],
+  [
+    'a font without a style',
+    (t) => {
+      t.type.fonts = [{ family: 'Geist', file: 'Geist.woff2', weight: '400' }];
+    },
+    'type.fonts[0].style',
   ],
   [
     'a family stack with a function',

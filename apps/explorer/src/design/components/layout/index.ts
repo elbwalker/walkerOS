@@ -8,3 +8,5 @@ export { Cluster } from './Cluster';
 export type { ClusterProps } from './Cluster';
 export { Hero } from './Hero';
 export type { HeroProps } from './Hero';
+export { PostPage } from './PostPage';
+export type { PostPageProps } from './PostPage';

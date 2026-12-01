@@ -36,13 +36,14 @@ the text function, so each component shows English or Elbish; tags stay English.
 ### Icon
 
 - Types: Star, Check, Check circle, X circle, Info, Warning, Trash, Cart, Globe,
-  Shield check, Search, Profile, Slash, Facebook, Instagram, Twitter, GitHub,
-  YouTube
+  Shield check, Search, Play, Pause, Replay, Share, Profile, Slash, Facebook,
+  Instagram, Twitter, GitHub, YouTube
 
 ### Image
 
 - Types: Thumbnail, Banner, Postcard; an offline placeholder
-- Tags: `img`, `type`, `title`, `alt` as data, context `component:Image`
+- Tags: context `component:Image` only, so no image property leaks into the
+  entity around it
 
 ### Input
 
@@ -55,7 +56,7 @@ the text function, so each component shows English or Elbish; tags stay English.
 
 ### Price
 
-- Example Amounts: "€140", "€220.00", "€5.52"
+- Example Amounts: "€140", "€220.00", "€39.76"
 
 ### Select
 
@@ -76,10 +77,6 @@ the text function, so each component shows English or Elbish; tags stay English.
 
 ## ⚙️ Molecules
 
-### ConsentControls
-
-- Texts: "Accept", "Reset", "Decline"
-
 ### FormField
 
 - Example Labels: "Email address", "Country"
@@ -93,6 +90,11 @@ the text function, so each component shows English or Elbish; tags stay English.
 
 - The one-pager's anchors, such as "Promotion", "Recommendations"
 
+### SearchForm
+
+- The search row the header's magnifier opens: a required field and "Search"
+- Tags: entity `search` with `submit`, `term:#value` on the field
+
 ### SocialLinks
 
 - Links: Facebook, Instagram, Twitter, GitHub, YouTube
@@ -104,8 +106,11 @@ the text function, so each component shows English or Elbish; tags stay English.
 
 ### UserSwitch
 
-- Personas: Anonymous, Lisa Loyal, Sam Sales (never translated)
-- Tags: `data-elbuser` with the persona's user; none for Anonymous
+- Personas: Anonymous; "Log in as" Lisa Loyal, Sam Sales; "Sign up as" Nina New
+  (never translated)
+- Tags: `data-elbuser` with the persona's user, none for Anonymous; on the load
+  after a switch, entity `user` with `load:login` or `load:signup` and
+  `method:password`
 
 ---
 
@@ -117,20 +122,28 @@ the text function, so each component shows English or Elbish; tags stay English.
   - Brand (optional)
   - NavLinks
   - LanguageToggle and UserSwitch (the controls)
-  - A demo's extras: Shop's CartLink, Media's SearchButton
+  - The search magnifier, which opens SearchForm in a row under the header
+  - A demo's extras: Shop's CartLink
 
 ### Footer
 
 - Components:
+  - The newsletter form (email, "Subscribe"), its address never tagged
   - Link
   - SocialLinks
-- Tags: `visible:read`
+- Tags: `scroll:read` (a page event); the form `form` with `submit` and
+  `id:newsletter;name:newsletter`
 
-### ConsentBar
+---
 
-- Components:
-  - StatusMessage (state and notice)
-  - ConsentControls
+## 🍪 Consent
+
+### ConsentBanner
+
+- Story: `Shared/Consent/ConsentBanner`
+- The demo's consent tool, rendered beside the page by the site boot and the
+  page stories, sticky at the bottom: status, "Accept", "Reset", "Decline" and a
+  notice when a choice was not sent
 - States: unknown, accepted, denied
 
 ---
@@ -139,7 +152,7 @@ the text function, so each component shows English or Elbish; tags stay English.
 
 ### OnePager
 
-- Slots: header, sections, footer, consent bar (pinned to the bottom)
+- Slots: header, sections, footer
 
 ---
 
@@ -187,8 +200,9 @@ carry over from the static tagging demo.
 
 - Components: ProductImage, Heading, Badge, Price, Button
 - Example Data: "Everyday Ruck Snack" €140, "Cool Cap" €39 with "Schnapper"
-- Tags: entity `product` with `impression`, `click`, `name`, `price`, `flag`;
-  "Add to cart" `click:add` in context `shopping:cart`
+- Tags: entity `product` with `impression:visible`, `click`, `id`, `name`,
+  `price;currency`, `flag`, `quantity:1`, `position`; "Add to cart" `click:add`
+  in context `shopping:cart`
 
 ### ProductFacts
 
@@ -201,13 +215,20 @@ carry over from the static tagging demo.
   - Title: "Setting up tracking easily"
   - Text: "Open your console to see how we measure."
   - Buttons: "Get started", "Learn more"
-- Tags: entity `promotion` with `visible:view`, `category:analytics`,
-  `name:#innerText`; `click:start`, `click:more`
+- Tags: entity `promotion` with `impression:visible`, `id:promo_autumn26`,
+  `slot:hero`, `category:analytics`, `name:#innerText`; both buttons `click`
 
 ### SummaryRow
 
-- Example Data: "Shipping" €5.00, "Total" €269.52
-- Tags: the amount as a property of `checkout` or `order`
+- Example Data: "Shipping" €5.00, "Total" €254.00
+- Tags: the amount as a property of `cart`, `checkout` or `order`
+
+### ChoiceGroup
+
+- Cards of a required choice, none picked at first: delivery (Standard, Express)
+  and payment (Card, PayPal, Invoice)
+- Tags: the fieldset its own `checkout` with `step`, `value`, `currency`; each
+  radio `click:shipping` or `click:payment` with its method
 
 ---
 
@@ -226,8 +247,8 @@ carry over from the static tagging demo.
   - ProductCard
   - Button ("Add product", appends from the demo catalog)
 - Section Title: "Recommendations"
-- Tags: context `module:recommendations`; the grid `data-elbobserve` and
-  `shopping:inspo`
+- Tags: context `module:recommendations`; the grid `data-elbobserve`,
+  `shopping:inspo` and `list:Recommendations`
 
 ### ProductDetail
 
@@ -237,18 +258,28 @@ carry over from the static tagging demo.
   - StatusMessage
   - ProductImage
 - Example Data: "Everyday Ruck Snack", €220, 1624 reviews
-- Tags: context `shopping:detail`; entity `product` with `visible:view` and
+- Tags: context `shopping:detail`; entity `product` with `impression:view` and
   `id:rcksnck`
+
+### Cart
+
+- Components:
+  - CartLineItem
+  - SummaryRow (subtotal)
+  - Link ("Go to checkout")
+- Tags: context `shopping:cart`; entity `cart` with `impression:view`, the lines
+  nested
 
 ### Checkout
 
 - Components:
   - FormField
+  - ChoiceGroup (delivery, payment)
   - CartLineItem
   - SummaryRow
-  - Button ("Confirm order")
-- Tags: context `shopping:checkout`; entity `checkout` with `visible:view`;
-  `click:confirm`
+  - Button ("Confirm order", the form's submit, untagged)
+- Tags: context `shopping:checkout`; the order summary entity `checkout` with
+  `impression:start`
 
 ### OrderComplete
 
@@ -256,9 +287,11 @@ carry over from the static tagging demo.
   - StatusMessage ("Payment successful")
   - OrderItem
   - SummaryRow
+  - Button ("Cancel order")
 - Example Data: "Thanks for ordering", tracking number, shipping address
-- Tags: context `shopping:complete`; entity `order` with `visible:complete` and
-  `id:0rd3r1d`
+- A muted line until Confirm order; a reload mutes it again
+- Tags: context `shopping:complete`; entity `order` with `impression:complete`
+  and `id:0rd3r1d`; "Cancel order" `click:refund`
 
 ---
 
@@ -268,8 +301,9 @@ carry over from the static tagging demo.
 
 - Story: `Shop/Pages/Shop`
 - Components: Header (with CartLink), PromotionHero, Recommendations,
-  ProductDetail, Checkout, OrderComplete, Footer, ConsentBar in OnePager
-- Anchors: `#promotion`, `#recommendations`, `#product`, `#checkout`, `#order`
+  ProductDetail, Cart, Checkout, OrderComplete, Footer in OnePager
+- Anchors: `#promotion`, `#recommendations`, `#product`, `#cart`, `#checkout`,
+  `#order`
 
 ---
 
@@ -290,16 +324,13 @@ Every section reads its content from `src/demos/media/data.ts`.
   - "Debugging Dreams"
   - "Code Wars"
   - "Return of the Bug"
-- Tags: entity `content` with `visible` and `click`, `title` and `position`
-
-### SearchButton
-
-- An icon button labelled "Search"
+- Tags: entity `content` with `click`, `id`, `type`, `title` and `position`
 
 ### TaggedButton
 
 - Texts: "Explore Now", "Activate Now"
-- Tags: the button's `type` and action, context `component:TaggedButton`
+- A link when given an in-page `href` ("Explore Now" leads to `#watch`)
+- Tags: `cta` and the action, context `component:TaggedButton`
 
 ---
 
@@ -315,6 +346,8 @@ Every section reads its content from `src/demos/media/data.ts`.
   - Title: "Life in Code"
   - Subtitle: "Balancing Passion and Work"
   - Button Text: "Explore Now"
+- Tags: entity `promotion` with `impression:visible`, `id:promo_life_in_code`,
+  `name`, `slot:hero`
 
 ### CarouselSection
 
@@ -333,6 +366,26 @@ Every section reads its content from `src/demos/media/data.ts`.
   - Headline: "Activate Kids Mode"
   - Subtitle: "Create a safe space for younger viewers."
   - Button Text: "Activate Now"
+- Tags: entity `promotion` with `impression:visible`, `id:promo_kids_mode`,
+  `name`, `slot:banner`
+
+### WatchSection
+
+- Components:
+  - VideoPlayer
+  - Heading, Text ("Life in Code", its length)
+  - Button ("Share", copies the section's link)
+- Tags: entity `content` with `impression:view`,
+  `id:C_12345;type:video;title:Life in Code`; "Share" `click:share`
+
+### VideoPlayer
+
+- Story: `Media/Organisms/VideoPlayer` (idle, playing, paused, ended, a send
+  that fails)
+- The walkerOS mark bouncing on a dark stage for 30 seconds, one toggle (Play,
+  Pause, Replay), a progress bar and the time
+- Sends through the page's elb: `video start`, `video progress` at 10, 25, 50
+  and 75 percent, `video pause`, `video complete`, each with `id:C_12345`
 
 ---
 
@@ -341,10 +394,10 @@ Every section reads its content from `src/demos/media/data.ts`.
 ### MediaPage
 
 - Story: `Media/Pages/Media`
-- Components: Header (with the logo and SearchButton), HeroBanner,
-  CarouselSection rows, PromotionBanner, an "Add row" button, Footer, ConsentBar
-  in OnePager
-- Anchors: `#hero`, `#series`, `#films`, `#promotion`, `#documentaries`
+- Components: Header (with the logo), HeroBanner, CarouselSection rows,
+  PromotionBanner, an "Add row" button, WatchSection, Footer in OnePager
+- Anchors: `#hero`, `#series`, `#films`, `#promotion`, `#documentaries`,
+  `#watch`
 
 # Next steps
 

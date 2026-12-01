@@ -2,7 +2,8 @@
  * The walkerOS design tokens: the types of design/tokens.json and the guard
  * that parses it. The guard accepts a strict subset of the Claude Design token
  * grammar (lowercase names, hex or rgb()/rgba() colours, {alias} references,
- * exactly the themes dark and light, no font files, no meta). Anything else
+ * exactly the themes dark and light, woff2 font files in design/fonts, no
+ * meta). Anything else
  * throws a DesignTokenError naming its JSON path, so the explorer build fails
  * instead of shipping a broken or silently dropped token.
  */
@@ -49,6 +50,17 @@ export interface TypeStyle {
   readonly usage: string;
 }
 
+/** A font file in design/fonts and the @font-face descriptors it is declared with. */
+export interface FontFile {
+  /** A bare family name, no quotes: `Geist Mono`. */
+  readonly family: string;
+  /** A bare woff2 file name in design/fonts. */
+  readonly file: string;
+  /** A CSS font-weight descriptor: `400` or a variable range `100 900`. */
+  readonly weight: string;
+  readonly style: 'normal' | 'italic' | 'oblique';
+}
+
 export interface TypeGroup {
   readonly name: string;
   readonly styles: readonly TypeStyle[];
@@ -58,6 +70,7 @@ export interface DesignTokens {
   readonly name: string;
   readonly version: number;
   readonly colors: readonly ColorToken[];
+  readonly fonts: readonly FontFile[];
   readonly families: Readonly<Record<string, string>>;
   readonly groups: readonly TypeGroup[];
   readonly spacing: readonly ValueToken[];
@@ -119,6 +132,10 @@ const MOTION: ReadonlyArray<readonly [string, RegExp, string]> = [
 ];
 const SHADOW = /^[A-Za-z0-9 #%(),./+-]{1,400}$/;
 const FONT_STACK_FORBIDDEN = /[;{}<>\\()]/;
+const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
+const FONT_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.woff2$/;
+const FONT_WEIGHT = /^(?:1000|[1-9]\d{0,2})(?: (?:1000|[1-9]\d{0,2}))?$/;
+const FONT_STYLES = ['normal', 'italic', 'oblique'] as const;
 const TOP_LEVEL = [
   'name',
   'version',
@@ -471,15 +488,43 @@ function typeStyle(
       };
 }
 
-function parseType(value: unknown): Pick<DesignTokens, 'families' | 'groups'> {
+function fontFile(value: unknown, path: string): FontFile {
+  const font = object(value, path);
+  onlyKeys(font, ['family', 'file', 'weight', 'style'], path);
+  const style = text(font.style, `${path}.style`);
+  return {
+    family: matching(
+      font.family,
+      `${path}.family`,
+      FONT_FAMILY,
+      'a bare family name of letters, digits, spaces, _ and -',
+    ),
+    file: matching(
+      font.file,
+      `${path}.file`,
+      FONT_FILE,
+      'a bare .woff2 file name in design/fonts',
+    ),
+    weight: matching(
+      font.weight,
+      `${path}.weight`,
+      FONT_WEIGHT,
+      'a weight from 1 to 1000 or a range such as "100 900"',
+    ),
+    style:
+      FONT_STYLES.find((s) => s === style) ??
+      fail(`${path}.style`, `"${style}" is not ${FONT_STYLES.join(', ')}`),
+  };
+}
+
+function parseType(
+  value: unknown,
+): Pick<DesignTokens, 'fonts' | 'families' | 'groups'> {
   const type = object(value, 'type');
   onlyKeys(type, ['fonts', 'families', 'groups'], 'type');
-  if (array(type.fonts, 'type.fonts').length > 0) {
-    fail(
-      'type.fonts',
-      'font files need @font-face output in src/design/generate.ts first',
-    );
-  }
+  const fonts = array(type.fonts, 'type.fonts').map((font, i) =>
+    fontFile(font, `type.fonts[${i}]`),
+  );
   const families: Record<string, string> = {};
   for (const [key, stack] of Object.entries(
     object(type.families, 'type.families'),
@@ -509,7 +554,7 @@ function parseType(value: unknown): Pick<DesignTokens, 'families' | 'groups'> {
       ),
     };
   });
-  return { families, groups };
+  return { fonts, families, groups };
 }
 
 /** Follow an alias chain to its literal for one theme; `themed` is true when any link is declared per theme. */

@@ -1,5 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import * as sass from 'sass';
 import {
   aliasTarget,
@@ -176,6 +182,22 @@ export function renderTailwindCss(tokens: DesignTokens): string {
   return `${[CSS_HEADER, '@import "./tokens.css";', block('@theme', theme), block('@theme inline', inline)].join('\n\n')}\n`;
 }
 
+/** One @font-face per font file; the url is relative to dist/design/tokens.css, where the build copies design/fonts. */
+export function renderFontFaces(tokens: DesignTokens): string {
+  return tokens.fonts
+    .map(
+      (font) =>
+        `\n${block('@font-face', [
+          `font-family: '${font.family}';`,
+          `font-style: ${font.style};`,
+          `font-weight: ${font.weight};`,
+          'font-display: swap;',
+          `src: url('./fonts/${font.file}') format('woff2');`,
+        ])}\n`,
+    )
+    .join('');
+}
+
 const comment = (usage: string): string =>
   usage.replace(/\s+/g, ' ').replace(/\*\//g, '* /');
 
@@ -264,19 +286,32 @@ export function renderPreviewModule(
 }
 
 /**
- * Parse design/tokens.json and write every output. Renders everything before
- * writing anything, so a failure leaves no partial output; rewrites a file only
- * when its content changed.
+ * Parse design/tokens.json and write every output, with design/fonts (the font
+ * files and their licence) copied to dist/design/fonts. Renders everything
+ * before writing anything, so a failure leaves no partial output; rewrites a
+ * file only when its content changed.
  */
 export function writeDesign(packageDir: string): void {
   const tokens = loadDesignTokens(packageDir);
   const dist = join(packageDir, 'dist', 'design');
+  const fonts = join(packageDir, 'design', 'fonts');
+  const fontFiles = existsSync(fonts) ? readdirSync(fonts) : [];
+  tokens.fonts.forEach((font, i) => {
+    if (!fontFiles.includes(font.file))
+      throw new DesignTokenError(
+        `type.fonts[${i}].file`,
+        `design/fonts/${font.file} does not exist`,
+      );
+  });
   const base = readFileSync(
     join(packageDir, 'src', 'design', 'base.css'),
     'utf8',
   );
-  const outputs: ReadonlyArray<readonly [string, string]> = [
-    [join(dist, 'tokens.css'), renderTokensCss(tokens)],
+  const outputs: ReadonlyArray<readonly [string, string | Buffer]> = [
+    [
+      join(dist, 'tokens.css'),
+      renderTokensCss(tokens) + renderFontFaces(tokens),
+    ],
     [join(dist, 'tailwind.css'), renderTailwindCss(tokens)],
     [join(dist, 'base.css'), base],
     [join(packageDir, 'src', 'design', 'index.ts'), renderConstants(tokens)],
@@ -284,10 +319,15 @@ export function writeDesign(packageDir: string): void {
       join(packageDir, 'src', 'design', 'preview-css.ts'),
       renderPreviewModule(tokens, base, compilePreviewComponents(packageDir)),
     ],
+    ...fontFiles.map((name): readonly [string, Buffer] => [
+      join(dist, 'fonts', name),
+      readFileSync(join(fonts, name)),
+    ]),
   ];
-  mkdirSync(dist, { recursive: true });
   for (const [file, content] of outputs) {
-    if (!existsSync(file) || readFileSync(file, 'utf8') !== content)
-      writeFileSync(file, content);
+    if (existsSync(file) && readFileSync(file).equals(Buffer.from(content)))
+      continue;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
   }
 }

@@ -12,6 +12,13 @@
     border-radius: var(--radius-lg);
   }
 
+  // A screen on a post page: the visualisation frame, dark in both themes.
+  .elb-browser--post {
+    border-color: var(--viz-border);
+    border-radius: var(--radius-xl);
+    background: var(--viz-bg);
+  }
+
   // The bar is the container, so the root keeps its size from the caller.
   .elb-browser__bar {
     container: elb-browser-bar / inline-size;

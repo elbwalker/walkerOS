@@ -5,11 +5,13 @@ import { bootDemo } from './boot';
 import { ShopSitePage } from './pages';
 import { WALKER_JS_URL, currentElb, installElbQueue } from './walkerjs';
 
-// A page that shows what the boot hands it: the persona, a tagged user
-// element and a persona switch.
+// A page that shows what the boot hands it: the persona, the auth, the
+// address it rendered at, a tagged user element and a persona switch.
 const TestPage = ({ controls }: DemoPageProps) => (
   <div data-elbuser={`id:${controls.persona}`}>
     <p>Persona: {controls.persona}</p>
+    <p>Auth: {controls.auth ?? 'none'}</p>
+    <p>Rendered at: {window.location.search}</p>
     <button type="button" onClick={() => controls.onPersonaSwitch('sam')}>
       Sam
     </button>
@@ -93,7 +95,7 @@ test('a script error shows that walkerOS did not load', async () => {
   );
 });
 
-test('a persona switch navigates to its ?user=', async () => {
+test('a persona switch navigates to its ?user= and its auth', async () => {
   const searches: string[] = [];
   const root = newRoot();
   await act(async () =>
@@ -104,7 +106,22 @@ test('a persona switch navigates to its ?user=', async () => {
 
   act(() => within(root).getByRole('button', { name: 'Sam' }).click());
 
-  expect(searches).toStrictEqual(['?user=sam']);
+  expect(searches).toStrictEqual(['?user=sam&auth=login']);
+});
+
+test('boot hands the auth to the page once and drops it from the address before the first render', async () => {
+  window.history.replaceState(null, '', '/shop/?user=lisa&auth=login');
+  const first = newRoot();
+  await act(async () => bootDemo(TestPage, first, () => {}));
+
+  expect(within(first).getByText('Auth: login')).toBeTruthy();
+  expect(within(first).getByText('Rendered at: ?user=lisa')).toBeTruthy();
+  expect(window.location.search).toBe('?user=lisa');
+
+  // A reload of the cleaned address, or a copied link, logs in no second time.
+  const reloaded = newRoot();
+  await act(async () => bootDemo(TestPage, reloaded, () => {}));
+  expect(within(reloaded).getByText('Auth: none')).toBeTruthy();
 });
 
 test('before walker.js runs, calls queue in elbLayer; a remembered consent is queued again', async () => {
@@ -112,8 +129,8 @@ test('before walker.js runs, calls queue in elbLayer; a remembered consent is qu
   await act(async () => bootDemo(TestPage, newRoot(), () => {}));
 
   expect(window.elbLayer).toStrictEqual([
-    ['walker consent', { functional: true, marketing: false }],
-    ['walker user', { device: undefined }],
+    ['walker user', { device: undefined, session: undefined }],
+    ['walker consent', { functional: false, marketing: false }],
   ]);
   // Queued, not delivered: the consent bar shows no "Not sent".
   await expect(currentElb(window)?.('walker run')).resolves.toStrictEqual({

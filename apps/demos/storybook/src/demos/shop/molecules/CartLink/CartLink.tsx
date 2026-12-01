@@ -9,11 +9,12 @@ export interface CartLinkProps {
   cartValue: number;
 }
 
-// The link holds the value of the global it carries.
+// The link holds the value of the global it carries and leads to the cart.
 export const CartLink = ({ cartValue }: CartLinkProps) => {
   const t = useText();
   return (
     <Link
+      href="#cart"
       {...createTrackingProps({ globals: { cart_value: cartValue } })}
       className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-ui"
     >

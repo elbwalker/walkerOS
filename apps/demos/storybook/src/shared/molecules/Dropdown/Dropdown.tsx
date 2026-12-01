@@ -4,7 +4,24 @@ import { Icon, type IconName } from '../../atoms/Icon';
 export interface DropdownOption<T extends string> {
   value: T;
   label: string;
+  /** Options next to each other with the same group sit under its label. */
+  group?: string;
 }
+
+interface DropdownSection<T extends string> {
+  group?: string;
+  options: DropdownOption<T>[];
+}
+
+const sectionsOf = <T extends string>(
+  options: readonly DropdownOption<T>[],
+): DropdownSection<T>[] =>
+  options.reduce<DropdownSection<T>[]>((sections, option) => {
+    const last = sections.at(-1);
+    if (last && last.group === option.group) last.options.push(option);
+    else sections.push({ group: option.group, options: [option] });
+    return sections;
+  }, []);
 
 export interface DropdownProps<T extends string> {
   value: T;
@@ -24,9 +41,10 @@ const menuItems = (menu: HTMLElement | null): HTMLElement[] =>
 
 /**
  * A compact dropdown: a button with the current option and a chevron, and
- * below it a menu of every option with the current one checked. A choice, an
- * Escape or a press outside closes it; arrow keys, Home and End move through
- * the open menu. Labels show as given: the caller translates them, or not.
+ * below it a menu of every option with the current one checked, grouped under
+ * their group labels. A choice, an Escape or a press outside closes it; arrow
+ * keys, Home and End move through the open menu's options. Labels show as
+ * given: the caller translates them, or not.
  */
 export function Dropdown<T extends string>({
   value,
@@ -137,24 +155,39 @@ export function Dropdown<T extends string>({
           onKeyDown={onMenuKeyDown}
           className="absolute top-full right-0 z-(--z-dropdown) mt-1 min-w-full rounded-md border border-border-strong bg-surface py-1"
         >
-          {options.map((option) => {
-            const checked = option.value === value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={checked}
-                tabIndex={-1}
-                onClick={() => choose(option.value)}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ui whitespace-nowrap text-fg hover:bg-surface-2 focus-visible:bg-surface-2"
-              >
-                <Icon
-                  name="check"
-                  className={`size-4 ${checked ? 'text-fg' : 'invisible'}`}
-                />
-                {option.label}
-              </button>
+          {sectionsOf(options).map(({ group, options: items }) => {
+            const buttons = items.map((option) => {
+              const checked = option.value === value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={checked}
+                  tabIndex={-1}
+                  onClick={() => choose(option.value)}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ui whitespace-nowrap text-fg hover:bg-surface-2 focus-visible:bg-surface-2"
+                >
+                  <Icon
+                    name="check"
+                    className={`size-4 ${checked ? 'text-fg' : 'invisible'}`}
+                  />
+                  {option.label}
+                </button>
+              );
+            });
+            return group ? (
+              <div key={group} role="group" aria-label={group}>
+                <div
+                  aria-hidden="true"
+                  className="border-t border-border px-3 pt-2 pb-1 text-small text-fg-3"
+                >
+                  {group}
+                </div>
+                {buttons}
+              </div>
+            ) : (
+              buttons
             );
           })}
         </div>

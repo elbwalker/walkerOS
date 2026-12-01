@@ -5,6 +5,7 @@ export * from './atoms/ProductImage';
 export * from './molecules/Breadcrumb';
 export * from './molecules/CartLineItem';
 export * from './molecules/CartLink';
+export * from './molecules/ChoiceGroup';
 export * from './molecules/OrderItem';
 export * from './molecules/ProductCard';
 export * from './molecules/ProductFacts';
@@ -12,6 +13,7 @@ export * from './molecules/PromotionCard';
 export * from './molecules/SummaryRow';
 
 // Organisms
+export * from './organisms/Cart';
 export * from './organisms/Checkout';
 export * from './organisms/OrderComplete';
 export * from './organisms/ProductDetail';

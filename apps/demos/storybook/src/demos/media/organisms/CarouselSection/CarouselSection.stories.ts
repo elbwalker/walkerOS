@@ -43,6 +43,7 @@ const sampleItems = [
 export const RecommendedForYou: Story = {
   args: {
     title: 'Recommended for You',
+    contentType: 'series',
     items: sampleItems,
   },
 };
@@ -50,6 +51,7 @@ export const RecommendedForYou: Story = {
 export const TopSeries: Story = {
   args: {
     title: 'Our Top Series',
+    contentType: 'series',
     items: sampleItems.slice(0, 4),
   },
 };

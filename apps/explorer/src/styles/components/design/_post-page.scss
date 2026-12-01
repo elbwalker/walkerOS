@@ -1,0 +1,136 @@
+// PostPage (@walkeros/explorer/design/components): one page of a document post
+// or a carousel. Its offsets are the page's layout, in the px of a 1080 wide
+// page; what the caller places paints in DOM order under the header, the foot
+// and the next pill.
+@layer components {
+  .elb-post {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+  }
+
+  .elb-post__glow {
+    position: absolute;
+    left: -240px;
+    right: -240px;
+    height: 1100px;
+    background: radial-gradient(
+      ellipse at 50% 45%,
+      var(--glow),
+      transparent 62%
+    );
+    pointer-events: none;
+  }
+
+  .elb-post__glow--high {
+    top: -120px;
+  }
+
+  .elb-post__glow--middle {
+    top: 120px;
+  }
+
+  .elb-post__glow--low {
+    left: -200px;
+    right: -200px;
+    top: 520px;
+    background: radial-gradient(
+      ellipse at 50% 30%,
+      var(--glow),
+      transparent 60%
+    );
+  }
+
+  .elb-post__header {
+    position: absolute;
+    left: 72px;
+    right: 72px;
+    top: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .elb-post__logo {
+    display: flex;
+
+    > svg,
+    > img {
+      display: block;
+      width: auto;
+      height: 34px;
+    }
+  }
+
+  .elb-post__progress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-5);
+    margin-left: auto;
+  }
+
+  .elb-post__segments {
+    display: flex;
+    gap: 6px;
+  }
+
+  .elb-post__segment {
+    width: 40px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--border);
+  }
+
+  .elb-post__segment--done {
+    background: var(--primary);
+  }
+
+  .elb-post__counter {
+    color: var(--fg-3);
+    font-family: var(--font-mono);
+    font-size: calc(var(--type-code-step-size) * 20 / 13);
+    line-height: var(--type-code-step-line-height);
+  }
+
+  .elb-post__footer {
+    position: absolute;
+    left: 72px;
+    right: 72px;
+    bottom: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--fg-3);
+    font-family: var(--type-body-family);
+    font-size: calc(var(--type-body-size) * 22 / 16);
+    line-height: var(--type-body-line-height);
+  }
+
+  .elb-post__url {
+    color: var(--link);
+    font-family: var(--font-mono);
+    font-size: calc(var(--type-code-step-size) * 22 / 13);
+  }
+
+  .elb-post__next {
+    position: absolute;
+    right: 72px;
+    bottom: 56px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 14px 24px;
+    border-radius: var(--radius-full);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-family: var(--type-title-plan-family);
+    font-size: var(--type-title-plan-size);
+    line-height: var(--type-title-plan-line-height);
+    font-weight: var(--type-title-plan-weight);
+  }
+}

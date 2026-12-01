@@ -11,15 +11,21 @@ export interface Labelled {
   label: string;
 }
 
+/** A choice shown with a hint, such as a delivery method and its days. */
+export interface Choice extends Labelled {
+  hint?: string;
+}
+
 export interface Product {
+  id: string;
   name: string;
   price: number;
-  id?: string;
   flag?: Labelled;
   imageAlt?: string;
 }
 
 export interface CartItem {
+  id: string;
   name: string;
   color: Labelled;
   size: Labelled;
@@ -47,45 +53,56 @@ export const navLinks: NavLink[] = [
 /** The cart's value in the header, sent as the `cart_value` global. */
 export const cartValue = 249;
 
-/** A call to action: its label and the action its click fires. */
-export interface CallToAction {
-  label: string;
-  action: string;
-}
+/** The shop's one currency. */
+export const shopCurrency = 'EUR';
 
+// Both calls to action send `promotion click` with the promotion's data.
 export interface PromotionContent {
+  id: string;
   name: string;
+  slot: string;
   text: string;
   category: string;
-  primaryCta: CallToAction;
-  secondaryCta: CallToAction;
+  primaryCta: string;
+  secondaryCta: string;
 }
 
+// Id and slot as in getEvent('promotion visible'), the same promotion.
 export const promotion: PromotionContent = {
+  id: 'promo_autumn26',
   name: 'Setting up tracking easily',
+  slot: 'hero',
   text: 'Open your console to see how we measure.',
   category: 'analytics',
-  primaryCta: { label: 'Get started', action: 'start' },
-  secondaryCta: { label: 'Learn more', action: 'more' },
+  primaryCta: 'Get started',
+  secondaryCta: 'Learn more',
 };
 
 const recommendationAlt =
   'Front of zip tote bag with white canvas, black canvas straps and handle, and black zipper pulls.';
 
+// Ids are never all digits: a tag value of digits arrives as a number.
 export const recommendations: Product[] = [
   {
+    id: 'rcksnck',
     name: 'Everyday Ruck Snack',
     price: 210,
     imageAlt: recommendationAlt,
   },
-  { name: 'Party pants', price: 217, imageAlt: recommendationAlt },
   {
+    id: 'prtypnts',
+    name: 'Party pants',
+    price: 217,
+    imageAlt: recommendationAlt,
+  },
+  {
+    id: 'cc',
     name: 'Cool Cap',
     price: 39,
     flag: { value: 'schnapper', label: 'Schnapper' },
     imageAlt: recommendationAlt,
   },
-  { name: 'Hoodie', price: 59, imageAlt: recommendationAlt },
+  { id: 'hdy', name: 'Hoodie', price: 59, imageAlt: recommendationAlt },
 ];
 
 export const demoCatalog: Array<{ name: string; price: number }> = [
@@ -153,6 +170,7 @@ export const checkoutFields = {
 // The cart: 210 + 39 makes the header's cart value of 249.
 export const cartItems: CartItem[] = [
   {
+    id: 'rcksnck',
     name: 'Everyday Ruck Snack',
     color: { value: 'black', label: 'Black' },
     size: { value: 'large', label: 'Large' },
@@ -161,6 +179,7 @@ export const cartItems: CartItem[] = [
     imageAlt: "Front of men's Everyday Ruck Snack in black.",
   },
   {
+    id: 'cc',
     name: 'Cool Cap',
     color: { value: 'green', label: 'Green' },
     size: { value: 'onesize', label: 'One-Size' },
@@ -170,17 +189,38 @@ export const cartItems: CartItem[] = [
   },
 ];
 
+// Prices include 19 percent VAT, as in getEvent(): the tax is part of the
+// subtotal, so the total is subtotal and shipping.
 export const checkoutSummary: SummaryLine[] = [
   { label: 'Subtotal', property: 'value', amount: 249, currency: 'EUR' },
   { label: 'Shipping', property: 'shipping', amount: 5, currency: 'EUR' },
-  { label: 'Taxes', property: 'tax', amount: 5.52, currency: 'EUR' },
+  {
+    label: 'Including 19% VAT',
+    property: 'tax',
+    amount: 39.76,
+    currency: 'EUR',
+  },
   {
     label: 'Total',
     property: 'total',
-    amount: 259.52,
+    amount: 254,
     currency: 'EUR',
     emphasis: true,
   },
+];
+
+/** The cart's subtotal, the value of `cart view`. */
+export const cartSummary: SummaryLine[] = checkoutSummary.slice(0, 1);
+
+export const deliveryOptions: Choice[] = [
+  { value: 'standard', label: 'Standard', hint: '4 to 10 business days' },
+  { value: 'express', label: 'Express', hint: '2 to 5 business days' },
+];
+
+export const paymentOptions: Choice[] = [
+  { value: 'card', label: 'Card' },
+  { value: 'paypal', label: 'PayPal' },
+  { value: 'invoice', label: 'Invoice' },
 ];
 
 // The completed order is the cart, checked out.
@@ -206,8 +246,8 @@ export const order: OrderContent = {
   summary: [
     { label: 'Subtotal', property: 'value', amount: 249, currency: 'EUR' },
     { label: 'Shipping', property: 'shipping', amount: 5 },
-    { label: 'Taxes', property: 'tax', amount: 5.52 },
-    { label: 'Total', property: 'total', amount: 259.52, emphasis: true },
+    { label: 'Including 19% VAT', property: 'tax', amount: 39.76 },
+    { label: 'Total', property: 'total', amount: 254, emphasis: true },
   ],
   address: {
     lines: ['elbwalker GmbH', 'Gerhofstraße 1-3'],

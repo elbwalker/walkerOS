@@ -6,12 +6,17 @@ import { Input } from '../../../../shared/atoms/Input';
 import { Select } from '../../../../shared/atoms/Select';
 import { useText } from '../../../../shared/language';
 import { CartLineItem } from '../../molecules/CartLineItem';
+import { ChoiceGroup } from '../../molecules/ChoiceGroup';
 import { FormField } from '../../../../shared/molecules/FormField';
 import { SummaryRow } from '../../molecules/SummaryRow';
 import {
   cartItems,
+  cartValue,
   checkoutFields,
   checkoutSummary,
+  deliveryOptions,
+  paymentOptions,
+  shopCurrency,
   type CartItem,
   type SummaryLine,
 } from '../../data';
@@ -22,6 +27,7 @@ export interface CheckoutProps {
   summary?: SummaryLine[];
   countries?: string[];
   onRemove?: (item: CartItem) => void;
+  /** Called on Confirm order, once a delivery and a payment are picked. */
   onConfirm?: () => void;
   dataElb?: DataElb;
 }
@@ -53,10 +59,6 @@ const regionFields: AddressField[] = [
   { label: 'Phone', name: 'phone', autoComplete: 'tel', wide: true },
 ];
 
-// The demo form sends nothing: a submit (Enter in a field) stays on the page.
-const preventSubmit = (event: FormEvent<HTMLFormElement>) =>
-  event.preventDefault();
-
 const renderField = ({ label, name, autoComplete, wide }: AddressField) => (
   <FormField key={name} label={label} className={wide ? 'sm:col-span-2' : ''}>
     {(id) => <Input id={id} name={name} autoComplete={autoComplete} />}
@@ -75,6 +77,14 @@ export const Checkout = ({
   const trackingProps = createTrackingProps(
     assign({ context: { shopping: 'checkout' } }, dataElb),
   );
+  // The demo form sends nothing: Confirm stays on the page and shows the
+  // order. The browser holds it back until both required choices are picked.
+  const confirm = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onConfirm?.();
+  };
+  const scope = (step: number) =>
+    `step:${step};value:${cartValue};currency:${shopCurrency}`;
 
   return (
     <section
@@ -83,12 +93,7 @@ export const Checkout = ({
     >
       <h2 className="sr-only">{t('Checkout')}</h2>
       <form
-        {...createTrackingProps({
-          entity: 'checkout',
-          trigger: 'visible',
-          action: 'start',
-        })}
-        onSubmit={preventSubmit}
+        onSubmit={confirm}
         className="grid gap-10 lg:grid-cols-2 lg:gap-x-12"
       >
         <div>
@@ -127,18 +132,45 @@ export const Checkout = ({
               {regionFields.map(renderField)}
             </div>
           </div>
+          <div className="mt-10 border-t border-border pt-10">
+            <ChoiceGroup
+              legend="Delivery method"
+              name="delivery"
+              options={deliveryOptions}
+              action="shipping"
+              scope={scope(2)}
+            />
+          </div>
+          <div className="mt-10 border-t border-border pt-10">
+            <ChoiceGroup
+              legend="Payment"
+              name="payment"
+              options={paymentOptions}
+              action="payment"
+              scope={scope(3)}
+            />
+          </div>
         </div>
 
         <div>
           <Heading level={2} variant="title-item">
             {t('Order summary')}
           </Heading>
-          <div className="mt-4 rounded-lg border border-border bg-surface">
+          {/* The checkout starts here, apart from the choices, so their
+              methods never land on `checkout start`. */}
+          <div
+            {...createTrackingProps({
+              entity: 'checkout',
+              trigger: 'impression',
+              action: 'start',
+            })}
+            className="mt-4 rounded-lg border border-border bg-surface"
+          >
             <h3 className="sr-only">{t('Items in your cart')}</h3>
             <ul className="divide-y divide-border">
               {items.map((item) => (
                 <CartLineItem
-                  key={item.name}
+                  key={item.id}
                   item={item}
                   onRemove={onRemove && (() => onRemove(item))}
                 />
@@ -150,15 +182,7 @@ export const Checkout = ({
               ))}
             </dl>
             <div className="border-t border-border px-4 py-6 sm:px-6">
-              <Button
-                variant="primary"
-                className="w-full"
-                onClick={onConfirm}
-                {...createTrackingProps({
-                  trigger: 'click',
-                  action: 'confirm',
-                })}
-              >
+              <Button variant="primary" type="submit" className="w-full">
                 {t('Confirm order')}
               </Button>
             </div>

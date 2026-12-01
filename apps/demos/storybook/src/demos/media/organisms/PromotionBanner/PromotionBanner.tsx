@@ -2,21 +2,25 @@ import { BannerText } from '../../molecules/BannerText';
 import { TaggedButton } from '../../molecules/TaggedButton';
 import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 import { assign } from '@walkeros/core';
+import { kidsPromotion, type PromotionTags } from '../../data';
 
 export interface PromotionBannerProps {
   headline: string;
   subtitle: string;
   buttonText: string;
   backgroundGradient?: string;
+  promotion?: PromotionTags;
   onButtonClick?: () => void;
   dataElb?: DataElb;
 }
 
+/** A banner promotion: seen once per page load, clicked through its button. */
 export const PromotionBanner = ({
   headline,
   subtitle,
   buttonText,
   backgroundGradient = 'from-surface-2 to-surface',
+  promotion = kidsPromotion,
   onButtonClick,
   dataElb,
 }: PromotionBannerProps) => {
@@ -24,8 +28,9 @@ export const PromotionBanner = ({
     assign(
       {
         entity: 'promotion',
-        trigger: 'visible',
-        data: { type: 'promo' },
+        trigger: 'impression',
+        action: 'visible',
+        data: { ...promotion },
       },
       dataElb,
     ),
@@ -47,10 +52,7 @@ export const PromotionBanner = ({
             label={buttonText}
             primary={true}
             onClick={onButtonClick}
-            dataElb={{
-              action: 'click',
-              data: { type: 'button' },
-            }}
+            dataElb={{ action: 'click' }}
           />
         </div>
       </div>

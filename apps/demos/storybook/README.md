@@ -114,26 +114,30 @@ src/
   shared/      the kit, stories under Shared/*
     atoms/       Badge, Button, Heading, Icon, Image, Input, Link, Price,
                  Select, StarRating, Text
-    molecules/   ConsentControls, Dropdown, FormField, LanguageToggle,
-                 NavLinks, SocialLinks, StatusMessage, UserSwitch
-    organisms/   ConsentBar, Footer, Header
-    templates/   OnePager: header, sections, footer, pinned consent bar
+    molecules/   Dropdown, FormField, LanguageToggle, NavLinks, SearchForm,
+                 SocialLinks, StatusMessage, UserSwitch
+    organisms/   Footer (with the newsletter form), Header (with the search)
+    templates/   OnePager: header, sections, footer
+    consent/     ConsentBanner, the demo's consent tool beside every page
     language/    elbish(), toEnglish() and the text function useText()
     personas.ts  the demo users
-    consent.ts   useDemoConsent(), the demo CMP behind the consent bar
     controls.ts  DemoControls, what a page needs from whoever runs it
+    extras.ts    the events every page sends beyond its contract, with why
   demos/
     shop/      the static tagging demo as a shop (stories under Shop/*)
     media/     a streaming site (stories under Media/*)
 ```
 
-- **Shop** (`src/demos/shop`): the [static tagging demo](../tagging/) rebuilt as
-  components. Promotion, recommendations (with `data-elbobserve` and "Add
-  product"), product detail, checkout and order complete carry the same tags as
-  the static page. `Shop/Pages/Shop` shows the whole page.
-- **Media** (`src/demos/media`): a streaming site with a hero banner, content
-  carousels, a promotion banner and "Add row". `Media/Pages/Media` shows the
+- **Shop** (`src/demos/shop`): a shop as one page in the order of a funnel:
+  promotion, recommendations (with `data-elbobserve` and "Add product"), product
+  detail, cart, checkout (delivery and payment choices) and the order, which
+  shows once "Confirm order" is pressed and offers "Cancel order". It sends
+  every event of the base and ecommerce contracts. `Shop/Pages/Shop` shows the
   whole page.
+- **Media** (`src/demos/media`): a streaming site with a hero promotion, content
+  carousels, a Kids promotion, "Add row" (untagged, ground for live tagging) and
+  a Watch section with a video player and Share. It sends every event of the
+  base and publisher contracts. `Media/Pages/Media` shows the whole page.
 
 Every story carries `shop`, `media` or both in its `tags`, so the sidebar's tag
 filter shows one demo. [story.md](./story.md) lists every component.
@@ -145,30 +149,46 @@ filter shows one demo. [story.md](./story.md) lists every component.
    `createTrackingProps`.
 2. Build the page from the kit: `OnePager` with the shared `Header` (your
    `links`, `<HeaderControls controls={controls} />`, your `extras`), your
-   sections (each in a container with the id its anchor points at), the shared
-   `Footer` and `<ConsentBar {...controls.consent} />`. The page takes
-   `DemoPageProps` and wraps itself in
-   `<LanguageProvider language={controls.language}>`.
+   sections (each in a container with the id its anchor points at) and the
+   shared `Footer`. The page takes `DemoPageProps` and wraps itself in
+   `<LanguageProvider language={controls.language}>`. It renders no consent:
+   whoever runs it (the site boot, `StoryPage` in stories) puts the
+   `ConsentBanner` beside it.
 3. Show every visible string through `const t = useText()`: copy, labels, `alt`,
    `aria-label`. Tag values use the untranslated data.
-4. Add a page story that renders the page with `useStoryControls()`, tag every
-   story with the demo's name, and add a tag parity and a language test like
-   `src/demos/shop/parity.test.tsx` and `language.test.tsx`.
+4. Add a page story that renders `<StoryPage Page={YourPage} />`, tag every
+   story with the demo's name, and add a language test like
+   `src/demos/shop/language.test.tsx`.
+5. Add `src/demos/<industry>/extras.ts` (`{ ...kitExtras }` plus any event the
+   page sends beyond its contract, each with why) and a row in
+   `src/site/contract.test.tsx` with the page's contract. The test boots the
+   page as the site does, runs walkerOS's browser and session sources against
+   it, resolves every tag and fails on a contract event the page never sends, on
+   an invalid one, on a plan event that repeats while scrolling, and on an extra
+   the page does not declare.
 
 ### Demo Users
 
-The header's `UserSwitch` picks one of three demo users. Its root tags the user
-as `data-elbuser`, which the browser source reads before the page view:
+The header's `UserSwitch` picks a demo user: "Log in as" Lisa Loyal or Sam
+Sales, "Sign up as" Nina New, or Anonymous. Its root tags the user as
+`data-elbuser`, which the browser source reads before the page view:
 
-| Persona    | `?user=` | `data-elbuser`                                     |
-| ---------- | -------- | -------------------------------------------------- |
-| Anonymous  | none     | no attribute                                       |
-| Lisa Loyal | `lisa`   | `id:lisa-loyal;email:lisa@example.com;segment:vip` |
-| Sam Sales  | `sam`    | `id:sam-sales;email:sam@example.com`               |
+| Persona    | `?user=` | Switch  | `data-elbuser`                                     |
+| ---------- | -------- | ------- | -------------------------------------------------- |
+| Anonymous  | none     | none    | no attribute                                       |
+| Lisa Loyal | `lisa`   | log in  | `id:lisa-loyal;email:lisa@example.com;segment:vip` |
+| Sam Sales  | `sam`    | log in  | `id:sam-sales;email:sam@example.com`               |
+| Nina New   | `nina`   | sign up | `id:nina-new;email:nina@example.com`               |
 
-Sam has no `segment` key on purpose: written as `segment:undefined` it would
-arrive as the string "undefined". In a story the switch only re-renders; the
-demo site reloads the page with `?user=`.
+Sam and Nina have no `segment` key on purpose: written as `segment:undefined` it
+would arrive as the string "undefined". On the demo site a switch reloads the
+page with `?user=<key>&auth=login` or `&auth=signup`; the boot reads `auth` once
+and drops it from the address before the first render, and on that one load the
+switch's root also carries `data-elb="user"`, `data-elbaction="load:login"` (or
+`load:signup`) and `data-elb-user="method:password"`, so the page sends
+`user login` or `user signup` as a real site does after a login. A reload or a
+copied link sends neither again. In a story the switch only re-renders and sends
+nothing.
 
 ### English and Elbish
 
@@ -184,17 +204,29 @@ went wrong always read.
 
 ### Consent
 
-The shared consent bar is on every page. Accept sends
-`walker user { device: <id> }` with a short random device id (made once, reused
-after) and `walker consent { functional: true, marketing: true }`. Deny sends
-`walker consent { functional: true, marketing: false }` and
-`walker user { device: undefined }`. Reset forgets the choice and sends nothing.
+`src/shared/consent/` is the demo's one consent tool, `ConsentBanner`: the only
+code that sends `walker consent` or knows the choice. Whoever runs a page
+renders it beside the page, as a CMP script sits beside a real site: the site
+boot and `StoryPage`. No page, component or tag reads consent; anything
+consent-dependent is gated by walkerOS itself.
+
+Accept sends `walker user { device: <id> }` with a short random device id (made
+once, reused until a Decline) and
+`walker consent { functional: true, marketing: true }`. Decline sends
+`walker user { device: undefined, session: undefined }` first, so no later event
+carries an id of the storage session, then
+`walker consent { functional: false, marketing: false }`, and deletes the
+session source's `elbDeviceId` and `elbSessionId` and its own `demoDeviceId`
+from `localStorage`, as a consent tool deletes its cookies on revoke; the
+session source then keeps its session in the window and writes nothing, and a
+later Accept gets a new device id. Reset forgets the choice and sends nothing.
 Consent never sets `user.id`: the demo user owns it. A choice replaced while its
 first command is on the way sends no second command. A command that does not
-reach walkerOS shows as a notice in the bar. In stories the choice lives in
+reach walkerOS shows as a notice in the banner. In stories the choice lives in
 story state; with `persist` (the demo site) the choice and the device id are
 kept in `localStorage` (`consentState`, `demoDeviceId`) and applied again on
-load, as a CMP does.
+load. The banner is sticky at the bottom and rests below the footer at the end
+of the page, so no page needs room for it.
 
 ## Demo Site
 
@@ -215,13 +247,15 @@ Storybook stays at `storybook.walkeros.io` (`storybook.yml`).
 - It defines the `elb` queue of the static tagging demo first, so consent and
   user commands made before walker.js runs wait in `window.elbLayer`.
 - It reads the demo user from `?user=`; switching the user reloads the page with
-  the new `?user=`. The language is page state and switches live.
+  the new `?user=` and `auth=`, which it drops before the first render. The
+  language is page state and switches live.
 - It loads walker.js (`src/site/walkerjs.ts`, the managed bundle of the app flow
   "Tagging demo") after the first render, so `data-elbuser` and every tagged
   element are in the DOM when it runs.
 - If walker.js does not load, the page says "walkerOS didn't load: this page
   sends no events."
-- The consent bar remembers its choice in `localStorage`.
+- It renders the consent banner beside the page; the banner remembers its choice
+  in `localStorage`.
 
 A new demo is one more entry: `<demo>/index.html`, `src/site/<demo>.tsx` calling
 `bootDemo(<Demo>Page, pageRoot(document))`, one line in `vite.config.ts` and one
@@ -258,7 +292,7 @@ npm run build-storybook  # Build static version
 npm run dev              # Start the demo pages (/shop/, /media/)
 npm run build            # Build the demo pages into dist/
 npm run preview          # Serve dist/
-npm test                 # Tag parity, language, personas, consent and boot tests
+npm test                 # Contract, language, personas, consent, boot and component tests
 ```
 
 ## Deploy

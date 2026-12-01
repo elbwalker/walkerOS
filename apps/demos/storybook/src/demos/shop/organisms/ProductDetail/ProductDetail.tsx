@@ -49,7 +49,7 @@ export const ProductDetail = ({
       <div
         {...createTrackingProps({
           entity: 'product',
-          trigger: 'visible',
+          trigger: 'impression',
           action: 'view',
           data: { id },
         })}

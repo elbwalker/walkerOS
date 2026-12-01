@@ -46,6 +46,12 @@
     }
   }
 
+  .elb-btn--lg {
+    gap: var(--space-3);
+    padding: 22px 36px;
+    font-size: calc(var(--type-body-size) * 28 / 16);
+  }
+
   .elb-btn--block {
     width: 100%;
   }

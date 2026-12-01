@@ -2,6 +2,7 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { CardGrid } from '../CardGrid';
 import { Cluster } from '../Cluster';
+import { PostPage } from '../PostPage';
 import { Section } from '../Section';
 import { Split } from '../Split';
 
@@ -77,5 +78,31 @@ describe('Cluster', () => {
     expect(root?.getAttribute('class')).toBe(
       'elb-cluster elb-cluster--center elb-cluster--separated',
     );
+  });
+});
+
+describe('PostPage', () => {
+  it('shows the progress up to its page and the counter, two digits each', () => {
+    const { container, getByLabelText } = render(
+      <PostPage page={2} pages={5} />,
+    );
+    expect(container.querySelectorAll('.elb-post__segment')).toHaveLength(5);
+    expect(container.querySelectorAll('.elb-post__segment--done')).toHaveLength(
+      2,
+    );
+    expect(getByLabelText('Page 2 of 5').textContent).toBe('02/05');
+  });
+
+  it('shows the foot with the address without its scheme, and the next pill', () => {
+    const { getByText } = render(
+      <PostPage
+        footer="Collect · Shape"
+        url="https://example.com"
+        next="Swipe"
+      />,
+    );
+    expect(getByText('Collect · Shape')).toBeTruthy();
+    expect(getByText('example.com')).toBeTruthy();
+    expect(getByText('Swipe')).toBeTruthy();
   });
 });

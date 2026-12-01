@@ -15,6 +15,7 @@ export const HeaderControls = ({ controls }: HeaderControlsProps) => (
     />
     <UserSwitch
       persona={controls.persona}
+      auth={controls.auth}
       onSwitch={controls.onPersonaSwitch}
     />
   </>

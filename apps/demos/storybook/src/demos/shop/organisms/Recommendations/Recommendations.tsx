@@ -5,6 +5,7 @@ import { Heading } from '../../../../shared/atoms/Heading';
 import { useText } from '../../../../shared/language';
 import { ProductCard } from '../../molecules/ProductCard';
 import { recommendations, type Product } from '../../data';
+import { propertyProps } from '../../tagging';
 import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 
 export interface RecommendationsProps {
@@ -39,21 +40,25 @@ export const Recommendations = ({
       <Heading level={2} variant="title-plan">
         {t(title)}
       </Heading>
-      {/* data-elbobserve has no tagger method: it makes the walker register cards appended later. */}
+      {/* data-elbobserve has no tagger method: it makes the walker register
+          cards appended later. The list's name, the English title, is a
+          property of every card in it. */}
       <div
         data-elbobserve=""
         {...createTrackingProps({ context: { shopping: 'inspo' } })}
+        {...propertyProps('product', { list: title })}
         className="mt-8 grid grid-cols-1 gap-x-(--space-5) gap-y-12 sm:grid-cols-2 lg:grid-cols-4"
       >
-        {products.map((product) => {
+        {products.map((product, index) => {
           const card = (
             <ProductCard
               product={product}
+              position={index + 1}
               onAddToCart={onAddToCart && (() => onAddToCart(product))}
             />
           );
           return (
-            <Fragment key={product.id ?? product.name}>
+            <Fragment key={product.id}>
               {wrapProduct ? wrapProduct(card) : card}
             </Fragment>
           );

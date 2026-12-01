@@ -12,7 +12,9 @@ export interface PromotionCardProps extends PromotionContent {
 }
 
 export const PromotionCard = ({
+  id,
   name,
+  slot,
   text,
   category,
   primaryCta,
@@ -20,15 +22,16 @@ export const PromotionCard = ({
   dataElb,
 }: PromotionCardProps) => {
   // The name is tagged as `#innerText`: its event carries the shown text,
-  // English or Elbish.
+  // English or Elbish. `impression`: seen once per page load, however often
+  // the presenter scrolls past.
   const t = useText();
   const trackingProps = createTrackingProps(
     assign(
       {
         entity: 'promotion',
-        trigger: 'visible',
+        trigger: 'impression',
         action: 'visible',
-        data: { category },
+        data: { id, slot, category },
       },
       dataElb,
     ),
@@ -57,21 +60,15 @@ export const PromotionCard = ({
       <div className="relative mt-10 flex items-center justify-center gap-6">
         <Link
           variant="primary"
-          {...createTrackingProps({
-            trigger: 'click',
-            action: primaryCta.action,
-          })}
+          {...createTrackingProps({ trigger: 'click', action: 'click' })}
         >
-          {t(primaryCta.label)}
+          {t(primaryCta)}
         </Link>
         <Link
           variant="link"
-          {...createTrackingProps({
-            trigger: 'click',
-            action: secondaryCta.action,
-          })}
+          {...createTrackingProps({ trigger: 'click', action: 'click' })}
         >
-          {t(secondaryCta.label)} <span aria-hidden="true">→</span>
+          {t(secondaryCta)} <span aria-hidden="true">→</span>
         </Link>
       </div>
     </div>

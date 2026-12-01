@@ -5,30 +5,35 @@ import { Heading } from '../../../../shared/atoms/Heading';
 import { Price } from '../../../../shared/atoms/Price';
 import { useText } from '../../../../shared/language';
 import { ProductImage } from '../../atoms/ProductImage';
-import type { Product } from '../../data';
+import { shopCurrency, type Product } from '../../data';
 import { propertyProps } from '../../tagging';
 import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 
 export interface ProductCardProps {
   product: Product;
+  /** The card's place in its list, counted from 1. */
+  position?: number;
   onAddToCart?: () => void;
   dataElb?: DataElb;
 }
 
 export const ProductCard = ({
   product,
+  position,
   onAddToCart,
   dataElb,
 }: ProductCardProps) => {
   const { name, price, id, flag, imageAlt } = product;
   const t = useText();
+  // The card carries what no visible element shows: the id, its place and
+  // the one piece "Add to cart" adds. `impression`: seen once per page load.
   const trackingProps = createTrackingProps(
     assign(
       {
         entity: 'product',
-        action: 'impression',
-        // A product without a visible id element carries it on the card.
-        ...(id ? { data: { id } } : {}),
+        trigger: 'impression',
+        action: 'visible',
+        data: { id, quantity: 1, ...(position ? { position } : {}) },
       },
       dataElb,
     ),
@@ -61,7 +66,7 @@ export const ProductCard = ({
           amount={price}
           variant="body-lg"
           className="mt-1 font-semibold"
-          {...propertyProps('product', { price })}
+          {...propertyProps('product', { price, currency: shopCurrency })}
         />
       </div>
       <Button

@@ -1,24 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { ShopPage } from './ShopPage';
-import { useStoryControls } from '../../../../shared/stories/useStoryControls';
-import { useDemoProducts } from '../../useDemoProducts';
+import { StoryPage } from '../../../../shared/stories/StoryPage';
+import { ShopSitePage } from '../../../../site/pages';
 
-// The page with the static demo's behaviour: language, demo user and consent
-// in story state, consent sent to the addon's collector, "Add product"
-// appending from the demo catalog.
-const ConnectedShopPage = () => {
-  const controls = useStoryControls();
-  const [products, addProduct] = useDemoProducts();
-  return (
-    <ShopPage
-      controls={controls}
-      products={products}
-      onAddProduct={addProduct}
-    />
-  );
-};
-
-// No autodocs: the page is one long story with a pinned consent bar.
+// No autodocs: the page is one long story with a sticky consent banner.
 const meta: Meta = {
   title: 'Shop/Pages/Shop',
   tags: ['shop'],
@@ -30,7 +14,8 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
+// The site's Shop: "Add product" appends from the demo catalog.
 export const Default: Story = {
   name: 'Shop',
-  render: () => <ConnectedShopPage />,
+  render: () => <StoryPage Page={ShopSitePage} />,
 };

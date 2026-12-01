@@ -193,8 +193,8 @@ name. The runtime reads no config file and no CLI login.
 A flow runs on its own with no account. One variable connects it to the app:
 the runner's credential. On the flow part's Self-hosted tab in the app, click
 **Pair a runner** and confirm with your passkey or a code. The auth host then
-shows the start config once, with the credential in it. Run it as shown, or
-set `WALKEROS_CREDENTIAL` in your shell and pass it on:
+shows the credential once. Set it as `WALKEROS_CREDENTIAL` in your shell and
+pass it on:
 
 <CodeSnippet
   code={`docker run --rm -p 8080:8080 \\
@@ -718,8 +718,8 @@ has no default export (the AWS and GCP sources, for example). Name the export
 in the step's [`import`](/docs/apps/cli#named-export-selection-with-import).
 
 **`WALKEROS_CREDENTIAL is not a walkerOS credential`**: the variable holds
-something other than the credential the app showed. Copy it again from the
-start config, or pair the runner again.
+something other than the credential the app showed. Check that it holds the
+whole `wos_cred_...` value, or pair the runner again.
 
 **Exits with a 401 or 403 on secrets**, or **`The auth server refused this
 runner's credential`**: the credential was replaced by a newer pairing, revoked,

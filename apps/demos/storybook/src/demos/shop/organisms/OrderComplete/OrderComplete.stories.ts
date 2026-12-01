@@ -13,4 +13,8 @@ const meta: Meta<typeof OrderComplete> = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  args: { confirmed: true },
+};
+
+export const BeforeConfirm: Story = {};
