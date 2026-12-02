@@ -216,7 +216,8 @@ carry over from the static tagging demo.
   - Text: "Open your console to see how we measure."
   - Buttons: "Get started", "Learn more"
 - Tags: entity `promotion` with `impression:visible`, `id:promo_autumn26`,
-  `slot:hero`, `category:analytics`, `name:#innerText`; both buttons `click`
+  `slot:hero`, `category:analytics`, `name:#innerText`; both buttons `click`,
+  each with its own scoped `cta` (`data-elb_`): `Get started`, `Learn more`
 
 ### SummaryRow
 

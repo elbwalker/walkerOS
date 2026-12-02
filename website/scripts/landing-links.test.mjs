@@ -127,13 +127,15 @@ test('every internal landing, navbar and footer route resolves', () => {
     assert.ok(resolves(route), `ROUTES.${name} (${route}) does not resolve`);
 });
 
-// A font file that is missing falls back silently to the system font.
-test('every font url in custom.css exists under static/', () => {
+// A font file that is missing falls back silently to the system font. Geist
+// comes from explorer's tailwind.css (its tokens.css, whose build fails on a
+// missing font file); a font the website declares itself must exist here.
+test('the website takes Geist from explorer, and every own font url exists', () => {
   const css = readFileSync(join(WEBSITE, 'src/css/custom.css'), 'utf8');
+  assert.match(css, /@import '@walkeros\/explorer\/design\/tailwind\.css';/);
   const urls = [
     ...css.matchAll(/url\(\s*['"]?(\/fonts\/[^'")\s]+)['"]?\s*\)/g),
   ].map((match) => match[1]);
-  assert.ok(urls.length >= 2, 'custom.css loads Geist and Geist Mono');
   for (const url of urls)
     assert.ok(
       existsSync(join(WEBSITE, 'static', url)),

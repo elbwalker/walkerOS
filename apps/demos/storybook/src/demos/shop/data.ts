@@ -56,7 +56,8 @@ export const cartValue = 249;
 /** The shop's one currency. */
 export const shopCurrency = 'EUR';
 
-// Both calls to action send `promotion click` with the promotion's data.
+// Both calls to action send `promotion click` with the promotion's data and
+// their own `cta`.
 export interface PromotionContent {
   id: string;
   name: string;

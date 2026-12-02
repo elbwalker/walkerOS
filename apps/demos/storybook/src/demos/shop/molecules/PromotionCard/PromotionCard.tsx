@@ -5,11 +5,21 @@ import { Text } from '../../../../shared/atoms/Text';
 import { useText } from '../../../../shared/language';
 import type { PromotionContent } from '../../data';
 import { propertyProps } from '../../tagging';
-import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
+import {
+  createTrackingProps,
+  tagger,
+  type DataElb,
+} from '../../../../shared/tagger';
 
 export interface PromotionCardProps extends PromotionContent {
   dataElb?: DataElb;
 }
+
+// Each button names itself as `cta`, in English whatever the page language.
+// Scoped (`data-elb_`): only the button's own click carries it, never
+// `promotion visible`.
+const ctaProps = (cta: string) =>
+  tagger().action('click', 'click').scoped({ cta }).get();
 
 export const PromotionCard = ({
   id,
@@ -58,16 +68,10 @@ export const PromotionCard = ({
         {t(text)}
       </Text>
       <div className="relative mt-10 flex items-center justify-center gap-6">
-        <Link
-          variant="primary"
-          {...createTrackingProps({ trigger: 'click', action: 'click' })}
-        >
+        <Link variant="primary" {...ctaProps(primaryCta)}>
           {t(primaryCta)}
         </Link>
-        <Link
-          variant="link"
-          {...createTrackingProps({ trigger: 'click', action: 'click' })}
-        >
+        <Link variant="link" {...ctaProps(secondaryCta)}>
           {t(secondaryCta)} <span aria-hidden="true">→</span>
         </Link>
       </div>
