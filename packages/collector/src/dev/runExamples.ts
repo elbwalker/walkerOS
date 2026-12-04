@@ -723,13 +723,17 @@ async function checkInitExample(
     ? Object.fromEntries(Object.keys(gate).map((key) => [key, true]))
     : {};
   const session = await openDestination(step, setup);
+  const initialized = () =>
+    session.collector.destinations[STEP_ID]?.config.init === true;
   try {
-    if (!thrown.length && !session.collector.destinations[STEP_ID]?.config.init)
+    if (!thrown.length && !initialized())
       await session.run({ event: { ...getEvent('page view'), consent } });
     const problems: string[] = [];
     const out = compareOut(session.initEffects(), example);
     if (out) problems.push(out);
     const reason = thrown.length ? toFailureReason(thrown[0]) : undefined;
+    if (!reason && !initialized())
+      problems.push('the destination did not initialize');
     const outcome = compareOutcome(
       reason && {
         status: 'failed',

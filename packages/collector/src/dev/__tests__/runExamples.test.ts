@@ -360,6 +360,17 @@ describe('runExamples', () => {
         'example own: published code fails: isPageView is not defined',
       );
     });
+
+    it('reports an init example whose destination never initializes', async () => {
+      await expect(
+        runExamples(
+          'destination',
+          good,
+          { init: { config: { require: ['user'] }, out: [] } },
+          { settings },
+        ),
+      ).rejects.toThrow('example init: the destination did not initialize');
+    });
   });
 
   describe('a 2xx respond body at the SDK boundary', () => {

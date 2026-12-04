@@ -1807,6 +1807,10 @@ const INHERITED: Inherited = { inherited: 'Mapping.Config' };
 const RUNTIME = (what: string): Excluded => ({
   excluded: `${what} is managed by the runtime or used in tests only`,
 });
+const PACKAGE_EXAMPLE: Excluded = {
+  excluded:
+    "a package example's own step settings or config; an inline example sits on the step whose config it uses",
+};
 const FLOW_LEVEL: Excluded = {
   excluded:
     'declared on the flow (sources, destinations, transformers, stores), not under collector',
@@ -1975,6 +1979,8 @@ export const flowCompleteCoverage = {
     command: 'example-command',
     outcome: RUNTIME('outcome (a failure example, public: false)'),
     respond: RUNTIME('respond (a failure example, public: false)'),
+    settings: PACKAGE_EXAMPLE,
+    config: PACKAGE_EXAMPLE,
   } satisfies Coverage<keyof Flow.StepExample>,
   sourceConfig: {
     settings: 'step-settings',

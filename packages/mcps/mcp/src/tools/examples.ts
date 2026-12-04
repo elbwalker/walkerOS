@@ -5,6 +5,7 @@ import {
   mcpResult,
   mcpError,
 } from '@walkeros/core';
+import type { Flow } from '@walkeros/core';
 import {
   readStepPackageInfo,
   resolveExportName,
@@ -142,7 +143,8 @@ async function flowExamplesHandlerBody(runtime: FlowRuntime, input: unknown) {
     const examples: ExampleItem[] = [];
 
     const toItems = (
-      stepExamples: Record<string, StepExampleView>,
+      // Inline examples as the flow types them, package ones as parsed.
+      stepExamples: Record<string, Flow.StepExample | StepExampleView>,
       type: string,
       name: string,
       source: 'inline' | 'package',

@@ -238,6 +238,8 @@ describe('conformance kit on the page', () => {
     page,
   };
 
+  // The page never loads the script, so pageView fails vendor-timeout by
+  // design: item 1 reports it, item 2 passes.
   it('counts item 2 per cause: a vendor-timeout line before the script error does not count', async () => {
     await expect(
       conformance('destination', scriptVendor, {
@@ -250,7 +252,12 @@ describe('conformance kit on the page', () => {
           revoke: examples.revoke,
         },
       }),
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({
+      items: [1],
+      message: expect.stringContaining(
+        'item 1: example pageView: failed with vendor-timeout but declares no outcome',
+      ),
+    });
   });
 
   // No declared failure example: item 2 must reach the script error itself.
