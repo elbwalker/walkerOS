@@ -284,7 +284,6 @@ const KNOWN_CLIENT_ONLY_PAGES = new Set([
   'docs/mapping.md',
   'docs/mapping/rule.md',
   'docs/mapping/value.md',
-  'docs/comparisons/dataLayer.md',
 ]);
 
 function hasPlaceholder(content: string): boolean {
