@@ -10,6 +10,7 @@ import type {
 } from '@walkeros/core';
 import type { JSONSchema } from '@walkeros/core/dev';
 import {
+  applyExample,
   composeQuickstart,
   MINIMAL_EXAMPLE_FILE,
   packageMetaOf,
@@ -383,20 +384,34 @@ function withCanary(
 }
 
 /**
+ * The setup a probe runs an example's input with: the run's settings with the
+ * example's own settings and config applied, as every run of an example takes
+ * them (`applyExample`). A probe's own override goes after it.
+ */
+function declared(
+  example: Flow.StepExample | undefined,
+  settings: unknown,
+): Setup {
+  return applyExample(example ?? {}, settings);
+}
+
+/**
  * The settings with the canary in every string setting the step's minimal
  * example names as a secret: a URL stays a URL, a key keeps its prefix.
  */
 function withSecretCanary(
   options: ConformanceOptions,
-): Record<string, unknown> {
+  settings: unknown,
+): unknown {
   const minimal =
     options.minimal ??
     (options.exportName
       ? options.exportExamples?.[options.exportName]?.minimal
       : undefined);
   const secrets = Object.keys(minimal?.secrets ?? {});
+  if (!isObject(settings)) return settings;
   return Object.fromEntries(
-    Object.entries(options.settings).map(([key, value]) => [
+    Object.entries(settings).map(([key, value]) => [
       key,
       secrets.includes(key) && typeof value === 'string'
         ? `${value}${CANARY}`
@@ -546,8 +561,8 @@ async function runDestination(
     ...setup,
     config: {
       timeout: RUN_TIMEOUT,
-      ...(mapping ? { mapping } : {}),
       ...setup.config,
+      ...(mapping ? { mapping } : {}),
     },
   });
   try {
@@ -591,7 +606,8 @@ async function destinationItem(
   ctx: Context,
 ): Promise<Problem> {
   const { options, primary } = ctx;
-  const base: Setup = { settings: options.settings };
+  const base = (target?: EventExample) =>
+    declared(target?.example, options.settings);
 
   switch (item) {
     case 1: {
@@ -600,7 +616,7 @@ async function destinationItem(
       const problems: string[] = [];
       for (const target of ctx.events) {
         const run = await runDestination(step, ctx, target, {
-          ...base,
+          ...base(target),
           env: undefined,
         });
         const code = failedCode(run);
@@ -628,7 +644,7 @@ async function destinationItem(
       if (ctx.profile === 'http') {
         for (const { label, answer } of failureAnswers) {
           const run = await runDestination(step, ctx, primary, {
-            ...base,
+            ...base(primary),
             answers: () => answer,
           });
           const problem = reportProblem(label, run);
@@ -639,7 +655,7 @@ async function destinationItem(
       if (!ctx.env) return declaredFailures(step, ctx);
       for (const { label, answer } of failureEnvAnswers) {
         const run = await runDestination(step, ctx, primary, {
-          ...base,
+          ...base(primary),
           envAnswers: () => answer,
         });
         const problem = reportProblem(label, run);
@@ -651,7 +667,7 @@ async function destinationItem(
     case 3: {
       if (!primary) return 'no success event example to run';
       const run = await runDestination(step, ctx, primary, {
-        ...base,
+        ...base(primary),
         answers: () => ({ late: true }),
         envAnswers: () => ({ kind: 'late' }),
       });
@@ -672,6 +688,7 @@ async function destinationItem(
         return `checks no settings in init: init must throw a StepError naming ${describeRequired(ctx.requires)}`;
       const thrown: unknown[] = [];
       await runDestination(step, ctx, target, {
+        ...base(target),
         settings: {},
         initError: (error) => thrown.push(error),
       });
@@ -680,7 +697,7 @@ async function destinationItem(
 
     case 5: {
       if (!primary) return 'no success event example to run';
-      const run = await runDestination(step, ctx, primary, base);
+      const run = await runDestination(step, ctx, primary, base(primary));
       return run.initCalls
         ? `init makes ${run.initCalls} request(s) or SDK call(s); init stays offline`
         : undefined;
@@ -689,7 +706,7 @@ async function destinationItem(
     case 6: {
       const reads = new Set<string>();
       for (const target of ctx.events)
-        await runDestination(step, ctx, target, { ...base, reads });
+        await runDestination(step, ctx, target, { ...base(target), reads });
       return settingsProblem(ctx, reads);
     }
 
@@ -697,7 +714,11 @@ async function destinationItem(
       if (!primary) return 'no success event example to run';
       const event = withCanary(primary.event);
       const ingest = { kitCanary: CANARY };
-      const planted: Setup = { settings: withSecretCanary(options) };
+      const own = base(primary);
+      const planted: Setup = {
+        ...own,
+        settings: withSecretCanary(options, own.settings),
+      };
       const found: string[] = [];
       const runs = [
         await runDestination(step, ctx, primary, planted, event, ingest),
@@ -763,7 +784,13 @@ async function destinationItem(
       return strippedProblem(
         ctx,
         async (target, event) => {
-          const run = await runDestination(step, ctx, target, base, event);
+          const run = await runDestination(
+            step,
+            ctx,
+            target,
+            base(target),
+            event,
+          );
           return {
             step: run,
             delivered:
@@ -1084,8 +1111,9 @@ async function vendorFailureProblem(
   primary: EventExample,
 ): Promise<Problem> {
   const mapping = mappingOf(primary.example, { event: primary.event });
+  const own = declared(primary.example, ctx.options.settings);
   const session = await openDestination(step, {
-    settings: ctx.options.settings,
+    settings: own.settings,
     env: ctx.env,
     page: ctx.options.page,
     // The page's document replaces an env one, so the script lands where
@@ -1093,6 +1121,7 @@ async function vendorFailureProblem(
     pageGlobals: true,
     config: {
       timeout: RUN_TIMEOUT,
+      ...own.config,
       loadScript: true,
       ...(mapping ? { mapping } : {}),
     },
@@ -1125,12 +1154,14 @@ async function batchProblem(
   const { primary } = ctx;
   if (!primary) return 'no success event example to batch';
   const mapping = mappingOf(primary.example, { event: primary.event });
+  const own = declared(primary.example, ctx.options.settings);
   const session = await openDestination(step, {
-    settings: ctx.options.settings,
+    settings: own.settings,
     env: ctx.runEnv,
     page: ctx.options.page,
     config: {
       timeout: RUN_TIMEOUT,
+      ...own.config,
       batch: { size: 1000, wait: 60_000 },
       ...(mapping ? { mapping } : {}),
     },
@@ -1295,7 +1326,8 @@ async function transformerItem(
   ctx: Context,
 ): Promise<Problem> {
   const { options, primary } = ctx;
-  const base: Setup = { settings: options.settings };
+  const base = (target?: EventExample) =>
+    declared(target?.example, options.settings);
   const event = primary?.event ?? getEvent('page view');
 
   switch (item) {
@@ -1306,7 +1338,7 @@ async function transformerItem(
         const run = await runTransformer(
           step,
           ctx,
-          { ...base, env: undefined },
+          { ...base(target), env: undefined },
           target.event,
         );
         const started = startProblem(run);
@@ -1321,7 +1353,12 @@ async function transformerItem(
     case 2: {
       const problems: string[] = [];
       if (requiresSomething(ctx.requires)) {
-        const run = await runTransformer(step, ctx, { settings: {} }, event);
+        const run = await runTransformer(
+          step,
+          ctx,
+          { ...base(primary), settings: {} },
+          event,
+        );
         // Refusing to start with a StepError is reported too, at the start.
         if (run.startError !== undefined) {
           if (!stepError(run.startError))
@@ -1353,14 +1390,18 @@ async function transformerItem(
       await runTransformer(
         step,
         ctx,
-        { settings: {}, initError: (error) => thrown.push(error) },
+        {
+          ...base(primary),
+          settings: {},
+          initError: (error) => thrown.push(error),
+        },
         event,
       );
       return notReadyProblem(ctx, thrown);
     }
 
     case 5: {
-      const run = await runTransformer(step, ctx, base, event);
+      const run = await runTransformer(step, ctx, base(primary), event);
       return (
         startProblem(run) ??
         (run.initCalls
@@ -1372,14 +1413,25 @@ async function transformerItem(
     case 6: {
       const reads = new Set<string>();
       for (const target of ctx.events)
-        await runTransformer(step, ctx, { ...base, reads }, target.event);
+        await runTransformer(
+          step,
+          ctx,
+          { ...base(target), reads },
+          target.event,
+        );
       return settingsProblem(ctx, reads);
     }
 
     case 7: {
-      const run = await runTransformer(step, ctx, base, withCanary(event), {
-        kitCanary: CANARY,
-      });
+      const run = await runTransformer(
+        step,
+        ctx,
+        base(primary),
+        withCanary(event),
+        {
+          kitCanary: CANARY,
+        },
+      );
       const found = leaks(run.logs, run);
       if (textOf(run.startError).includes(CANARY))
         found.push('the start error message');
@@ -1395,8 +1447,8 @@ async function transformerItem(
       if (!ctx.events.length) return ingestInputProblem(step, ctx);
       return strippedProblem(
         ctx,
-        async (_, stripped) => {
-          const run = await runTransformer(step, ctx, base, stripped);
+        async (target, stripped) => {
+          const run = await runTransformer(step, ctx, base(target), stripped);
           return {
             step: run,
             delivered: run.result.ok && !run.effects.length,
@@ -1456,10 +1508,35 @@ async function ingestInputProblem(
 
 type StoreStep = Store.Init<Store.TypesGeneric>;
 
-function operationsOf(examples: Flow.StepExamples): StoreOperation[] {
-  return Object.values(examples).flatMap((example) =>
-    !example.outcome && isStoreOperation(example.in) ? [example.in] : [],
-  );
+/** Store operations run in one session, with the setup their examples declare. */
+interface StoreGroup {
+  setup: Setup;
+  operations: StoreOperation[];
+}
+
+/**
+ * The success examples' operations by the setup they declare (`declared`):
+ * those without their own settings or config share the run's session, one
+ * with its own gets a session of its own.
+ */
+function storeGroups(ctx: Context): StoreGroup[] {
+  const { examples, settings } = ctx.options;
+  const shared: StoreGroup = {
+    setup: { ...declared(undefined, settings), env: ctx.env },
+    operations: [],
+  };
+  const groups = [shared];
+  for (const example of Object.values(examples)) {
+    if (example.outcome || !isStoreOperation(example.in)) continue;
+    if (example.settings === undefined && example.config === undefined)
+      shared.operations.push(example.in);
+    else
+      groups.push({
+        setup: { ...declared(example, settings), env: ctx.env },
+        operations: [example.in],
+      });
+  }
+  return groups.filter(({ operations }) => operations.length);
 }
 
 async function withStore<R>(
@@ -1483,22 +1560,28 @@ async function withStore<R>(
  */
 async function reachingOperations(
   step: StoreStep,
-  base: Setup,
-  operations: StoreOperation[],
-): Promise<{ reaching: StoreOperation[]; problems: string[] }> {
-  const reached = await withStore(step, base, async (session) => {
-    const flags: boolean[] = [];
-    for (const operation of operations) {
-      const before = session.envBoundary?.calls.length ?? 0;
-      await runStoreOperation(session, operation).catch(() => undefined);
-      flags.push((session.envBoundary?.calls.length ?? 0) > before);
-    }
-    return flags;
-  });
-  const reaching = operations.filter((_, index) => reached[index]);
-  const kinds = [...new Set(operations.map(({ operation }) => operation))];
+  groups: StoreGroup[],
+): Promise<{ reaching: StoreGroup[]; problems: string[] }> {
+  const reaching: StoreGroup[] = [];
+  for (const { setup, operations } of groups) {
+    const reached = await withStore(step, setup, async (session) => {
+      const flags: boolean[] = [];
+      for (const operation of operations) {
+        const before = session.envBoundary?.calls.length ?? 0;
+        await runStoreOperation(session, operation).catch(() => undefined);
+        flags.push((session.envBoundary?.calls.length ?? 0) > before);
+      }
+      return flags;
+    });
+    const operationsReaching = operations.filter((_, index) => reached[index]);
+    if (operationsReaching.length)
+      reaching.push({ setup, operations: operationsReaching });
+  }
+  const all = groups.flatMap(({ operations }) => operations);
+  const reached = reaching.flatMap(({ operations }) => operations);
+  const kinds = [...new Set(all.map(({ operation }) => operation))];
   const problems = kinds
-    .filter((kind) => !reaching.some(({ operation }) => operation === kind))
+    .filter((kind) => !reached.some(({ operation }) => operation === kind))
     .map((kind) => `no example of ${kind} reaches the SDK`);
   return { reaching, problems };
 }
@@ -1509,7 +1592,8 @@ async function storeItem(
   ctx: Context,
 ): Promise<Problem> {
   const { options } = ctx;
-  const operations = operationsOf(options.examples);
+  const groups = storeGroups(ctx);
+  // Items 1, 4 and 5 start the store with no example to run.
   const base: Setup = { settings: options.settings, env: ctx.env };
 
   switch (item) {
@@ -1528,61 +1612,57 @@ async function storeItem(
 
     case 2: {
       if (!ctx.env) return storeDeclaredFailures(step, ctx);
-      if (!operations.length) return 'no store operation example to fail';
-      const { reaching, problems } = await reachingOperations(
-        step,
-        base,
-        operations,
-      );
+      if (!groups.length) return 'no store operation example to fail';
+      const { reaching, problems } = await reachingOperations(step, groups);
       for (const { label, answer } of failureEnvAnswers) {
         // A store call has no collector timeout around it here: a call that
         // never settles is item 3's late answer, not a failure to wait for.
         if (answer.kind === 'hang') continue;
-        await withStore(
-          step,
-          { ...base, envAnswers: () => answer },
-          async (session) => {
-            for (const operation of reaching) {
-              const logsBefore = session.logs.length;
-              const error = await runStoreOperation(session, operation).then(
-                () => undefined,
-                (thrown: unknown) => thrown,
-              );
-              if (!stepError(error))
-                problems.push(
-                  `${label} on ${operation.operation} ${error ? 'throws a plain error' : 'is not reported'}: throw a StepError`,
+        for (const { setup, operations } of reaching)
+          await withStore(
+            step,
+            { ...setup, envAnswers: () => answer },
+            async (session) => {
+              for (const operation of operations) {
+                const logsBefore = session.logs.length;
+                const error = await runStoreOperation(session, operation).then(
+                  () => undefined,
+                  (thrown: unknown) => thrown,
                 );
-              if (errorsIn(session.logs.slice(logsBefore)))
-                problems.push(
-                  `${label} on ${operation.operation} is logged by the store; the collector writes the one line`,
-                );
-            }
-          },
-        );
+                if (!stepError(error))
+                  problems.push(
+                    `${label} on ${operation.operation} ${error ? 'throws a plain error' : 'is not reported'}: throw a StepError`,
+                  );
+                if (errorsIn(session.logs.slice(logsBefore)))
+                  problems.push(
+                    `${label} on ${operation.operation} is logged by the store; the collector writes the one line`,
+                  );
+              }
+            },
+          );
       }
       return problems.length ? [...new Set(problems)].join(', ') : undefined;
     }
 
     case 3: {
       if (!ctx.env) return 'no SDK boundary to answer late (pass env)';
-      const { reaching, problems } = await reachingOperations(
-        step,
-        base,
-        operations,
-      );
-      await withStore(
-        step,
-        { ...base, envAnswers: () => ({ kind: 'late' }) },
-        async (session) => {
-          for (const operation of reaching) {
-            await runStoreOperation(session, operation).catch(() => undefined);
-            if (session.envBoundary?.pending())
-              problems.push(
-                `${operation.operation} settles before its SDK call did (a floating call)`,
+      const { reaching, problems } = await reachingOperations(step, groups);
+      for (const { setup, operations } of reaching)
+        await withStore(
+          step,
+          { ...setup, envAnswers: () => ({ kind: 'late' }) },
+          async (session) => {
+            for (const operation of operations) {
+              await runStoreOperation(session, operation).catch(
+                () => undefined,
               );
-          }
-        },
-      );
+              if (session.envBoundary?.pending())
+                problems.push(
+                  `${operation.operation} settles before its SDK call did (a floating call)`,
+                );
+            }
+          },
+        );
       return problems.length ? problems.join(', ') : undefined;
     }
 
@@ -1607,10 +1687,11 @@ async function storeItem(
 
     case 6: {
       const reads = new Set<string>();
-      await withStore(step, { ...base, reads }, async (session) => {
-        for (const operation of operations)
-          await runStoreOperation(session, operation).catch(() => undefined);
-      });
+      for (const { setup, operations } of groups)
+        await withStore(step, { ...setup, reads }, async (session) => {
+          for (const operation of operations)
+            await runStoreOperation(session, operation).catch(() => undefined);
+        });
       return settingsProblem(ctx, reads);
     }
 
@@ -1623,25 +1704,26 @@ async function storeItem(
           error: new Error(`Request failed: ${CANARY}`),
         } satisfies EnvAnswer,
       ])
-        await withStore(
-          step,
-          { ...base, envAnswers: () => envAnswer },
-          async (session) => {
-            for (const operation of operations) {
-              const planted =
-                operation.operation === 'set'
-                  ? { ...operation, value: CANARY }
-                  : operation;
-              const error = await runStoreOperation(session, planted).then(
-                () => undefined,
-                (thrown: unknown) => thrown,
-              );
-              if (textOf(error).includes(CANARY))
-                found.push('the thrown error message');
-            }
-            found.push(...leaks(session.logs));
-          },
-        );
+        for (const { setup, operations } of groups)
+          await withStore(
+            step,
+            { ...setup, envAnswers: () => envAnswer },
+            async (session) => {
+              for (const operation of operations) {
+                const planted =
+                  operation.operation === 'set'
+                    ? { ...operation, value: CANARY }
+                    : operation;
+                const error = await runStoreOperation(session, planted).then(
+                  () => undefined,
+                  (thrown: unknown) => thrown,
+                );
+                if (textOf(error).includes(CANARY))
+                  found.push('the thrown error message');
+              }
+              found.push(...leaks(session.logs));
+            },
+          );
       return found.length
         ? `personal data reaches ${[...new Set(found)].join(', ')}`
         : undefined;
@@ -1755,13 +1837,15 @@ async function sourceItem(
         if (!hasCanary(input)) continue;
         planted++;
         const logs: LogLine[] = [];
+        const own = declared(example, options.settings);
         await onPage(options.page, async () => {
           const instance = await createTrigger(
             sourceConfig(
               step,
-              { env: options.env, settings: options.settings },
+              { env: options.env, config: own.config },
               [],
               logs,
+              own.settings,
             ),
           );
           try {

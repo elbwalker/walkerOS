@@ -42,8 +42,12 @@ import {
   ingestPassing,
 } from './fixture-package/src/transformer';
 import type { Client } from './fixture-package/src/store';
-import { missing, remote } from './fixture-package/src/store';
-import { chatty, forwarding } from './fixture-package/src/source';
+import { missing, remote, verboseStore } from './fixture-package/src/store';
+import {
+  chatty,
+  forwarding,
+  verboseSource,
+} from './fixture-package/src/source';
 import type { Vendor } from './fixture-package/src/vendor';
 import {
   alwaysRevoking,
@@ -167,6 +171,26 @@ describe('conformance kit', () => {
         outcome: { status: 'failed', code: 'transport', retryable: false },
       }),
     ).resolves.toBeUndefined();
+  });
+
+  describe('every probe runs an example with its own settings and config', () => {
+    // The url, which init requires, is only in each example's own settings.
+    const own = { settings: fixtures.settings };
+    const examples: Flow.StepExamples = {
+      pageView: { ...fixtures.examples.pageView, ...own },
+      silent: { ...fixtures.examples.silent, ...own },
+    };
+
+    it('passes a destination whose required setting is only in its examples (item 4 still runs with settings {})', async () => {
+      await expect(
+        conformance('destination', good, {
+          profile: 'http',
+          ...fixtures,
+          settings: {},
+          examples,
+        }),
+      ).resolves.toBeUndefined();
+    });
   });
 
   describe('an example with its own settings', () => {
@@ -545,6 +569,20 @@ describe('conformance kit, other step kinds', () => {
       },
     };
 
+    it('passes a transformer whose required setting is only in its examples (items 2 and 4 still run with settings {})', async () => {
+      const own = { settings: { salt: 's' } };
+      await expect(
+        conformance('transformer', hashing, {
+          ...options,
+          settings: {},
+          examples: {
+            hashed: { ...options.examples.hashed, ...own },
+            missingId: { ...options.examples.missingId, ...own },
+          },
+        }),
+      ).resolves.toBeUndefined();
+    });
+
     it('passes a transformer that reports a missing input', async () => {
       await expect(
         conformance('transformer', hashing, options),
@@ -675,6 +713,33 @@ describe('conformance kit, other step kinds', () => {
       });
     });
 
+    it("runs each operation with its example's own settings (item 7: a value logged only then)", async () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          bucket: { type: 'string' },
+          verbose: { type: 'boolean' },
+        },
+        required: ['bucket'],
+      };
+      const run = (verbose?: boolean) =>
+        conformance('store', verboseStore, {
+          ...options,
+          schema,
+          examples: {
+            write: { ...options.examples.write, settings: { verbose } },
+            read: options.examples.read,
+          },
+        });
+      await expect(run(false)).resolves.toBeUndefined();
+      await expect(run(true)).rejects.toMatchObject({
+        items: [7],
+        message: expect.stringContaining(
+          'item 7: personal data reaches the log line "writing"',
+        ),
+      });
+    });
+
     it('fails a store that turns its client rejection into a miss (item 2)', async () => {
       read.mockClear();
       await expect(
@@ -722,6 +787,24 @@ describe('conformance kit, other step kinds', () => {
       await expect(
         conformance('source', forwarding, options),
       ).resolves.toBeUndefined();
+    });
+
+    it('runs each example with its own settings (item 7: input logged only then)', async () => {
+      const schema = {
+        type: 'object',
+        properties: { path: { type: 'string' }, verbose: { type: 'boolean' } },
+        required: ['path'],
+      };
+      const run = (verbose: boolean) =>
+        conformance('source', verboseSource, {
+          ...options,
+          schema,
+          examples: {
+            event: { ...options.examples.event, settings: { verbose } },
+          },
+        });
+      await expect(run(false)).resolves.toBeUndefined();
+      await expect(run(true)).rejects.toMatchObject({ items: [7] });
     });
 
     it('fails a source that logs its input (item 7)', async () => {
@@ -1437,6 +1520,28 @@ describe('conformance kit, item 12: the minimal example delivers', () => {
       expect(web.message).toContain(
         'item 12: the minimal example fails missing-input',
       );
+    });
+  });
+
+  it("plants item 7's canary in a secret setting after an example's own settings are applied", async () => {
+    const examples: Flow.StepExamples = {
+      pageView: {
+        ...fixtures.examples.pageView,
+        settings: { url: fixtures.settings.url },
+      },
+      silent: fixtures.examples.silent,
+    };
+    await expect(
+      conformance('destination', settingLogging, {
+        ...publishing(),
+        examples,
+        minimal: { settings: fixtures.settings, secrets: { url: 'KIT_URL' } },
+      }),
+    ).rejects.toMatchObject({
+      items: [7],
+      message: expect.stringContaining(
+        'item 7: personal data reaches the log line "sending"',
+      ),
     });
   });
 
