@@ -1,21 +1,12 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
-
-/**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type FullStoryStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
+import type { Config, Settings } from '../types';
 
 /**
  * Default event forwarding -- every walkerOS event becomes
  * FullStory('trackEvent', { name, properties }). No mapping rule needed.
  */
-export const defaultEventForwarding: FullStoryStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'A walker event becomes a FullStory trackEvent call with the event name and empty properties.',
@@ -27,7 +18,7 @@ export const defaultEventForwarding: FullStoryStepExample = {
  * Wildcard ignore -- the event matches a mapping rule with ignore: true.
  * The destination fires zero SDK calls.
  */
-export const wildcardIgnored: FullStoryStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -37,7 +28,7 @@ export const wildcardIgnored: FullStoryStepExample = {
 /**
  * Event name mapping -- mapping.name renames the walkerOS event for FullStory.
  */
-export const mappedEventName: FullStoryStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Renamed event',
   description:
     'A mapping renames the event so the FullStory trackEvent uses Purchase instead of the walker name.',
@@ -53,7 +44,7 @@ export const mappedEventName: FullStoryStepExample = {
  * Resolves { uid, properties } and calls FullStory('setIdentity', ...).
  * Then fires the default trackEvent.
  */
-export const userLoginIdentify: FullStoryStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires FullStory setIdentity with uid and profile properties before tracking the event.',
@@ -93,7 +84,7 @@ export const userLoginIdentify: FullStoryStepExample = {
  * Destination-level settings.identify -- fires setIdentity on every push.
  * Uses user.id from the standard getEvent fixture.
  */
-export const destinationLevelIdentify: FullStoryStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping uid to 'user.id', the destination fires FullStory setIdentity before every track call.",
@@ -115,7 +106,7 @@ export const destinationLevelIdentify: FullStoryStepExample = {
  * User properties via mapping.settings.set with default setType ('user').
  * Calls FullStory('setProperties', { type: 'user', properties }).
  */
-export const setUserProperties: FullStoryStepExample = {
+export const setUserProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'Set user properties',
   description:
     'A purchase sets user-level FullStory properties such as revenue and currency alongside the tracked event.',
@@ -145,7 +136,7 @@ export const setUserProperties: FullStoryStepExample = {
  * silent: true suppresses trackEvent -- useful for page views where
  * FullStory already auto-captures navigation.
  */
-export const setPageProperties: FullStoryStepExample = {
+export const setPageProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'Set page properties',
   description:
     'A page view sets FullStory page-type properties without firing a track, since FullStory auto-captures navigation.',
@@ -176,7 +167,7 @@ export const setPageProperties: FullStoryStepExample = {
  * Combined features -- identify the user, set user properties, then fire
  * the event. Tests push execution order: identify -> setProperties -> trackEvent.
  */
-export const combinedFeatures: FullStoryStepExample = {
+export const combinedFeatures: Flow.StepExample<Partial<Settings>> = {
   title: 'Combined features',
   description:
     'A purchase fires FullStory setIdentity, setProperties, and trackEvent in the canonical execution order.',
@@ -202,7 +193,7 @@ export const combinedFeatures: FullStoryStepExample = {
  * silent: true with identify -- mapping.silent suppresses trackEvent but
  * still executes identify and set from the mapping rule.
  */
-export const silentWithIdentify: FullStoryStepExample = {
+export const silentWithIdentify: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A silent rule still runs its identify.',
   in: createEvent({
@@ -240,7 +231,10 @@ export const silentWithIdentify: FullStoryStepExample = {
  * Uses command='consent' so the test runner dispatches via
  * elb('walker consent', in) instead of pushing an event.
  */
-export const consentGrantCapture: FullStoryStepExample = {
+export const consentGrantCapture: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Start capture',
   description:
     "With settings.consent mapping analytics to 'capture', a walker consent grant for analytics calls FullStory start to begin session recording.",
@@ -251,6 +245,7 @@ export const consentGrantCapture: FullStoryStepExample = {
       analytics: 'capture',
     },
   },
+  config: { consent: { analytics: true } },
   out: [['fullstory.start']],
 };
 
@@ -260,26 +255,32 @@ export const consentGrantCapture: FullStoryStepExample = {
  * loaded under denied consent, so the shutdown is a real revocation of an
  * already-granted destination.
  */
-export const consentRevokeCapture: FullStoryStepExample = {
+export const consentRevokeCapture: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Shutdown capture',
   description:
     "With settings.consent mapping analytics to 'capture', a walker consent revoke for analytics calls FullStory shutdown to stop session recording.",
   command: 'consent',
-  before: { analytics: true },
   in: { analytics: false } as WalkerOS.Consent,
   settings: {
     consent: {
       analytics: 'capture',
     },
   },
-  out: [['fullstory.start'], ['fullstory.shutdown']],
+  config: { consent: { analytics: true } },
+  out: [['fullstory.shutdown']],
 };
 
 /**
  * Consent flag -- settings.consent maps walkerOS consent key to FullStory
  * "consent" action. Granting calls setIdentity({ consent: true }).
  */
-export const consentGrantFlag: FullStoryStepExample = {
+export const consentGrantFlag: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent flag granted',
   description:
     "With settings.consent mapping marketing to 'consent', a walker consent grant for marketing sets the FullStory identity consent flag to true.",
@@ -290,6 +291,7 @@ export const consentGrantFlag: FullStoryStepExample = {
       marketing: 'consent',
     },
   },
+  config: { consent: { marketing: true } },
   out: [['fullstory.setIdentity', { consent: true }]],
 };
 
@@ -299,26 +301,26 @@ export const consentGrantFlag: FullStoryStepExample = {
  * never loaded under denied consent, so the revoke acts on an already-granted
  * destination.
  */
-export const consentRevokeFlag: FullStoryStepExample = {
+export const consentRevokeFlag: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent flag revoked',
   description:
     "With settings.consent mapping marketing to 'consent', a walker consent revoke for marketing sets the FullStory identity consent flag to false.",
   command: 'consent',
-  before: { marketing: true },
   in: { marketing: false } as WalkerOS.Consent,
   settings: {
     consent: {
       marketing: 'consent',
     },
   },
-  out: [
-    ['fullstory.setIdentity', { consent: true }],
-    ['fullstory.setIdentity', { consent: false }],
-  ],
+  config: { consent: { marketing: true } },
+  out: [['fullstory.setIdentity', { consent: false }]],
 };
 
 /** A silent rule without settings of its own calls nothing. */
-export const silentRule: FullStoryStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true and no settings calls nothing.',
   in: getEvent('page view', { timestamp: 1700000120000 }),
@@ -327,7 +329,7 @@ export const silentRule: FullStoryStepExample = {
 };
 
 /** The FullStory SDK throws while it starts, so the push reports it. */
-export const fullstoryUnreachable: FullStoryStepExample = {
+export const fullstoryUnreachable: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'The FullStory SDK throws while it starts, so the destination does not start and the push can be retried. A blocked or unreachable fs.js script throws nothing, so it is not reported.',
@@ -342,21 +344,22 @@ export const fullstoryUnreachable: FullStoryStepExample = {
  * property resolves and the rule suppresses the event, so nothing is sent. A
  * declared skip: an unmet mapping, not a failure.
  */
-export const setPagePropertiesWithoutData: FullStoryStepExample = {
-  public: false,
-  description:
-    'A silent rule whose property mapping finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',
-  in: { name: 'page view', entity: 'page', action: 'view' },
-  mapping: setPageProperties.mapping,
-  out: [],
-};
+export const setPagePropertiesWithoutData: Flow.StepExample<Partial<Settings>> =
+  {
+    public: false,
+    description:
+      'A silent rule whose property mapping finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',
+    in: { name: 'page view', entity: 'page', action: 'view' },
+    mapping: setPageProperties.mapping,
+    out: [],
+  };
 
 /**
  * The silent identify rule of silentWithIdentify on a login without data: no
  * uid resolves and the rule suppresses the event, so nothing is sent. A
  * declared skip.
  */
-export const silentIdentifyWithoutData: FullStoryStepExample = {
+export const silentIdentifyWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose identify mapping finds no uid sends nothing: an unmet mapping, not a failure, so the push returns normally.',

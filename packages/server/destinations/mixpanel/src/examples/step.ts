@@ -1,6 +1,6 @@
 import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
+import type { Config, Settings } from '../types';
 
 /**
  * Mixpanel server SDK step examples.
@@ -24,20 +24,11 @@ import type { Settings } from '../types';
  */
 
 /**
- * Step examples may carry destination-level settings and configInclude.
- * The test runner reads these to configure the destination.
- */
-export type MixpanelStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-};
-
-/**
  * Default event forwarding - every walkerOS event becomes
  * mp.track(event.name, { distinct_id, ...properties }).
  * With default settings.identify resolving user.id.
  */
-export const defaultEventForwarding: MixpanelStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     "With settings.identify mapping distinctId to 'user.id', a walkerOS event is forwarded to Mixpanel as a track call with that distinct_id. Without identify the track call carries no distinct_id.",
@@ -56,7 +47,10 @@ export const defaultEventForwarding: MixpanelStepExample = {
  * Track with include - flattens walkerOS `data` section into
  * prefixed track() properties.
  */
-export const trackWithInclude: MixpanelStepExample = {
+export const trackWithInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Track with include',
   description:
     "With settings.identify mapping distinctId to 'user.id' and include: ['data'] in the destination config, the event data section is flattened into prefixed Mixpanel track properties.",
@@ -68,7 +62,7 @@ export const trackWithInclude: MixpanelStepExample = {
       },
     },
   },
-  configInclude: ['data'],
+  config: { include: ['data'] },
   out: [
     [
       'mp.track',
@@ -90,7 +84,7 @@ export const trackWithInclude: MixpanelStepExample = {
  * Per-event identify - mapping-level settings.identify overrides
  * destination-level default.
  */
-export const perEventIdentify: MixpanelStepExample = {
+export const perEventIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Per-event identify',
   description:
     'A mapping-level identify overrides settings.identify and resolves the distinct_id from event data.',
@@ -125,7 +119,7 @@ export const perEventIdentify: MixpanelStepExample = {
 /**
  * Track with group - group key/id attached as track property.
  */
-export const trackWithGroup: MixpanelStepExample = {
+export const trackWithGroup: Flow.StepExample<Partial<Settings>> = {
   title: 'Track with group',
   description:
     "With settings.identify mapping distinctId to 'user.id', a group key and id are attached as a Mixpanel track property so the event is associated with a company or account.",
@@ -168,7 +162,7 @@ export const trackWithGroup: MixpanelStepExample = {
  * User login with people operations - silent: true suppresses track,
  * only identity + people side effects fire.
  */
-export const userLoginPeopleSet: MixpanelStepExample = {
+export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
   title: 'User login people',
   description:
     'A user login fires Mixpanel people.set, set_once, and increment operations without sending a track event.',
@@ -229,7 +223,7 @@ export const userLoginPeopleSet: MixpanelStepExample = {
  * append, union, remove, unset. (delete_user is intentionally not covered
  * by this example.)
  */
-export const allPeopleOperations: MixpanelStepExample = {
+export const allPeopleOperations: Flow.StepExample<Partial<Settings>> = {
   title: 'Common people operations',
   description:
     'A profile update exercises the common Mixpanel people vocabulary: set, set_once, increment, append, union, remove, and unset. delete_user is not covered by this example.',
@@ -304,7 +298,7 @@ export const allPeopleOperations: MixpanelStepExample = {
 /**
  * Group profile operations - settings.groupProfile with set and set_once.
  */
-export const companyGroupProfile: MixpanelStepExample = {
+export const companyGroupProfile: Flow.StepExample<Partial<Settings>> = {
   title: 'Group profile',
   description:
     'A company update sets Mixpanel group profile properties via groups.set and groups.set_once.',
@@ -356,7 +350,7 @@ export const companyGroupProfile: MixpanelStepExample = {
 /**
  * Historical import - useImport: true uses mp.import() instead of mp.track().
  */
-export const historicalImport: MixpanelStepExample = {
+export const historicalImport: Flow.StepExample<Partial<Settings>> = {
   title: 'Historical import',
   description:
     "With settings.useImport: true and settings.identify mapping distinctId to 'user.id', the event goes through mp.import with its timestamp, for backfilling historical Mixpanel data. The /import endpoint also needs settings.secret: without it every event fails.",
@@ -382,7 +376,7 @@ export const historicalImport: MixpanelStepExample = {
 /**
  * Alias - legacy identity merge. Fires mp.alias before track.
  */
-export const aliasBeforeTrack: MixpanelStepExample = {
+export const aliasBeforeTrack: Flow.StepExample<Partial<Settings>> = {
   title: 'Alias before track',
   description:
     'A user login merges a prior anonymous id into the new user id via mp.alias before sending the track event.',
@@ -413,7 +407,7 @@ export const aliasBeforeTrack: MixpanelStepExample = {
 /**
  * Wildcard ignore - the rule matches but does nothing.
  */
-export const wildcardIgnored: MixpanelStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000109000 }),
   mapping: { ignore: true },
@@ -436,10 +430,10 @@ export const silentRule: Flow.StepExample = {
  * it returns normally; that is a declared skip, not a failure.
  */
 function skipWithoutInput(
-  target: MixpanelStepExample,
+  target: Flow.StepExample<Partial<Settings>>,
   name: string,
   timestamp: number,
-): MixpanelStepExample {
+): Flow.StepExample<Partial<Settings>> {
   const [entity, action] = name.split(' ');
   return {
     public: false,

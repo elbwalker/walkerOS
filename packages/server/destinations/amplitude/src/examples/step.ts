@@ -1,25 +1,13 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
-
-/**
- * Extended step example type for Amplitude server destination.
- * Settings and configInclude are read by the test runner and merged
- * into the base destination configuration.
- */
-export type AmplitudeStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
+import type { Config, Settings } from '../types';
 
 /**
  * Default event forwarding -- every walkerOS event becomes
  * amplitude.track(event.name, event_properties). With no mapping and
  * no destination-level include, event_properties is `{}`.
  */
-export const defaultEventForwarding: AmplitudeStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'A walkerOS event forwarded as an Amplitude track call with the event name and empty properties.',
@@ -34,7 +22,7 @@ export const defaultEventForwarding: AmplitudeStepExample = {
  * Wildcard ignore -- walkerOS's standard way to drop events. The rule
  * matches but does nothing. The destination fires zero SDK calls.
  */
-export const wildcardIgnored: AmplitudeStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -45,7 +33,10 @@ export const wildcardIgnored: AmplitudeStepExample = {
  * Destination-level settings.include flattens the walkerOS `data` section
  * into prefixed event_properties on every push.
  */
-export const destinationLevelInclude: AmplitudeStepExample = {
+export const destinationLevelInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Include data section',
   description:
     "With include: ['data'] in the destination config, the event data section is flattened into prefixed event_properties on every track call.",
@@ -53,7 +44,7 @@ export const destinationLevelInclude: AmplitudeStepExample = {
     id: 'ev1700000102',
     timestamp: 1700000102000,
   }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   out: [
     [
       'amplitude.track',
@@ -117,7 +108,7 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
  *
  * Server-side, user_id is passed via EventOptions on identify().
  */
-export const userLoginIdentify: AmplitudeStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login maps to amplitude.identify with set, setOnce, and add operations while the default track call is skipped.',
@@ -191,7 +182,7 @@ export const userLoginIdentify: AmplitudeStepExample = {
  * The custom event has no data.currency, so the fallback fires.
  * `silent: true` suppresses the default track().
  */
-export const subscriptionRenewRevenue: AmplitudeStepExample = {
+export const subscriptionRenewRevenue: Flow.StepExample<Partial<Settings>> = {
   title: 'Subscription revenue',
   description:
     'A subscription renewal fires a single amplitude.revenue call with productId, price, and a currency fallback.',
@@ -243,7 +234,7 @@ export const subscriptionRenewRevenue: AmplitudeStepExample = {
  * gift has only `data.name`. The `condition` on the loop inner value
  * filters to products only (price must be present).
  */
-export const orderCompleteMultiProduct: AmplitudeStepExample = {
+export const orderCompleteMultiProduct: Flow.StepExample<Partial<Settings>> = {
   title: 'Multi-product order',
   description:
     'An order with multiple nested products fires one amplitude.revenue per product plus a single track for the order.',
@@ -318,7 +309,9 @@ export const orderCompleteMultiProduct: AmplitudeStepExample = {
  * Group assignment + group properties. Typically used for B2B products
  * where a user belongs to a company. Both SDK calls fire on the same rule.
  */
-export const groupAssignmentWithProperties: AmplitudeStepExample = {
+export const groupAssignmentWithProperties: Flow.StepExample<
+  Partial<Settings>
+> = {
   title: 'Group assignment',
   description:
     'A company update assigns the user to a group and sets group properties via setGroup plus groupIdentify.',
@@ -391,7 +384,7 @@ export const groupAssignmentWithProperties: AmplitudeStepExample = {
  * to Amplitude per-event metadata. Here `time` maps from the event
  * timestamp and `insert_id` maps from the event id for deduplication.
  */
-export const eventOptionsTimeInsertId: AmplitudeStepExample = {
+export const eventOptionsTimeInsertId: Flow.StepExample<Partial<Settings>> = {
   title: 'Event options',
   description:
     "With settings.eventOptions mapping time to 'timestamp' and insert_id to 'id', each call carries the event time and that insert_id in its Amplitude EventOptions.",
@@ -433,35 +426,37 @@ const analyticsGranted: WalkerOS.Consent = { analytics: true };
  * runner dispatches via elb('walker consent', in) instead of pushing
  * an event.
  */
-export const consentRevokeOptOut: AmplitudeStepExample = {
+export const consentRevokeOptOut: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent revoked',
   description:
     'With consent: { analytics: true } in the destination config, revoking analytics consent after a grant opts out of Amplitude tracking via setOptOut(true).',
   command: 'consent',
-  before: { analytics: true },
   in: analyticsDenied,
-  settings: {},
-  out: [
-    ['amplitude.setOptOut', false],
-    ['amplitude.setOptOut', true],
-  ],
+  config: { consent: { analytics: true } },
+  out: [['amplitude.setOptOut', true]],
 };
 
 /**
  * Consent granted -> amplitude.setOptOut(false).
  */
-export const consentGrantOptIn: AmplitudeStepExample = {
+export const consentGrantOptIn: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent granted',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent command that grants analytics opts into Amplitude tracking via setOptOut(false).',
   command: 'consent',
   in: analyticsGranted,
-  settings: {},
+  config: { consent: { analytics: true } },
   out: [['amplitude.setOptOut', false]],
 };
 
 /** A silent rule without identify, group or revenue mappings calls nothing. */
-export const silentRule: AmplitudeStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true and no identify, group or revenue mapping sends nothing to Amplitude.',
@@ -475,7 +470,7 @@ export const silentRule: AmplitudeStepExample = {
  * data: no group name resolves and the rule suppresses the track, so nothing
  * is sent.
  */
-export const groupAssignmentWithoutData: AmplitudeStepExample = {
+export const groupAssignmentWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent group rule whose name finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',

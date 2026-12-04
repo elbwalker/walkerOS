@@ -7,15 +7,18 @@ jest.mock('mixpanel-browser', () => ({
   default: {},
 }));
 
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type {
+  Flow,
+  WalkerOS,
+  Mapping as WalkerOSMapping,
+} from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
-import { clone, createEvent, Level } from '@walkeros/core';
+import { clone, createEvent, isObject, Level } from '@walkeros/core';
 import { destinationMixpanel } from '..';
 import { examples } from '../dev';
-import type { MixpanelStepExample } from '../examples/step';
 import type { Env, MixpanelGroup, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -118,69 +121,71 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
 }
 
 describe('mixpanel destination — step examples', () => {
-  it.each<[string, MixpanelStepExample]>(Object.entries(examples.step))(
-    '%s',
-    async (name, example) => {
-      const env = clone(examples.env.push) as Env;
-      const { env: spiedEnv, collected } = spyEnv(env);
+  it.each<[string, Flow.StepExample<Partial<Settings>>]>(
+    Object.entries(examples.step),
+  )('%s', async (name, example) => {
+    const env = clone(examples.env.push) as Env;
+    const { env: spiedEnv, collected } = spyEnv(env);
 
-      const dest = jest.requireActual('../').default;
-      const { elb } = await startFlow();
+    const dest = jest.requireActual('../').default;
+    const { elb } = await startFlow();
 
-      const baseSettings: Partial<Settings> & { apiKey: string } = {
-        apiKey: 'test-project',
-        ...(example.settings || {}),
-      };
+    // Effects before this index belong to a revoke's prior grant.
+    let before = 0;
+    const baseSettings: Partial<Settings> = { apiKey: 'test-project' };
 
-      if (example.command === 'consent') {
-        await elb('walker destination', {
-          code: { ...dest, env: spiedEnv },
-          config: {
-            consent: { analytics: true },
-            include: example.configInclude,
-            settings: baseSettings,
-          },
-        });
-        // Grant first when the example declares it, so the gated destination is
-        // loaded before the consent under test (it never loads under denial).
-        // Both the grant and the consent-under-test effects are asserted.
-        if (example.before) await elb('walker consent', example.before);
-        await elb('walker consent', example.in as WalkerOS.Consent);
-      } else {
-        const event = example.in as WalkerOS.Event;
-        const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
-        const mappingConfig = mapping
-          ? { [event.entity]: { [event.action]: mapping } }
-          : undefined;
-
-        await elb('walker destination', {
-          code: { ...dest, env: spiedEnv },
-          config: {
-            include: example.configInclude,
-            settings: baseSettings,
-            mapping: mappingConfig,
-          },
-        });
-        await elb(event);
-      }
-
-      // Drop init + bookkeeping — every example triggers init once; the
-      // synthetic 'mixpanel.get_group' marker is also dropped unless an
-      // example explicitly expects it.
-      const expected = (example.out ?? []) as ReadonlyArray<CallRecord>;
-      const expectsGetGroupMarker = expected.some(
-        ([path]) => path === 'mixpanel.get_group',
+    if (example.command === 'consent') {
+      const { settings, config } = applyExample(example, baseSettings);
+      await elb('walker destination', {
+        code: { ...dest, env: spiedEnv },
+        config: { ...config, settings },
+      });
+      // A revoke acts on a granted destination: its revoked keys are
+      // granted first, and only the revoke's own calls are asserted.
+      const input = isObject(example.in) ? example.in : {};
+      const grant = Object.fromEntries(
+        Object.entries(input)
+          .filter(([, value]) => value === false)
+          .map(([key]) => [key, true]),
       );
-      const actual = collected().filter(([path]) => {
+      if (Object.keys(grant).length) await elb('walker consent', grant);
+      before = collected().length;
+      await elb('walker consent', example.in as WalkerOS.Consent);
+    } else {
+      const event = example.in as WalkerOS.Event;
+      const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
+      const mappingConfig = mapping
+        ? { [event.entity]: { [event.action]: mapping } }
+        : undefined;
+
+      const { settings, config } = applyExample(example, baseSettings, {
+        mapping: mappingConfig,
+      });
+      await elb('walker destination', {
+        code: { ...dest, env: spiedEnv },
+        config: { ...config, settings },
+      });
+      await elb(event);
+    }
+
+    // Drop init + bookkeeping — every example triggers init once; the
+    // synthetic 'mixpanel.get_group' marker is also dropped unless an
+    // example explicitly expects it.
+    const expected = (example.out ?? []) as ReadonlyArray<CallRecord>;
+    const expectsGetGroupMarker = expected.some(
+      ([path]) => path === 'mixpanel.get_group',
+    );
+    const actual = collected()
+      .slice(before)
+      .filter(([path]) => {
         if (path === 'mixpanel.init') return false;
         if (path === 'mixpanel.get_group' && !expectsGetGroupMarker)
           return false;
         return true;
       });
 
-      expect(actual).toEqual(expected);
-    },
-  );
+    expect(actual).toEqual(expected);
+  });
 
   it('writes one DEBUG line naming the event and the mapping key for a declared skip', async () => {
     const lines: Array<[Level, string, unknown]> = [];

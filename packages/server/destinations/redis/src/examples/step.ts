@@ -3,16 +3,9 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type RedisStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Default JSON serialization -- single 'event' field with full event JSON.
  */
-export const jsonDefault: RedisStepExample = {
+export const jsonDefault: Flow.StepExample<Partial<Settings>> = {
   title: 'Default stream',
   description:
     'An event is appended to the configured Redis stream via XADD with the full event JSON as a single field.',
@@ -25,7 +18,7 @@ export const jsonDefault: RedisStepExample = {
 /**
  * Order event -- verifies different event types pass through correctly.
  */
-export const orderComplete: RedisStepExample = {
+export const orderComplete: Flow.StepExample<Partial<Settings>> = {
   title: 'Order event',
   description:
     'An order complete event is appended to the Redis stream alongside other event types for downstream consumers.',
@@ -39,7 +32,7 @@ export const orderComplete: RedisStepExample = {
 /**
  * With MAXLEN approximate trimming -- trimming args inserted before '*'.
  */
-export const withMaxLen: RedisStepExample = {
+export const withMaxLen: Flow.StepExample<Partial<Settings>> = {
   title: 'MAXLEN trim',
   description:
     'XADD uses approximate MAXLEN trimming to cap the Redis stream length, discarding older entries efficiently.',
@@ -64,7 +57,7 @@ export const withMaxLen: RedisStepExample = {
 /**
  * Exact MAXLEN trimming -- no '~' between MAXLEN and the count.
  */
-export const withExactTrim: RedisStepExample = {
+export const withExactTrim: Flow.StepExample<Partial<Settings>> = {
   title: 'Exact trim',
   description:
     'XADD uses exact MAXLEN trimming to enforce a precise Redis stream length at the cost of extra work.',
@@ -89,7 +82,7 @@ export const withExactTrim: RedisStepExample = {
 /**
  * Stream key override per rule -- routes this event to a dedicated stream.
  */
-export const streamKeyOverride: RedisStepExample = {
+export const streamKeyOverride: Flow.StepExample<Partial<Settings>> = {
   title: 'Stream key override',
   description:
     'A mapping rule routes the event to a dedicated Redis stream instead of the destination default.',
@@ -108,7 +101,7 @@ export const streamKeyOverride: RedisStepExample = {
 /**
  * Ignored event -- mapping.ignore: true produces no xadd call.
  */
-export const ignoredEvent: RedisStepExample = {
+export const ignoredEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000105000 }),
   mapping: { ignore: true },
@@ -118,7 +111,7 @@ export const ignoredEvent: RedisStepExample = {
 /**
  * Silent rule -- mapping.silent: true appends nothing.
  */
-export const silentRule: RedisStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true appends nothing to the stream.',
   in: getEvent('page view', { timestamp: 1700000106000 }),

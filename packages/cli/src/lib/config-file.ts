@@ -20,11 +20,11 @@ import { homedir } from 'os';
  */
 export interface WalkerOSConfig {
   appUrl?: string;
-  anonymousFeedback?: boolean;
   defaultProjectId?: string;
   /**
    * UUID v4, generated and persisted only when the user explicitly opts in
-   * to telemetry (`walkeros telemetry enable`). Absent in the default state.
+   * to telemetry (`walkeros telemetry enable`), deleted by
+   * `walkeros telemetry disable`. Absent in the default state.
    */
   installationId?: string;
   /**
@@ -140,7 +140,7 @@ function replaceConfigFile(config: WalkerOSConfig): void {
  *
  * Merging rather than replacing, because the file holds fields owned by
  * unrelated commands: a writer that knows only about telemetry would otherwise
- * drop `appUrl`, `defaultProjectId` and `anonymousFeedback`.
+ * drop `appUrl` and `defaultProjectId`.
  *
  * A key passed explicitly as `undefined` is removed from the written file.
  */
@@ -150,10 +150,11 @@ export function writeConfig(config: WalkerOSConfig): void {
 
 /**
  * Persist telemetry-relevant fields without touching unrelated config.
- * Reads the existing config (if any) and merges in the provided fields.
- * Used by the `telemetry enable` command to write `installationId` +
- * `telemetryEnabled: true` atomically, and by the `telemetry disable`
- * command to write `telemetryEnabled: false` alone.
+ * Reads the existing config (if any) and merges in the provided fields; a
+ * field passed as `undefined` is removed. Used by the `telemetry enable`
+ * command to write `installationId` + `telemetryEnabled: true` atomically,
+ * and by the `telemetry disable` command to write `telemetryEnabled: false`
+ * and remove `installationId`.
  */
 export function writeTelemetryOnlyConfig(partial: {
   installationId?: string;

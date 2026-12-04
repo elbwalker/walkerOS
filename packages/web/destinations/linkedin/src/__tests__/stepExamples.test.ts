@@ -14,6 +14,7 @@
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { clone, isObject, isString } from '@walkeros/core';
+import { applyExample } from '@walkeros/core/dev';
 import { examples } from '../dev';
 import type { Env, Lintrk, Settings } from '../types';
 
@@ -67,17 +68,15 @@ describe('linkedin destination — step examples', () => {
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
-    const baseSettings: Partial<Settings> & { apiKey: string } = {
-      apiKey: '123456',
-      ...(example.settings || {}),
-    };
+    const baseSettings: Partial<Settings> = { apiKey: '123456' };
+    const { settings, config } = applyExample(example, baseSettings);
 
     if (example.command === 'consent') {
       if (!isConsent(example.in))
         throw new Error(`step example "${name}" has no consent input`);
       await elb('walker destination', {
         code: { ...dest, env: spiedEnv },
-        config: { settings: baseSettings, consent: { marketing: true } },
+        config: { ...config, settings, consent: { marketing: true } },
       });
       await elb('walker consent', example.in);
     } else {
@@ -91,10 +90,7 @@ describe('linkedin destination — step examples', () => {
 
       await elb('walker destination', {
         code: { ...dest, env: spiedEnv },
-        config: {
-          settings: baseSettings,
-          mapping: mappingConfig,
-        },
+        config: { ...config, settings, mapping: mappingConfig },
       });
       await elb(event);
     }

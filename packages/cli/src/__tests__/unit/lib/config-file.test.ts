@@ -41,7 +41,7 @@ describe('WalkerOSConfig telemetry fields', () => {
     expect(cfg?.telemetryEnabled).toBe(false);
   });
 
-  it('allows a telemetry-only config (anonymous install)', () => {
+  it('allows a telemetry-only config', () => {
     writeTelemetryOnlyConfig({ installationId: 'xyz-789' });
     expect(readConfig()).toEqual({ installationId: 'xyz-789' });
   });

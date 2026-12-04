@@ -84,7 +84,7 @@ describe('a listed package example, copied into a flow', () => {
     expect(listed.hasSettings).toBe(true);
 
     const own = applyExample(
-      { settings: listed.settings, config: listed.config },
+      { in: listed.in, settings: listed.settings, config: listed.config },
       settings,
     );
     const simulated = await createFlowSimulateToolSpec(runtime).handler({

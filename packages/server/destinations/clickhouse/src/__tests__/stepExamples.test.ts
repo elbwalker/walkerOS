@@ -1,11 +1,11 @@
-import type { WalkerOS } from '@walkeros/core';
+import type { Flow, WalkerOS } from '@walkeros/core';
 import { createMockContext } from '@walkeros/core';
 import { __getCalls, __reset } from '../__mocks__/@clickhouse/client';
 import destination from '../';
 import { examples } from '../dev';
 import type { Credentials, InitSettings, PartialConfig } from '../types';
 import { id, isRecord } from './support';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 const initOut = examples.step.init.out ?? [];
 
@@ -41,18 +41,17 @@ function isEvent(value: unknown): value is WalkerOS.Event {
 }
 
 /** The config a user copy-pastes, read back from an init step example. */
-function toConfig(raw: unknown, name: string): PartialConfig {
-  if (!isRecord(raw))
-    throw new Error(`The ${name} example \`in\` must be a config object`);
-  if (!isInitSettings(raw.settings))
+function toConfig(example: Flow.StepExample, name: string): PartialConfig {
+  const { settings, config } = applyExample(example);
+  if (!isInitSettings(settings))
     throw new Error(`The ${name} example settings must carry a url`);
-  if (raw.credentials === undefined) return { settings: raw.settings };
-  if (!isCredentials(raw.credentials))
+  if (config.credentials === undefined) return { settings };
+  if (!isCredentials(config.credentials))
     throw new Error(
       `The ${name} example credentials must carry a token, or a username and a password`,
     );
 
-  return { settings: raw.settings, credentials: raw.credentials };
+  return { settings, credentials: config.credentials };
 }
 
 /** The url's query values, if it parses. */
@@ -85,10 +84,10 @@ describe('clickhouse destination -- step examples', () => {
   it.each(Object.entries(examples.step))('%s', async (name, example) => {
     const env = examples.env.push;
 
-    // An example whose `in` is a config rather than an event exercises the
-    // bootstrap on its own: init on that config, compare what it produced.
+    // An init example (no event `in`) exercises the bootstrap on its own:
+    // init on its settings and config, compare what it produced.
     if (!isEvent(example.in)) {
-      const config = toConfig(example.in, name);
+      const config = toConfig(example, name);
       // init may answer synchronously; the async wrapper makes it a promise.
       const initialize = async () =>
         destination.init(createMockContext({ config, env, id }));
@@ -119,7 +118,7 @@ describe('clickhouse destination -- step examples', () => {
     // calls always start with the init effects.
     const config = await destination.init(
       createMockContext({
-        config: toConfig(examples.step.init.in, 'init'),
+        config: toConfig(examples.step.init, 'init'),
         env,
         id,
       }),

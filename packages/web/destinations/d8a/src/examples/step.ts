@@ -11,11 +11,9 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'The destination installs d8a and configures a property with its server container URL.',
-  in: {
-    settings: {
-      property_id: PROPERTY_ID,
-      server_container_url: SERVER_CONTAINER_URL,
-    },
+  settings: {
+    property_id: PROPERTY_ID,
+    server_container_url: SERVER_CONTAINER_URL,
   },
   out: [
     ['d8a', 'js', INIT_DATE],

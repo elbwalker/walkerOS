@@ -40,8 +40,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Init creates a single ClickHouse client for the configured endpoint, database and credentials. The client is held on the resolved config and reused by every insert. Its request timeout is derived from the collector timeout so a retried insert cannot outlive the delivery it belongs to, and request compression is enabled.',
-  in: {
-    settings,
+  settings,
+  config: {
     credentials: {
       username: 'walkeros_writer',
       password: '$secret.CLICKHOUSE_PASSWORD',
@@ -79,19 +79,19 @@ export const initPassthrough: Flow.StepExample = {
   description:
     "The raw settings.clickhouse options reach the client underneath the destination's own settings: url, database and the credentials slot win over them, an explicit request_timeout or compression wins over the derived default, and any other option travels through untouched.",
   public: false,
-  in: {
-    settings: {
-      url: 'https://clickhouse.example.com:8443',
-      database: 'analytics',
-      clickhouse: {
-        url: 'https://ignored.example.com:8443',
-        database: 'ignored',
-        username: 'ignored_user',
-        request_timeout: 60000,
-        max_open_connections: 25,
-        application: 'walkeros',
-      },
+  settings: {
+    url: 'https://clickhouse.example.com:8443',
+    database: 'analytics',
+    clickhouse: {
+      url: 'https://ignored.example.com:8443',
+      database: 'ignored',
+      username: 'ignored_user',
+      request_timeout: 60000,
+      max_open_connections: 25,
+      application: 'walkeros',
     },
+  },
+  config: {
     credentials: {
       username: 'walkeros_writer',
       password: '$secret.CLICKHOUSE_PASSWORD',
@@ -129,8 +129,8 @@ export const initIngest: Flow.StepExample = {
   title: 'Endpoint path with a token',
   description:
     'An endpoint with a path, like https://clickhouse-proxy.example.com/events, sends every insert to that path, and the database stays the configured one. A token in credentials replaces the username and password and travels as an Authorization: Bearer header.',
-  in: {
-    settings: { url: 'https://clickhouse-proxy.example.com/events' },
+  settings: { url: 'https://clickhouse-proxy.example.com/events' },
+  config: {
     credentials: { token: '$secret.CLICKHOUSE_TOKEN' },
   },
   out: [
@@ -165,8 +165,8 @@ export const refusedTokenWithUsername: Flow.StepExample = {
   description:
     'Credentials that carry a token and a username or password fail init with code config: ClickHouse signs in with one of them. No client is created, and every event fails with that reason.',
   public: false,
-  in: {
-    settings: { url: 'https://clickhouse-proxy.example.com/events' },
+  settings: { url: 'https://clickhouse-proxy.example.com/events' },
+  config: {
     credentials: {
       token: '$secret.CLICKHOUSE_TOKEN',
       username: 'walkeros_writer',
@@ -181,11 +181,11 @@ export const refusedTokenWithPassthroughPassword: Flow.StepExample = {
   description:
     'A token in credentials beside a username or password in settings.clickhouse fails init with code config: ClickHouse signs in with one of them. No client is created, and every event fails with that reason.',
   public: false,
-  in: {
-    settings: {
-      url: 'https://clickhouse-proxy.example.com/events',
-      clickhouse: { password: '$secret.CLICKHOUSE_PASSWORD' },
-    },
+  settings: {
+    url: 'https://clickhouse-proxy.example.com/events',
+    clickhouse: { password: '$secret.CLICKHOUSE_PASSWORD' },
+  },
+  config: {
     credentials: { token: '$secret.CLICKHOUSE_TOKEN' },
   },
   out: [],
@@ -197,10 +197,10 @@ export const refusedTokenWithUrlUserinfo: Flow.StepExample = {
   description:
     'A token in credentials beside a username or password in the settings url fails init with code config: ClickHouse signs in with one of them. No client is created, and every event fails with that reason.',
   public: false,
-  in: {
-    settings: {
-      url: 'https://walkeros_writer@clickhouse-proxy.example.com/events',
-    },
+  settings: {
+    url: 'https://walkeros_writer@clickhouse-proxy.example.com/events',
+  },
+  config: {
     credentials: { token: '$secret.CLICKHOUSE_TOKEN' },
   },
   out: [],
@@ -212,8 +212,8 @@ export const refusedEmptyToken: Flow.StepExample = {
   description:
     'An empty credentials.token, such as a secret that resolved to nothing, fails init with code config instead of going out as an empty Bearer header. No client is created, and every event fails with that reason.',
   public: false,
-  in: {
-    settings: { url: 'https://clickhouse-proxy.example.com/events' },
+  settings: { url: 'https://clickhouse-proxy.example.com/events' },
+  config: {
     credentials: { token: '' },
   },
   out: [],
@@ -225,10 +225,8 @@ export const refusedTokenInUrl: Flow.StepExample = {
   description:
     'An access_token in the query of settings.url fails init with code config: a token belongs in credentials.token, backed by a managed secret. No client is created, and every event fails with that reason.',
   public: false,
-  in: {
-    settings: {
-      url: 'https://clickhouse-proxy.example.com/events?access_token=in_the_url',
-    },
+  settings: {
+    url: 'https://clickhouse-proxy.example.com/events?access_token=in_the_url',
   },
   out: [],
   outcome: refusedOutcome,
@@ -244,9 +242,7 @@ export const refusedSignedWithoutHost: Flow.StepExample = {
   description:
     'settings.signed: true where no host hands the destination its signer (a runner that is not paired) fails init with code config, naming settings.signed. No client is created, and every event fails with that reason.',
   public: false,
-  in: {
-    settings: { url: 'https://ingest.walkeros.io/events', signed: true },
-  },
+  settings: { url: 'https://ingest.walkeros.io/events', signed: true },
   out: [],
   outcome: refusedOutcome,
 };

@@ -23,6 +23,8 @@
   }
 
   .elb-tag-chip {
+    --elb-tag-chip-on-weight: 600;
+
     display: inline-flex;
     align-items: center;
     box-sizing: border-box;
@@ -36,6 +38,23 @@
     font-family: inherit;
     font-size: var(--type-product-caption-size);
     line-height: var(--type-product-caption-line-height);
+  }
+
+  // A hidden bold copy of the text sets the width, so a toggle keeps its size
+  // when it turns bold.
+  .elb-tag-chip__label {
+    display: inline-flex;
+    flex-direction: column;
+
+    &::after {
+      content: attr(data-label);
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      font-weight: var(--elb-tag-chip-on-weight);
+      pointer-events: none;
+      user-select: none;
+    }
   }
 
   .elb-tag-chip__square {
@@ -60,7 +79,7 @@
     &[aria-pressed='true'] {
       background: color-mix(in srgb, var(--primary) 8%, transparent);
       border-color: var(--primary);
-      font-weight: 600;
+      font-weight: var(--elb-tag-chip-on-weight);
     }
   }
 }

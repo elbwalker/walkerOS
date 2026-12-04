@@ -1,10 +1,13 @@
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type {
+  Flow,
+  WalkerOS,
+  Mapping as WalkerOSMapping,
+} from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { clone } from '@walkeros/core';
+import { clone, isObject } from '@walkeros/core';
 import { examples } from '../dev';
-import type { ClarityStepExample } from '../examples/step';
 import type { Env, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -53,7 +56,7 @@ describe('clarity destination -- step examples', () => {
     ([, example]) => example.public !== false,
   );
 
-  it.each<[string, ClarityStepExample]>(published)(
+  it.each<[string, Flow.StepExample<Partial<Settings>>]>(published)(
     '%s',
     async (name, example) => {
       const env = clone(examples.env.push) as Env;
@@ -62,29 +65,30 @@ describe('clarity destination -- step examples', () => {
       const dest = jest.requireActual('../').default;
       const { elb } = await startFlow();
 
-      // Effects before this index belong to the example's `before` grant.
+      // Effects before this index belong to a revoke's prior grant.
       let before = 0;
-      const baseSettings: Partial<Settings> & { apiKey: string } = {
-        apiKey: 'test-project',
-        ...(example.settings || {}),
-      };
+      const baseSettings: Partial<Settings> = { apiKey: 'test-project' };
 
       if (example.command === 'consent') {
         // Command examples: route `in` through elb('walker <command>', in)
         // rather than pushing it as an event. Declare the required consent on
         // the destination so the collector gates init until consent is granted.
+        const { settings, config } = applyExample(example, baseSettings, {
+          consent: { analytics: true, marketing: true },
+        });
         await elb('walker destination', {
           code: { ...dest, env: spiedEnv },
-          config: {
-            consent: { analytics: true, marketing: true },
-            include: example.configInclude,
-            settings: baseSettings,
-          },
+          config: { ...config, settings },
         });
-        // Load the gated destination under a prior grant first when the example
-        // declares one, so a revoke acts on an already-granted destination. Both
-        // the grant and the consent-under-test effects are asserted.
-        if (example.before) await elb('walker consent', example.before);
+        // A revoke acts on a granted destination: its revoked keys are
+        // granted first, and only the revoke's own calls are asserted.
+        const input = isObject(example.in) ? example.in : {};
+        const grant = Object.fromEntries(
+          Object.entries(input)
+            .filter(([, value]) => value === false)
+            .map(([key]) => [key, true]),
+        );
+        if (Object.keys(grant).length) await elb('walker consent', grant);
         before = collected().length;
         await elb('walker consent', example.in as WalkerOS.Consent);
       } else {
@@ -95,13 +99,12 @@ describe('clarity destination -- step examples', () => {
           ? { [event.entity]: { [event.action]: mapping } }
           : undefined;
 
+        const { settings, config } = applyExample(example, baseSettings, {
+          mapping: mappingConfig,
+        });
         elb('walker destination', {
           code: { ...dest, env: spiedEnv },
-          config: {
-            include: example.configInclude,
-            settings: baseSettings,
-            mapping: mappingConfig,
-          },
+          config: { ...config, settings },
         });
         await elb(event);
       }

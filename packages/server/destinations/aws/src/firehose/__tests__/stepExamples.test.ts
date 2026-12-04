@@ -1,6 +1,7 @@
 import type { FirehoseClientConfig } from '@aws-sdk/client-firehose';
-import type { Mapping, WalkerOS } from '@walkeros/core';
+import type { Flow, Mapping, WalkerOS } from '@walkeros/core';
 import { createMockContext, getMappingValue, isObject } from '@walkeros/core';
+import { applyExample } from '@walkeros/core/dev';
 import destination from '../';
 import * as examples from '../examples';
 import type {
@@ -34,15 +35,15 @@ function isCredentials(value: unknown): value is CredentialsInput {
   );
 }
 
-function toConfig(raw: unknown): PartialConfig {
-  if (!isObject(raw) || !isObject(raw.settings))
-    throw new Error('init example `in` must be a config');
-  const { streamName, region } = raw.settings;
+function toConfig(example: Flow.StepExample): PartialConfig {
+  const { settings, config } = applyExample(example);
+  if (!isObject(settings)) throw new Error('init example needs settings');
+  const { streamName, region } = settings;
   if (typeof streamName !== 'string' || typeof region !== 'string')
     throw new Error('init example settings need streamName and region');
-  if (!isCredentials(raw.credentials))
+  if (!isCredentials(config.credentials))
     throw new Error('init example needs credentials');
-  return { settings: { streamName, region }, credentials: raw.credentials };
+  return { settings: { streamName, region }, credentials: config.credentials };
 }
 
 /** The mock env, with construction and every send recorded. */
@@ -77,7 +78,7 @@ describe('Step Examples', () => {
     const env = recordingEnv(calls);
 
     const config = await destination.init(
-      createMockContext({ config: toConfig(examples.step.init.in), env, id }),
+      createMockContext({ config: toConfig(examples.step.init), env, id }),
     );
     if (!config) throw new Error('init must return the config');
 

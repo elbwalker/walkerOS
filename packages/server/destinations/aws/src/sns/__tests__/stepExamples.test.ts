@@ -1,6 +1,7 @@
 import type { SNSClientConfig } from '@aws-sdk/client-sns';
-import type { Mapping, WalkerOS } from '@walkeros/core';
+import type { Flow, Mapping, WalkerOS } from '@walkeros/core';
 import { createMockContext, getMappingValue, isObject } from '@walkeros/core';
+import { applyExample } from '@walkeros/core/dev';
 import destination from '../';
 import * as examples from '../examples';
 import type { Env, PartialConfig, SendClient } from '../types';
@@ -31,14 +32,14 @@ function isCredentials(value: unknown): value is CredentialsInput {
 }
 
 /** The init example's config, or that config aimed at another topic. */
-function toConfig(raw: unknown, topicArn?: string): PartialConfig {
-  if (!isObject(raw) || !isObject(raw.settings))
-    throw new Error('init example `in` must be a config');
-  const arn = topicArn ?? raw.settings.topicArn;
+function toConfig(example: Flow.StepExample, topicArn?: string): PartialConfig {
+  const { settings, config } = applyExample(example);
+  if (!isObject(settings)) throw new Error('init example needs settings');
+  const arn = topicArn ?? settings.topicArn;
   if (typeof arn !== 'string') throw new Error('init example needs topicArn');
-  if (!isCredentials(raw.credentials))
+  if (!isCredentials(config.credentials))
     throw new Error('init example needs credentials');
-  return { settings: { topicArn: arn }, credentials: raw.credentials };
+  return { settings: { topicArn: arn }, credentials: config.credentials };
 }
 
 /** The topic a push example publishes to, read from its expected call. */
@@ -85,7 +86,7 @@ describe('SNS step examples', () => {
     const config = await destination.init(
       createMockContext({
         config: toConfig(
-          examples.step.init.in,
+          examples.step.init,
           push ? topicOf(example.out) : undefined,
         ),
         env,

@@ -24,12 +24,6 @@ describe('clickhouse conformance', () => {
         { item: 1, example: 'initPassthrough' },
         { item: 1, example: 'pageView' },
         { item: 1, example: 'purchase' },
-        { item: 1, example: 'refusedEmptyToken' },
-        { item: 1, example: 'refusedSignedWithoutHost' },
-        { item: 1, example: 'refusedTokenInUrl' },
-        { item: 1, example: 'refusedTokenWithPassthroughPassword' },
-        { item: 1, example: 'refusedTokenWithUrlUserinfo' },
-        { item: 1, example: 'refusedTokenWithUsername' },
       ],
     });
   });

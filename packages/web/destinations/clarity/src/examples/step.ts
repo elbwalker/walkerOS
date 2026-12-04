@@ -3,23 +3,10 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Examples may optionally override destination-level settings for a test.
- * The test runner reads `settings` from the example and merges it into the
- * base destination settings (on top of the fixed `apiKey`). `configInclude`
- * is passed as config-level include when registering the destination.
- */
-export type ClarityStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
-
-/**
  * Default event forwarding - every walkerOS event becomes Clarity.event(name).
  * No mapping rule; the destination's default push behavior fires.
  */
-export const defaultEventForwarding: ClarityStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'A walker event becomes a Clarity.event call with the event name as the Clarity custom event.',
@@ -33,7 +20,7 @@ export const defaultEventForwarding: ClarityStepExample = {
  * plus explicit allows. This example IS an ignored event - the destination
  * must produce zero calls.
  */
-export const wildcardIgnored: ClarityStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -46,7 +33,7 @@ export const wildcardIgnored: ClarityStepExample = {
  * Trailing undefined args are omitted, so all four args are passed when friendlyName is set.
  * Then fires the default Clarity.event(...) forwarding.
  */
-export const userLoginIdentify: ClarityStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires Clarity.identify with custom id, session id, page id, and friendly name then tracks the event.',
@@ -79,7 +66,7 @@ export const userLoginIdentify: ClarityStepExample = {
  * identify() on every page load. walkerOS expresses this via destination-level
  * `settings.identify`, which fires on every push.
  */
-export const destinationLevelIdentify: ClarityStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping customId to 'user.id', the destination calls Clarity.identify on every push, as Clarity recommends, before the event.",
@@ -102,7 +89,7 @@ export const destinationLevelIdentify: ClarityStepExample = {
  * Each resolved key → Clarity.setTag(key, value). Tags fire after identify
  * but before the default event.
  */
-export const productViewWithTags: ClarityStepExample = {
+export const productViewWithTags: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom tags',
   description:
     'A product view sets Clarity session tags such as product color and id before firing the event.',
@@ -130,7 +117,7 @@ export const productViewWithTags: ClarityStepExample = {
  * coerced to string, but the array shape is preserved - no flattening,
  * no splitting into multiple calls).
  */
-export const arrayTagValue: ClarityStepExample = {
+export const arrayTagValue: Flow.StepExample<Partial<Settings>> = {
   title: 'Array tag values',
   description:
     'Array values such as product tags are passed through to Clarity.setTag preserving the array shape.',
@@ -164,7 +151,7 @@ export const arrayTagValue: ClarityStepExample = {
  * Session priority upgrade - mark this session as important so Clarity retains
  * it beyond the sampling cap. upgrade fires before the default event.
  */
-export const orderCompleteUpgrade: ClarityStepExample = {
+export const orderCompleteUpgrade: Flow.StepExample<Partial<Settings>> = {
   title: 'Upgrade session',
   description:
     'A completed order upgrades the Clarity session priority so it is retained beyond the sampling cap.',
@@ -187,7 +174,7 @@ export const orderCompleteUpgrade: ClarityStepExample = {
  * Primitives coerce to strings; arrays pass through as string[].
  * The example includes `data` only; keys become `data_<field>`.
  */
-export const orderCompleteInclude: ClarityStepExample = {
+export const orderCompleteInclude: Flow.StepExample<Partial<Settings>> = {
   title: 'Include data as tags',
   description:
     'A mapping include flattens the event data section into Clarity.setTag calls before the event fires.',
@@ -212,7 +199,7 @@ export const orderCompleteInclude: ClarityStepExample = {
  * This is the authoritative test for the push execution order
  * (identify → tags → upgrade → event).
  */
-export const combinedFeatures: ClarityStepExample = {
+export const combinedFeatures: Flow.StepExample<Partial<Settings>> = {
   title: 'Combined features',
   description:
     'A purchase identifies the user, sets an order tag, upgrades the session, and fires the Clarity event in order.',
@@ -238,7 +225,7 @@ export const combinedFeatures: ClarityStepExample = {
  * default Clarity.event(...) call is suppressed. Useful for page view, where
  * Clarity has its own page tracking and you only want to set tags.
  */
-export const pageViewSilent: ClarityStepExample = {
+export const pageViewSilent: Flow.StepExample<Partial<Settings>> = {
   title: 'Tags without event',
   description:
     'A page view sets Clarity tags while silent suppresses the event, letting Clarity handle page tracking itself.',
@@ -265,7 +252,7 @@ export const pageViewSilent: ClarityStepExample = {
  * Uses the canonical StepExample.command='consent' pattern: the test runner
  * dispatches via elb('walker consent', in) instead of pushing an event.
  */
-export const consentGrantBoth: ClarityStepExample = {
+export const consentGrantBoth: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent granted',
   description:
     'With settings.consent mapping analytics to analytics_Storage and marketing to ad_Storage, a walker consent command granting both calls Clarity.consentV2 with both granted.',
@@ -293,12 +280,11 @@ export const consentGrantBoth: ClarityStepExample = {
  * is never loaded under denied consent, so the revoke acts on an
  * already-granted destination.
  */
-export const consentRevoke: ClarityStepExample = {
+export const consentRevoke: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent revoked',
   description:
     'With settings.consent mapping analytics to analytics_Storage and marketing to ad_Storage, a walker consent command denying both calls Clarity.consentV2 with denied flags.',
   command: 'consent',
-  before: { analytics: true, marketing: true },
   in: { analytics: false, marketing: false } as WalkerOS.Consent,
   settings: {
     consent: {
@@ -315,7 +301,7 @@ export const consentRevoke: ClarityStepExample = {
 };
 
 /** A silent rule without settings of its own calls nothing. */
-export const silentRule: ClarityStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true and no settings calls nothing.',
   in: getEvent('page view', { timestamp: 1700000110000 }),
@@ -324,7 +310,7 @@ export const silentRule: ClarityStepExample = {
 };
 
 /** The Clarity SDK is unreachable: its init fails, so the push reports it. */
-export const clarityUnreachable: ClarityStepExample = {
+export const clarityUnreachable: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'The Clarity SDK fails, so the destination does not start: the push fails with vendor-not-ready, retryable, and the event is in the DLQ.',
@@ -339,7 +325,7 @@ export const clarityUnreachable: ClarityStepExample = {
  * resolves and the rule suppresses the event, so nothing is sent. A declared
  * skip: an unmet mapping, not a failure.
  */
-export const pageViewSilentWithoutData: ClarityStepExample = {
+export const pageViewSilentWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose tag mapping finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',

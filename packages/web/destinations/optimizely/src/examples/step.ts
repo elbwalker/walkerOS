@@ -1,21 +1,12 @@
-import type { Flow, WalkerOS } from '@walkeros/core';
+import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
-
-/**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type OptimizelyStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
 
 /**
  * Default event forwarding -- every walkerOS event becomes
  * userContext.trackEvent(event.name). No mapping, no eventTags.
  */
-export const defaultEventForwarding: OptimizelyStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'A walker event becomes an Optimizely trackEvent call with the event name and empty eventTags.',
@@ -27,7 +18,7 @@ export const defaultEventForwarding: OptimizelyStepExample = {
  * Mapped event name -- mapping.name renames the event key for Optimizely.
  * The eventKey must match an event created in the Optimizely project.
  */
-export const mappedEventName: OptimizelyStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Mapped event key',
   description:
     'A mapping renames the walker event to an Optimizely event key defined in the project.',
@@ -43,7 +34,7 @@ export const mappedEventName: OptimizelyStepExample = {
  * (cents). Passed as eventTags.revenue. The value is a pass-through;
  * the user must provide cents (e.g. 55500 = $555.00).
  */
-export const orderCompleteRevenue: OptimizelyStepExample = {
+export const orderCompleteRevenue: Flow.StepExample<Partial<Settings>> = {
   title: 'Purchase revenue',
   description:
     'An order fires an Optimizely purchase event with revenue in cents, value, and additional event tags.',
@@ -82,7 +73,7 @@ export const orderCompleteRevenue: OptimizelyStepExample = {
  * Per-event attributes -- mapping.settings.attributes resolves to
  * key-value pairs that are applied via setAttribute() before trackEvent().
  */
-export const signupWithAttributes: OptimizelyStepExample = {
+export const signupWithAttributes: Flow.StepExample<Partial<Settings>> = {
   title: 'Signup with attributes',
   description:
     'A user signup sets per-event Optimizely attributes via setAttribute before firing the trackEvent.',
@@ -116,7 +107,7 @@ export const signupWithAttributes: OptimizelyStepExample = {
  * Wildcard ignore -- walkerOS's standard way to drop events. The rule
  * matches but does nothing. The destination fires zero SDK calls.
  */
-export const wildcardIgnored: OptimizelyStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000104000 }),
   mapping: { ignore: true },
@@ -127,7 +118,7 @@ export const wildcardIgnored: OptimizelyStepExample = {
  * Skip track with attributes only -- fires setAttribute calls but no
  * trackEvent. Useful for enriching user context without a conversion.
  */
-export const attributesOnlySilent: OptimizelyStepExample = {
+export const attributesOnlySilent: Flow.StepExample<Partial<Settings>> = {
   title: 'Attributes only',
   description:
     'A profile update sets Optimizely user attributes without firing a trackEvent for user enrichment.',
@@ -160,12 +151,11 @@ export const attributesOnlySilent: OptimizelyStepExample = {
  * Consent revoked: no vendor call. Optimizely sends only what walkerOS tracks,
  * which the consent gate stops, so the client keeps running.
  */
-export const consentRevoked: OptimizelyStepExample = {
+export const consentRevoked: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent revoked',
   description:
     'For a destination with config.consent { analytics: true }, a walker consent command with analytics denied makes no Optimizely call: walkerOS stops tracking for the destination, and the client stays ready for the next grant.',
   command: 'consent',
-  before: { analytics: true },
   in: { analytics: false },
   out: [],
 };
@@ -174,7 +164,7 @@ export const consentRevoked: OptimizelyStepExample = {
  * Consent granted: no SDK call. The client kept running, so the next push
  * after a grant tracks again.
  */
-export const consentGranted: OptimizelyStepExample = {
+export const consentGranted: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A walker consent grant makes no Optimizely call: the client kept running, so the next push tracks again.',
@@ -184,7 +174,7 @@ export const consentGranted: OptimizelyStepExample = {
 };
 
 /** A silent rule sends no trackEvent. */
-export const silentRule: OptimizelyStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true sends no trackEvent call; the user context the rule settings run on is still created.',
@@ -194,7 +184,7 @@ export const silentRule: OptimizelyStepExample = {
 };
 
 /** Page view without a user: settings.userId resolves to nothing, nothing is sent. */
-export const missingUserOnPageView: OptimizelyStepExample = {
+export const missingUserOnPageView: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Without a user id, settings.userId resolves to nothing: no user context can be created, so the push fails with missing-input instead of counting as delivered.',
@@ -204,7 +194,7 @@ export const missingUserOnPageView: OptimizelyStepExample = {
 };
 
 /** Product view without a user: settings.userId resolves to nothing, nothing is sent. */
-export const missingUserOnProductView: OptimizelyStepExample = {
+export const missingUserOnProductView: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Without a user id, settings.userId resolves to nothing: no user context can be created, so the push fails with missing-input instead of counting as delivered.',
@@ -214,7 +204,7 @@ export const missingUserOnProductView: OptimizelyStepExample = {
 };
 
 /** Order complete without a user: settings.userId resolves to nothing, nothing is sent. */
-export const missingUserOnOrderComplete: OptimizelyStepExample = {
+export const missingUserOnOrderComplete: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Without a user id, settings.userId resolves to nothing: no user context can be created, so the push fails with missing-input instead of counting as delivered.',
@@ -224,7 +214,7 @@ export const missingUserOnOrderComplete: OptimizelyStepExample = {
 };
 
 /** User signup without a user: settings.userId resolves to nothing, nothing is sent. */
-export const missingUserOnUserSignup: OptimizelyStepExample = {
+export const missingUserOnUserSignup: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Without a user id, settings.userId resolves to nothing: no user context can be created, so the push fails with missing-input instead of counting as delivered.',
@@ -234,7 +224,7 @@ export const missingUserOnUserSignup: OptimizelyStepExample = {
 };
 
 /** Profile update without a user: settings.userId resolves to nothing, nothing is sent. */
-export const missingUserOnProfileUpdate: OptimizelyStepExample = {
+export const missingUserOnProfileUpdate: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Without a user id, settings.userId resolves to nothing: no user context can be created, so the push fails with missing-input instead of counting as delivered.',

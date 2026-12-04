@@ -53,7 +53,7 @@ import type {
   CustomerIoApiClientMock,
   Settings,
 } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -124,23 +124,11 @@ describe('customerio server destination -- step examples', () => {
       mapping?: unknown;
       out?: unknown;
       command?: string;
-      settings?: Partial<Settings>;
     };
 
     const { env, collected } = spyEnv();
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
-
-    const baseSettings: Partial<Settings> & {
-      siteId: string;
-      apiKey: string;
-    } = {
-      siteId: 'test-site-id',
-      apiKey: 'test-api-key',
-      customerId: 'user.id',
-      anonymousId: 'user.session',
-      ...(example.settings || {}),
-    };
 
     const event = example.in as WalkerOS.Event;
     const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
@@ -148,12 +136,19 @@ describe('customerio server destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const baseSettings: Partial<Settings> = {
+      siteId: 'test-site-id',
+      apiKey: 'test-api-key',
+      customerId: 'user.id',
+      anonymousId: 'user.session',
+    };
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
 
     await elb(event);

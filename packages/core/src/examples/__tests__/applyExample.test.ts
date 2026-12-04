@@ -4,16 +4,20 @@ import { applyExample } from '../applyExample';
 describe('applyExample', () => {
   const settings = { apiKey: 'key', identify: { map: { user_id: 'user.id' } } };
   const config = { include: ['globals'], before: 'redact', timeout: 500 };
+  const event = { name: 'page view' };
 
   it.each<[string, Flow.StepExample, ReturnType<typeof applyExample>]>([
     [
       'example settings add a key',
-      { settings: { region: 'EU' } },
+      { in: event, settings: { region: 'EU' } },
       { settings: { ...settings, region: 'EU' }, config },
     ],
     [
       'example settings replace a key, one level deep',
-      { settings: { identify: { map: { device_id: 'user.device' } } } },
+      {
+        in: event,
+        settings: { identify: { map: { device_id: 'user.device' } } },
+      },
       {
         settings: {
           apiKey: 'key',
@@ -29,6 +33,25 @@ describe('applyExample', () => {
         settings,
         config: { include: ['data'], before: 'hash', timeout: 500 },
       },
+    ],
+    [
+      'a command example merges its settings too',
+      {
+        command: 'consent',
+        in: { marketing: true },
+        settings: { region: 'EU' },
+      },
+      { settings: { ...settings, region: 'EU' }, config },
+    ],
+    [
+      'an init example (no in) runs on its own settings alone',
+      { settings: { region: 'EU' } },
+      { settings: { region: 'EU' }, config },
+    ],
+    [
+      'an init example without settings of its own keeps the run’s',
+      { config: { loadScript: true } },
+      { settings, config: { ...config, loadScript: true } },
     ],
     ['no example settings or config', {}, { settings, config }],
   ])('%s', (_, example, expected) => {

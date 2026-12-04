@@ -881,7 +881,10 @@ describe('conformance kit, vendor-global profile', () => {
     profile: 'vendor-global' as const,
     root: fixtures.root,
     withoutMinimal: fixtures.withoutMinimal,
-    schema: { type: 'object', properties: { site: { type: 'string' } } },
+    schema: {
+      type: 'object',
+      properties: { site: { type: 'string' }, mirror: { type: 'string' } },
+    },
     settings: { site: 'docs' },
     env: {
       push: { vendor },
@@ -1011,6 +1014,16 @@ describe('conformance kit, vendor-global profile', () => {
 
       it('passes item 1 when the out is the init calls', async () => {
         await expect(run(init)).resolves.toBeUndefined();
+      });
+
+      it('runs it on its own settings alone: a run setting would add an init call', async () => {
+        await expect(
+          conformance('destination', initCalling, {
+            ...initOptions,
+            settings: { site: 'docs', mirror: 'archive' },
+            examples: { ...initExamples, init },
+          }),
+        ).resolves.toBeUndefined();
       });
 
       it('fails item 1 for another out, naming the example', async () => {

@@ -20,11 +20,11 @@ export const init: Flow.StepExample = {
   title: 'Pixel init',
   description:
     'The destination loads the Meta Pixel script and initializes it with the configured pixelId.',
-  in: {
+  settings: {
+    pixelId: '1234567890',
+  },
+  config: {
     loadScript: true,
-    settings: {
-      pixelId: '1234567890',
-    },
   },
   out: [['window.fbq', 'init', '1234567890']],
 };

@@ -865,8 +865,9 @@ export namespace Flow {
     respond?: StepRespond;
     /**
      * The step settings this example runs with, merged over the run's own
-     * one level deep: each top-level key replaces the run's. In a flow they
-     * go into the step's `config.settings`.
+     * one level deep: each top-level key replaces the run's. An init example
+     * (no `in`, no `command`) runs on these alone. In a flow they go into the
+     * step's `config.settings`.
      */
     settings?: TSettings;
     /**

@@ -70,8 +70,6 @@ const secretResult: PushResult = {
 
 const secrets = [keyBody, clientEmail, privateKeyId, metaToken, bearerToken];
 
-class ExitCalled extends Error {}
-
 async function runCommand(json: boolean): Promise<string> {
   mockedRun.mockResolvedValue({ result: secretResult, knownSecrets: [] });
   const written: string[] = [];
@@ -79,15 +77,13 @@ async function runCommand(json: boolean): Promise<string> {
     written.push(String(chunk));
     return true;
   });
-  jest.spyOn(process, 'exit').mockImplementation(() => {
-    throw new ExitCalled();
-  });
-  await expect(pushCommand({ event: '{}', json })).rejects.toThrow(ExitCalled);
+  await pushCommand({ event: '{}', json });
   return written.join('');
 }
 
 afterEach(() => {
   jest.restoreAllMocks();
+  process.exitCode = undefined;
 });
 
 describe('pushCommand output egresses through scrubSecrets', () => {

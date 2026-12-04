@@ -9,6 +9,7 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import type { Flow } from '@walkeros/core';
+import { isObject } from '@walkeros/core';
 import { runExamples } from '@walkeros/collector/dev';
 import { applyExample } from '@walkeros/core/dev';
 import { destinationPiwikPro } from '@walkeros/server-destination-piwikpro';
@@ -76,7 +77,9 @@ describe('a step example with its own settings, copied into a flow', () => {
       ),
     ).resolves.toBeUndefined();
 
-    const result = await simulateDestination(config, example.in, {
+    const event = example.in;
+    if (!isObject(event)) throw new Error('customDimensions has no event');
+    const result = await simulateDestination(config, event, {
       destinationId: 'piwikpro',
       bundlePath,
       silent: true,

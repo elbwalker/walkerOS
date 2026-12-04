@@ -3,13 +3,6 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type SlackStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Slack server destination operates in two modes:
  *
  * 1. Web API mode - calls the injected `env.slackClient` SDK methods
@@ -31,7 +24,7 @@ export type SlackStepExample = Flow.StepExample & {
  * Purchase notification -- Web API mode, channel from mapping override,
  * text template interpolated against event.data.
  */
-export const purchaseAlert: SlackStepExample = {
+export const purchaseAlert: Flow.StepExample<Partial<Settings>> = {
   title: 'Purchase alert',
   description:
     'A completed order posts a templated message to a sales channel via the Slack Web API.',
@@ -68,7 +61,7 @@ export const purchaseAlert: SlackStepExample = {
 /**
  * Error alert -- routes to a different channel via mapping override.
  */
-export const errorAlert: SlackStepExample = {
+export const errorAlert: Flow.StepExample<Partial<Settings>> = {
   title: 'Error alert',
   description:
     'An error event posts a critical alert to an engineering channel using a mapping-level channel override.',
@@ -104,7 +97,7 @@ export const errorAlert: SlackStepExample = {
 /**
  * Welcome DM -- conversations.open(users) -> chat.postMessage(channel: D-id).
  */
-export const welcomeDM: SlackStepExample = {
+export const welcomeDM: Flow.StepExample<Partial<Settings>> = {
   title: 'Welcome DM',
   description:
     'A user signup opens a DM with the fixed Slack user U-NEW-USER set in the rule (user is not read from the event) and posts a welcome message with the selected plan.',
@@ -139,7 +132,7 @@ export const welcomeDM: SlackStepExample = {
 /**
  * Threaded checkout step -- thread_ts override puts the reply into a thread.
  */
-export const threadedCheckoutStep: SlackStepExample = {
+export const threadedCheckoutStep: Flow.StepExample<Partial<Settings>> = {
   title: 'Threaded reply',
   description:
     'A checkout step posts as a threaded reply under the fixed thread_ts set in the rule, broadcast to the channel.',
@@ -175,7 +168,7 @@ export const threadedCheckoutStep: SlackStepExample = {
 /**
  * Ephemeral message -- visible to one user in the target channel.
  */
-export const ephemeralMessage: SlackStepExample = {
+export const ephemeralMessage: Flow.StepExample<Partial<Settings>> = {
   title: 'Ephemeral message',
   description:
     'A quota warning posts an ephemeral Slack message visible only to a target admin user.',
@@ -211,7 +204,7 @@ export const ephemeralMessage: SlackStepExample = {
  * Default blocks -- no custom text/blocks, destination auto-generates a
  * Block Kit message from the event data.
  */
-export const defaultBlocks: SlackStepExample = {
+export const defaultBlocks: Flow.StepExample<Partial<Settings>> = {
   title: 'Default blocks',
   description:
     'With no custom text the destination auto-generates a Block Kit message from event data and source.',
@@ -262,7 +255,7 @@ export const defaultBlocks: SlackStepExample = {
  * `env.sendServer(url, JSON.stringify(body))`. Channel is baked into the
  * URL by Slack.
  */
-export const deployNotification: SlackStepExample = {
+export const deployNotification: Flow.StepExample<Partial<Settings>> = {
   title: 'Webhook deploy',
   description:
     'With settings.webhookUrl instead of a token, the destination posts the rendered message body to that incoming webhook.',
@@ -295,7 +288,7 @@ export const deployNotification: SlackStepExample = {
 };
 
 /** A silent rule posts nothing to Slack. */
-export const silentRule: SlackStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true posts no message to Slack.',
   in: getEvent('page view', { timestamp: 1700000990000 }),

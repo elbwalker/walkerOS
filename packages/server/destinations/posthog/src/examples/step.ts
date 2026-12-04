@@ -1,29 +1,20 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
+import type { Config, Settings } from '../types';
 
-/**
- * PostHog server step examples carry destination-level settings and
- * optional configInclude for the test runner to wire up.
- *
+/*
  * At push time the destination invokes methods on a `client` constructed
  * via `env.PostHog`. Each `out` tuple is `['client.<method>', ...args]`
  * matching the underlying SDK signature. Multiple calls (identify +
  * capture, groupIdentify + capture) are expressed as a tuple list.
  */
-export type PostHogStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
 
 /**
  * Default event forwarding - every walkerOS event becomes
  * client.capture({ distinctId, event, properties }). With no mapping
  * and no include, properties is {}. distinctId falls back to event.user.id.
  */
-export const defaultCapture: PostHogStepExample = {
+export const defaultCapture: Flow.StepExample<Partial<Settings>> = {
   title: 'Default capture',
   description:
     'A walker event becomes a PostHog capture call with the user id as distinctId and no extra properties.',
@@ -48,7 +39,10 @@ export const defaultCapture: PostHogStepExample = {
  * Capture with include - destination-level include flattens data and
  * globals sections into prefixed properties.
  */
-export const captureWithInclude: PostHogStepExample = {
+export const captureWithInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Capture with include',
   description:
     "With include: ['data', 'globals'] in the destination config, the data and globals sections are flattened into prefixed PostHog event properties.",
@@ -56,7 +50,7 @@ export const captureWithInclude: PostHogStepExample = {
     id: 'ev1700000101',
     timestamp: 1700000101000,
   }),
-  configInclude: ['data', 'globals'],
+  config: { include: ['data', 'globals'] },
   out: [
     [
       'client.capture',
@@ -82,7 +76,7 @@ export const captureWithInclude: PostHogStepExample = {
  * Identify with $set and $set_once - per-event mapping fires
  * client.identify() with person properties. silent: true suppresses capture.
  */
-export const identifyWithSetAndSetOnce: PostHogStepExample = {
+export const identifyWithSetAndSetOnce: Flow.StepExample<Partial<Settings>> = {
   title: 'Identify with $set',
   description:
     'A user login fires PostHog identify with $set and $set_once person properties and skips the capture.',
@@ -139,56 +133,57 @@ export const identifyWithSetAndSetOnce: PostHogStepExample = {
  * Group identify with properties - per-event mapping fires
  * client.groupIdentify() with group properties. silent: true suppresses capture.
  */
-export const groupIdentifyWithProperties: PostHogStepExample = {
-  title: 'Group identify',
-  description:
-    'A company update fires PostHog groupIdentify with group type, key, and associated group properties.',
-  in: createEvent({
-    name: 'company update',
-    timestamp: 1700000103000,
-    data: {
-      company_id: 'company_123',
-      company_name: 'Acme',
-      plan: 'enterprise',
-    },
-  }),
-  mapping: {
-    silent: true,
-    settings: {
-      group: {
-        map: {
-          type: { value: 'company' },
-          key: 'data.company_id',
-          properties: {
-            map: {
-              name: 'data.company_name',
-              plan: 'data.plan',
+export const groupIdentifyWithProperties: Flow.StepExample<Partial<Settings>> =
+  {
+    title: 'Group identify',
+    description:
+      'A company update fires PostHog groupIdentify with group type, key, and associated group properties.',
+    in: createEvent({
+      name: 'company update',
+      timestamp: 1700000103000,
+      data: {
+        company_id: 'company_123',
+        company_name: 'Acme',
+        plan: 'enterprise',
+      },
+    }),
+    mapping: {
+      silent: true,
+      settings: {
+        group: {
+          map: {
+            type: { value: 'company' },
+            key: 'data.company_id',
+            properties: {
+              map: {
+                name: 'data.company_name',
+                plan: 'data.plan',
+              },
             },
           },
         },
       },
     },
-  },
-  out: [
-    [
-      'client.groupIdentify',
-      {
-        groupType: 'company',
-        groupKey: 'company_123',
-        properties: {
-          name: 'Acme',
-          plan: 'enterprise',
+    out: [
+      [
+        'client.groupIdentify',
+        {
+          groupType: 'company',
+          groupKey: 'company_123',
+          properties: {
+            name: 'Acme',
+            plan: 'enterprise',
+          },
         },
-      },
+      ],
     ],
-  ],
-};
+  };
 
 /**
  * Capture with group context - destination-level settings.group resolves
  * type + key (no properties). The capture call includes groups.
  */
-export const captureWithGroupContext: PostHogStepExample = {
+export const captureWithGroupContext: Flow.StepExample<Partial<Settings>> = {
   title: 'Capture with group',
   description:
     "With settings.group mapping type to 'company' and key to 'globals.company_id', every PostHog capture call carries the resolved group.",
@@ -228,32 +223,37 @@ const analyticsGranted: WalkerOS.Consent = { analytics: true };
  * The destination is never loaded under denied consent, so the disable is a
  * real revocation of an already-granted destination.
  */
-export const consentRevoke: PostHogStepExample = {
+export const consentRevoke: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent revoked',
   description:
     'With consent: { analytics: true } in the destination config, revoking analytics consent after a grant calls client.disable on the PostHog client.',
   command: 'consent',
-  before: { analytics: true },
   in: analyticsDenied,
-  settings: {},
-  out: [['client.enable'], ['client.disable']],
+  config: { consent: { analytics: true } },
+  out: [['client.disable']],
 };
 
 /**
  * Consent granted - client.enable() is called.
  */
-export const consentGrant: PostHogStepExample = {
+export const consentGrant: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent granted',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent command that grants analytics calls client.enable on the PostHog client.',
   command: 'consent',
   in: analyticsGranted,
-  settings: {},
+  config: { consent: { analytics: true } },
   out: [['client.enable']],
 };
 
 /** A silent rule without identify or group mappings calls nothing. */
-export const silentRule: PostHogStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true and no identify or group mapping sends nothing to PostHog.',
@@ -267,7 +267,7 @@ export const silentRule: PostHogStepExample = {
  * without data: no group key resolves and the rule suppresses the capture,
  * so nothing is sent.
  */
-export const groupIdentifyWithoutData: PostHogStepExample = {
+export const groupIdentifyWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent group rule whose key finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',

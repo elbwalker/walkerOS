@@ -3,14 +3,13 @@ import { conformance, runExamples } from '@walkeros/collector/dev';
 import { page } from '@walkeros/web-core/dev';
 import { destinationSegment } from '..';
 import { examples, schemas } from '../dev';
-import type { SegmentStepExample } from '../examples/step';
 
 const env = { push: examples.env.push, simulation: examples.env.simulation };
 
 // The push examples that name vendor calls, each run with the settings and
 // config it names; the init example runs in stepExamples.test.ts.
 const { init: _init, ...pushExamples } = examples.step;
-const sending = Object.entries<SegmentStepExample>(pushExamples).filter(
+const sending = Object.entries(pushExamples).filter(
   ([, example]) => (example.out ?? []).length > 0,
 );
 
@@ -49,10 +48,6 @@ describe('segment conformance', () => {
       env,
       root: path.join(__dirname, '..', '..'),
       passThrough,
-      pending: [
-        { item: 1, example: 'destinationLevelInclude' },
-        { item: 1, example: 'init' },
-      ],
     });
   });
 
@@ -62,8 +57,7 @@ describe('segment conformance', () => {
       destinationSegment,
       { [name]: example },
       {
-        settings: { apiKey: 'test-project', ...example.settings },
-        config: example.configInclude ? { include: example.configInclude } : {},
+        settings: { apiKey: 'test-project' },
         env,
         page,
       },

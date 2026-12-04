@@ -10,11 +10,11 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Destination bootstrap loads the Plausible script for the configured domain and installs the queue.',
-  in: {
+  settings: {
+    domain: 'example.com',
+  },
+  config: {
     loadScript: true,
-    settings: {
-      domain: 'example.com',
-    },
   },
   out: [
     [

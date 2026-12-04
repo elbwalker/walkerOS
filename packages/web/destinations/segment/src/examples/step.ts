@@ -1,15 +1,6 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
-
-/**
- * Examples may optionally carry destination-level settings.
- * The test runner merges this on top of a base { apiKey: 'test-project' }.
- */
-export type SegmentStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-};
+import type { Config, Settings } from '../types';
 
 /**
  * Destination bootstrap.
@@ -17,14 +8,12 @@ export type SegmentStepExample = Flow.StepExample & {
  * Segment writeKey and the walkerOS defaults (initialPageview: false).
  * Reproduce by passing the same settings as the destination config.
  */
-export const init: Flow.StepExample = {
+export const init: Flow.StepExample<Partial<Settings>> = {
   title: 'Initialization',
   description:
     'Destination bootstrap calls analytics.load with the Segment writeKey and walker default options.',
-  in: {
-    settings: {
-      apiKey: 'test-project',
-    },
+  settings: {
+    apiKey: 'test-project',
   },
   out: [
     [
@@ -40,7 +29,7 @@ export const init: Flow.StepExample = {
  * analytics.track(event.name, properties). With no mapping and no
  * destination-level include, properties is `{}`.
  */
-export const defaultEventForwarding: SegmentStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'A walker event becomes a Segment analytics.track call with the event name and empty properties.',
@@ -52,7 +41,7 @@ export const defaultEventForwarding: SegmentStepExample = {
  * Wildcard ignore - walkerOS's standard way to drop events. The rule
  * matches but does nothing. The destination fires zero SDK calls.
  */
-export const wildcardIgnored: SegmentStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -63,12 +52,15 @@ export const wildcardIgnored: SegmentStepExample = {
  * Destination-level include (config.include) flattens the walkerOS `data`
  * section into prefixed properties on every push.
  */
-export const destinationLevelInclude: SegmentStepExample = {
+export const destinationLevelInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Include data',
   description:
     "With include: ['data'] in the destination config, the event data section is flattened into prefixed Segment track properties.",
   in: getEvent('product view', { timestamp: 1700000102000 }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   out: [
     [
       'analytics.load.track',
@@ -90,12 +82,15 @@ export const destinationLevelInclude: SegmentStepExample = {
  * matched rule. Here destination-level sends `data`, but the rule
  * overrides it with `globals` only.
  */
-export const ruleIncludeReplaces: SegmentStepExample = {
+export const ruleIncludeReplaces: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Rule include overrides',
   description:
     "With include: ['data'] in the destination config, the rule's include: ['globals'] replaces it, so this event forwards only globals.",
   in: getEvent('order complete', { timestamp: 1700000103000 }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   mapping: {
     include: ['globals'],
   },
@@ -116,7 +111,7 @@ export const ruleIncludeReplaces: SegmentStepExample = {
  * and records the value in runtime state. Subsequent pushes with the
  * same userId do NOT re-fire identify().
  */
-export const destinationLevelIdentify: SegmentStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping userId to 'user.id', the destination calls analytics.identify before the default track.",
@@ -140,7 +135,7 @@ export const destinationLevelIdentify: SegmentStepExample = {
  * running identity side effects only. Matches Segment Spec reserved traits
  * (email, name, plan, company) so downstream destinations recognize them.
  */
-export const userLoginIdentify: SegmentStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires Segment analytics.identify with userId and reserved traits such as email, name, and plan.',
@@ -197,7 +192,7 @@ export const userLoginIdentify: SegmentStepExample = {
  * Profile update - omit userId. Segment's SDK uses the currently stored
  * userId and merges the traits into the existing trait set.
  */
-export const profileUpdateTraitsOnly: SegmentStepExample = {
+export const profileUpdateTraitsOnly: Flow.StepExample<Partial<Settings>> = {
   title: 'Profile update',
   description:
     'A profile update calls Segment analytics.identify with traits and no userId to merge traits into the current profile.',
@@ -244,7 +239,7 @@ export const profileUpdateTraitsOnly: SegmentStepExample = {
  * anonymousId, traits, and generates a new anonymous ID.
  * silent: true because we're only running the reset side effect.
  */
-export const userLogoutReset: SegmentStepExample = {
+export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
   title: 'User logout reset',
   description:
     'A user logout calls analytics.reset to clear userId, anonymousId, and traits then generate a new anonymous id.',
@@ -262,7 +257,7 @@ export const userLogoutReset: SegmentStepExample = {
  * Per-event group assignment - company update event attaches the user
  * to a company and sets the company's traits in one call.
  */
-export const companyUpdateGroup: SegmentStepExample = {
+export const companyUpdateGroup: Flow.StepExample<Partial<Settings>> = {
   title: 'Group company',
   description:
     'A company update fires Segment analytics.group with a groupId and traits for account-level tracking.',
@@ -314,7 +309,7 @@ export const companyUpdateGroup: SegmentStepExample = {
  * silent: true suppresses the default track() call; settings.page fires
  * analytics.page(category, name, properties) instead.
  */
-export const pageViewAsPage: SegmentStepExample = {
+export const pageViewAsPage: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view fires Segment analytics.page with category, name, and properties instead of a generic track.',
@@ -358,7 +353,7 @@ export const pageViewAsPage: SegmentStepExample = {
  * Minimal page() call - settings.page: true produces an empty
  * analytics.page() relying entirely on SDK auto-collection.
  */
-export const pageViewMinimal: SegmentStepExample = {
+export const pageViewMinimal: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view minimal',
   description:
     "A mapping with page: true fires an empty analytics.page call relying on Segment's auto-collection.",
@@ -378,7 +373,7 @@ export const pageViewMinimal: SegmentStepExample = {
  * and mapping.data to build the properties object including the nested
  * products loop. The loop filters via condition to products with prices.
  */
-export const orderCompletedEcommerce: SegmentStepExample = {
+export const orderCompletedEcommerce: Flow.StepExample<Partial<Settings>> = {
   title: 'Order completed',
   description:
     'A completed order is mapped to the Segment Spec Order Completed event with a nested products array.',
@@ -450,7 +445,7 @@ export const orderCompletedEcommerce: SegmentStepExample = {
  * call with context.consent.categoryPreferences. settings.consent
  * remaps walkerOS keys to Segment category names.
  */
-export const consentContextForwarded: SegmentStepExample = {
+export const consentContextForwarded: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent context',
   description:
     'With settings.consent mapping analytics to Analytics and marketing to Advertising, the event consent is stamped on every Segment call via context.consent.categoryPreferences for downstream filtering.',
@@ -487,7 +482,7 @@ export const consentContextForwarded: SegmentStepExample = {
  * No settings.consent: the event's consent state is not forwarded, so the
  * track call carries no options (consent stamping is opt-in).
  */
-export const consentContextOmitted: SegmentStepExample = {
+export const consentContextOmitted: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('product view', {
     timestamp: 1700000113000,
@@ -501,7 +496,7 @@ export const consentContextOmitted: SegmentStepExample = {
  * blocking subsequent events. The destination's on('consent') handler
  * is a no-op on revocation (Segment has no opt-out method).
  */
-export const consentRevokeNoOp: SegmentStepExample = {
+export const consentRevokeNoOp: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Segment has no opt-out and Analytics.js sends nothing on its own (initialPageview false), so a revocation makes no call: walkerOS stops the pushes of a consent-gated destination.',
@@ -511,7 +506,7 @@ export const consentRevokeNoOp: SegmentStepExample = {
 };
 
 /** A silent rule without settings of its own calls nothing. */
-export const silentRule: SegmentStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true and no settings calls nothing.',
   in: getEvent('page view', { timestamp: 1700000140000 }),
@@ -524,7 +519,7 @@ export const silentRule: SegmentStepExample = {
  * groupId resolves, so nothing is sent. A declared skip: an unmet mapping,
  * not a failure.
  */
-export const companyUpdateWithoutData: SegmentStepExample = {
+export const companyUpdateWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose group mapping finds no groupId sends nothing: an unmet mapping, not a failure, so the push returns normally.',

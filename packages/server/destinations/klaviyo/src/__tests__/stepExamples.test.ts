@@ -26,7 +26,7 @@ import type {
   KlaviyoProfilesApiMock,
   Settings,
 } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [callable: string, ...args: unknown[]];
 
@@ -70,7 +70,6 @@ describe('klaviyo server destination -- step examples', () => {
       mapping?: unknown;
       out?: unknown;
       command?: string;
-      settings?: Partial<Settings>;
     };
 
     const { env, collected } = spyEnv();
@@ -81,7 +80,6 @@ describe('klaviyo server destination -- step examples', () => {
       apiKey: 'pk_test_key',
       email: 'user.email',
       externalId: 'user.id',
-      ...(example.settings || {}),
     };
 
     const event = example.in as WalkerOS.Event;
@@ -90,12 +88,13 @@ describe('klaviyo server destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     await elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
 
     await elb(event);

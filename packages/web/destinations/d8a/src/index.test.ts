@@ -31,6 +31,7 @@ import type { Destination, Mapping, WalkerOS } from '@walkeros/core';
 import type { D8aFn, InstallD8aOptions, InstallD8aResult } from '@d8a-tech/wt';
 import { createMockLogger, isObject } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
+import { applyExample } from '@walkeros/core/dev';
 import { examples } from './dev';
 import { resetConsentState } from './index';
 import type { Env } from './types';
@@ -40,7 +41,8 @@ const INIT_DATE_MS = 1700000000000;
 type CallRecord = [string, ...unknown[]];
 
 const initExample = examples.step.init;
-const initIn = initExample.in as Destination.Config;
+const initOwn = applyExample(initExample);
+const initConfig = { ...initOwn.config, settings: initOwn.settings };
 const initOut = (initExample.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createMockLogger();
@@ -114,7 +116,7 @@ describe('d8a web destination -- step examples', () => {
 
     await dest.init({
       id: 'd8a',
-      config: initIn,
+      config: initConfig,
       env,
       logger: noopLogger,
       collector: {} as Destination.Context['collector'],
@@ -139,7 +141,7 @@ describe('d8a web destination -- step examples', () => {
 
     elb('walker destination', {
       code: { ...dest, env },
-      config: { ...initIn, mapping },
+      config: { ...initConfig, mapping },
     });
 
     if (example.command) {
@@ -161,9 +163,9 @@ describe('d8a web destination -- step examples', () => {
     elb('walker destination', {
       code: { ...dest, env },
       config: {
-        ...initIn,
+        ...initConfig,
         settings: {
-          ...(isObject(initIn.settings) ? initIn.settings : {}),
+          ...(isObject(initConfig.settings) ? initConfig.settings : {}),
           como: {
             analytics: 'analytics_storage',
             functional: 'analytics_storage',
@@ -202,7 +204,7 @@ describe('d8a web destination -- step examples', () => {
 
       elb('walker destination', {
         code: { ...dest, env },
-        config: { ...initIn, mapping },
+        config: { ...initConfig, mapping },
       });
       await elb(event);
 

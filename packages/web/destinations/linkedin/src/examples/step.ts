@@ -3,16 +3,6 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Examples may optionally override destination-level settings for a test.
- * The test runner reads `settings` from the example and merges it into the
- * base destination settings (on top of the fixed `apiKey`). Rarely needed
- * for LinkedIn - conversion config lives on the rule, not destination-level.
- */
-export type LinkedInStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * OPT-IN: Unmapped event is silently ignored.
  *
  * LinkedIn's core behavioral difference from analytics destinations: events
@@ -20,7 +10,7 @@ export type LinkedInStepExample = Flow.StepExample & {
  * destination is opt-in - each conversion must reference a pre-created
  * Conversion Rule from Campaign Manager.
  */
-export const unmappedEventIgnored: LinkedInStepExample = {
+export const unmappedEventIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('product view', { timestamp: 1700000100000 }),
   out: [],
@@ -33,7 +23,7 @@ export const unmappedEventIgnored: LinkedInStepExample = {
  * literal value (no walker event field needed). The destination translates
  * `{ id }` → `lintrk('track', { conversion_id })`.
  */
-export const simpleConversionId: LinkedInStepExample = {
+export const simpleConversionId: Flow.StepExample<Partial<Settings>> = {
   title: 'Simple conversion',
   description:
     'A form submit fires a LinkedIn lintrk track with only a conversion_id from Campaign Manager.',
@@ -65,39 +55,40 @@ export const simpleConversionId: LinkedInStepExample = {
  * `eventId` maps from the walkerOS event.id - stable per event, unique, and
  * ready for deduplication with a future server (Conversions API) destination.
  */
-export const orderCompleteFullConversion: LinkedInStepExample = {
-  title: 'Ecommerce conversion',
-  description:
-    'A completed order fires a LinkedIn lintrk track with conversion_id, value, currency, and event_id for deduplication.',
-  in: getEvent('order complete', {
-    timestamp: 1700000102000,
-    id: '1700000102abcdef',
-  }),
-  mapping: {
-    settings: {
-      conversion: {
-        map: {
-          id: { value: 67890 },
-          value: 'data.value',
-          currency: { key: 'data.currency', value: 'EUR' },
-          eventId: 'id',
+export const orderCompleteFullConversion: Flow.StepExample<Partial<Settings>> =
+  {
+    title: 'Ecommerce conversion',
+    description:
+      'A completed order fires a LinkedIn lintrk track with conversion_id, value, currency, and event_id for deduplication.',
+    in: getEvent('order complete', {
+      timestamp: 1700000102000,
+      id: '1700000102abcdef',
+    }),
+    mapping: {
+      settings: {
+        conversion: {
+          map: {
+            id: { value: 67890 },
+            value: 'data.value',
+            currency: { key: 'data.currency', value: 'EUR' },
+            eventId: 'id',
+          },
         },
       },
     },
-  },
-  out: [
-    [
-      'lintrk',
-      'track',
-      {
-        conversion_id: 67890,
-        conversion_value: 462,
-        currency: 'EUR',
-        event_id: '1700000102abcdef',
-      },
+    out: [
+      [
+        'lintrk',
+        'track',
+        {
+          conversion_id: 67890,
+          conversion_value: 462,
+          currency: 'EUR',
+          event_id: '1700000102abcdef',
+        },
+      ],
     ],
-  ],
-};
+  };
 
 /**
  * Page view as an explicit conversion.
@@ -109,7 +100,7 @@ export const orderCompleteFullConversion: LinkedInStepExample = {
  * conversion rule, which fires an EXPLICIT lintrk('track') call in addition
  * to the auto page view.
  */
-export const pageViewConversion: LinkedInStepExample = {
+export const pageViewConversion: Flow.StepExample<Partial<Settings>> = {
   title: 'Key page view',
   description:
     'A page view fires an explicit lintrk track mapped to a LinkedIn KEY_PAGE_VIEW conversion rule.',
@@ -147,7 +138,7 @@ export const pageViewConversion: LinkedInStepExample = {
  * time) - all we forward is the conversion_id. This fixture exercises the
  * "id + eventId only" shape.
  */
-export const demoRequestLead: LinkedInStepExample = {
+export const demoRequestLead: Flow.StepExample<Partial<Settings>> = {
   title: 'Lead conversion',
   description:
     'A demo request fires a LinkedIn lintrk track for a lead conversion with id and event_id only.',
@@ -186,7 +177,7 @@ export const demoRequestLead: LinkedInStepExample = {
  * `conversion` at all): silent explicitly keeps the rule on disk for quick
  * reactivation without deleting it.
  */
-export const conversionSilenced: LinkedInStepExample = {
+export const conversionSilenced: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'form submit', timestamp: 1700000105000 }),
   mapping: {
@@ -212,7 +203,7 @@ export const conversionSilenced: LinkedInStepExample = {
  * Here we map `id` from `data.nonexistentField` - it resolves to undefined,
  * so zero calls are produced.
  */
-export const missingConversionIdIgnored: LinkedInStepExample = {
+export const missingConversionIdIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A conversion mapping whose id resolves to nothing makes no lintrk call, so the push fails with missing-input instead of counting as delivered.',
@@ -237,7 +228,7 @@ export const missingConversionIdIgnored: LinkedInStepExample = {
  * (undefined), and `eventId: 'id'` (present). Only `conversion_id` and
  * `event_id` appear in the final call - no `conversion_value`, no `currency`.
  */
-export const partialFieldsOmitted: LinkedInStepExample = {
+export const partialFieldsOmitted: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('order complete', {
     timestamp: 1700000107000,
@@ -271,7 +262,7 @@ export const partialFieldsOmitted: LinkedInStepExample = {
  * no vendor consent mode, so the collector's consent gate is the only
  * mechanism and no vendor call is made.
  */
-export const consentRevoke: LinkedInStepExample = {
+export const consentRevoke: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'For a destination with config.consent { marketing: true }, revoking marketing makes no vendor call: the Insight Tag has no consent mode, the collector stops sending.',

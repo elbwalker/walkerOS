@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, existsSync, unlinkSync } from 'fs';
+import { mkdirSync, rmSync, existsSync, unlinkSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import {
@@ -80,7 +80,20 @@ describe('telemetry commands', () => {
       const cfg = readConfig();
       expect(cfg?.telemetryEnabled).toBe(true);
       expect(cfg?.installationId).toMatch(/[0-9a-f-]{36}/);
-      expect(stdoutText()).toMatch(/enabled/i);
+      expect(stdoutText()).toBe(
+        'walkerOS telemetry enabled.\n\n' +
+          'What is sent, per CLI command and MCP tool call:\n' +
+          '  - the command or tool name, its outcome (success or error) and duration\n' +
+          '  - the CLI or MCP version, your OS and OS version, Node.js version, language and time zone\n' +
+          '  - the installation id below\n' +
+          '  - MCP only: the client name, whether it runs in CI, and a session id per server start\n' +
+          '  - on an unexpected failure: the kind of error, never its message\n' +
+          'All fields: https://github.com/elbwalker/walkerOS/blob/main/packages/cli/src/telemetry/flow.json\n' +
+          'Sent to: elbwalker GmbH, to see which commands and tools are used and where they fail.\n' +
+          'Kept: 365 days.\n' +
+          'Withdraw any time: `walkeros telemetry disable` (deletes the installation id) or DO_NOT_TRACK=1.\n\n' +
+          `Installation id: ${cfg?.installationId}\n`,
+      );
     });
 
     it('keeps an existing installation id when re-enabling', () => {
@@ -102,11 +115,28 @@ describe('telemetry commands', () => {
       expect(readConfig()?.installationId).toBeUndefined();
     });
 
-    it('preserves an existing installation id if one was already present', () => {
+    it('deletes the installation id on disable', () => {
+      writeConfig({
+        installationId: 'existing',
+        telemetryEnabled: true,
+        appUrl: 'https://app.example.test',
+      });
+      telemetryDisableCommand();
+      expect(readFileSync(getConfigPath(), 'utf-8')).not.toContain(
+        'installationId',
+      );
+      expect(readConfig()).toEqual({
+        telemetryEnabled: false,
+        appUrl: 'https://app.example.test',
+      });
+    });
+
+    it('creates a new installation id when enabled again after disable', () => {
       writeConfig({ installationId: 'existing', telemetryEnabled: true });
       telemetryDisableCommand();
-      expect(readConfig()?.installationId).toBe('existing');
-      expect(readConfig()?.telemetryEnabled).toBe(false);
+      telemetryEnableCommand();
+      expect(readConfig()?.installationId).not.toBe('existing');
+      expect(readConfig()?.installationId).toMatch(/[0-9a-f-]{36}/);
     });
   });
 });

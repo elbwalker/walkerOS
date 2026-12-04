@@ -22,6 +22,7 @@ export interface TelemetryDestinationReference {
   package: string;
   config: {
     url: string;
+    timeout: number;
   };
 }
 
@@ -69,7 +70,9 @@ export function buildInitConfig(input: InitConfigInput): TelemetryInitConfig {
     destinations: {
       api: {
         package: '@walkeros/server-destination-api',
-        config: { url: input.endpoint },
+        // An open request keeps the process alive, so it ends when the
+        // emitter stops waiting for it (SEND_TIMEOUT_MS).
+        config: { url: input.endpoint, timeout: 1000 },
       },
     },
   };

@@ -23,7 +23,12 @@ export function TagChip({
   const content = (
     <>
       <span className="elb-tag-chip__square" aria-hidden="true" />
-      {children}
+      <span
+        className="elb-tag-chip__label"
+        data-label={typeof children === 'string' ? children : undefined}
+      >
+        {children}
+      </span>
     </>
   );
   return onClick ? (

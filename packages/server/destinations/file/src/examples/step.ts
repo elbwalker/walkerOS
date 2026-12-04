@@ -20,10 +20,7 @@ export interface FileSettingsJson {
   fields?: string[];
 }
 
-/**
- * Extended step example that carries destination-level settings for the
- * file destination.
- *
+/*
  * `out` is modeled at intent level as a single `['fs.writeFile', path, line]`
  * tuple per event (even though the destination internally uses a persistent
  * createWriteStream + write). This matches the design doc's preference for
@@ -31,12 +28,9 @@ export interface FileSettingsJson {
  *
  * Dropped / ignored events produce `out: []`.
  */
-export type FileStepExample = Flow.StepExample & {
-  settings: FileSettingsJson;
-};
 
 /** Default JSONL append. Static filename, all defaults. */
-export const jsonlDefault: FileStepExample = {
+export const jsonlDefault: Flow.StepExample<FileSettingsJson> = {
   title: 'JSONL append',
   description:
     'An event is appended as a single JSON line to a static filename using default JSONL formatting.',
@@ -55,7 +49,7 @@ export const jsonlDefault: FileStepExample = {
 };
 
 /** Compact TSV access log with selected fields. */
-export const tsvLog: FileStepExample = {
+export const tsvLog: Flow.StepExample<FileSettingsJson> = {
   title: 'TSV log',
   description:
     'An event is written as a tab-separated line selecting specific fields for a compact access-log style file.',
@@ -92,7 +86,7 @@ export const tsvLog: FileStepExample = {
 };
 
 /** Tenant sharding via plain key extraction. */
-export const jsonlTenantShardKey: FileStepExample = {
+export const jsonlTenantShardKey: Flow.StepExample<FileSettingsJson> = {
   title: 'Tenant sharding',
   description:
     'The filename is resolved from an event field so events are partitioned into per-tenant JSONL files.',
@@ -114,7 +108,7 @@ export const jsonlTenantShardKey: FileStepExample = {
  * in-process tests we pass the already-compiled function directly so the
  * example exercises the same code path without needing the bundler.
  */
-export const jsonlDailyRotation: FileStepExample = {
+export const jsonlDailyRotation: Flow.StepExample<FileSettingsJson> = {
   title: 'Daily rotation',
   description:
     'A mapping function derives a date-stamped filename from the event timestamp to rotate JSONL files daily.',
@@ -136,7 +130,7 @@ export const jsonlDailyRotation: FileStepExample = {
 };
 
 /** CSV with an object cell. data is JSON-stringified, properly quoted. */
-export const csvObjectCell: FileStepExample = {
+export const csvObjectCell: Flow.StepExample<FileSettingsJson> = {
   title: 'CSV with object cell',
   description:
     'An event is written as a CSV row with the data object JSON-stringified and properly quoted for embedded commas and quotes.',
@@ -159,7 +153,7 @@ export const csvObjectCell: FileStepExample = {
 };
 
 /** A silent rule writes no line. */
-export const silentRule: FileStepExample = {
+export const silentRule: Flow.StepExample<FileSettingsJson> = {
   public: false,
   description: 'A rule with silent: true writes no line.',
   in: getEvent('page view', { timestamp: 1700000000000 }),

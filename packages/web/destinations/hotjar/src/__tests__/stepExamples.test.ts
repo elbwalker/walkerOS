@@ -11,7 +11,7 @@ import { clone, createEvent, Level } from '@walkeros/core';
 import { destinationHotjar } from '..';
 import { examples } from '../dev';
 import type { Env, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -60,7 +60,6 @@ describe('hotjar destination -- step examples', () => {
       mapping?: unknown;
       out?: ReadonlyArray<CallRecord>;
       command?: 'consent' | 'user' | 'config' | 'run';
-      settings?: Partial<Settings>;
     };
 
     const env = clone(examples.env.push) as Env;
@@ -71,7 +70,6 @@ describe('hotjar destination -- step examples', () => {
 
     const baseSettings: Partial<Settings> & { siteId: number } = {
       siteId: 1234567,
-      ...(example.settings || {}),
     };
 
     // Standard event example (no command examples -- Hotjar has no consent handler).
@@ -81,12 +79,13 @@ describe('hotjar destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     elb('walker destination', {
       code: { ...dest, env: spiedEnv },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
     await elb(event);
 

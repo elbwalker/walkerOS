@@ -1,10 +1,9 @@
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { clone } from '@walkeros/core';
+import { clone, isObject } from '@walkeros/core';
 import { examples } from '../dev';
-import type { HeapStepExample } from '../examples/step';
 import type { Env, HeapSDK, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -47,34 +46,36 @@ describe('heap destination — step examples', () => {
     ([, example]) => example.public !== false,
   );
 
-  it.each<[string, HeapStepExample]>(published)('%s', async (name, example) => {
+  it.each(published)('%s', async (name, example) => {
     const env = clone(examples.env.push) as Env;
     const { env: spiedEnv, collected } = spyEnv(env);
 
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
-    // Effects before this index belong to the example's `before` grant.
+    // Effects before this index belong to a revoke's prior grant.
     let before = 0;
-    const baseSettings: Partial<Settings> & { appId: string } = {
-      appId: 'test-app-id',
-      ...(example.settings || {}),
-    };
+    const baseSettings: Partial<Settings> = { appId: 'test-app-id' };
 
     if (example.command === 'consent') {
       // Consent examples: declare the consent key on the destination so
       // on() knows what to check, then fire walker consent.
+      const { settings, config } = applyExample(example, baseSettings, {
+        consent: { analytics: true },
+      });
       await elb('walker destination', {
         code: { ...dest, env: spiedEnv },
-        config: {
-          consent: { analytics: true },
-          settings: baseSettings,
-        },
+        config: { ...config, settings },
       });
-      // Grant first when the example declares it, so the gated destination is
-      // loaded before the consent under test (it never loads under denial).
-      // Both the grant and the consent-under-test effects are asserted.
-      if (example.before) await elb('walker consent', example.before);
+      // A revoke acts on a granted destination: its revoked keys are granted
+      // first, and only the revoke's own calls are asserted.
+      const input = isObject(example.in) ? example.in : {};
+      const grant = Object.fromEntries(
+        Object.entries(input)
+          .filter(([, value]) => value === false)
+          .map(([key]) => [key, true]),
+      );
+      if (Object.keys(grant).length) await elb('walker consent', grant);
       before = collected().length;
       await elb('walker consent', example.in as WalkerOS.Consent);
     } else {
@@ -84,12 +85,12 @@ describe('heap destination — step examples', () => {
         ? { [event.entity]: { [event.action]: mapping } }
         : undefined;
 
+      const { settings, config } = applyExample(example, baseSettings, {
+        mapping: mappingConfig,
+      });
       await elb('walker destination', {
         code: { ...dest, env: spiedEnv },
-        config: {
-          settings: baseSettings,
-          mapping: mappingConfig,
-        },
+        config: { ...config, settings },
       });
       await elb(event);
     }

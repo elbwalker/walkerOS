@@ -150,27 +150,17 @@ describe('validate programmatic API', () => {
 
 describe('validateCommand exit codes', () => {
   it('exits 3 with an INPUT_ERROR for a missing file path', async () => {
-    // process.exit throws so control flow stops like the real exit.
-    const exitCodes: Array<string | number | null | undefined> = [];
-    const exitSpy = jest
-      .spyOn(process, 'exit')
-      .mockImplementation((code?: string | number | null | undefined) => {
-        exitCodes.push(code);
-        throw new Error(`__exit__:${code}`);
-      });
     const outFile = path.join(os.tmpdir(), 'walkeros-validate-result.json');
 
     try {
-      await expect(
-        validateCommand({
-          type: 'flow',
-          input: path.join(os.tmpdir(), 'walkeros-missing-flow.json'),
-          json: true,
-          output: outFile,
-        }),
-      ).rejects.toThrow('__exit__:3');
+      await validateCommand({
+        type: 'flow',
+        input: path.join(os.tmpdir(), 'walkeros-missing-flow.json'),
+        json: true,
+        output: outFile,
+      });
 
-      expect(exitCodes).toEqual([3]);
+      expect(process.exitCode).toBe(3);
       const written = JSON.parse(fs.readFileSync(outFile, 'utf-8'));
       expect(written.errors[0].code).toBe('INPUT_ERROR');
       // C8: the same shape as every other result
@@ -179,7 +169,7 @@ describe('validateCommand exit codes', () => {
         skipped: [],
       });
     } finally {
-      exitSpy.mockRestore();
+      process.exitCode = undefined;
       if (fs.existsSync(outFile)) fs.unlinkSync(outFile);
     }
   });

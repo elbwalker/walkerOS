@@ -4,10 +4,15 @@ jest.mock('posthog-node', () => ({
   PostHog: class {},
 }));
 
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type {
+  Flow,
+  WalkerOS,
+  Mapping as WalkerOSMapping,
+} from '@walkeros/core';
+import { isObject } from '@walkeros/core';
+import { applyExample } from '@walkeros/core/dev';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
-import type { PostHogStepExample } from '../examples/step';
 import type { Env, Settings } from '../types';
 
 type CallRecord = [string, ...unknown[]];
@@ -64,54 +69,54 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
 }
 
 describe('posthog server destination — step examples', () => {
-  it.each<[string, PostHogStepExample]>(Object.entries(examples.step))(
-    '%s',
-    async (name, example) => {
-      const { env, collected } = spyEnv();
+  it.each<[string, Flow.StepExample<Partial<Settings>>]>(
+    Object.entries(examples.step),
+  )('%s', async (name, example) => {
+    const { env, collected } = spyEnv();
 
-      const dest = jest.requireActual('../').default;
-      const { elb } = await startFlow();
+    const dest = jest.requireActual('../').default;
+    const { elb } = await startFlow();
 
-      const baseSettings: Partial<Settings> & { apiKey: string } = {
-        apiKey: 'phc_test',
-        ...(example.settings || {}),
-      };
+    // Effects before this index belong to a revoke's prior grant.
+    let before = 0;
+    const baseSettings: Partial<Settings> = { apiKey: 'phc_test' };
 
-      if (example.command === 'consent') {
-        await elb('walker destination', {
-          code: { ...dest, env },
-          config: {
-            consent: { analytics: true },
-            include: example.configInclude,
-            settings: baseSettings,
-          },
-        });
-        // Grant first when the example declares it, so the gated destination is
-        // loaded before the consent under test (it never loads under denial).
-        // Both the grant and the consent-under-test effects are asserted.
-        if (example.before) await elb('walker consent', example.before);
-        await elb('walker consent', example.in as WalkerOS.Consent);
-      } else {
-        const event = example.in as WalkerOS.Event;
-        const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
-        const mappingConfig = mapping
-          ? { [event.entity]: { [event.action]: mapping } }
-          : undefined;
+    if (example.command === 'consent') {
+      const { settings, config } = applyExample(example, baseSettings);
+      await elb('walker destination', {
+        code: { ...dest, env },
+        config: { ...config, settings },
+      });
+      // A revoke acts on a granted destination: its revoked keys are
+      // granted first, and only the revoke's own calls are asserted.
+      const input = isObject(example.in) ? example.in : {};
+      const grant = Object.fromEntries(
+        Object.entries(input)
+          .filter(([, value]) => value === false)
+          .map(([key]) => [key, true]),
+      );
+      if (Object.keys(grant).length) await elb('walker consent', grant);
+      before = collected().length;
+      await elb('walker consent', example.in as WalkerOS.Consent);
+    } else {
+      const event = example.in as WalkerOS.Event;
+      const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
+      const mappingConfig = mapping
+        ? { [event.entity]: { [event.action]: mapping } }
+        : undefined;
 
-        await elb('walker destination', {
-          code: { ...dest, env },
-          config: {
-            include: example.configInclude,
-            settings: baseSettings,
-            mapping: mappingConfig,
-          },
-        });
-        await elb(event);
-        // The destination batches by default: send what it holds.
-        await elb('walker flush');
-      }
+      const { settings, config } = applyExample(example, baseSettings, {
+        mapping: mappingConfig,
+      });
+      await elb('walker destination', {
+        code: { ...dest, env },
+        config: { ...config, settings },
+      });
+      await elb(event);
+      // The destination batches by default: send what it holds.
+      await elb('walker flush');
+    }
 
-      expect(collected()).toEqual(example.out);
-    },
-  );
+    expect(collected().slice(before)).toEqual(example.out);
+  });
 });

@@ -25,9 +25,12 @@ describe('maybePrintFirstRunNotice (opt-in)', () => {
       .mockImplementation(() => true);
     maybePrintFirstRunNotice();
     const out = errSpy.mock.calls.map((c) => String(c[0])).join('');
-    expect(out).toMatch(/anonymous/i);
-    expect(out).toMatch(/walkeros telemetry enable/);
-    expect(out).not.toMatch(/opt out/i);
+    expect(out).toBe(
+      '\n' +
+        'walkerOS can send usage telemetry to elbwalker GmbH to help improve the CLI and MCP.\n' +
+        'It is off: nothing is sent and no id is stored until you run `walkeros telemetry enable`.\n' +
+        'What would be sent: https://github.com/elbwalker/walkerOS/blob/main/packages/cli/src/telemetry/flow.json\n\n',
+    );
     errSpy.mockRestore();
   });
 

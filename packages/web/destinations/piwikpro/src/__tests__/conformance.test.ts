@@ -3,7 +3,7 @@ import path from 'path';
 import { startFlow } from '@walkeros/collector';
 import { conformance, runExamples } from '@walkeros/collector/dev';
 import { clone, createLogger, isObject, recordEnv } from '@walkeros/core';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 import { page } from '@walkeros/web-core/dev';
 import type { Config } from '../types';
 import { destinationPiwikPro } from '..';
@@ -48,7 +48,6 @@ describe('piwikpro conformance', () => {
         { item: 1, example: 'ecommerceOrder' },
         { item: 1, example: 'ecommerceRemoveFromCart' },
         { item: 1, example: 'eventWithGoalValue' },
-        { item: 1, example: 'init' },
         { item: 1, example: 'linkDownload' },
         { item: 1, example: 'pageView' },
         { item: 1, example: 'pageViewWithGoal' },
@@ -83,7 +82,8 @@ describe('piwikpro conformance', () => {
   // The runner keeps init calls out of every out, so the init example runs here.
   it('runs the init example', async () => {
     const config: Config = { loadScript: true, settings };
-    expect(init.in).toEqual(config);
+    const own = applyExample(init);
+    expect({ ...own.config, settings: own.settings }).toEqual(config);
 
     const recorded = recordEnv(
       clone(examples.env.push),

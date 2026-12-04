@@ -86,8 +86,6 @@ describe('bundleCommand --all writes to dist/<flowName>/', () => {
   const configPath = path.join(tmpRoot, 'multi-flow.json');
   const outputDir = path.join(tmpRoot, 'dist');
 
-  let exitSpy: jest.SpyInstance;
-
   const multiFlowConfig = {
     version: 4,
     flows: {
@@ -125,13 +123,9 @@ describe('bundleCommand --all writes to dist/<flowName>/', () => {
         return undefined;
       },
     );
-    exitSpy = jest
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never);
   });
 
   afterEach(async () => {
-    exitSpy.mockRestore();
     await fs.remove(tmpRoot).catch(() => {});
   });
 

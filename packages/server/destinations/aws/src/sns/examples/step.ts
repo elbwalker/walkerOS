@@ -25,8 +25,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Init builds one SNSClient in the region of the topic ARN with the credentials from config.credentials and a 2500 ms per-attempt timeout. No topic is created and nothing is sent until the first event.',
-  in: {
-    settings: { topicArn: TOPIC_ARN },
+  settings: { topicArn: TOPIC_ARN },
+  config: {
     credentials: {
       accessKeyId: '$secret.AWS_ACCESS_KEY_ID',
       secretAccessKey: '$secret.AWS_SECRET_ACCESS_KEY',

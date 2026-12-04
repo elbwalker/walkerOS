@@ -19,17 +19,10 @@ import type { Settings } from '../types';
  */
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type HubSpotStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Default event forwarding -- events.send.basicApi.send() with auto-generated
  * event name. Email resolved from default settings.email = 'user.email'.
  */
-export const defaultEvent: HubSpotStepExample = {
+export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'A walker event is sent to HubSpot as a custom behavioral event keyed by the user email.',
@@ -54,7 +47,7 @@ export const defaultEvent: HubSpotStepExample = {
  * Mapped event name -- mapping.settings.eventName overrides the auto-generated
  * name. The prefix is still prepended.
  */
-export const mappedEventName: HubSpotStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom event name',
   description:
     'A mapping supplies a custom HubSpot event name and maps order data into properties for the behavioral event.',
@@ -97,7 +90,7 @@ export const mappedEventName: HubSpotStepExample = {
  * Event with defaultProperties -- settings.defaultProperties are merged
  * into every event. Per-event properties override defaults.
  */
-export const defaultProperties: HubSpotStepExample = {
+export const defaultProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'Default properties',
   description:
     'Destination-level settings.defaultProperties are merged into every HubSpot event payload, such as traffic source metadata.',
@@ -131,7 +124,7 @@ export const defaultProperties: HubSpotStepExample = {
  * Destination-level identify -- fires crm.contacts.basicApi.update() on
  * first push when settings.identify mapping resolves. Then fires the event.
  */
-export const destinationIdentify: HubSpotStepExample = {
+export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     'With settings.identify mapping the email and name properties, the destination updates the HubSpot contact by email before sending the behavioral event.',
@@ -175,7 +168,7 @@ export const destinationIdentify: HubSpotStepExample = {
  * Per-event identify with silent -- user login fires contact upsert only,
  * no custom event sent.
  */
-export const userLoginIdentify: HubSpotStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login only updates the HubSpot contact by email with profile and lifecycle properties, skipping the event send.',
@@ -227,7 +220,7 @@ export const userLoginIdentify: HubSpotStepExample = {
  * objectId association -- use objectId instead of email for contact
  * association on the event.
  */
-export const objectIdAssociation: HubSpotStepExample = {
+export const objectIdAssociation: Flow.StepExample<Partial<Settings>> = {
   title: 'Object id association',
   description:
     'With settings.objectId set to user.id, the HubSpot event is associated via objectId instead of email.',
@@ -258,7 +251,10 @@ export const objectIdAssociation: HubSpotStepExample = {
  * missing-input instead of counting as delivered. One per event name above,
  * so every example's event without identity has its declared outcome.
  */
-function withoutIdentity(name: string, timestamp: number): HubSpotStepExample {
+function withoutIdentity(
+  name: string,
+  timestamp: number,
+): Flow.StepExample<Partial<Settings>> {
   return {
     public: false,
     description: `A ${name} event without email or objectId cannot be associated with a HubSpot contact: the push fails with missing-input instead of counting as delivered.`,
@@ -277,7 +273,7 @@ export const noIdentityLogin = withoutIdentity('user login', 1700000110000);
  * Silent rule -- no custom event is sent; without an identify mapping there
  * is no contact upsert either.
  */
-export const silentRule: HubSpotStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true sends no HubSpot event; without an identify mapping nothing is called.',
@@ -294,7 +290,7 @@ export const silentRule: HubSpotStepExample = {
  * Wildcard ignore -- the event matches a mapping rule with ignore: true.
  * The destination fires zero SDK calls.
  */
-export const wildcardIgnored: HubSpotStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({
     name: 'debug noise',
@@ -310,7 +306,7 @@ export const wildcardIgnored: HubSpotStepExample = {
  * it maps: no contact can be upserted and the rule suppresses the event, so
  * nothing is sent.
  */
-export const userLoginWithoutEmail: HubSpotStepExample = {
+export const userLoginWithoutEmail: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent identify rule whose email finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',

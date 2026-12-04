@@ -454,8 +454,6 @@ export async function bundleCommand(
         throw new Error(`${failureCount} flow(s) failed to build`);
       }
     }
-
-    process.exit(0);
   } catch (error) {
     const duration = timer.getElapsed();
     const errorMessage = getErrorMessage(error);
@@ -468,7 +466,7 @@ export async function bundleCommand(
     } else {
       logger.error(`Error: ${errorMessage}`);
     }
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 

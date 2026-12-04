@@ -1,5 +1,6 @@
 import { readConfig, writeTelemetryOnlyConfig } from '../../lib/config-file.js';
 import { createInstallationId } from '../../telemetry/install-id.js';
+import { TELEMETRY_FIELDS_URL } from '../../telemetry/first-run-notice.js';
 
 function envOverrideReason(): string | undefined {
   if (process.env.DO_NOT_TRACK === '1' || process.env.DO_NOT_TRACK === 'true') {
@@ -54,8 +55,8 @@ export function telemetryStatusCommand(): void {
 
 /**
  * Persist explicit consent: `telemetryEnabled: true` plus a stable
- * installation UUID. `createInstallationId` is idempotent, re-enabling
- * preserves any existing UUID.
+ * installation UUID (`createInstallationId` is idempotent while enabled),
+ * and say what is sent, to whom, why, for how long and how to withdraw.
  */
 export function telemetryEnableCommand(): void {
   const installationId = createInstallationId();
@@ -64,22 +65,31 @@ export function telemetryEnableCommand(): void {
     telemetryEnabled: true,
   });
   process.stdout.write(
-    'walkerOS telemetry enabled. Thank you for helping improve the tools.\n' +
-      'Installation UUID: ' +
-      installationId +
-      '\n',
+    'walkerOS telemetry enabled.\n\n' +
+      'What is sent, per CLI command and MCP tool call:\n' +
+      '  - the command or tool name, its outcome (success or error) and duration\n' +
+      '  - the CLI or MCP version, your OS and OS version, Node.js version, language and time zone\n' +
+      '  - the installation id below\n' +
+      '  - MCP only: the client name, whether it runs in CI, and a session id per server start\n' +
+      '  - on an unexpected failure: the kind of error, never its message\n' +
+      `All fields: ${TELEMETRY_FIELDS_URL}\n` +
+      'Sent to: elbwalker GmbH, to see which commands and tools are used and where they fail.\n' +
+      'Kept: 365 days.\n' +
+      'Withdraw any time: `walkeros telemetry disable` (deletes the installation id) or DO_NOT_TRACK=1.\n\n' +
+      `Installation id: ${installationId}\n`,
   );
 }
 
 /**
- * Persist explicit refusal: `telemetryEnabled: false`. Does not create an
- * installation UUID, a disabled state has no need for a stable identifier.
- * Preserves any existing UUID (e.g. from a prior enable) so re-enabling
- * later keeps the same id.
+ * Persist explicit refusal: `telemetryEnabled: false`, and delete the
+ * installation UUID, so a later `enable` starts with a new one.
  */
 export function telemetryDisableCommand(): void {
-  writeTelemetryOnlyConfig({ telemetryEnabled: false });
+  writeTelemetryOnlyConfig({
+    installationId: undefined,
+    telemetryEnabled: false,
+  });
   process.stdout.write(
-    'walkerOS telemetry disabled. Nothing will be sent from this machine.\n',
+    'walkerOS telemetry disabled. The installation id is deleted and nothing is sent from this machine.\n',
   );
 }

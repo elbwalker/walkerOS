@@ -3,17 +3,10 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example allowing destination-level settings overrides.
- */
-export type HotjarStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Default event forwarding -- every walkerOS event becomes Hotjar.event(name).
  * No mapping rule; the destination's default push behavior fires.
  */
-export const defaultEventForwarding: HotjarStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'A walker event becomes a Hotjar.event call with the event name as the custom Hotjar event.',
@@ -25,7 +18,7 @@ export const defaultEventForwarding: HotjarStepExample = {
  * Wildcard ignore pattern -- suppresses noisy events.
  * The destination must produce zero calls.
  */
-export const wildcardIgnored: HotjarStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -35,7 +28,7 @@ export const wildcardIgnored: HotjarStepExample = {
 /**
  * Renamed event via mapping.name -- order complete becomes completed_purchase.
  */
-export const renamedEvent: HotjarStepExample = {
+export const renamedEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Renamed event',
   description:
     'A mapping renames the event so the Hotjar custom event uses a canonical name like completed_purchase.',
@@ -51,7 +44,7 @@ export const renamedEvent: HotjarStepExample = {
  * Resolves { userId, ...attributes } -> Hotjar.identify(userId, attributes).
  * Identify fires before event per Hotjar's guidance.
  */
-export const userLoginIdentify: HotjarStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires Hotjar.identify with userId and attributes before firing the event.',
@@ -85,7 +78,7 @@ export const userLoginIdentify: HotjarStepExample = {
  * Destination-level settings.identify -- fires on every push.
  * Hotjar recommends calling identify() on every page load.
  */
-export const destinationLevelIdentify: HotjarStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping userId to 'user.id', the destination calls Hotjar.identify on every push, as Hotjar recommends, before the event.",
@@ -107,7 +100,7 @@ export const destinationLevelIdentify: HotjarStepExample = {
  * SPA state change -- stateChange mapping resolves to path string.
  * silent=true suppresses the default Hotjar.event() call.
  */
-export const pageViewStateChange: HotjarStepExample = {
+export const pageViewStateChange: Flow.StepExample<Partial<Settings>> = {
   title: 'State change',
   description:
     'An SPA navigation fires Hotjar.stateChange with the new path instead of a Hotjar custom event.',
@@ -125,7 +118,7 @@ export const pageViewStateChange: HotjarStepExample = {
  * Combined features -- identify + renamed event on the same push.
  * Execution order: identify -> event.
  */
-export const combinedFeatures: HotjarStepExample = {
+export const combinedFeatures: Flow.StepExample<Partial<Settings>> = {
   title: 'Combined features',
   description:
     'A purchase fires Hotjar.identify then the renamed custom event in the canonical execution order.',
@@ -146,7 +139,7 @@ export const combinedFeatures: HotjarStepExample = {
  * mapping.silent -- suppresses the default Hotjar.event() call. No other
  * settings active, so the destination produces zero calls.
  */
-export const pageViewSilent: HotjarStepExample = {
+export const pageViewSilent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('page view', { timestamp: 1700000107000 }),
   mapping: {
@@ -160,7 +153,9 @@ export const pageViewSilent: HotjarStepExample = {
  * data: no path resolves and the rule suppresses the event, so nothing is
  * sent. A declared skip: an unmet mapping, not a failure.
  */
-export const pageViewStateChangeWithoutData: HotjarStepExample = {
+export const pageViewStateChangeWithoutData: Flow.StepExample<
+  Partial<Settings>
+> = {
   public: false,
   description:
     'A silent rule whose stateChange mapping finds no path sends nothing: an unmet mapping, not a failure, so the push returns normally.',

@@ -4,6 +4,7 @@ import { setClientContext } from './core/client-context.js';
 import { handleCliError } from './core/api-error.js';
 import { printBanner } from './core/banner.js';
 import { createEmitter } from './telemetry/index.js';
+import { fallbackCommandLabel } from './telemetry/command-label.js';
 import { bundleCommand } from './commands/bundle/index.js';
 import {
   bundleManifestCommand,
@@ -339,7 +340,7 @@ program
 // Telemetry command group
 const telemetryCmd = program
   .command('telemetry')
-  .description('Manage anonymous usage telemetry');
+  .description('Manage usage telemetry (off until you enable it)');
 
 telemetryCmd
   .command('status')
@@ -348,12 +349,12 @@ telemetryCmd
 
 telemetryCmd
   .command('enable')
-  .description('Enable anonymous usage telemetry')
+  .description('Enable usage telemetry and show what is sent')
   .action(() => telemetryEnableCommand());
 
 telemetryCmd
   .command('disable')
-  .description('Disable anonymous usage telemetry')
+  .description('Disable usage telemetry and delete the installation id')
   .action(() => telemetryDisableCommand());
 
 // Cache command
@@ -395,15 +396,14 @@ program.hook('postAction', async () => {
 // accept best-effort here.
 process.on('exit', () => {
   if (telemetryEmitted) return;
-  // Derive a reasonable command label from argv for paths that skipped hooks.
-  const argvTail = process.argv.slice(2);
+  // Derive the label from argv for paths that skipped hooks: a registered
+  // command name or `unknown`, never a path or value the user typed.
   const argvCmd =
     cmdPath ||
-    argvTail.find((a) => !a.startsWith('-')) ||
-    (argvTail.some((a) => a === '--version' || a === '-V')
-      ? '--version'
-      : '') ||
-    (argvTail.some((a) => a === '--help' || a === '-h') ? '--help' : '');
+    fallbackCommandLabel(
+      process.argv.slice(2),
+      program.commands.map((c) => c.name()),
+    );
   // In debug mode, send() writes to stderr synchronously before its first
   // await, so the emission is observable before process exit. In production
   // mode the abandoned promise matches our "never break the host" contract.

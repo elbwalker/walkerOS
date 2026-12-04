@@ -1,11 +1,10 @@
-import type { WalkerOS } from '@walkeros/core';
+import type { Flow, WalkerOS } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { clone, createLogger, isArray, isObject } from '@walkeros/core';
 import type { Config, Rule } from '../types';
-import type { StepExample } from '../examples/step';
 import { examples } from '../dev';
 import destinationMatomo from '..';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -31,7 +30,21 @@ function isRule(value: unknown): value is Rule {
 }
 
 const initExample = examples.step.init;
-const initConfig: Config = isConfig(initExample.in) ? initExample.in : {};
+
+/** The config an example runs with: the init example's, with its own over it. */
+function configOf(
+  example: Flow.StepExample,
+  config: Record<string, unknown> = {},
+): Config {
+  const own = applyExample(example, initExample.settings, {
+    ...initExample.config,
+    ...config,
+  });
+  const merged = { ...own.config, settings: own.settings };
+  return isConfig(merged) ? merged : {};
+}
+
+const initConfig = configOf(initExample);
 const initOut: CallRecord[] = [...(initExample.out ?? [])].map((effect) => [
   ...effect,
 ]);
@@ -107,7 +120,7 @@ describe('matomo web destination -- step examples', () => {
 
   async function run(
     name: string,
-    example: StepExample,
+    example: Flow.StepExample,
     rule: Rule | undefined,
   ): Promise<CallRecord[]> {
     if (!isEvent(example.in))
@@ -125,11 +138,7 @@ describe('matomo web destination -- step examples', () => {
     const { elb } = await startFlow();
     await elb('walker destination', {
       code: { ...destinationMatomo, env },
-      config: {
-        ...initConfig,
-        settings: { ...initConfig.settings, ...example.settings },
-        mapping,
-      },
+      config: configOf(example, { mapping }),
     });
 
     await elb(event);

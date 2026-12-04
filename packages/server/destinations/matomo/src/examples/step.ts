@@ -4,8 +4,8 @@ import type {
   StandardEventName,
   WalkerOS,
 } from '@walkeros/core';
-import type { Rule, Settings } from '../types';
-import { createEvent, getEvent } from '@walkeros/core';
+import type { Config, Rule, Settings } from '../types';
+import { createEvent, getEvent, isObject } from '@walkeros/core';
 
 /**
  * Matomo server step examples.
@@ -27,13 +27,6 @@ import { createEvent, getEvent } from '@walkeros/core';
  * Functions in mappings and settings are published as source code, so they
  * must not use imported helpers.
  */
-export type StepExample = Flow.StepExample & {
-  in: WalkerOS.Event;
-  mapping?: Rule;
-  /** Destination settings merged over the url and siteId. */
-  settings?: Partial<Settings>;
-};
-
 const ENDPOINT = 'https://matomo.example.com/matomo.php';
 const OPTIONS = { timeout: 10000 };
 
@@ -105,7 +98,7 @@ const items: WalkerOSMapping.ValueConfig = {
   ],
 };
 
-export const pageView: StepExample = {
+export const pageView: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view becomes a trackPageView hit with the page title as action_name and the page and visitor context.',
@@ -113,7 +106,7 @@ export const pageView: StepExample = {
   out: [call([`?${COMMON}&action_name=walkerOS+documentation&${CONTEXT}`])],
 };
 
-export const pageViewWithGoal: StepExample = {
+export const pageViewWithGoal: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Page view with goal',
   description:
@@ -130,7 +123,7 @@ export const pageViewWithGoal: StepExample = {
   ],
 };
 
-export const productView: StepExample = {
+export const productView: Flow.StepExample<Partial<Settings>> = {
   title: 'Product view',
   description:
     "A product view becomes the product page's page view with the product fields, as Matomo records it; the page's plain page view is skipped (pageViewOnProductPage).",
@@ -166,7 +159,7 @@ export const productView: StepExample = {
   ],
 };
 
-export const pageViewOnProductPage: StepExample = {
+export const pageViewOnProductPage: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Page view on a product page',
   description:
@@ -175,11 +168,11 @@ export const pageViewOnProductPage: StepExample = {
   mapping: {
     condition: (_, context) => context.event.globals?.pagetype === 'product',
     ignore: true,
-  },
+  } satisfies Rule,
   out: [],
 };
 
-export const cartView: StepExample = {
+export const cartView: Flow.StepExample<Partial<Settings>> = {
   title: 'Cart view',
   description:
     'A cart view maps to trackEcommerceCartUpdate with the cart total as revenue and the cart products as ec_items.',
@@ -196,7 +189,7 @@ export const cartView: StepExample = {
   ],
 };
 
-export const orderComplete: StepExample = {
+export const orderComplete: Flow.StepExample<Partial<Settings>> = {
   title: 'Order complete',
   description:
     'A completed order maps to trackEcommerceOrder with its order ID, grand total, subtotal, tax and shipping, and the ordered products as ec_items.',
@@ -215,7 +208,7 @@ export const orderComplete: StepExample = {
   ],
 };
 
-export const customEvent: StepExample = {
+export const customEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Custom event',
   description:
@@ -234,7 +227,7 @@ export const customEvent: StepExample = {
   ],
 };
 
-export const siteSearch: StepExample = {
+export const siteSearch: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Site search',
   description:
@@ -253,7 +246,7 @@ export const siteSearch: StepExample = {
   ],
 };
 
-export const outlink: StepExample = {
+export const outlink: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Outlink',
   description:
@@ -272,7 +265,7 @@ export const outlink: StepExample = {
   ],
 };
 
-export const contentImpression: StepExample = {
+export const contentImpression: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Content impression',
   description:
@@ -295,7 +288,7 @@ export const contentImpression: StepExample = {
   ],
 };
 
-export const pageHide: StepExample = {
+export const pageHide: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Page hide',
   description:
@@ -307,7 +300,7 @@ export const pageHide: StepExample = {
   out: [call([`?${COMMON}&ping=1&pv_time=43&${CONTEXT}`])],
 };
 
-export const silentRule: StepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Silent rule',
   description:
@@ -317,12 +310,13 @@ export const silentRule: StepExample = {
   out: [],
 };
 
-export const withToken: StepExample = {
+export const withToken: Flow.StepExample<Partial<Settings>, Partial<Config>> = {
   public: false,
   title: 'Visitor IP, user agent and user ID',
   description:
     'With ip, userAgent and userId set and credentials.token, the hit carries cip, ua and uid, and the bulk body carries the token as token_auth.',
   in: event('page view'),
+  config: { credentials: { token: 'TOKEN' } },
   settings: {
     ip: ['ingest.ip', 'event.user.ip'],
     userAgent: ['ingest.userAgent', 'event.user.userAgent'],
@@ -343,7 +337,7 @@ export const withToken: StepExample = {
   ],
 };
 
-export const customDimensions: StepExample = {
+export const customDimensions: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Custom dimensions',
   description:
@@ -386,7 +380,7 @@ const TWO_SITES: Partial<Settings> = {
   },
 };
 
-export const twoSitesA: StepExample = {
+export const twoSitesA: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Several sites: shop A',
   description:
@@ -405,7 +399,7 @@ export const twoSitesA: StepExample = {
   ],
 };
 
-export const twoSitesB: StepExample = {
+export const twoSitesB: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Several sites: shop B',
   description:
@@ -424,7 +418,7 @@ export const twoSitesB: StepExample = {
   ],
 };
 
-export const unmappedEvent: StepExample = {
+export const unmappedEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Unmapped event',
   description:
@@ -434,7 +428,7 @@ export const unmappedEvent: StepExample = {
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
 
-export const eventWithoutCategory: StepExample = {
+export const eventWithoutCategory: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Event without a category',
   description:
@@ -448,7 +442,7 @@ export const eventWithoutCategory: StepExample = {
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
 
-export const ipWithoutToken: StepExample = {
+export const ipWithoutToken: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Visitor IP without a token',
   description:
@@ -459,7 +453,7 @@ export const ipWithoutToken: StepExample = {
   outcome: { status: 'failed', code: 'config', retryable: false },
 };
 
-export const serverError: StepExample = {
+export const serverError: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Matomo server error',
   description:
@@ -470,7 +464,7 @@ export const serverError: StepExample = {
   outcome: { status: 'failed', code: 'transport', retryable: true },
 };
 
-export const forbidden: StepExample = {
+export const forbidden: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Request refused',
   description:
@@ -486,13 +480,16 @@ export const forbidden: StepExample = {
  * cannot build the request, so the push fails with missing-input instead of
  * counting as delivered.
  */
-function withoutInput(target: StepExample): StepExample {
-  const { name } = target.in;
+function withoutInput(
+  target: Flow.StepExample<Partial<Settings>>,
+): Flow.StepExample<Partial<Settings>> {
+  const input = isObject(target.in) ? target.in : {};
+  const name = String(input.name);
   return {
     title: `${target.title ?? name} without input`,
     description: `A ${name} event without the data its rule reads cannot become a Tracking API request: the push fails with missing-input instead of counting as delivered.`,
     public: false,
-    in: { ...target.in, data: {}, user: {}, globals: {}, context: {} },
+    in: { ...input, data: {}, user: {}, globals: {}, context: {} },
     mapping: target.mapping,
     out: [],
     outcome: { status: 'failed', code: 'missing-input', retryable: false },

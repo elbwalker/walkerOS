@@ -17,7 +17,7 @@ import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
 import type { Env, RudderStackAnalyticsMock, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type Captured = [callable: string, ...args: unknown[]];
 
@@ -66,7 +66,6 @@ describe('rudderstack server destination -- step examples', () => {
       mapping?: unknown;
       out?: unknown;
       command?: string;
-      settings?: Partial<Settings>;
     };
 
     const { env, collected } = spyEnv();
@@ -81,7 +80,6 @@ describe('rudderstack server destination -- step examples', () => {
       dataPlaneUrl: 'https://test.rudderstack.com',
       userId: 'user.id',
       anonymousId: 'user.session',
-      ...(example.settings || {}),
     };
 
     const event = example.in as WalkerOS.Event;
@@ -90,12 +88,13 @@ describe('rudderstack server destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     await elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
 
     await elb(event);

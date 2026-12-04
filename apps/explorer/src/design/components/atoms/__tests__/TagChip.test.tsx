@@ -19,3 +19,15 @@ test('a chip is text, and with onClick a toggle that says whether it is on', () 
   fireEvent.click(toggle);
   expect(onClick).toHaveBeenCalledTimes(1);
 });
+
+test('a toggle keeps its width when it turns bold: the label carries its text for a hidden bold copy', () => {
+  const { getByRole } = render(
+    <TagChip kind="data" pressed onClick={() => {}}>
+      Data
+    </TagChip>,
+  );
+  const toggle = getByRole('button', { name: 'Data' });
+  const label = toggle.querySelector('.elb-tag-chip__label');
+  expect(label?.getAttribute('data-label')).toBe('Data');
+  expect(toggle.textContent).toBe('Data');
+});

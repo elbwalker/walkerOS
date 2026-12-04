@@ -3,7 +3,7 @@ import path from 'path';
 import { startFlow } from '@walkeros/collector';
 import { conformance, runExamples } from '@walkeros/collector/dev';
 import { clone, createLogger, recordEnv } from '@walkeros/core';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 import { page } from '@walkeros/web-core/dev';
 import type { Config } from '../types';
 import { destinationMeta } from '..';
@@ -36,7 +36,6 @@ describe('meta conformance', () => {
       minimal: examples.minimal,
       env,
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 1, example: 'init' }],
     });
   });
 
@@ -52,7 +51,8 @@ describe('meta conformance', () => {
   // The runner keeps init calls out of every out, so the init example runs here.
   it('runs the init example', async () => {
     const config: Config = { loadScript: true, settings };
-    expect(init.in).toEqual(config);
+    const own = applyExample(init);
+    expect({ ...own.config, settings: own.settings }).toEqual(config);
 
     const recorded = recordEnv(
       clone(examples.env.push),

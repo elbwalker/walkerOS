@@ -20,8 +20,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Init builds one FirehoseClient for the stream region with the credentials from config.credentials and a 2500 ms per-attempt timeout. Nothing is sent until the first event.',
-  in: {
-    settings: { streamName: STREAM, region: 'eu-central-1' },
+  settings: { streamName: STREAM, region: 'eu-central-1' },
+  config: {
     credentials: {
       accessKeyId: '$secret.AWS_ACCESS_KEY_ID',
       secretAccessKey: '$secret.AWS_SECRET_ACCESS_KEY',

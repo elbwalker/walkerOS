@@ -64,7 +64,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 const HIGHLIGHTS: Array<{ id: Highlight; kind: TagKind; label: string }> = [
   { id: 'entity', kind: 'entity', label: 'Entity' },
-  { id: 'property', kind: 'data', label: 'Property' },
+  { id: 'property', kind: 'data', label: 'Data' },
   { id: 'action', kind: 'action', label: 'Action' },
   { id: 'context', kind: 'context', label: 'Context' },
   { id: 'globals', kind: 'globals', label: 'Globals' },

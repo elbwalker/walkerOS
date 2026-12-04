@@ -3,7 +3,7 @@ import path from 'path';
 import { startFlow } from '@walkeros/collector';
 import { conformance, runExamples } from '@walkeros/collector/dev';
 import { clone, createLogger, recordEnv } from '@walkeros/core';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 import { page } from '@walkeros/web-core/dev';
 import type { Config, Settings } from '../types';
 import { destinationGtag, resetConsentState } from '..';
@@ -61,8 +61,6 @@ describe('gtag conformance', () => {
       pending: [
         { item: 1, example: 'addToCart' },
         { item: 1, example: 'adsEnhancedConversions' },
-        { item: 1, example: 'adsInit' },
-        { item: 1, example: 'ga4Init' },
         { item: 1, example: 'ga4WithIncludeAll' },
         { item: 1, example: 'googleAdsConversion' },
         { item: 1, example: 'gtmDataLayerPush' },
@@ -133,7 +131,8 @@ describe('gtag init examples', () => {
     ['adsInit', adsInit, { settings: ADS }],
     ['gtmInit', gtmInit, { loadScript: true, settings: GTM }],
   ])('%s', async (_, example, config) => {
-    expect(example.in).toEqual(config);
+    const own = applyExample(example);
+    expect({ ...own.config, settings: own.settings }).toEqual(config);
     expect(SettingsSchema.safeParse(config.settings).error).toBeUndefined();
 
     const recorded = recordEnv(

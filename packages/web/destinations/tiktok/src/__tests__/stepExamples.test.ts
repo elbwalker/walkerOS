@@ -1,10 +1,14 @@
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type {
+  Flow,
+  WalkerOS,
+  Mapping as WalkerOSMapping,
+} from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
-import { clone, createEvent, Level } from '@walkeros/core';
+import { clone, createEvent, isObject, Level } from '@walkeros/core';
+import { applyExample } from '@walkeros/core/dev';
 import { destinationTikTok } from '..';
 import { examples } from '../dev';
-import type { TikTokStepExample } from '../examples/step';
 import type { Env, Settings, TTQ } from '../types';
 
 type CallRecord = [string, ...unknown[]];
@@ -36,8 +40,7 @@ function spyTtq(env: Env): {
 
 describe('tiktok destination: step examples', () => {
   // StepExample renders the description, in, mapping and out, not the
-  // settings and config.include an example merges in or the config.consent
-  // the runner sets for a consent command, so a public example names them.
+  // settings and config an example merges in, so a public example names them.
   it('public examples name the settings and config they run with', () => {
     const unnamed = Object.entries(examples.step).flatMap(([name, example]) =>
       example.public === false
@@ -46,8 +49,9 @@ describe('tiktok destination: step examples', () => {
             ...Object.keys(example.settings ?? {}).map(
               (key) => `settings.${key}`,
             ),
-            ...(example.configInclude ? ['config.include'] : []),
-            ...(example.command === 'consent' ? ['config.consent'] : []),
+            ...Object.keys(isObject(example.config) ? example.config : {}).map(
+              (key) => `config.${key}`,
+            ),
           ]
             .filter((term) => !example.description?.includes(term))
             .map((term) => `${name}: ${term}`),
@@ -55,69 +59,63 @@ describe('tiktok destination: step examples', () => {
     expect(unnamed).toEqual([]);
   });
 
-  it.each<[string, TikTokStepExample]>(Object.entries(examples.step))(
-    '%s',
-    async (name, example) => {
-      // Fresh clone per test so mutations don't bleed across cases.
-      const env = clone(examples.env.push);
-      const { env: spiedEnv, collected, reset } = spyTtq(env);
+  it.each<[string, Flow.StepExample<Partial<Settings>>]>(
+    Object.entries(examples.step),
+  )('%s', async (name, example) => {
+    // Fresh clone per test so mutations don't bleed across cases.
+    const env = clone(examples.env.push);
+    const { env: spiedEnv, collected, reset } = spyTtq(env);
 
-      const dest = jest.requireActual('../').default;
-      const { elb } = await startFlow();
+    const dest = jest.requireActual('../').default;
+    const { elb } = await startFlow();
 
-      const baseSettings: Partial<Settings> & { apiKey: string } = {
-        apiKey: 'test-pixel-id',
-        ...(example.settings || {}),
-      };
+    const baseSettings: Partial<Settings> = { apiKey: 'test-pixel-id' };
 
-      if (example.command === 'consent') {
-        await elb('walker destination', {
-          code: { ...dest, env: spiedEnv },
-          config: {
-            consent: { marketing: true },
-            include: example.configInclude,
-            settings: baseSettings,
-          },
-        });
-        // Load the gated destination under a prior grant first when the example
-        // declares one, so a revoke acts on an already-granted destination.
-        if (example.before) {
-          await elb('walker consent', example.before);
-          // The example's out is what the revoke itself calls
-          reset();
-        }
-        await elb('walker consent', example.in as WalkerOS.Consent);
-      } else {
-        const event = example.in as WalkerOS.Event;
-        const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
-        const mappingConfig = mapping
-          ? { [event.entity]: { [event.action]: mapping } }
-          : undefined;
-
-        await elb('walker destination', {
-          code: { ...dest, env: spiedEnv },
-          config: {
-            include: example.configInclude,
-            settings: baseSettings,
-            mapping: mappingConfig,
-          },
-        });
-        await elb(event);
-      }
-
-      // Drop ttq.load: it's an init-time call, not part of per-push `out`.
-      // Examples name the vendor call by its simulation path (window.ttq.*).
-      const expected = ((example.out ?? []) as ReadonlyArray<CallRecord>).map(
-        ([path, ...args]): CallRecord => [
-          path.replace(/^window\./, ''),
-          ...args,
-        ],
+    if (example.command === 'consent') {
+      const { settings, config } = applyExample(example, baseSettings);
+      await elb('walker destination', {
+        code: { ...dest, env: spiedEnv },
+        config: { ...config, settings },
+      });
+      // A revoke acts on a granted destination: its revoked keys are
+      // granted first, and the example's out is what the revoke calls.
+      const input = isObject(example.in) ? example.in : {};
+      const grant = Object.fromEntries(
+        Object.entries(input)
+          .filter(([, value]) => value === false)
+          .map(([key]) => [key, true]),
       );
-      const actual = collected().filter(([path]) => path !== 'ttq.load');
+      if (Object.keys(grant).length) {
+        await elb('walker consent', grant);
+        reset();
+      }
+      await elb('walker consent', example.in as WalkerOS.Consent);
+    } else {
+      const event = example.in as WalkerOS.Event;
+      const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
+      const mappingConfig = mapping
+        ? { [event.entity]: { [event.action]: mapping } }
+        : undefined;
 
-      expect(actual).toEqual(expected);
-    },
-  );
+      const { settings, config } = applyExample(example, baseSettings, {
+        mapping: mappingConfig,
+      });
+      await elb('walker destination', {
+        code: { ...dest, env: spiedEnv },
+        config: { ...config, settings },
+      });
+      await elb(event);
+    }
+
+    // Drop ttq.load: it's an init-time call, not part of per-push `out`.
+    // Examples name the vendor call by its simulation path (window.ttq.*).
+    const expected = ((example.out ?? []) as ReadonlyArray<CallRecord>).map(
+      ([path, ...args]): CallRecord => [path.replace(/^window\./, ''), ...args],
+    );
+    const actual = collected().filter(([path]) => path !== 'ttq.load');
+
+    expect(actual).toEqual(expected);
+  });
 
   it('writes one DEBUG line naming the event and the mapping key for a declared skip', async () => {
     const lines: Array<[Level, string, unknown]> = [];
