@@ -12,6 +12,7 @@ describe('api conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationAPI, {
       profile: 'http',
+      env: examples.env,
       page,
       examples: examples.step,
       schema: schemas.settings,

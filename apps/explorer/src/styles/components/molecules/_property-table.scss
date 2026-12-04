@@ -82,6 +82,14 @@
   &:hover {
     color: var(--link);
   }
+
+  .elb-icon {
+    transition: transform var(--motion) var(--ease);
+  }
+
+  &[aria-expanded='false'] .elb-icon {
+    transform: rotate(-90deg);
+  }
 }
 
 .elb-property-table__property-type {

@@ -415,6 +415,53 @@ describe('flow_examples tool', () => {
     ]);
   });
 
+  it("lists a package example's own settings and config, their values with full: true", async () => {
+    mockLoadJsonConfig.mockResolvedValue({
+      version: 4,
+      flows: {
+        default: {
+          config: { platform: 'server' },
+          destinations: {
+            amplitude: { package: '@walkeros/server-destination-amplitude' },
+          },
+        },
+      },
+    });
+    const settings = { identify: { map: { user_id: 'user.id' } } };
+    const config = { include: ['data'] };
+    mockFetchPackage.mockResolvedValue({
+      packageName: '@walkeros/server-destination-amplitude',
+      version: '1.0.0',
+      type: 'destination',
+      schemas: {},
+      examples: {
+        step: {
+          identify: {
+            in: { name: 'page view' },
+            settings,
+            config,
+            out: [['amplitude.track', 'page view', {}, { user_id: 'us3r' }]],
+          },
+        },
+      },
+      hintKeys: [],
+      exampleSummaries: [],
+    });
+
+    const listed = exampleNamed(
+      await tool.handler({ configPath: './flow.json' }),
+      'identify',
+    );
+    expect(listed).toMatchObject({ hasSettings: true, hasConfig: true });
+    expect(listed.settings).toBeUndefined();
+
+    const full = exampleNamed(
+      await tool.handler({ configPath: './flow.json', full: true }),
+      'identify',
+    );
+    expect(full).toMatchObject({ settings, config });
+  });
+
   it('falls back to package-shipped examples when a step has no inline examples', async () => {
     const configNoInline = {
       version: 4,

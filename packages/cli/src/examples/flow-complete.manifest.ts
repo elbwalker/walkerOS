@@ -772,7 +772,15 @@ const teaching = {
     chapter: 'consent-privacy',
     level: 'beginner',
     useCases: ['consent', 'privacy-analytics'],
-    note: 'An opted-out user (user.optout true) is stopped first: on the server before dedup, so no dedup entry, hash or delivery; on the web first in collector.next, so the browser sends nothing.',
+    note: 'An opted-out user (user.optout true) is stopped first: on the server before dedup, so no dedup entry, hash or delivery; on the web first in collector.next, for an opt-out set after the page ran.',
+    docs: [{ page: 'guides/consent/index', anchor: 'opt-out' }],
+  },
+  'optout-run-false': {
+    pointer: '/flows/web/collector/run',
+    chapter: 'consent-privacy',
+    level: 'intermediate',
+    useCases: ['consent', 'privacy-analytics'],
+    note: 'The web flow is built with run false: the page sends walker run only for a visitor who has not opted out, so no destination starts and no vendor script loads for one who has.',
     docs: [{ page: 'guides/consent/index', anchor: 'opt-out' }],
   },
   'value-consent': {
@@ -2056,7 +2064,7 @@ export const flowCompleteCoverage = {
     file: 'store-file',
   } satisfies Coverage<keyof Store.Config>,
   collector: {
-    run: RUNTIME('run'),
+    run: 'optout-run-false',
     globalsStatic: 'collector-globals-static',
     sessionStatic: {
       excluded: 'the session source owns session data',

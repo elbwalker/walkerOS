@@ -4,7 +4,7 @@ sidebar_position: 2
 description: Compare walkerOS HTML tagging with manual dataLayer.push calls.
 ---
 
-import { PromotionPlayground } from '@walkeros/explorer';
+import { Playground } from '@walkeros/explorer';
 
 Google's `dataLayer` has been the standard way to push data to Google Tag
 Manager, but every event needs manual work.
@@ -60,7 +60,7 @@ exist on the page.
 **walkerOS tagging:** You add HTML attributes to your components. walkerOS reads
 the DOM, detects interactions, and pushes events automatically.
 
-<PromotionPlayground />
+<Playground />
 
 You tag the button once, and walkerOS listens for clicks and collects data from
 the attributes. [walker.js](/docs/getting-started/quickstart/walkerjs) pushes the result to the

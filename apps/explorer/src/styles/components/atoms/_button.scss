@@ -29,33 +29,3 @@
   padding: 1px;
   border: 1px solid var(--border-strong);
 }
-
-// Tabs variant: flat header tabs matching the step-detail modal tab style.
-// No track fill or outer border; the active tab is a filled, top-rounded
-// surface that reads as connected to the content below.
-.elb-explorer-button-group.elb-explorer-button-group--tabs {
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
-  gap: 2px;
-
-  .elb-explorer-btn {
-    padding: 3px 10px;
-    font-size: var(--type-product-small-size);
-    font-weight: 500;
-    color: var(--fg-2);
-    background: transparent;
-    border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-
-    &:hover {
-      background: transparent;
-      color: var(--fg);
-    }
-
-    &.active {
-      background: var(--surface);
-      color: var(--fg);
-    }
-  }
-}

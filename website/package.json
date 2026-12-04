@@ -22,6 +22,7 @@
     "@docusaurus/theme-live-codeblock": "^3.9.2",
     "@docusaurus/theme-mermaid": "^3.9.2",
     "@easyops-cn/docusaurus-search-local": "^0.55.1",
+    "@iconify/react": "^6.0.2",
     "@walkeros/cli": "^4.10.0",
     "@walkeros/collector": "^4.10.0",
     "@walkeros/core": "^4.10.0",

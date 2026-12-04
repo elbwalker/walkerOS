@@ -20,6 +20,8 @@ export { BrowserFrame } from './BrowserFrame';
 export type { BrowserBookmark, BrowserFrameProps } from './BrowserFrame';
 export { EventLog } from './EventLog';
 export type { EventLogEvent, EventLogProps, EventLogRecord } from './EventLog';
+export { TagTree } from './TagTree';
+export type { TagTreeProps, TagTreeRow } from './TagTree';
 export { QuickstartSteps } from './QuickstartSteps';
 export type { QuickstartStep, QuickstartStepsProps } from './QuickstartSteps';
 export { TitleCover } from './TitleCover';

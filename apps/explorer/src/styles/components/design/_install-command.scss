@@ -37,6 +37,10 @@
     color: var(--primary);
   }
 
+  .elb-cmd__icon--failed {
+    color: var(--danger);
+  }
+
   .elb-cmd__status {
     @include a11y.visually-hidden;
   }

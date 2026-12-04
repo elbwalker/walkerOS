@@ -80,7 +80,7 @@ export const destinationLevelInclude: AmplitudeStepExample = {
  * hashes non-numeric session strings via djb2.
  * djb2('s3ss10n') = 394324160.
  */
-export const destinationLevelIdentify: AmplitudeStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Identify per event',
   description:
     "With settings.identify mapping user_id, device_id, and session_id to 'user.id', 'user.device', and 'user.session', every call carries them in its Amplitude EventOptions. A non-numeric session string is hashed to a stable number.",

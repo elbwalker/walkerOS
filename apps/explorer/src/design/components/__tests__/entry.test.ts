@@ -6,7 +6,7 @@ import { forEachMatch } from '../../names';
  * The design components entry (@walkeros/explorer/design/components) is what a
  * Claude Design "Built" sync bundles: it must reach nothing but react, so the
  * sync never pulls in Monaco, rjsf, shiki or the collector. It stays out of the
- * root entry, which keeps its own atom Button (one import path per value).
+ * root entry (one import path per value).
  * The dist checks run against the build: explorer's turbo test task depends on it.
  */
 const packageDir = resolve(__dirname, '../../../..');

@@ -19,6 +19,8 @@ function isZod(value: object): boolean {
  *
  * Conventions:
  * - Functions → { $code: fn.toString() }, the function's source text
+ * - A value with its own toJSON → what that returns (a Date its ISO string,
+ *   a Buffer `{ type, data }`), as JSON writes it
  * - Zod instances → filtered out (returns undefined)
  * - Everything else → recursively passed through
  */
@@ -27,6 +29,10 @@ export function toSerializable(value: unknown): unknown {
   if (typeof value === 'function') return { $code: value.toString() };
   if (typeof value !== 'object') return value;
   if (isZod(value)) return undefined;
+  if ('toJSON' in value && typeof value.toJSON === 'function') {
+    const json: unknown = value.toJSON();
+    return toSerializable(json);
+  }
   if (Array.isArray(value)) return value.map((item) => toSerializable(item));
   const result: Record<string, unknown> = {};
   for (const [key, inner] of Object.entries(value)) {

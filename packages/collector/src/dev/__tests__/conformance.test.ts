@@ -18,14 +18,19 @@ import { blankPage, fixtures, scriptPage } from './fixtures';
 import {
   batching,
   batchingByDefault,
+  clientOnly,
   conditional,
   echoing,
   floating,
   good,
   grouping,
+  identifying,
   loud,
   loudCoded,
+  mappedOnly,
+  namedView,
   rawHttps,
+  settingLogging,
   siteScript,
   swallowing,
   swallowingByDefault,
@@ -110,6 +115,106 @@ describe('conformance kit', () => {
       message: expect.stringContaining(
         'example pageView: published code fails: isPageView is not defined',
       ),
+    });
+  });
+
+  it('fails item 1 for an example whose out names a call its run never makes, naming it', async () => {
+    await expect(
+      conformance('destination', good, {
+        profile: 'http',
+        ...fixtures,
+        examples: {
+          ...fixtures.examples,
+          pageView: {
+            ...fixtures.examples.pageView,
+            out: [
+              [
+                'fetch',
+                'https://127.0.0.1:9/other',
+                { method: 'POST', body: '{"name":"page view"}' },
+              ],
+            ],
+          },
+        },
+      }),
+    ).rejects.toMatchObject({
+      items: [1],
+      message: expect.stringContaining('item 1: example pageView:'),
+    });
+  });
+
+  it('fails item 1 under the http profile for a failure example whose declared outcome is not the reported one', async () => {
+    const refused: Flow.StepExample = {
+      public: false,
+      in: fixtures.examples.pageView.in,
+      respond: { status: 400 },
+      out: fixtures.examples.pageView.out,
+      outcome: { status: 'failed', code: 'mapping' },
+    };
+    const run = (example: Flow.StepExample) =>
+      conformance('destination', good, {
+        profile: 'http',
+        ...fixtures,
+        examples: { ...fixtures.examples, refused: example },
+      });
+    await expect(run(refused)).rejects.toMatchObject({
+      items: expect.arrayContaining([1]),
+      message: expect.stringContaining('example refused:'),
+    });
+    await expect(
+      run({
+        ...refused,
+        outcome: { status: 'failed', code: 'transport', retryable: false },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  describe('an example with its own settings', () => {
+    const schema = {
+      ...fixtures.schema,
+      properties: { url: { type: 'string' }, identify: { type: 'boolean' } },
+    };
+    const identified: Flow.StepExample = {
+      in: fixtures.examples.pageView.in,
+      settings: { identify: true },
+      out: [
+        [
+          'fetch',
+          'https://127.0.0.1:9/e',
+          { method: 'POST', body: '{"name":"page view","user":"user-1"}' },
+        ],
+      ],
+    };
+    const run = (example: Flow.StepExample, schemaOf = schema) =>
+      conformance('destination', identifying, {
+        profile: 'http',
+        ...fixtures,
+        schema: schemaOf,
+        examples: { ...fixtures.examples, identified: example },
+      });
+
+    it('passes item 1 when its out needs them', async () => {
+      await expect(run(identified)).resolves.toBeUndefined();
+    });
+
+    it('fails item 1 without them, naming the example', async () => {
+      await expect(
+        run({ ...identified, settings: undefined }),
+      ).rejects.toMatchObject({
+        items: [1],
+        message: expect.stringContaining('example identified: out differs'),
+      });
+    });
+
+    it('fails item 6 for a settings key the schema lacks, naming the example', async () => {
+      await expect(
+        run({ ...identified, settings: { identify: true, idenitfy: true } }),
+      ).rejects.toMatchObject({
+        items: [6],
+        message: expect.stringContaining(
+          'example identified sets settings idenitfy, which the schema lacks',
+        ),
+      });
     });
   });
 
@@ -234,7 +339,7 @@ describe('conformance kit', () => {
           },
         }),
       ).rejects.toMatchObject({
-        items: [10, 11],
+        items: [1, 10, 11],
         message: expect.stringContaining(
           'declared skip groupWithoutData: out differs',
         ),
@@ -265,7 +370,7 @@ describe('conformance kit', () => {
         },
         { profile: 'http', ...fixtures },
       ),
-    ).rejects.toMatchObject({ items: [11] });
+    ).rejects.toMatchObject({ items: [1, 11] });
   });
 
   it('fails a silent example that declares no out on item 11 only', async () => {
@@ -704,6 +809,56 @@ describe('conformance kit, vendor-global profile', () => {
       },
     };
     const initOptions = { ...options, env: tracked, examples: initExamples };
+    // Ungated, the same failure: the vendor does not start, init reports it.
+    const atLoadExamples: Flow.StepExamples = {
+      ...examples,
+      unreachable: { ...initExamples.unreachable, in: event },
+    };
+
+    describe('an init example (no in): its out is the calls init makes with its own settings', () => {
+      const init: Flow.StepExample = {
+        settings: { site: 'shop' },
+        out: [['vendor.init', 'shop']],
+      };
+      const run = (example: Flow.StepExample) =>
+        conformance('destination', initCalling, {
+          ...initOptions,
+          examples: { ...initExamples, init: example },
+        });
+
+      it('passes item 1 when the out is the init calls', async () => {
+        await expect(run(init)).resolves.toBeUndefined();
+      });
+
+      it('fails item 1 for another out, naming the example', async () => {
+        await expect(
+          run({ ...init, out: [['vendor.init', 'docs']] }),
+        ).rejects.toMatchObject({
+          items: [1],
+          message: expect.stringContaining('example init: out differs'),
+        });
+      });
+
+      it('compares an init failure with its declared outcome', async () => {
+        // The vendor does not start: init throws vendor-not-ready.
+        const failing: Flow.StepExample = {
+          ...init,
+          public: false,
+          description: 'The vendor does not start: init reports it.',
+          respond: { error: 'network' },
+          outcome: { status: 'failed', code: 'vendor-not-ready' },
+        };
+        await expect(run(failing)).resolves.toBeUndefined();
+        await expect(
+          run({ ...failing, outcome: undefined }),
+        ).rejects.toMatchObject({
+          items: [1],
+          message: expect.stringContaining(
+            'example init: failed with vendor-not-ready but declares no outcome',
+          ),
+        });
+      });
+    });
 
     it('leaves the init calls of a destination initialized inside an input out of its effects (items 2, 8 and 11 pass)', async () => {
       await expect(
@@ -714,7 +869,11 @@ describe('conformance kit, vendor-global profile', () => {
     it('passes web-sdk and fails item 5 only under sdk-env when init starts the SDK at page load', async () => {
       // Without a consent gate the collector initializes it inside startFlow.
       const atLoad = { ...initCalling, config: {} };
-      const atLoadOptions = { ...options, env: tracked };
+      const atLoadOptions = {
+        ...options,
+        env: tracked,
+        examples: atLoadExamples,
+      };
       await expect(
         conformance('destination', atLoad, {
           ...atLoadOptions,
@@ -738,6 +897,7 @@ describe('conformance kit, vendor-global profile', () => {
         conformance('destination', atLoad, {
           ...options,
           env: tracked,
+          examples: atLoadExamples,
           profile: 'web-sdk',
         }),
       ).resolves.toBeUndefined();
@@ -751,7 +911,7 @@ describe('conformance kit, vendor-global profile', () => {
           profile: 'web-sdk',
         }),
       ).rejects.toMatchObject({
-        items: [2],
+        items: [1, 2],
         message: expect.stringContaining('a rejected SDK call is not reported'),
       });
     });
@@ -789,14 +949,14 @@ describe('conformance kit, vendor-global profile', () => {
             },
           },
         }),
-      ).rejects.toMatchObject({ items: [8] });
+      ).rejects.toMatchObject({ items: [1, 8] });
     });
 
     it('fails item 8 for a destination that revokes on the grant too', async () => {
       await expect(
         conformance('destination', alwaysRevoking, options),
       ).rejects.toMatchObject({
-        items: [8],
+        items: [1, 8],
         message: expect.stringContaining("the grant makes the revoke's calls"),
       });
     });
@@ -805,7 +965,7 @@ describe('conformance kit, vendor-global profile', () => {
       await expect(
         conformance('destination', consentIgnoring, options),
       ).rejects.toMatchObject({
-        items: [8],
+        items: [1, 8],
         message: expect.stringContaining(
           'item 8: example revoke: out differs: expected [["vendor.consent",false]], got []',
         ),
@@ -1041,6 +1201,164 @@ describe('conformance kit, item 12: the minimal example delivers', () => {
         'item 12: the minimal example sends nothing',
       ),
     });
+  });
+
+  describe('runs the minimal example as published', () => {
+    let webRoot: string;
+
+    beforeAll(() => {
+      webRoot = publishingRoot({
+        name: 'kit-fixture-destination',
+        version: '1.0.0',
+        walkerOS: { type: 'destination', platform: ['web'] },
+      });
+    });
+
+    afterAll(() => rmSync(webRoot, { recursive: true, force: true }));
+
+    /** The fetch the good fixture makes for an event of this name. */
+    const fetchOut = (name: string): Flow.StepOut => [
+      [
+        'fetch',
+        fixtures.settings.url,
+        { method: 'POST', body: JSON.stringify({ name }) },
+      ],
+    ];
+    // Each public example delivers through its own mapping only.
+    const mappedExamples: Flow.StepExamples = {
+      productView: {
+        in: { name: 'product view', data: { id: 'SKU-1' } },
+        mapping: { name: 'pv-product' },
+        out: fetchOut('pv-product'),
+      },
+      pageView: {
+        ...fixtures.examples.pageView,
+        mapping: { name: 'pv' },
+        out: fetchOut('pv'),
+      },
+      silent: fixtures.examples.silent,
+    };
+
+    it('fails item 12 when only an example mapping delivers', async () => {
+      await expect(
+        conformance('destination', mappedOnly, {
+          ...publishing(),
+          examples: mappedExamples,
+          minimal: { settings: fixtures.settings },
+        }),
+      ).rejects.toMatchObject({
+        items: [12],
+        message: expect.stringContaining(
+          'item 12: the minimal example fails missing-input: no rule',
+        ),
+      });
+    });
+
+    it('passes item 12 on the first public example the minimal example delivers (R1)', async () => {
+      await expect(
+        conformance('destination', mappedOnly, {
+          ...publishing(),
+          examples: mappedExamples,
+          minimal: {
+            settings: fixtures.settings,
+            config: { mapping: { page: { view: { name: 'pv' } } } },
+          },
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('keeps a setting without which the minimal example delivers nothing (R2)', async () => {
+      const settings = { ...fixtures.settings, pageViewEvent: 'pv' };
+      const options = {
+        ...publishing(),
+        schema: {
+          type: 'object',
+          properties: {
+            url: { type: 'string' },
+            pageViewEvent: { type: 'string' },
+          },
+          required: ['url'],
+          additionalProperties: false,
+        },
+        settings,
+      };
+      await expect(
+        conformance('destination', namedView, {
+          ...options,
+          minimal: { settings },
+        }),
+      ).resolves.toBeUndefined();
+      await expect(
+        conformance('destination', namedView, {
+          ...options,
+          minimal: { settings: { ...settings, extra: 'x' } },
+        }),
+      ).rejects.toMatchObject({
+        items: [12],
+        message: expect.stringContaining(
+          'item 12: the minimal example sets extra, which neither the schema nor its config requires',
+        ),
+      });
+    });
+
+    it.each<[string, () => string]>([
+      ['in its own consent on a server package', () => root],
+      ['by a walker consent on a web package', () => webRoot],
+    ])(
+      'grants the minimal example gate before its runs, %s',
+      async (_, rootOf) => {
+        await expect(
+          conformance('destination', good, {
+            ...publishing(),
+            root: rootOf(),
+            minimal: {
+              settings: fixtures.settings,
+              config: { consent: { marketing: true } },
+            },
+          }),
+        ).resolves.toBeUndefined();
+      },
+    );
+
+    it('pushes with the ingest a server source maps, on a server package only', async () => {
+      const failedItems = async (packageRoot: string) => {
+        const error: unknown = await conformance('destination', clientOnly, {
+          ...publishing(),
+          root: packageRoot,
+          minimal: { settings: fixtures.settings },
+        }).catch((caught: unknown) => caught);
+        return error instanceof ConformanceError
+          ? { items: error.items, message: error.message }
+          : { items: [], message: '' };
+      };
+      expect((await failedItems(root)).items).not.toContain(12);
+      const web = await failedItems(webRoot);
+      expect(web.items).toContain(12);
+      expect(web.message).toContain(
+        'item 12: the minimal example fails missing-input',
+      );
+    });
+  });
+
+  it('fails item 7 for a destination that logs a setting the minimal example names as a secret', async () => {
+    const secret: Flow.MinimalExample = {
+      settings: fixtures.settings,
+      secrets: { url: 'KIT_URL' },
+    };
+    await expect(
+      conformance('destination', settingLogging, {
+        ...publishing(),
+        minimal: secret,
+      }),
+    ).rejects.toMatchObject({
+      items: [7],
+      message: expect.stringContaining(
+        'item 7: personal data reaches the log line "sending"',
+      ),
+    });
+    await expect(
+      conformance('destination', good, { ...publishing(), minimal: secret }),
+    ).resolves.toBeUndefined();
   });
 
   describe('a package with two exports', () => {

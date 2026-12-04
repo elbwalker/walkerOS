@@ -6,7 +6,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import * as sass from 'sass';
 import {
   aliasTarget,
   camelName,
@@ -26,20 +25,6 @@ const CSS_HEADER =
   '/* walkerOS design tokens, generated from design/tokens.json by src/design/generate.ts. Edit the JSON, never this file. */';
 const TS_HEADER =
   '/* walkerOS design constants, generated from design/tokens.json by src/design/generate.ts. Edit the JSON and run the explorer build, never this file. */';
-const PREVIEW_HEADER =
-  '/* walkerOS preview design CSS, generated from design/tokens.json, src/design/base.css and the styles of the design components a preview page uses by src/design/generate.ts. Edit those and run the explorer build, never this file. */';
-
-/**
- * The design components a preview page is built from, by their style partials
- * in src/styles/components/design, in the order the design atoms stylesheet
- * uses them.
- */
-const PREVIEW_COMPONENTS = [
-  'button',
-  'text',
-  'card',
-  'photo-placeholder',
-] as const;
 
 const declaration = (name: string, value: string): string =>
   `--${name}: ${value};`;
@@ -250,41 +235,6 @@ export function renderConstants(tokens: DesignTokens): string {
   return `${lines.join('\n')}\n`;
 }
 
-/** The styles of the design components a preview page uses, compiled from their partials. */
-export function compilePreviewComponents(packageDir: string): string {
-  return PREVIEW_COMPONENTS.map(
-    (name) =>
-      sass.compile(
-        join(
-          packageDir,
-          'src',
-          'styles',
-          'components',
-          'design',
-          `_${name}.scss`,
-        ),
-      ).css,
-  ).join('\n');
-}
-
-/**
- * The module a preview document's design CSS comes from: the tokens, the base
- * rules and the styles of the design components a preview page uses, so a
- * demo page in the preview iframe, which loads no stylesheet, is built from
- * the design components.
- */
-export function renderPreviewModule(
-  tokens: DesignTokens,
-  base: string,
-  components: string,
-): string {
-  const css = [renderTokensCss(tokens), base, components].join('\n');
-  return `${[
-    PREVIEW_HEADER,
-    `/** Tokens, base rules and design component styles for the preview document. */\nexport const previewDesignCss = ${JSON.stringify(css)};`,
-  ].join('\n\n')}\n`;
-}
-
 /**
  * Parse design/tokens.json and write every output, with design/fonts (the font
  * files and their licence) copied to dist/design/fonts. Renders everything
@@ -315,10 +265,6 @@ export function writeDesign(packageDir: string): void {
     [join(dist, 'tailwind.css'), renderTailwindCss(tokens)],
     [join(dist, 'base.css'), base],
     [join(packageDir, 'src', 'design', 'index.ts'), renderConstants(tokens)],
-    [
-      join(packageDir, 'src', 'design', 'preview-css.ts'),
-      renderPreviewModule(tokens, base, compilePreviewComponents(packageDir)),
-    ],
     ...fontFiles.map((name): readonly [string, Buffer] => [
       join(dist, 'fonts', name),
       readFileSync(join(fonts, name)),

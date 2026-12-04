@@ -142,6 +142,12 @@ describe('flow-complete manifest', () => {
     });
   });
 
+  it('builds the web flow with run false, the opt-out recipe', () => {
+    expect(at('/flows/web/collector/run')).toBe(false);
+    expect(byId('optout-run-false')).toBe(false);
+    expect(flowCompleteCoverage.collector.run).toBe('optout-run-false');
+  });
+
   it('points route-next-match at the conditional next to enrich', () => {
     const route = byId('route-next-match');
     expect(isObject(route) && route.next).toBe('enrich');

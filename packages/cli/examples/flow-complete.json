@@ -264,6 +264,7 @@
         }
       },
       "collector": {
+        "run": false,
         "globals": {
           "language": "en"
         },

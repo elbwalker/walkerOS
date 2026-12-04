@@ -34,6 +34,7 @@ describe('matomo conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationMatomo, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings,

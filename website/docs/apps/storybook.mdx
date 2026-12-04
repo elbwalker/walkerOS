@@ -13,7 +13,7 @@ while you build components.
 
 ## Installation
 
-The addon needs Storybook 10.
+The addon needs Storybook 10.1 or 11.
 
 <CodeSnippet
   code={`npm install --save-dev @walkeros/storybook-addon`}
@@ -31,6 +31,20 @@ const config: StorybookConfig = {
 };
 
 export default config;`}
+  language="typescript"
+/>
+
+With the CSF 4 config (`definePreview`), add the addon to the preview as well;
+without it the panel stays empty and says so:
+
+<CodeSnippet
+  code={`// .storybook/preview.ts
+import { definePreview } from '@storybook/react-vite';
+import walkerOS from '@walkeros/storybook-addon';
+
+export default definePreview({
+  addons: [walkerOS()],
+});`}
   language="typescript"
 />
 
@@ -64,25 +78,26 @@ The addon panel provides three tabs for inspecting walkerOS data:
 
 ### Events tab
 
-Displays all detected walkerOS events in the current story's DOM. Click "Update
-events" to manually refresh the event list.
+Lists the walkerOS events tagged in the current story's DOM, in page order, beside
+the selected event as fields or JSON. Click "Update events" to refresh the list.
 
 ### Live events tab
 
-Captures events in real-time as you interact with components. Shows timestamps
-for each event and stores up to 50 events. Use the "Clear Events" button to reset.
+Captures events in real-time as you interact with components, newest first, with
+the time of each. The log keeps up to 50 events; "Clear" resets it.
 
 ### Skeleton tab
 
-Shows a hierarchical tree of the entities found in the DOM, with each entity's
-properties resolved onto it the way the walker reads them:
+Shows the tags found in the DOM as a tree: the globals, then each entity with its
+data, actions and context, and the entities inside it. Properties are resolved
+onto their entity the way the walker reads them:
 
 - Generic (`data-elb-`) and scoped (`data-elb_`) values are shown on the
   entities that consume them, marked `(generic)` or `(scoped)`; directly
   declared properties are unmarked
-- Expandable/collapsible entity structure
-- Click to view element markup
-- The tab title counts the entities found; "Update skeleton" refreshes the tree
+- An action names the event it fires
+- Fold one entity or all of them; click an entity to view its element's markup
+- The tab title counts the tags found; "Update skeleton" refreshes the tree
 
 ### Visual highlighting
 

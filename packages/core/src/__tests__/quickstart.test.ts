@@ -3,6 +3,7 @@ import { isObject } from '../is';
 import { z } from '../schemas';
 import { validateFlowConfig } from '../schemas/validate-flow-config';
 import { composeQuickstart } from '../quickstart';
+import { toSerializable } from '../toSerializable';
 
 /** The settings of the flow's one destination. */
 function flowSettings(flow: Flow.Json, key: string): unknown {
@@ -146,6 +147,58 @@ await startFlow({
     });
   });
 
+  it('writes the minimal example mapping into the code, the flow and the run config', () => {
+    const mapping = { order: { complete: { name: 'purchase' } } };
+    const quickstart = composeQuickstart(web, {
+      settings: { id: 'G-XXXX' },
+      config: { mapping },
+    });
+
+    expect(quickstart.integrated).toContain(`      config: {
+        mapping: {
+          order: {
+            complete: {
+              name: 'purchase',
+            },
+          },
+        },
+        settings: {`);
+    expect(quickstart.flow.flows.default?.destinations?.x?.config).toEqual({
+      mapping: { order: { complete: { name: 'purchase' } } },
+      settings: { id: 'G-XXXX' },
+    });
+    expect(quickstart.run).toEqual({
+      settings: { id: 'G-XXXX' },
+      config: { mapping: { order: { complete: { name: 'purchase' } } } },
+    });
+  });
+
+  it('writes the minimal example consent gate, and consentDenied skip in server code', () => {
+    const quickstart = composeQuickstart(server, {
+      settings: { topic: 'events' },
+      config: { consent: { marketing: true } },
+    });
+
+    expect(quickstart.integrated).toContain(`await startFlow({
+  consentDenied: 'skip',
+  destinations: {`);
+    expect(quickstart.integrated).toContain(`      config: {
+        consent: {
+          marketing: true,
+        },`);
+    expect(quickstart.flow.flows.default?.destinations?.y?.config).toEqual({
+      consent: { marketing: true },
+      settings: { topic: 'events' },
+    });
+    expect(quickstart.run.config).toEqual({ consent: { marketing: true } });
+    expect(
+      composeQuickstart(web, {
+        settings: { id: 'G-XXXX' },
+        config: { consent: { marketing: true } },
+      }).integrated,
+    ).not.toContain('consentDenied');
+  });
+
   it('indents nested settings one level deeper at every depth', () => {
     const quickstart = composeQuickstart(server, {
       settings: {
@@ -159,6 +212,7 @@ await startFlow({
 import destinationY from '@walkeros/server-destination-y';
 
 await startFlow({
+  consentDenied: 'skip',
   destinations: {
     y: {
       code: destinationY,
@@ -226,10 +280,46 @@ await startFlow({
       'minimal example of @walkeros/web-destination-x: settings.id is not JSON',
     ],
     [
-      'a config key other than loadScript',
+      'a config key a minimal example does not take',
       web,
-      parsed('{"settings":{},"config":{"consent":{"marketing":true}}}'),
-      'minimal example of @walkeros/web-destination-x: config sets consent, but a minimal example sets only loadScript',
+      parsed('{"settings":{},"config":{"batch":1}}'),
+      'minimal example of @walkeros/web-destination-x: config sets batch, but a minimal example sets only loadScript, consent, mapping',
+    ],
+    [
+      'a mapping that is no object',
+      web,
+      parsed('{"settings":{},"config":{"mapping":"x"}}'),
+      'minimal example of @walkeros/web-destination-x: config.mapping is no object',
+    ],
+    [
+      'a mapping with a function',
+      web,
+      {
+        settings: {},
+        config: { mapping: { order: { complete: { data: { fn: () => 1 } } } } },
+      },
+      'minimal example of @walkeros/web-destination-x: config.mapping.order.complete.data.fn is not JSON',
+    ],
+    [
+      'a mapping with a function as walkerOS.json publishes it',
+      web,
+      parsed(
+        JSON.stringify(
+          toSerializable({
+            settings: {},
+            config: {
+              mapping: { order: { complete: { data: { fn: () => 1 } } } },
+            },
+          }),
+        ),
+      ),
+      'minimal example of @walkeros/web-destination-x: config.mapping.order.complete.data.fn is not JSON',
+    ],
+    [
+      'a consent that is no object of booleans',
+      web,
+      parsed('{"settings":{},"config":{"consent":{"marketing":"yes"}}}'),
+      'minimal example of @walkeros/web-destination-x: config.consent is no consent state',
     ],
     [
       'a package that is not a destination',

@@ -27,9 +27,15 @@ import { cx } from '../../../design/components/cx';
 import { Button } from '../../../design/components/atoms/Button';
 import { Eyebrow } from '../../../design/components/atoms/Eyebrow';
 import { Icon } from '../../../design/components/atoms/Icon';
+import { StepNumber } from '../../../design/components/atoms/StepNumber';
+import { Tabs } from '../../../design/components/atoms/Tabs';
+import {
+  TagChip,
+  type TagKind,
+} from '../../../design/components/atoms/TagChip';
+import { CopyButton } from '../../atoms/copy-button';
 import { parseMapping } from '../../../helpers/mapping-rules';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor';
-import { CopyButton } from './CopyButton';
 import { CodeLines, jsonLines, type Line } from './highlight';
 import {
   playgroundCardCss,
@@ -42,6 +48,7 @@ import {
 
 export interface PlaygroundProps {
   eyebrow?: ReactNode;
+  /** The heading. Without it the intro (eyebrow, heading, lead) is left out, for a page that has its own. */
   title?: ReactNode;
   lead?: ReactNode;
 }
@@ -55,12 +62,12 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'js', label: 'JS' },
 ];
 
-const HIGHLIGHTS: Array<{ id: Highlight; label: string }> = [
-  { id: 'entity', label: 'Entity' },
-  { id: 'property', label: 'Property' },
-  { id: 'action', label: 'Action' },
-  { id: 'context', label: 'Context' },
-  { id: 'globals', label: 'Globals' },
+const HIGHLIGHTS: Array<{ id: Highlight; kind: TagKind; label: string }> = [
+  { id: 'entity', kind: 'entity', label: 'Entity' },
+  { id: 'property', kind: 'data', label: 'Property' },
+  { id: 'action', kind: 'action', label: 'Action' },
+  { id: 'context', kind: 'context', label: 'Context' },
+  { id: 'globals', kind: 'globals', label: 'Globals' },
 ];
 
 const NO_HIGHLIGHTS: Record<Highlight, boolean> = {
@@ -226,15 +233,19 @@ function Panel({
   step,
   name,
   area,
+  heading,
   bar,
   children,
 }: {
   step: number;
   name: string;
   area: string;
+  /** An h2 under the playground's own h1; embedded in a page, plain text that adds nothing to its outline. */
+  heading: boolean;
   bar?: ReactNode;
   children: ReactNode;
 }) {
+  const Name = heading ? 'h2' : 'span';
   // A panel is a dark code surface whatever the page theme: an island, so the
   // event colours inside it take their dark values.
   return (
@@ -244,10 +255,8 @@ function Panel({
       data-theme="dark"
     >
       <div className="elb-pg-bar">
-        <span className="elb-pg-step" aria-hidden="true">
-          {step}
-        </span>
-        <h2 className="elb-pg-name">{name}</h2>
+        <StepNumber n={step} aria-hidden="true" />
+        <Name className="elb-pg-name">{name}</Name>
         {bar}
       </div>
       {children}
@@ -264,11 +273,7 @@ function Panel({
  * with the editor's mapping. The destination's `window` is a stub that hands
  * each gtag call to the Result panel instead of sending it to GA4.
  */
-export function Playground({
-  eyebrow = 'Playground',
-  title = 'From markup to vendor, live.',
-  lead = 'Change the component, its data or the mapping, and watch every view and click turn into a GA4 event.',
-}: PlaygroundProps) {
+export function Playground({ eyebrow, title, lead }: PlaygroundProps) {
   const [tab, setTab] = useState<Tab>('preview');
   const [html, setHtml] = useState(playgroundHtml);
   const [renderedHtml, setRenderedHtml] = useState(playgroundHtml);
@@ -556,14 +561,18 @@ export function Playground({
     ? `gtag('event', '${call.name}', ${JSON.stringify(call.params, null, 2)});`
     : '';
 
+  const titled = Boolean(title);
+
   return (
     <div className="elb-pg">
       <div className="elb-pg__head">
-        <div className="elb-pg__intro">
-          <Eyebrow>{eyebrow}</Eyebrow>
-          <h1 className="elb-pg__title">{title}</h1>
-          <p className="elb-pg__lead">{lead}</p>
-        </div>
+        {titled && (
+          <div className="elb-pg__intro">
+            {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+            <h1 className="elb-pg__title">{title}</h1>
+            {lead && <p className="elb-pg__lead">{lead}</p>}
+          </div>
+        )}
         <Button variant="secondary" onClick={reset} className="elb-pg__reset">
           <Icon name="reload" />
           Reset
@@ -574,23 +583,16 @@ export function Playground({
         <Panel
           step={1}
           name="Component"
+          heading={titled}
           area="comp"
           bar={
             <>
-              <div className="elb-pg-tabs" role="tablist" aria-label="View">
-                {TABS.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    className="elb-pg-tab"
-                    aria-selected={tab === id}
-                    onClick={() => selectTab(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Tabs
+                items={TABS}
+                value={tab}
+                onChange={selectTab}
+                label="View"
+              />
               {tab !== 'preview' && (
                 <span
                   className={cx(
@@ -605,14 +607,13 @@ export function Playground({
           }
         >
           <div className="elb-pg-pane" hidden={tab !== 'preview'}>
-            <div className="elb-pg-chips">
+            <div className="elb-pg-chips" role="group" aria-label="Highlight">
               <span>Highlight</span>
-              {HIGHLIGHTS.map(({ id, label }) => (
-                <button
+              {HIGHLIGHTS.map(({ id, kind, label }) => (
+                <TagChip
                   key={id}
-                  type="button"
-                  className={`elb-pg-chip elb-pg-chip--${id}`}
-                  aria-pressed={highlights[id]}
+                  kind={kind}
+                  pressed={highlights[id]}
                   onClick={() =>
                     setHighlights((current) => ({
                       ...current,
@@ -620,9 +621,8 @@ export function Playground({
                     }))
                   }
                 >
-                  <i aria-hidden="true" />
                   {label}
-                </button>
+                </TagChip>
               ))}
             </div>
             <div ref={hostRef} className={cx('elb-pg-preview', hostClass)} />
@@ -649,8 +649,16 @@ export function Playground({
         <Panel
           step={2}
           name="Event"
+          heading={titled}
           area="event"
-          bar={<CopyButton text={eventText} label="Copy event" />}
+          bar={
+            <CopyButton
+              className="elb-pg-copy"
+              text={eventText}
+              label="Copy event"
+              disabled={!eventText}
+            />
+          }
         >
           {!event && (
             <div className="elb-pg-status">Waiting for the first event…</div>
@@ -668,11 +676,17 @@ export function Playground({
         <Panel
           step={3}
           name="Mapping"
+          heading={titled}
           area="mapping"
           bar={
             <>
               <span className="elb-pg-meta elb-pg-meta--edit">editable</span>
-              <CopyButton text={mapText} label="Copy mapping" />
+              <CopyButton
+                className="elb-pg-copy"
+                text={mapText}
+                label="Copy mapping"
+                disabled={!mapText}
+              />
             </>
           }
         >
@@ -695,12 +709,18 @@ export function Playground({
         <Panel
           step={4}
           name="Result"
+          heading={titled}
           area="result"
           bar={
             <>
               <span className="elb-pg-meta">gtag</span>
               {call && <span className="elb-pg-sent">sent</span>}
-              <CopyButton text={resultText} label="Copy result" />
+              <CopyButton
+                className="elb-pg-copy"
+                text={resultText}
+                label="Copy result"
+                disabled={!resultText}
+              />
             </>
           }
         >

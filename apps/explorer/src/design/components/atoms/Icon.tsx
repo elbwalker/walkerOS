@@ -10,7 +10,11 @@ export type IconName =
   | 'warning'
   | 'success'
   | 'danger'
-  | 'info';
+  | 'info'
+  | 'chevron'
+  | 'format'
+  | 'close'
+  | 'settings';
 
 export interface IconProps extends Omit<SVGAttributes<SVGSVGElement>, 'name'> {
   name: IconName;
@@ -34,6 +38,34 @@ const GLYPHS: Readonly<
       />
     ),
   },
+  chevron: {
+    viewBox: '0 0 16 16',
+    strokes: (
+      <path
+        d="M4 6l4 4 4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    ),
+  },
+  close: {
+    viewBox: '0 0 24 24',
+    strokes: (
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+      </g>
+    ),
+  },
   copy: {
     viewBox: '0 0 24 24',
     strokes: (
@@ -55,6 +87,23 @@ const GLYPHS: Readonly<
           strokeWidth={2}
         />
       </>
+    ),
+  },
+  format: {
+    viewBox: '0 0 24 24',
+    strokes: (
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3 5h13" />
+        <path d="M7 10h13" />
+        <path d="M7 15h11" />
+        <path d="M3 20h9" />
+      </g>
     ),
   },
   lock: {
@@ -112,6 +161,21 @@ const GLYPHS: Readonly<
         <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
         <path d="M12 9v4" />
         <path d="M12 17h.01" />
+      </g>
+    ),
+  },
+  settings: {
+    viewBox: '0 0 24 24',
+    strokes: (
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx={12} cy={12} r={3} />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
       </g>
     ),
   },

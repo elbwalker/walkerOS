@@ -99,13 +99,14 @@ describe('InstallCommand', () => {
       () => useClipboard(() => Promise.reject(new Error('denied'))),
     ],
   ])(
-    'says "Copy failed" and keeps the copy icon when %s',
+    'shows the danger icon and says "Copy failed" when %s',
     async (_case, arrange) => {
       arrange();
       const { container, getByRole } = render(<InstallCommand />);
       fireEvent.click(getByRole('button'));
       await settle();
-      expect(iconName(container)).toBe('copy');
+      expect(iconName(container)).toBe('danger');
+      expect(getByRole('button')).toHaveAttribute('title', 'Copy failed');
       expect(getByRole('status').textContent).toBe('Copy failed');
     },
   );

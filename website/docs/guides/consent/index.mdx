@@ -236,9 +236,9 @@ The queues belong to the current run. A `walker run` command starts a new run
 and clears the destination queues along with the replay buffer, so events still
 waiting for consent are lost. The collector already runs by default, so do not
 send `walker run` in reaction to a consent change. Only a bundle you build with
-`run: false` needs one `elb('walker run')`: call it once, from your CMP's first
-consent callback, not from an `on consent` handler, which is not called before
-the collector runs.
+`run: false` (the opt-out recipe below) needs one `elb('walker run')`: call it
+once, from your CMP's first consent callback, not from an `on consent` handler,
+which is not called before the collector runs.
 
 ## Revoke consent
 
@@ -264,8 +264,18 @@ destination waits for that event's async rule `condition`.
 ## Opt-out
 
 An opt-out beats consent: when a user opts out, no event of theirs reaches a
-destination, whatever consent they granted. Mark the user with `optout: true`
-and stop the event at the first step of the chain with a gated stop:
+destination, whatever consent they granted.
+
+**Web:** build the bundle with `"run": false` in the flow's `collector` block,
+and send `elb('walker run')` from the page only when the visitor has not opted
+out. For an opted-out visitor the collector never runs: no destination
+initializes, no `on()` handler runs and no vendor script loads, even when a CMP
+re-sends a stored grant.
+
+<FlowSlice feature="optout-run-false" />
+
+For an opt-out set after `walker run`, keep a gated stop first in your bundle's
+`collector.next` and mark the user with `elb('walker user', { optout: true })`:
 
 <CodeSnippet
   code={`{
@@ -275,49 +285,21 @@ and stop the event at the first step of the chain with a gated stop:
   language="json"
 />
 
-- **Web:** put the stop first in your bundle's `collector.next`. No event of
-  an opted-out browser reaches a destination. Sources still run, for example
-  the session source keeps its ids in storage.
-- **Server:** put the stop first in the source's `next`, before deduplication.
-  An opted-out event leaves no dedup entry and no fingerprint hash, and reaches
-  no destination.
+From then on no event of that visitor reaches a destination. Sources still run,
+for example the session source keeps its ids in storage. Vendor scripts
+already loaded on that page keep their own behaviour until the next page, and a
+later grant on that page (a CMP re-sending its stored choice) still reaches
+every destination's `on('consent')`, so a session tag such as Clarity,
+FullStory or Heap starts recording on it. A `walker consent` denial of the
+destinations' keys switches those vendors off on that page (see
+[Revoke consent](#revoke-consent)); it is optional.
 
 `eq` compares as strings, so a boolean `true` and the string `"true"` both
 match.
 
-The stop applies to events only. A destination with an `on()` handler still
-initializes: right away when it has no consent requirement, otherwise once that
-consent is granted. Its `on()` handler still receives consent and user changes,
-including the `optout` flag and the user's ids. A destination without an
-`on()` handler initializes with its first event, so for an opted-out user it
-does not initialize. A destination that loads a vendor script loads it for an
-opted-out user too: the gtag destination with `"loadScript": true` loads
-gtag.js and runs its `config` command, and gtag.js then sends what the Google
-tag collects by itself, such as Google's own page view (unless `pageview` is
-`false`) and the enhanced measurement events of the GA4 data stream.
-`"pageview": false` turns off only that page view, not the rest.
-
-Set the flag before the first event. A `walker user` command queued in
-`elbLayer` before your bundle loads applies before anything is sent:
-
-<CodeSnippet
-  code={`// Before your bundle loads
-window.elbLayer = window.elbLayer || [];
-window.elbLayer.push(['walker user', { optout: true }]);`}
-  language="javascript"
-/>
-
-`data-elbuser` is read right before the page view, so it keeps the page view in
-the browser. Events sent before it is read, such as `session start` and events
-queued in `elbLayer` before your bundle loaded, are sent.
-
-<CodeSnippet
-  code={`<body data-elbuser="optout:true">`}
-  language="html"
-/>
-
-A `walker user` command after your bundle loaded stops every later event, but
-the page view of that page has already been sent.
+**Server:** put the same stop first in the source's `next`, before
+deduplication. An opted-out event leaves no dedup entry and no fingerprint hash,
+and reaches no destination.
 
 The server flow of
 [`flow-complete.json`](https://github.com/elbwalker/walkerOS/blob/main/packages/cli/examples/flow-complete.json),

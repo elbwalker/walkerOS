@@ -91,9 +91,10 @@ export interface ConformanceOptions {
   page?: Flow.StepPage;
   /**
    * Destinations: the package's minimal example (`examples.minimal`). Item
-   * 12 starts the step with the settings `composeQuickstart` composes from
-   * it and the package's `$meta` (from `<root>/package.json`), pushes one
-   * public success example and requires it delivered.
+   * 12 starts the step with the settings and config `composeQuickstart`
+   * composes from it and the package's `$meta` (from `<root>/package.json`),
+   * pushes the public success examples without their own mapping, and
+   * requires one delivered.
    */
   minimal?: Flow.MinimalExample;
   /** A package with several exports: the export this step is. */
@@ -138,6 +139,17 @@ const PROFILE_ITEMS: Record<Profile, number[]> = {
 
 /** The value item 7 plants in an event and the boundary echoes on failure. */
 const CANARY = 'kit-canary-5f9e2c1a';
+
+/**
+ * The ingest of item 12's server runs: the two keys the `flow-complete.json`
+ * Express ingest maps (`/flows/server/sources/express/config/ingest/map`)
+ * that server destinations read by default.
+ */
+const KIT_INGEST = {
+  ip: '203.0.113.7',
+  userAgent:
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+};
 
 /** Failure codes that mean the step did not start with its settings. */
 const NOT_STARTED = ['config', 'not-ready'];
@@ -362,6 +374,29 @@ function withCanary(
   };
 }
 
+/**
+ * The settings with the canary in every string setting the step's minimal
+ * example names as a secret: a URL stays a URL, a key keeps its prefix.
+ */
+function withSecretCanary(
+  options: ConformanceOptions,
+): Record<string, unknown> {
+  const minimal =
+    options.minimal ??
+    (options.exportName
+      ? options.exportExamples?.[options.exportName]?.minimal
+      : undefined);
+  const secrets = Object.keys(minimal?.secrets ?? {});
+  return Object.fromEntries(
+    Object.entries(options.settings).map(([key, value]) => [
+      key,
+      secrets.includes(key) && typeof value === 'string'
+        ? `${value}${CANARY}`
+        : value,
+    ]),
+  );
+}
+
 /** Where the canary leaked: a log line or the reported error text. */
 function leaks(logs: LogLine[], step?: Step): string[] {
   const found: string[] = [];
@@ -426,6 +461,14 @@ async function settingsProblem(
   const unknown = [...reads].filter((key) => !ctx.schemaKeys.includes(key));
   if (unknown.length)
     problems.push(`reads ${unknown.join(', ')}, which the schema lacks`);
+  for (const [name, { settings }] of Object.entries(ctx.options.examples)) {
+    const keys = isObject(settings) ? Object.keys(settings) : [];
+    const extra = keys.filter((key) => !ctx.schemaKeys.includes(key));
+    if (extra.length)
+      problems.push(
+        `example ${name} sets settings ${extra.join(', ')}, which the schema lacks`,
+      );
+  }
   const forwarded = (ctx.options.passThrough ?? []).filter(
     (key) => !reads.has(key),
   );
@@ -475,7 +518,10 @@ interface DestinationRun extends Step {
   status?: Collector.DestinationStatus;
 }
 
-/** Open, run one event, collect what the kit reads, close. */
+/**
+ * Open, run one event, collect what the kit reads, close. A `grant` is a
+ * `walker consent` run first in the same session; its effects stay out.
+ */
 async function runDestination(
   step: DestinationStep,
   ctx: Context,
@@ -483,6 +529,7 @@ async function runDestination(
   setup: Setup,
   event: WalkerOS.DeepPartialEvent = target.event,
   ingest?: Record<string, unknown>,
+  grant?: WalkerOS.Consent,
 ): Promise<DestinationRun> {
   const mapping = mappingOf(target.example, { event: target.event });
   const session = await openDestination(step, {
@@ -496,6 +543,7 @@ async function runDestination(
     },
   });
   try {
+    if (grant) await session.run({ command: 'consent', data: grant });
     const run = await session.run({ event, ingest });
     return {
       ...run,
@@ -641,15 +689,16 @@ async function destinationItem(
       if (!primary) return 'no success event example to run';
       const event = withCanary(primary.event);
       const ingest = { kitCanary: CANARY };
+      const planted: Setup = { settings: withSecretCanary(options) };
       const found: string[] = [];
       const runs = [
-        await runDestination(step, ctx, primary, base, event, ingest),
+        await runDestination(step, ctx, primary, planted, event, ingest),
         await runDestination(
           step,
           ctx,
           primary,
           {
-            ...base,
+            ...planted,
             answers: () => ({
               status: 500,
               body: { error: CANARY },
@@ -790,10 +839,11 @@ async function publishesMinimal(root: string): Promise<boolean> {
 }
 
 /**
- * Item 12: the package's minimal example, composed as the docs render it,
- * delivers one public success example through the step, with only the
- * kit's boundary mocked. A package without one states why in
- * `withoutMinimal`, and the file decides which of the two is true.
+ * Item 12: the package's minimal example, composed as the docs render it
+ * (its own mapping, never an example's; its gate granted), delivers a public
+ * success example through the step, with only the kit's boundary mocked. A
+ * package without one states why in `withoutMinimal`, and the file decides
+ * which of the two is true.
  */
 async function minimalProblem(
   step: DestinationStep,
@@ -857,13 +907,65 @@ async function minimalProblem(
       return `the minimal example sets no alternative of ${branches
         .map((branch) => branch.join(' and '))
         .join(' or ')}`;
-  const target = ctx.events.find(
-    ({ example }) => example.public !== false && sends(example),
-  );
-  if (!target) return 'no public success example to deliver';
+  // As published: the minimal example's own mapping is the only rule.
+  const targets = ctx.events
+    .filter(({ example }) => example.public !== false && sends(example))
+    .map((target) => ({
+      ...target,
+      example: { ...target.example, mapping: undefined },
+    }));
+  if (!targets.length) return 'no public success example to deliver';
 
-  // A key the schema leaves optional is still required where init refuses
-  // the minimal example's config without it (loadScript needs a site id).
+  // The gate granted as a user's consent would: a web page's walker consent,
+  // a server event's own consent (a server collector serves many users).
+  const gate = Object.keys(config?.consent ?? {});
+  const grant = gate.length
+    ? Object.fromEntries(gate.map((key) => [key, true]))
+    : undefined;
+  const server = meta.platform?.includes('server') ?? false;
+  const run = (
+    target: EventExample,
+    runSettings: Record<string, unknown>,
+    initError?: (error: unknown) => void,
+  ) =>
+    runDestination(
+      step,
+      ctx,
+      target,
+      { settings: runSettings, ...(config ? { config } : {}), initError },
+      server && grant
+        ? { ...target.event, consent: { ...target.event.consent, ...grant } }
+        : target.event,
+      server ? KIT_INGEST : undefined,
+      server ? undefined : grant,
+    );
+  const notDelivered = (target: EventExample, delivery: DestinationRun) => {
+    const failed = delivery.result.failed?.[STEP_ID];
+    if (failed)
+      return `the minimal example fails ${failed.reason?.code ?? 'its push'}: ${failed.reason?.message ?? textOf(failed.error)}`;
+    if (!delivery.result.done?.[STEP_ID])
+      return `the minimal example does not deliver example ${target.name}: the step is not done`;
+    if (!delivery.effects.length)
+      return `the minimal example sends nothing for example ${target.name}: the boundary received no call`;
+    return undefined;
+  };
+
+  // R1: the first public example the minimal example delivers.
+  let delivered: EventExample | undefined;
+  let first: Problem;
+  for (const target of targets) {
+    const problem = notDelivered(target, await run(target, settings));
+    if (!problem) {
+      delivered = target;
+      break;
+    }
+    first ??= problem;
+  }
+  if (!delivered) return first;
+
+  // R2: a key the schema leaves optional is still required where init
+  // refuses the minimal example's config without it (loadScript needs a site
+  // id), or where the minimal example delivers nothing without it.
   const required = new Set([
     ...keys,
     ...alternatives.flat(2).map((path) => path.split('.')[0]),
@@ -872,35 +974,42 @@ async function minimalProblem(
   for (const key of Object.keys(settings)) {
     if (required.has(key)) continue;
     const thrown: unknown[] = [];
-    await runDestination(step, ctx, target, {
-      settings: Object.fromEntries(
+    const without = await run(
+      delivered,
+      Object.fromEntries(
         Object.entries(settings).filter(([other]) => other !== key),
       ),
-      ...(config ? { config } : {}),
-      initError: (error) => thrown.push(error),
-    });
-    if (stepError(thrown[0])?.code !== 'config') extra.push(key);
+      (error) => thrown.push(error),
+    );
+    if (
+      stepError(thrown[0])?.code !== 'config' &&
+      !notDelivered(delivered, without)
+    )
+      extra.push(key);
   }
   if (extra.length)
     return `the minimal example sets ${extra.join(', ')}, which neither the schema nor its config requires`;
 
-  const run = await runDestination(step, ctx, target, {
-    settings,
-    ...(config ? { config } : {}),
-  });
-  const failed = run.result.failed?.[STEP_ID];
-  if (failed)
-    return `the minimal example fails ${failed.reason?.code ?? 'its push'}: ${failed.reason?.message ?? textOf(failed.error)}`;
-  if (!run.result.done?.[STEP_ID])
-    return `the minimal example does not deliver example ${target.name}: the step is not done`;
-  if (!run.effects.length)
-    return `the minimal example sends nothing for example ${target.name}: the boundary received no call`;
   // A vendor global's script loads on the page: a minimal example that
   // inserts none where loadScript inserts one leaves its calls queued.
   if (
     ctx.profile === 'vendor-global' &&
-    !(await vendorScripts(step, ctx, target, settings, config ?? {})) &&
-    (await vendorScripts(step, ctx, target, settings, { loadScript: true }))
+    !(await vendorScripts(
+      step,
+      ctx,
+      delivered,
+      settings,
+      config ?? {},
+      grant,
+    )) &&
+    (await vendorScripts(
+      step,
+      ctx,
+      delivered,
+      settings,
+      { ...config, loadScript: true },
+      grant,
+    ))
   )
     return 'the minimal example loads no vendor script: the step loads it only with config.loadScript';
   return undefined;
@@ -916,6 +1025,7 @@ async function vendorScripts(
   target: EventExample,
   settings: Record<string, unknown>,
   config: Record<string, unknown>,
+  grant?: WalkerOS.Consent,
 ): Promise<number> {
   const mapping = mappingOf(target.example, { event: target.event });
   const session = await openDestination(step, {
@@ -930,6 +1040,7 @@ async function vendorScripts(
     },
   });
   try {
+    if (grant) await session.run({ command: 'consent', data: grant });
     await session.run({ event: target.event });
     return session.scripts().marked;
   } finally {
@@ -1784,13 +1895,10 @@ export async function conformance(...given: ConformanceArgs): Promise<void> {
 function publishedArgs(args: KitArgs, ctx: Context): RunArgs {
   const { examples, settings, env, page, createTrigger } = ctx.options;
   switch (args[0]) {
+    // The examples env as the test passes it: outs written against it are
+    // recorded on its simulation paths, under every profile.
     case 'destination':
-      return [
-        'destination',
-        args[1],
-        examples,
-        { settings, env: ctx.runEnv ? env : undefined, page },
-      ];
+      return ['destination', args[1], examples, { settings, env, page }];
     case 'transformer':
       return ['transformer', args[1], examples, { settings, env }];
     case 'store':
@@ -1807,7 +1915,8 @@ function publishedArgs(args: KitArgs, ctx: Context): RunArgs {
 
 /**
  * Item 1 of every kind also runs each example as `walkerOS.json` publishes
- * it: its published code must do what its source does.
+ * it: its published code must do what its source does. A destination's
+ * examples must also hold: every out and outcome as declared.
  */
 async function check(
   args: KitArgs,
@@ -1816,7 +1925,10 @@ async function check(
 ): Promise<Problem> {
   const problem = await kindCheck(args, item, ctx);
   if (item !== 1) return problem;
-  const problems = await publishedProblems(publishedArgs(args, ctx));
+  const problems = await publishedProblems(
+    publishedArgs(args, ctx),
+    args[0] === 'destination',
+  );
   if (problem) problems.unshift(problem);
   return problems.length ? problems.join(', ') : undefined;
 }

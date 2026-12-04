@@ -13,7 +13,7 @@ type Fail = (message: string) => never;
 const CONFIG_KEYS: Record<
   keyof NonNullable<Flow.MinimalExample['config']>,
   true
-> = { loadScript: true };
+> = { loadScript: true, consent: true, mapping: true };
 
 /** `google-ads` to `googleAds`. */
 function camel(value: string): string {
@@ -69,6 +69,8 @@ function tsValue(
     );
     return `[\n${items.join('')}${indent}]`;
   }
+  // A function as walkerOS.json publishes it is no JSON value either.
+  if (isObject(value) && '$code' in value) return fail(`${path} is not JSON`);
   if (isObject(value))
     return tsObject(
       Object.entries(value).map(([key, item]) => [
@@ -142,6 +144,18 @@ export function composeQuickstart(
       typeof config.loadScript !== 'boolean'
     )
       fail('config.loadScript is no boolean');
+    if (config.mapping !== undefined && !isObject(config.mapping))
+      fail('config.mapping is no object');
+    if (
+      config.consent !== undefined &&
+      !(
+        isObject(config.consent) &&
+        Object.values(config.consent).every(
+          (value) => typeof value === 'boolean',
+        )
+      )
+    )
+      fail('config.consent is no consent state');
   }
 
   // A credential is a `$secret` in the flow, so it is masked in logs and
@@ -199,10 +213,12 @@ export function composeQuickstart(
         `\n        ${key}: ${tsValue(value, '        ', `config.${key}`, fail)},`,
     )
     .join('');
+  // A server collector skips a consent-denied event, as a CLI-built server
+  // flow does: no grant can come for a queued event of another user.
   const integrated = `import { startFlow } from '@walkeros/collector';
 import ${exportName ? `{ ${binding} }` : binding} from '${name}';
 
-await startFlow({
+await startFlow({${platform === 'server' ? "\n  consentDenied: 'skip'," : ''}
   destinations: {
     ${key}: {
       code: ${binding},

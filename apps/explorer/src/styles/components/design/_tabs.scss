@@ -1,0 +1,37 @@
+// Tabs (@walkeros/explorer/design/components): a row of tabs. Themed tokens
+// only, so it reads on page chrome and inside a dark island alike.
+@layer components {
+  .elb-tabs {
+    display: flex;
+    flex: none;
+    gap: 2px;
+  }
+
+  .elb-tabs__tab {
+    margin: 0;
+    padding: 6px 12px;
+    color: var(--fg-2);
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    font-family: inherit;
+    font-size: var(--type-product-small-size);
+    font-weight: 600;
+    line-height: var(--type-product-small-line-height);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color var(--motion) var(--ease),
+      border-color var(--motion) var(--ease);
+
+    &:hover {
+      color: var(--fg);
+    }
+
+    // The selected tab: an edge, not colour alone.
+    &[aria-selected='true'] {
+      color: var(--fg);
+      border-bottom-color: var(--link);
+    }
+  }
+}

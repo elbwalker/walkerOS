@@ -1,0 +1,209 @@
+// TagTree (@walkeros/explorer/design/components): a page's tags as a tree.
+// Product UI in the product type group, on the page theme; a row's kind chip
+// and its markup are dark islands.
+@layer components {
+  .elb-tag-tree {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    color: var(--fg);
+    font-family: var(--type-product-body-family);
+    font-size: var(--type-product-body-size);
+    line-height: var(--type-product-body-line-height);
+    font-weight: var(--type-product-body-weight);
+    text-align: left;
+  }
+
+  // One count per kind, and Collapse all at the row's end.
+  .elb-tag-tree__counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .elb-tag-tree__collapse {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 26px;
+    padding: 0 10px;
+    gap: 6px;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    font-family: inherit;
+    font-size: var(--type-product-caption-size);
+    line-height: var(--type-product-caption-line-height);
+  }
+
+  .elb-tag-tree__collapse {
+    margin-left: auto;
+    background: transparent;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .elb-tag-tree__list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 12px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .elb-tag-tree__empty {
+    padding: 8px;
+    color: var(--fg-2);
+    font-size: var(--type-product-small-size);
+  }
+
+  // A row behind one rail per row it sits inside.
+  .elb-tag-tree__item {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  .elb-tag-tree__rail {
+    flex: none;
+    width: 2px;
+    margin-right: 16px;
+    background: var(--elb-tag-kind);
+    border-radius: var(--radius-xs);
+    opacity: 0.55;
+  }
+
+  .elb-tag-tree__fold {
+    // Beside the row's first line, also when its markup is open.
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    justify-content: center;
+    width: 24px;
+    margin-right: 4px;
+    padding: 12px 0 0;
+    color: var(--fg-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+
+    &[aria-expanded='false'] .elb-icon {
+      transform: rotate(-90deg);
+    }
+  }
+
+  .elb-tag-tree__spacer {
+    flex: none;
+    width: 28px;
+  }
+
+  .elb-tag-tree__cell {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .elb-tag-tree__row {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    gap: 3px;
+    width: 100%;
+    padding: 8px 10px;
+    color: var(--fg);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font: inherit;
+    text-align: left;
+  }
+
+  button.elb-tag-tree__row {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  .elb-tag-tree__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .elb-tag-tree__kind {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 20px;
+    padding: 0 7px;
+    color: var(--on-event);
+    background: var(--elb-tag-kind);
+    border-radius: var(--radius-xs);
+    font-family: var(--font-mono);
+    font-size: var(--type-product-caption-size);
+    font-weight: 600;
+  }
+
+  .elb-tag-tree__label {
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: var(--type-product-small-size);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .elb-tag-tree__value {
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: var(--type-product-caption-size);
+    overflow-wrap: anywhere;
+  }
+
+  .elb-tag-tree__note,
+  .elb-tag-tree__fires,
+  .elb-tag-tree__detail {
+    color: var(--fg-2);
+    font-size: var(--type-product-caption-size);
+  }
+
+  .elb-tag-tree__inside {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 20px;
+    padding: 0 7px;
+    color: var(--fg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    font-size: var(--type-product-caption-size);
+  }
+
+  .elb-tag-tree__event {
+    color: var(--fg);
+    font-family: var(--font-mono);
+  }
+
+  .elb-tag-tree__markup {
+    margin: 4px 0;
+    padding: var(--space-3) 16px;
+    overflow-x: auto;
+    color: var(--viz-fg);
+    background: var(--viz-code-bg);
+    border-radius: var(--radius-md);
+    font-family: var(--type-code-step-family);
+    font-size: var(--type-code-step-size);
+    line-height: var(--type-code-step-line-height);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

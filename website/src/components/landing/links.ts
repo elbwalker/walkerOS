@@ -29,8 +29,6 @@ export const ROUTES = {
   session: '/docs/sources/web/session',
   dataLayer: '/docs/sources/web/dataLayer',
   flow: '/docs/getting-started/flow',
-  privacy: '/legal/privacy',
-  imprint: '/legal/imprint',
 } satisfies Record<string, string>;
 
 /** Every external URL the landing, the navbar, the footer and the announcement link to. */
@@ -45,5 +43,7 @@ export const EXTERNAL = {
   about: 'https://www.elbwalker.com',
   services: 'https://www.elbwalker.com/services',
   contact: 'https://www.elbwalker.com/contact/',
+  privacy: 'https://www.elbwalker.com/legal/privacy/',
+  imprint: 'https://www.elbwalker.com/legal/imprint/',
   talk: 'https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ25Wb2VGGd0tgYcvwjx2bliKtzcI4u5cnwHoU83E0wUlulyTkldeWyt-7-NfoDj3t8k7PhSZ3ME',
 } satisfies Record<string, string>;

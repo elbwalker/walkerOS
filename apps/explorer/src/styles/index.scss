@@ -15,8 +15,6 @@
 @use './components/atoms/button';
 @use './components/atoms/code';
 @use './components/atoms/code-static';
-@use './components/atoms/preview-footer';
-@use './components/atoms/toggle-button';
 
 // Components - Molecules
 @use './components/molecules/code-box';
@@ -24,8 +22,6 @@
 @use './components/molecules/code-snippet';
 @use './components/molecules/code-view';
 @use './components/molecules/step-example';
-@use './components/molecules/preview';
-@use './components/molecules/architecture-flow';
 @use './components/molecules/flow-map';
 @use './components/molecules/property-table';
 @use './components/molecules/view-source';

@@ -11,6 +11,7 @@ describe('criteo conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationCriteo, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       // The step examples' fixture settings (see examples/step.ts).

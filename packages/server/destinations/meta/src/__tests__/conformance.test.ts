@@ -22,6 +22,7 @@ describe('meta conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationMeta, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings,

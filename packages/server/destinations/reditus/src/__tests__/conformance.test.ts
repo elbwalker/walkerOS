@@ -13,6 +13,7 @@ describe('reditus conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationReditus, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings,

@@ -5,9 +5,10 @@ import { defineConfig, type Options } from 'tsup';
 import { globalPackages as globalManagerPackages } from 'storybook/internal/manager/globals';
 import { globalPackages as globalPreviewPackages } from 'storybook/internal/preview/globals';
 
-// NOTE: This config currently targets Storybook 9 (dual ESM/CJS support)
-// See STORYBOOK_10_MIGRATION.md for migration plan to Storybook 10 (ESM-only)
 const NODE_TARGET: Options['target'] = 'node20';
+
+// Bundled from src/jsx-runtime.ts, since Storybook 10 provides no JSX runtime.
+const JSX_RUNTIME = 'react/jsx-runtime';
 
 type BundlerConfig = {
   bundler?: {
@@ -79,7 +80,16 @@ export default defineConfig(async (options) => {
       entry: managerEntries,
       format: ['esm'],
       platform: 'browser',
-      external: [...globalManagerPackages, 'react', 'react/jsx-runtime'],
+      // The design's stylesheets, as text for the panel's shadow root.
+      loader: { '.css': 'text' },
+      external: [
+        ...globalManagerPackages.filter((name) => name !== JSX_RUNTIME),
+        'react',
+      ],
+      noExternal: [JSX_RUNTIME],
+      esbuildOptions(esbuild) {
+        esbuild.alias = { [JSX_RUNTIME]: './src/jsx-runtime.ts' };
+      },
     });
   }
 

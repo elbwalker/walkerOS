@@ -6,6 +6,8 @@ const STORAGE_PASSWORD = process.env.BUNNY_STORAGE_PASSWORD;
 const API_KEY = process.env.BUNNY_API_KEY;
 const PULLZONE_URL = process.env.BUNNY_PULLZONE_URL;
 const DEPLOY_PATH = process.env.DEPLOY_PATH || ''; // e.g., 'preview/pr-123' for PR previews
+// The local folder to upload: the website build, or the demos site for tagging.walkeros.io.
+const DEPLOY_DIR = process.env.DEPLOY_DIR || 'build';
 const STORAGE_URL = `https://storage.bunnycdn.com/${STORAGE_ZONE}`;
 // Prune scope prefix: '' for production (zone root), '<DEPLOY_PATH>/' for previews.
 const SCOPE = DEPLOY_PATH ? `${DEPLOY_PATH}/` : '';
@@ -195,7 +197,7 @@ async function purgeCache() {
 }
 
 async function deploy() {
-  const outDir = 'build';
+  const outDir = DEPLOY_DIR;
   const files = await getFiles(outDir);
   console.log(
     `Uploading ${files.length} files${DEPLOY_PATH ? ` to /${DEPLOY_PATH}` : ''}...`,

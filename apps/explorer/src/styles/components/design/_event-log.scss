@@ -2,8 +2,8 @@
 // session, a list beside the selected event. Product UI in the product type
 // group. The bar and the list follow the site theme; the detail is a code pane,
 // a dark island in the visualisations' colours. Its buttons are the Button
-// atom, its trigger chip InlineCode, its code CodeTokens. The caller sets its
-// size.
+// atom, its view switch Tabs, its trigger chip InlineCode, its code CodeTokens.
+// The caller sets its size.
 @use './visually-hidden' as a11y;
 
 @layer components {
@@ -237,39 +237,6 @@
     line-height: var(--type-product-small-line-height);
   }
 
-  .elb-event-log__views {
-    display: flex;
-    flex: none;
-    padding: 2px;
-    border: 1px solid var(--viz-surface);
-    border-radius: var(--radius-md);
-  }
-
-  .elb-event-log__view {
-    padding: 3px 9px;
-    color: var(--viz-fg-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-sm);
-    font: inherit;
-    font-size: var(--type-product-caption-size);
-    line-height: var(--type-product-caption-line-height);
-    cursor: pointer;
-    transition:
-      color var(--motion) var(--ease),
-      background var(--motion) var(--ease);
-
-    &:hover {
-      color: var(--viz-fg);
-    }
-
-    // The view shown: filled, not by colour alone.
-    &[aria-pressed='true'] {
-      color: var(--viz-fg);
-      background: var(--viz-surface);
-    }
-  }
-
   .elb-event-log__status {
     @include a11y.visually-hidden;
   }
@@ -344,11 +311,21 @@
   @container elb-event-log (max-width: 639px) {
     .elb-event-log__body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+      // However many events there are, the detail keeps most of the height.
+      grid-template-rows: fit-content(40%) minmax(0, 1fr);
+    }
+
+    // Scrolls away with the event: a sticky head covers a short detail.
+    .elb-event-log__head {
+      position: static;
+      flex-wrap: wrap;
+    }
+
+    .elb-event-log__summary {
+      flex-basis: 100%;
     }
 
     .elb-event-log__list {
-      max-height: 190px;
       border-right: 0;
       border-bottom: 1px solid var(--border);
     }

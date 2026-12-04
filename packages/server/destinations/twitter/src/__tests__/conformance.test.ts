@@ -11,6 +11,7 @@ describe('twitter conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationTwitter, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings: examples.minimal.settings,

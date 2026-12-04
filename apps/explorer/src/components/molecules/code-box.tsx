@@ -9,7 +9,8 @@ import type { editor } from 'monaco-editor';
 import { useMonaco } from '@monaco-editor/react';
 import { Box } from '../atoms/box';
 import { Code, type CodeProps } from '../atoms/code';
-import { ErrorIcon, WarningIcon } from '../atoms/status-icons';
+import { CopyButton } from '../atoms/copy-button';
+import { Icon } from '../../design/components/atoms/Icon';
 
 /**
  * Tab with code content for CodeBox
@@ -144,7 +145,6 @@ export function CodeBox({
 }: CodeBoxProps) {
   const { onMount: userOnMount, ...restCodeProps } = codeProps;
   const monaco = useMonaco();
-  const [copied, setCopied] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [settings, setSettings] = useState({
     lineNumbers: codeProps.lineNumbers ?? false,
@@ -207,16 +207,6 @@ export function CodeBox({
 
   // Use label as fallback for header (backward compat)
   const boxHeader = header ?? label ?? 'Code';
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(currentCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard write failed silently
-    }
-  };
 
   const handleFormat = () => {
     if (!onChange || disabled || currentLanguage !== 'json') return;
@@ -288,58 +278,15 @@ export function CodeBox({
           onClick={handleFormat}
           title="Format JSON"
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <line x1="3" y1="5" x2="16" y2="5" />
-            <line x1="7" y1="10" x2="20" y2="10" />
-            <line x1="7" y1="15" x2="18" y2="15" />
-            <line x1="3" y1="20" x2="12" y2="20" />
-          </svg>
+          <Icon name="format" size={14} />
         </button>
       )}
       {showCopy && (
-        <button
+        <CopyButton
           className="elb-explorer-btn"
-          onClick={handleCopy}
-          title={copied ? 'Copied!' : 'Copy to clipboard'}
-        >
-          {copied ? (
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          ) : (
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-            </svg>
-          )}
-        </button>
+          text={currentCode}
+          label="Copy to clipboard"
+        />
       )}
       {showSettings && (
         <div ref={settingsRef} style={{ position: 'relative' }}>
@@ -348,19 +295,7 @@ export function CodeBox({
             onClick={() => setShowSettingsPanel(!showSettingsPanel)}
             title="Editor settings"
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
+            <Icon name="settings" size={14} />
           </button>
           {showSettingsPanel && (
             <div className="elb-codebox-settings">
@@ -538,7 +473,7 @@ const MarkerBadges = React.memo(function MarkerBadges({
               setOpenMarkerMenu(openMarkerMenu === 'error' ? null : 'error')
             }
           >
-            <ErrorIcon />
+            <Icon name="danger" size={14} />
             <span>{count(markerCounts.errors, 'error')}</span>
           </button>
           {openMarkerMenu === 'error' && (
@@ -561,7 +496,7 @@ const MarkerBadges = React.memo(function MarkerBadges({
               setOpenMarkerMenu(openMarkerMenu === 'warning' ? null : 'warning')
             }
           >
-            <WarningIcon />
+            <Icon name="warning" size={14} />
             <span>{count(markerCounts.warnings, 'warning')}</span>
           </button>
           {openMarkerMenu === 'warning' && (

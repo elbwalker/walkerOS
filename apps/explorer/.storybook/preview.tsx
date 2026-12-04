@@ -26,10 +26,10 @@ const preview: Preview = {
       },
     },
   },
+  initialGlobals: { theme: 'dark' },
   globalTypes: {
     theme: {
       description: 'Global theme for components',
-      defaultValue: 'dark',
       toolbar: {
         title: 'Theme',
         icon: 'circlehollow',

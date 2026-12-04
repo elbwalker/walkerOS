@@ -36,6 +36,7 @@ const TITLE = 'Flow Examples';
 const DESCRIPTION =
   'List all step examples in a walkerOS flow configuration. ' +
   'Shows example names, step locations, and in/out shapes. ' +
+  "An example's own settings and config go into the step's config.settings and config when it runs in a flow. " +
   'Inline examples on a step take precedence; steps without inline examples ' +
   'fall back to the examples shipped by their referenced package. ' +
   'Package examples are read at the version or local path the flow pins, and carry the version read. ' +
@@ -129,10 +130,14 @@ async function flowExamplesHandlerBody(runtime: FlowRuntime, input: unknown) {
       hasOut: boolean;
       hasMapping: boolean;
       hasTrigger: boolean;
+      hasSettings: boolean;
+      hasConfig: boolean;
       in?: unknown;
       out?: unknown;
       mapping?: unknown;
       trigger?: unknown;
+      settings?: unknown;
+      config?: unknown;
     };
     const examples: ExampleItem[] = [];
 
@@ -160,12 +165,16 @@ async function flowExamplesHandlerBody(runtime: FlowRuntime, input: unknown) {
           hasOut: ex.out !== undefined,
           hasMapping: ex.mapping !== undefined,
           hasTrigger: ex.trigger !== undefined,
+          hasSettings: ex.settings !== undefined,
+          hasConfig: ex.config !== undefined,
           ...(full
             ? {
                 in: ex.in,
                 out: ex.out,
                 mapping: ex.mapping,
                 trigger: ex.trigger,
+                settings: ex.settings,
+                config: ex.config,
               }
             : {}),
         });

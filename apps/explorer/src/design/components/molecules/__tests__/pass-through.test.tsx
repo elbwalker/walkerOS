@@ -15,6 +15,7 @@ import { SectionHeading } from '../SectionHeading';
 import { Slide } from '../Slide';
 import { StepMarker } from '../StepMarker';
 import { StepPills } from '../StepPills';
+import { TagTree } from '../TagTree';
 import { Terminal } from '../Terminal';
 import { TitleCover } from '../TitleCover';
 import {
@@ -36,6 +37,7 @@ it.each<[string, ReactElement, string]>([
     'div',
   ],
   ['EventLog', <EventLog records={[]} {...PROBE} />, 'div'],
+  ['TagTree', <TagTree rows={[]} {...PROBE} />, 'div'],
   ['SectionHeading', <SectionHeading title="T" {...PROBE} />, 'div'],
   [
     'ProblemCard',

@@ -368,8 +368,11 @@ walkeros push packages/cli/examples/flow-complete.json -f web -e '{"name":"order
     Destination consent: Meta only gets events with marketing consent.
   - `user-optout` at `/flows/server/sources/express/next/0`: An opted-out user
     (user.optout true) is stopped first: on the server before dedup, so no dedup
-    entry, hash or delivery; on the web first in collector.next, so the browser
-    sends nothing.
+    entry, hash or delivery; on the web first in collector.next, for an opt-out
+    set after the page ran.
+  - `optout-run-false` at `/flows/web/collector/run`: The web flow is built with
+    run false: the page sends walker run only for a visitor who has not opted
+    out, so no destination starts and no vendor script loads for one who has.
   - `value-consent` at
     `/flows/web/destinations/collect/config/policy/user.email/consent`: Field
     consent: the email is only kept with marketing consent.
@@ -399,12 +402,14 @@ walkeros push packages/cli/examples/flow-complete.json -f web -e '{"name":"order
 - **Consent keys:** there are no collector consent defaults, only granted keys
   travel. `consent.functional` is set only by Usercentrics with `explicitOnly`,
   so its presence means the user decided.
-- **Opt-out beats consent:** the site sets the flag before the first event. With
-  `elbLayer.push(['walker user', { optout: true }])` before walker.js loads, the
-  browser sends nothing. `data-elbuser="optout:true"` holds back the page view
-  and every later event, but events queued in `elbLayer` before walker.js loads
-  are still sent. An opted-out event that reaches the server from another client
-  stops before dedup.
+- **Opt-out beats consent:** the web flow is built with `run: false`, and the
+  page calls `elb('walker run')` only for a visitor who has not opted out, so
+  for one who has, no destination starts and no vendor script loads, even when
+  the CMP re-sends a stored grant. An opt-out set after `walker run`
+  (`elb('walker user', { optout: true })`) is stopped first in `collector.next`;
+  vendor scripts already loaded on that page keep running until the next page.
+  An opted-out event that reaches the server from another client stops before
+  dedup.
 - **Meta hashes `user_data` itself:** `em` is the raw email; the Meta package
   normalizes and hashes it before sending, the flow never builds a hash for
   Meta.

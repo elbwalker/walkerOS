@@ -31,6 +31,9 @@ export async function onRouteChange(): Promise<void> {
           config: {
             settings: {
               pageview: false,
+              // window.elbLayer belongs to the hosted analytics bundle below:
+              // one layer has one source, and this flow is reached by elb.
+              elbLayer: false,
             },
           },
         },

@@ -790,10 +790,13 @@ describe('flow-complete.json', () => {
       return { drops, observer };
     };
 
-    it('stops an opted-out user first: the web flow sends nothing, the server flow keeps the event from dedup and every destination', async () => {
-      // Web: the site sets the flag before walker.js loads, so even the first
-      // page view stays in the browser. One spy without a consent gate stands
-      // in for every destination: whatever passes collector.next reaches it.
+    it('an opted-out visitor never gets walker run: no destination starts, even when the CMP re-sends a grant', async () => {
+      // The web flow is built with run false and the page sends walker run only
+      // for a visitor who has not opted out. One spy without a consent gate
+      // stands in for every destination: whatever starts or passes
+      // collector.next reaches it.
+      let inits = 0;
+      const ons: string[] = [];
       const webSeen: Record<string, unknown>[] = [];
       const webDrops = recordDrops();
       const web = await withFlowContext(
@@ -806,6 +809,12 @@ describe('flow-complete.json', () => {
               code: {
                 type: 'spy',
                 config: {},
+                init: () => {
+                  inits++;
+                },
+                on: (type: string) => {
+                  ons.push(type);
+                },
                 push: (event: Record<string, unknown>) => {
                   webSeen.push(event);
                 },
@@ -815,23 +824,57 @@ describe('flow-complete.json', () => {
           const win: unknown = Reflect.get(globalThis, 'window');
           if (typeof win !== 'object' || win === null)
             throw new Error('no window');
-          const elbLayer: unknown[][] = [['walker user', { optout: true }]];
+          // The opt-out, then a CMP re-sending its stored grant on that page.
+          const elbLayer: unknown[][] = [
+            ['walker user', { optout: true }],
+            ['walker consent', { functional: true, marketing: true }],
+          ];
           Reflect.set(win, 'elbLayer', elbLayer);
 
           const flow = await module.startFlow(flowConfig);
           try {
-            await until(() => webDrops.drops.length > 0);
-            // The control: the flag lifted, the next event reaches the spy.
-            elbLayer.push(['walker user', { optout: false }]);
-            elbLayer.push(['product view', { id: 'SKU-1' }]);
-            await until(() => webSeen.length > 0);
+            await until(() => flow.collector.consent.marketing === true);
+            expect(flow.collector.consent.marketing).toBe(true);
+            expect(inits).toBe(0);
+            expect(ons).toEqual([]);
+            expect(webSeen).toEqual([]);
+            expect(webDrops.drops).toEqual([]);
 
+            // The control: a visitor who has not opted out gets walker run.
+            elbLayer.push(['walker user', { optout: false }]);
+            elbLayer.push(['walker run']);
+            // The session source's session start arrives on the same run.
+            await until(() =>
+              webSeen.some((event) => event.name === 'page view'),
+            );
+            expect(inits).toBe(1);
+            expect(webSeen.map((event) => event.name)).toContain('page view');
+
+            // Mid-page: an opt-out set after walker run stops the next event
+            // first in collector.next.
+            elbLayer.push(['walker user', { optout: true }]);
+            elbLayer.push(['product view', { id: 'SKU-1' }]);
+            await until(() => webDrops.drops.length > 0);
             expect(webDrops.drops.map((drop) => drop.at)).toEqual([
               'collector.next',
             ]);
-            expect(webSeen.map((event) => event.name)).toEqual([
+            expect(webSeen.map((event) => event.name)).not.toContain(
               'product view',
-            ]);
+            );
+
+            // A later grant on that page still reaches on('consent').
+            const consentsBefore = ons.filter(
+              (type) => type === 'consent',
+            ).length;
+            elbLayer.push(['walker consent', { marketing: true }]);
+            await until(
+              () =>
+                ons.filter((type) => type === 'consent').length >
+                consentsBefore,
+            );
+            expect(
+              ons.filter((type) => type === 'consent').length,
+            ).toBeGreaterThan(consentsBefore);
           } finally {
             await flow.collector.command('shutdown');
           }
@@ -840,7 +883,9 @@ describe('flow-complete.json', () => {
       );
       expect(web.error).toBeUndefined();
       expect(web.success).toBe(true);
+    }, 60000);
 
+    it('stops an opted-out user first: the server flow keeps the event from dedup and every destination', async () => {
       // Server: one request carries the opted-out order, then the same order
       // (same event id) without the flag, delivered in this order. The control
       // passing dedup proves the opted-out event left no dedup entry.

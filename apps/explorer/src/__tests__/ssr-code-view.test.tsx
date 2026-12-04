@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { CodeView } from '../components/molecules/code-view';
 import { Grid } from '../components/atoms/grid';
+import { StepExample } from '../components/molecules/step-example';
 
 const view = (props: { height?: number }) => (
   <CodeView label="/flows/web/collector/globals" code="{}" {...props} />
@@ -18,3 +19,33 @@ it.each<[string, React.ReactElement, boolean]>([
 
   expect(html.includes('elb-code-view--fit')).toBe(fits);
 });
+
+// The website's Markdown export reads these back from the FlowSlice
+// (CodeView) and FlowExample (StepExample) figures and throws without them.
+it.each<[string, React.ReactElement, string[]]>([
+  ['CodeView', view({}), ['/flows/web/collector/globals']],
+  [
+    'StepExample',
+    <StepExample
+      key="example"
+      example={{ in: { name: 'page view' }, out: [['gtag', 'event']] }}
+    />,
+    ['Event', 'Out'],
+  ],
+])(
+  '%s keeps the export DOM: span.elb-explorer-label and pre > code with a language',
+  (_, element, labels) => {
+    const root = document.createElement('div');
+    root.innerHTML = renderToString(element);
+
+    expect(
+      Array.from(
+        root.querySelectorAll('span.elb-explorer-label'),
+        (label) => label.textContent,
+      ),
+    ).toEqual(labels);
+    expect(
+      root.querySelectorAll('pre > code[class*="language-"]'),
+    ).toHaveLength(labels.length);
+  },
+);

@@ -11,6 +11,7 @@ describe('snapchat conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationSnapchat, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       // The fixture the examples' endpoint pins, not the minimal placeholders.
