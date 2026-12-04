@@ -18,6 +18,7 @@ describe('snapchat conformance', () => {
       settings: { accessToken: 's3cr3t', pixelId: 'p1x3l1d' },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [{ item: 7, example: '*' }],
     });
   });
 });

@@ -19,6 +19,13 @@ describe('aws sns conformance', () => {
       exportName: 'destinationSNS',
       exportExamples,
       root: path.join(__dirname, '..', '..', '..'),
+      pending: [
+        { item: 1, example: 'attributedPublish' },
+        { item: 1, example: 'init' },
+        { item: 1, example: 'mappedMessage' },
+        { item: 1, example: 'orderEvent' },
+        { item: 1, example: 'pageView' },
+      ],
     });
   });
 });

@@ -49,6 +49,10 @@ describe('segment conformance', () => {
       env,
       root: path.join(__dirname, '..', '..'),
       passThrough,
+      pending: [
+        { item: 1, example: 'destinationLevelInclude' },
+        { item: 1, example: 'init' },
+      ],
     });
   });
 

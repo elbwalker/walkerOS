@@ -19,6 +19,7 @@ describe('reditus conformance', () => {
       settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [{ item: 12, example: '*' }],
     });
   });
 

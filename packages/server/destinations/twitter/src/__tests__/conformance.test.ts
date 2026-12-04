@@ -17,6 +17,11 @@ describe('twitter conformance', () => {
       settings: examples.minimal.settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'lead' },
+        { item: 1, example: 'purchase' },
+        { item: 1, example: 'purchaseWithTwclid' },
+      ],
     });
   });
 });

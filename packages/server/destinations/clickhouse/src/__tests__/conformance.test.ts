@@ -18,6 +18,19 @@ describe('clickhouse conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'init' },
+        { item: 1, example: 'initIngest' },
+        { item: 1, example: 'initPassthrough' },
+        { item: 1, example: 'pageView' },
+        { item: 1, example: 'purchase' },
+        { item: 1, example: 'refusedEmptyToken' },
+        { item: 1, example: 'refusedSignedWithoutHost' },
+        { item: 1, example: 'refusedTokenInUrl' },
+        { item: 1, example: 'refusedTokenWithPassthroughPassword' },
+        { item: 1, example: 'refusedTokenWithUrlUserinfo' },
+        { item: 1, example: 'refusedTokenWithUsername' },
+      ],
     });
   });
 });

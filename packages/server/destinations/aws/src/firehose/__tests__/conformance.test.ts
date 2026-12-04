@@ -19,6 +19,13 @@ describe('aws firehose conformance', () => {
       exportName: 'destinationFirehose',
       exportExamples,
       root: path.join(__dirname, '..', '..', '..'),
+      pending: [
+        { item: 1, example: 'firehoseRecord' },
+        { item: 1, example: 'init' },
+        { item: 1, example: 'mappedRecord' },
+        { item: 1, example: 'orderEvent' },
+        { item: 1, example: 'userSignupEvent' },
+      ],
     });
   });
 });

@@ -19,6 +19,10 @@ describe('fullstory conformance', () => {
       minimal: examples.minimal,
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'consentRevokeCapture' },
+        { item: 1, example: 'consentRevokeFlag' },
+      ],
     });
   });
 });

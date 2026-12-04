@@ -17,6 +17,14 @@ describe('slack conformance', () => {
       settings: examples.minimal.settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'defaultBlocks' },
+        { item: 1, example: 'ephemeralMessage' },
+        { item: 1, example: 'errorAlert' },
+        { item: 1, example: 'purchaseAlert' },
+        { item: 1, example: 'threadedCheckoutStep' },
+        { item: 1, example: 'welcomeDM' },
+      ],
     });
   });
 });

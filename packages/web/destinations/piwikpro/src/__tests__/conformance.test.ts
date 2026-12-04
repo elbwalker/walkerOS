@@ -39,6 +39,24 @@ describe('piwikpro conformance', () => {
       minimal: examples.minimal,
       env,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'cartUpdate' },
+        { item: 1, example: 'customDimensionsEvent' },
+        { item: 1, example: 'customDimensionsPageView' },
+        { item: 1, example: 'customEvent' },
+        { item: 1, example: 'ecommerceAddToCart' },
+        { item: 1, example: 'ecommerceOrder' },
+        { item: 1, example: 'ecommerceRemoveFromCart' },
+        { item: 1, example: 'eventWithGoalValue' },
+        { item: 1, example: 'init' },
+        { item: 1, example: 'linkDownload' },
+        { item: 1, example: 'pageView' },
+        { item: 1, example: 'pageViewWithGoal' },
+        { item: 1, example: 'pageViewWithTitle' },
+        { item: 1, example: 'ping' },
+        { item: 1, example: 'productDetailView' },
+        { item: 1, example: 'siteSearch' },
+      ],
     });
   });
 

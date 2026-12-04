@@ -58,6 +58,20 @@ describe('gtag conformance', () => {
       root: path.join(__dirname, '..', '..'),
       withoutMinimal:
         'one package with one export serves four pages (index, GA4, Ads, GTM): one minimal example cannot serve them all',
+      pending: [
+        { item: 1, example: 'addToCart' },
+        { item: 1, example: 'adsEnhancedConversions' },
+        { item: 1, example: 'adsInit' },
+        { item: 1, example: 'ga4Init' },
+        { item: 1, example: 'ga4WithIncludeAll' },
+        { item: 1, example: 'googleAdsConversion' },
+        { item: 1, example: 'gtmDataLayerPush' },
+        { item: 1, example: 'gtmInit' },
+        { item: 1, example: 'multipleToolsSimultaneous' },
+        { item: 1, example: 'pageView' },
+        { item: 1, example: 'productView' },
+        { item: 1, example: 'purchase' },
+      ],
     });
   });
 

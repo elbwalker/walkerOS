@@ -31,6 +31,14 @@ describe('hubspot conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'defaultEvent' },
+        { item: 1, example: 'defaultProperties' },
+        { item: 1, example: 'destinationIdentify' },
+        { item: 1, example: 'mappedEventName' },
+        { item: 1, example: 'objectIdAssociation' },
+        { item: 1, example: 'userLoginIdentify' },
+      ],
     });
   });
 

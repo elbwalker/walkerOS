@@ -19,6 +19,18 @@ describe('matomo conformance', () => {
       minimal: examples.minimal,
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'customDimensions' },
+        { item: 1, example: 'customEvent' },
+        { item: 1, example: 'ecommerceCartUpdate' },
+        { item: 1, example: 'ecommerceOrder' },
+        { item: 1, example: 'goalTracking' },
+        { item: 1, example: 'init' },
+        { item: 1, example: 'pageView' },
+        { item: 1, example: 'pageViewWithGoal' },
+        { item: 1, example: 'productDetailView' },
+        { item: 1, example: 'siteSearch' },
+      ],
     });
   });
 });

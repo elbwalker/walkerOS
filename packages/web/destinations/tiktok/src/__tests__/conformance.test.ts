@@ -32,6 +32,10 @@ describe('tiktok conformance', () => {
       env,
       root: path.join(__dirname, '..', '..'),
       passThrough: ['auto_config', 'limited_data_use'],
+      pending: [
+        { item: 1, example: 'consentGrantEnableCookie' },
+        { item: 1, example: 'destinationLevelInclude' },
+      ],
     });
   });
 

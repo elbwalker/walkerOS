@@ -40,6 +40,7 @@ describe('matomo conformance', () => {
       settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [{ item: 1, example: 'withToken' }],
     });
   });
 

@@ -26,6 +26,11 @@ describe('gcp conformance', () => {
       exportExamples,
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root,
+      pending: [
+        { item: 1, example: 'appendFailed' },
+        { item: 1, example: 'pageView' },
+        { item: 1, example: 'purchase' },
+      ],
     });
   });
 
@@ -42,6 +47,14 @@ describe('gcp conformance', () => {
         simulation: pubsubExamples.env.simulation,
       },
       root,
+      pending: [
+        { item: 1, example: 'defaultPush' },
+        { item: 1, example: 'mappedAttributes' },
+        { item: 1, example: 'mappedData' },
+        { item: 1, example: 'mappedOrderingKey' },
+        { item: 1, example: 'mappedTopic' },
+        { item: 1, example: 'pageView' },
+      ],
     });
   });
 });

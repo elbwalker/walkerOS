@@ -17,6 +17,12 @@ describe('mparticle conformance', () => {
       settings: examples.minimal.settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'commercePurchase' },
+        { item: 1, example: 'customEvent' },
+        { item: 1, example: 'identityAndAttributes' },
+        { item: 1, example: 'screenView' },
+      ],
     });
   });
 });

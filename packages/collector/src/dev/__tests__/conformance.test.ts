@@ -406,6 +406,106 @@ describe('conformance kit', () => {
     });
   });
 
+  describe('a pending list names known problems by item and example', () => {
+    const elsewhere: Flow.StepEffect = [
+      'fetch',
+      'https://127.0.0.1:9/other',
+      { method: 'POST', body: '{"name":"page view"}' },
+    ];
+    // Two examples whose out names a call their run never makes (item 1).
+    const differing: Flow.StepExamples = {
+      ...fixtures.examples,
+      pageView: { ...fixtures.examples.pageView, out: [elsewhere] },
+      pageViewAgain: { ...fixtures.examples.pageView, out: [elsewhere] },
+    };
+    const both = [
+      { item: 1, example: 'pageView' },
+      { item: 1, example: 'pageViewAgain' },
+    ];
+
+    it.each<
+      [
+        string,
+        typeof good,
+        Flow.StepExamples,
+        Array<{ item: number; example: string }>,
+        { items: number[]; message: RegExp } | undefined,
+      ]
+    >([
+      ['passes listed problems', good, differing, both, undefined],
+      [
+        "passes a listed problem that names no example ('*')",
+        echoing,
+        fixtures.examples,
+        [{ item: 7, example: '*' }],
+        undefined,
+      ],
+      [
+        'fails an unlisted example beside a listed one of the same item',
+        good,
+        differing,
+        [{ item: 1, example: 'pageView' }],
+        { items: [1], message: /^item 1: example pageViewAgain: out differs/ },
+      ],
+      [
+        'fails an unlisted problem of another item',
+        echoing,
+        differing,
+        both,
+        { items: [7], message: /^item 7: personal data reaches/ },
+      ],
+      [
+        'fails a listed entry that no longer fails, naming it',
+        good,
+        fixtures.examples,
+        [{ item: 1, example: 'pageView' }],
+        {
+          items: [1],
+          message:
+            /^item 1: pending entry \{ item: 1, example: 'pageView' \} no longer fails: remove it$/,
+        },
+      ],
+      [
+        "fails a named example under '*', and the '*' entry as stale",
+        good,
+        differing,
+        [
+          { item: 1, example: '*' },
+          { item: 1, example: 'pageViewAgain' },
+        ],
+        {
+          items: [1],
+          message:
+            /^item 1: example pageView: out differs.*, pending entry \{ item: 1, example: '\*' \} no longer fails: remove it$/,
+        },
+      ],
+      [
+        'fails an entry for an item the profile does not run',
+        good,
+        fixtures.examples,
+        [{ item: 9, example: '*' }],
+        {
+          items: [9],
+          message:
+            /^item 9: pending entry \{ item: 9, example: '\*' \} no longer fails: remove it$/,
+        },
+      ],
+    ])('%s', async (_, step, examples, pending, failure) => {
+      const run = conformance('destination', step, {
+        profile: 'http',
+        ...fixtures,
+        examples,
+        pending,
+      });
+      if (failure)
+        await expect(run).rejects.toMatchObject({
+          items: failure.items,
+          message: expect.stringMatching(failure.message),
+        });
+      else await expect(run).resolves.toBeUndefined();
+    });
+  });
+
   it('refuses fake timers with a clear message', async () => {
     jest.useFakeTimers();
     await expect(
