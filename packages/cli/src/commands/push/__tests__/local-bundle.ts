@@ -20,8 +20,7 @@ export async function bundleLocalFlow(
   outputPath: string,
   flowName?: string,
 ): Promise<string> {
-  for (const flow of Object.values(config.flows))
-    injectLocalPaths(flow, { keep: ['@walkeros/server-core'] });
+  for (const flow of Object.values(config.flows)) injectLocalPaths(flow);
   const { flowSettings, buildOptions } = loadBundleConfig(config, {
     configPath: path.join(path.dirname(outputPath), 'flow.json'),
     flowName,

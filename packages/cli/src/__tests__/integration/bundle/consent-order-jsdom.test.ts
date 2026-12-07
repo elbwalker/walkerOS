@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { bundle } from '../../../commands/bundle/index.js';
-import { localPackage } from '../../helpers/local-packages.js';
+import { withLocalPackages } from '../../helpers/local-packages.js';
 
 /**
  * A real web flow, bundled by the CLI from the local package dists and run in
@@ -11,30 +11,14 @@ import { localPackage } from '../../helpers/local-packages.js';
  * is held by require: ["consent"], and the CookieFirst CMP reports the user's
  * choice afterwards. The Consent Mode update must precede the page_view event.
  */
-const CONSENT_FLOW = {
+const CONSENT_FLOW = withLocalPackages({
   version: 4,
   flows: {
     default: {
       config: {
         platform: 'web',
         bundle: {
-          packages: {
-            '@walkeros/core': localPackage('@walkeros/core'),
-            '@walkeros/web-core': localPackage('@walkeros/web-core'),
-            '@walkeros/collector': {
-              ...localPackage('@walkeros/collector'),
-              imports: ['startFlow'],
-            },
-            '@walkeros/web-source-browser': localPackage(
-              '@walkeros/web-source-browser',
-            ),
-            '@walkeros/web-source-cmp-cookiefirst': localPackage(
-              '@walkeros/web-source-cmp-cookiefirst',
-            ),
-            '@walkeros/web-destination-gtag': localPackage(
-              '@walkeros/web-destination-gtag',
-            ),
-          },
+          packages: { '@walkeros/collector': { imports: ['startFlow'] } },
         },
       },
       sources: {
@@ -59,7 +43,7 @@ const CONSENT_FLOW = {
       },
     },
   },
-};
+});
 
 const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
