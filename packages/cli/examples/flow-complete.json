@@ -2179,7 +2179,8 @@
                       "entity": "page",
                       "action": "view",
                       "data": {
-                        "id": "https://shop.example.org/",
+                        "domain": "shop.example.org",
+                        "id": "/",
                         "title": "Sub shop"
                       },
                       "user": {
@@ -2224,7 +2225,8 @@
                       "entity": "page",
                       "action": "view",
                       "data": {
-                        "id": "https://shop.example.org/",
+                        "domain": "shop.example.org",
+                        "id": "/",
                         "title": "Sub shop"
                       },
                       "user": {
@@ -2276,7 +2278,8 @@
                 "entity": "page",
                 "action": "view",
                 "data": {
-                  "id": "https://shop.example.org/",
+                  "domain": "shop.example.org",
+                  "id": "/",
                   "title": "Sub shop"
                 },
                 "user": {
@@ -2308,7 +2311,8 @@
                       "entity": "page",
                       "action": "view",
                       "data": {
-                        "id": "https://shop.example.org/",
+                        "domain": "shop.example.org",
+                        "id": "/",
                         "title": "Sub shop"
                       },
                       "user": {
@@ -2347,7 +2351,8 @@
                 "entity": "page",
                 "action": "view",
                 "data": {
-                  "id": "https://shop.example.org/",
+                  "domain": "shop.example.org",
+                  "id": "/",
                   "title": "Sub shop"
                 },
                 "user": {
@@ -2378,7 +2383,8 @@
                       "entity": "page",
                       "action": "view",
                       "data": {
-                        "id": "https://shop.example.org/",
+                        "domain": "shop.example.org",
+                        "id": "/",
                         "title": "Sub shop"
                       },
                       "user": {
