@@ -45,7 +45,7 @@ export const customEvent: Flow.StepExample = {
   in: getEvent('product view', {
     id: 'ev-1700000100000',
     timestamp: 1700000100000,
-    data: { id: 'SKU-A1', name: 'Shoe', price: 129.99 },
+    data: { id: 'SKU-A1', name: 'Shoe', price: 129.99, currency: 'EUR' },
     user: { id: 'user-123' },
     source: { type: 'express', platform: 'server' },
   }),
@@ -88,7 +88,7 @@ export const screenView: Flow.StepExample = {
   in: getEvent('page view', {
     id: 'ev-1700000200000',
     timestamp: 1700000200000,
-    data: { title: 'Checkout', path: '/checkout' },
+    data: { id: '/checkout', title: 'Checkout' },
     user: { id: 'user-123' },
     source: { type: 'express', platform: 'server' },
   }),
@@ -197,7 +197,7 @@ export const identityAndAttributes: Flow.StepExample = {
     name: 'form submit',
     id: 'ev-1700000400000',
     timestamp: 1700000400000,
-    data: { type: 'newsletter' },
+    data: { id: 'newsletter-form', name: 'newsletter' },
     user: {
       id: 'user-123',
       email: 'user@example.com',

@@ -256,7 +256,7 @@ export const promoView: Flow.StepExample = {
           data: {
             id: 'data.id',
             name: 'data.name',
-            creative_id: 'data.creative_id',
+            creative_id: 'data.creative',
             type: 'data.type',
             position: 'data.position',
             slot: 'data.slot',

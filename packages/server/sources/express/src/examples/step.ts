@@ -10,7 +10,7 @@ export const postEvent: Flow.StepExample = {
     path: '/collect',
     body: {
       name: 'page view',
-      data: { title: 'Home', url: 'https://example.com/' },
+      data: { id: '/', title: 'Home' },
     },
   },
   out: [
@@ -18,7 +18,7 @@ export const postEvent: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home', url: 'https://example.com/' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],
@@ -32,14 +32,14 @@ export const pixelGet: Flow.StepExample = {
   in: {
     method: 'GET',
     path: '/collect',
-    query: { name: 'page view', 'data[title]': 'Home' },
+    query: { name: 'page view', 'data[id]': '/', 'data[title]': 'Home' },
   },
   out: [
     [
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],

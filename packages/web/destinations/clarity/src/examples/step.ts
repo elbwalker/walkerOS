@@ -129,6 +129,7 @@ export const arrayTagValue: Flow.StepExample<Partial<Settings>> = {
       color: 'black',
       size: 'l',
       price: 420,
+      currency: 'EUR',
       tags: ['sale', 'featured'],
     },
   }),

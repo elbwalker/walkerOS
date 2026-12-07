@@ -119,19 +119,15 @@ export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    data: {
-      user_id: 'new-user-123',
-      plan: 'premium',
-      company: 'Acme',
-      email: 'user@acme.com',
-    },
+    data: { plan: 'premium', company: 'Acme' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
         },
       },
       people: {
@@ -140,7 +136,7 @@ export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'data.email',
+              email: 'user.email',
             },
           },
           set_once: {
@@ -183,26 +179,25 @@ export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Full people operation vocabulary - a profile update rule that exercises
+ * Full people operation vocabulary - a user identify rule that exercises
  * set, set_once, increment, append, union, remove, and unset in a single
  * rule. `silent: true` because only side effects are needed.
  */
-export const profileUpdateAllPeopleOperations: Flow.StepExample<
+export const userIdentifyAllPeopleOperations: Flow.StepExample<
   Partial<Settings>
 > = {
   title: 'All people operations',
   description:
-    'A profile update exercises the full Mixpanel people vocabulary including set, increment, append, union, and remove.',
+    'A user identify exercises the full Mixpanel people vocabulary including set, increment, append, union, and remove.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000106000,
     data: {
-      name: 'Jane Doe',
-      email: 'jane@acme.com',
       page: '/docs/getting-started',
       removed_tag: 'trial',
       source: 'referral',
     },
+    user: { id: 'us3r', name: 'Jane Doe', email: 'jane@acme.com' },
   }),
   mapping: {
     silent: true,
@@ -211,8 +206,8 @@ export const profileUpdateAllPeopleOperations: Flow.StepExample<
         map: {
           set: {
             map: {
-              name: 'data.name',
-              email: 'data.email',
+              name: 'user.name',
+              email: 'user.email',
             },
           },
           set_once: {
@@ -307,10 +302,8 @@ export const userGroupAssociation: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000109000,
-    data: {
-      user_id: 'user-456',
-      company_id: 'acme-inc',
-    },
+    data: { company_id: 'acme-inc' },
+    user: { id: 'user-456' },
   }),
   mapping: {
     settings: {

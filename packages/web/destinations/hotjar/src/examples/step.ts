@@ -51,14 +51,15 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000103000,
-    data: { id: 'u-123', email: 'jane@example.com', plan: 'premium' },
+    data: { plan: 'premium' },
+    user: { id: 'u-123', email: 'jane@example.com' },
   }),
   mapping: {
     settings: {
       identify: {
         map: {
-          userId: 'data.id',
-          email: 'data.email',
+          userId: 'user.id',
+          email: 'user.email',
           plan: 'data.plan',
         },
       },

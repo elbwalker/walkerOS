@@ -87,20 +87,18 @@ export const trackWithInclude: Flow.StepExample<
 export const perEventIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Per-event identify',
   description:
-    'A mapping-level identify overrides settings.identify and resolves the distinct_id from event data.',
+    'A mapping-level identify overrides settings.identify and resolves the distinct_id from the event user.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000102000,
-    data: {
-      user_id: 'resolved-id',
-      plan: 'premium',
-    },
+    data: { plan: 'premium' },
+    user: { id: 'resolved-id' },
   }),
   mapping: {
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
         },
       },
     },
@@ -125,9 +123,7 @@ export const trackWithGroup: Flow.StepExample<Partial<Settings>> = {
     "With settings.identify mapping distinctId to 'user.id', a group key and id are attached as a Mixpanel track property so the event is associated with a company or account.",
   in: getEvent('page view', {
     timestamp: 1700000103000,
-    data: {
-      company_id: 'acme',
-    },
+    data: { id: '/', company_id: 'acme' },
   }),
   settings: {
     identify: {
@@ -169,19 +165,15 @@ export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000104000,
-    data: {
-      user_id: 'new-user-123',
-      plan: 'premium',
-      company: 'Acme',
-      email: 'user@acme.com',
-    },
+    data: { plan: 'premium', company: 'Acme' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
         },
       },
       people: {
@@ -190,7 +182,7 @@ export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'data.email',
+              email: 'user.email',
             },
           },
           set_once: {
@@ -226,17 +218,16 @@ export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
 export const allPeopleOperations: Flow.StepExample<Partial<Settings>> = {
   title: 'Common people operations',
   description:
-    'A profile update exercises the common Mixpanel people vocabulary: set, set_once, increment, append, union, remove, and unset. delete_user is not covered by this example.',
+    'A user identify exercises the common Mixpanel people vocabulary: set, set_once, increment, append, union, remove, and unset. delete_user is not covered by this example.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000105000,
     data: {
-      name: 'Jane Doe',
-      email: 'jane@acme.com',
       page: '/docs/getting-started',
       removed_tag: 'trial',
       source: 'referral',
     },
+    user: { id: 'us3r', name: 'Jane Doe', email: 'jane@acme.com' },
   }),
   mapping: {
     silent: true,
@@ -250,8 +241,8 @@ export const allPeopleOperations: Flow.StepExample<Partial<Settings>> = {
         map: {
           set: {
             map: {
-              name: 'data.name',
-              email: 'data.email',
+              name: 'user.name',
+              email: 'user.email',
             },
           },
           set_once: {
@@ -383,16 +374,14 @@ export const aliasBeforeTrack: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000108000,
-    data: {
-      user_id: 'new-user-456',
-      anon_id: 'anon-789',
-    },
+    data: { anon_id: 'anon-789' },
+    user: { id: 'new-user-456' },
   }),
   mapping: {
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
           alias: 'data.anon_id',
         },
       },
@@ -451,7 +440,7 @@ export const userLoginPeopleSetSkip = skipWithoutInput(
 );
 export const allPeopleOperationsSkip = skipWithoutInput(
   allPeopleOperations,
-  'profile update',
+  'user identify',
   1700000992000,
 );
 export const companyGroupProfileSkip = skipWithoutInput(

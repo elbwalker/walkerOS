@@ -11,8 +11,10 @@ import { resolveFlow, type FlowResolution } from './resolve.js';
 import {
   checkStepSettings,
   createSettingsContext,
+  LOGGER,
   type CheckedPackage,
 } from './settings.js';
+import { stepPackageResolver } from '../../../core/step-packages.js';
 
 /**
  * Validate an entry (source, destination, transformer or store) addressed by
@@ -52,11 +54,13 @@ export async function validateEntry(
       });
       continue;
     }
+    // The scope has at most one entry per flow: one resolver per flow.
     const outcome = await checkStepSettings(
       target,
       resolution.flow,
       'entry:settings',
       context,
+      stepPackageResolver(resolution.flow, LOGGER),
     );
     errors.push(...outcome.findings);
     skipped.push(...outcome.skipped);

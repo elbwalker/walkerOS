@@ -305,7 +305,7 @@ destination:
         "match": {
           "key": "event.name",
           "operator": "eq",
-          "value": "product impression"
+          "value": "product visible"
         },
         "stop": true
       },

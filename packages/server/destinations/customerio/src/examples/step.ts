@@ -159,20 +159,21 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    user: { id: 'us3r', session: 's3ss10n' },
-    data: {
+    user: {
+      id: 'us3r',
+      session: 's3ss10n',
       email: 'user@acme.com',
-      first_name: 'Jane',
-      plan: 'premium',
+      firstName: 'Jane',
     },
+    data: { plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          email: 'data.email',
-          first_name: 'data.first_name',
+          email: 'user.email',
+          first_name: 'user.firstName',
           plan: 'data.plan',
         },
       },
@@ -198,9 +199,11 @@ export const pageView: Flow.StepExample<Partial<Settings>> = {
   in: getEvent('page view', {
     timestamp: 1700000106000,
     user: { id: 'us3r', session: 's3ss10n' },
-    data: {
+    data: { id: '/pricing', referrer: 'https://google.com' },
+    source: {
+      type: 'express',
+      platform: 'server',
       url: 'https://example.com/pricing',
-      referrer: 'https://google.com',
     },
   }),
   mapping: {
@@ -208,7 +211,7 @@ export const pageView: Flow.StepExample<Partial<Settings>> = {
     settings: {
       page: {
         map: {
-          url: 'data.url',
+          url: 'source.url',
           referrer: 'data.referrer',
         },
       },

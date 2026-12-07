@@ -189,7 +189,7 @@ await startFlow({
   },
   next: [
     {
-      match: { key: 'event.name', operator: 'eq', value: 'product impression' },
+      match: { key: 'event.name', operator: 'eq', value: 'product visible' },
       stop: true,
     },
     'bot',

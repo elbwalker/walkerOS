@@ -13,7 +13,7 @@ export const lambdaPost: Flow.StepExample = {
     },
     body: JSON.stringify({
       name: 'page view',
-      data: { title: 'Home' },
+      data: { id: '/', title: 'Home' },
     }),
     isBase64Encoded: false,
   },
@@ -22,7 +22,7 @@ export const lambdaPost: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],
@@ -43,7 +43,7 @@ export const apiGatewayV1Post: Flow.StepExample = {
     queryStringParameters: null,
     body: JSON.stringify({
       name: 'page view',
-      data: { title: 'Home' },
+      data: { id: '/', title: 'Home' },
     }),
     isBase64Encoded: false,
   },
@@ -52,7 +52,7 @@ export const apiGatewayV1Post: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],
@@ -69,7 +69,7 @@ export const lambdaGet: Flow.StepExample = {
       http: { method: 'GET', path: '/collect' },
       requestId: 'req-456',
     },
-    rawQueryString: 'name=page+view&data%5Btitle%5D=Home',
+    rawQueryString: 'name=page+view&data%5Bid%5D=%2F&data%5Btitle%5D=Home',
     isBase64Encoded: false,
   },
   out: [
@@ -77,7 +77,7 @@ export const lambdaGet: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],
@@ -96,7 +96,7 @@ export const lambdaPostForwardsSource: Flow.StepExample = {
     },
     body: JSON.stringify({
       name: 'page view',
-      data: { title: 'Home' },
+      data: { id: '/', title: 'Home' },
       source: { release: { web: 'r1' } },
     }),
     isBase64Encoded: false,
@@ -106,7 +106,7 @@ export const lambdaPostForwardsSource: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
         source: { release: { web: 'r1' } },
       },
     ],

@@ -131,24 +131,24 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     id: 'ev1700000103',
     timestamp: 1700000103000,
-    user: { id: 'us3r', session: 's3ss10n' },
-    data: {
-      user_id: 'new-user-123',
+    user: {
+      id: 'new-user-123',
+      session: 's3ss10n',
       email: 'user@acme.com',
       name: 'Jane Doe',
-      plan: 'premium',
     },
+    data: { plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          userId: 'data.user_id',
+          userId: 'user.id',
           traits: {
             map: {
-              email: 'data.email',
-              name: 'data.name',
+              email: 'user.email',
+              name: 'user.name',
               plan: 'data.plan',
             },
           },
@@ -234,6 +234,7 @@ export const pageView: Flow.StepExample<Partial<Settings>> = {
     timestamp: 1700000105000,
     user: { id: 'us3r', session: 's3ss10n' },
     data: {
+      id: '/docs/getting-started/',
       title: 'Getting Started',
       section: 'tutorials',
     },
@@ -282,7 +283,7 @@ export const screenView: Flow.StepExample<Partial<Settings>> = {
     timestamp: 1700000106000,
     user: { id: 'us3r', session: 's3ss10n' },
     data: {
-      screen_name: 'Welcome',
+      name: 'Welcome',
       section: 'onboarding',
       build: '1.2.3',
     },
@@ -292,7 +293,7 @@ export const screenView: Flow.StepExample<Partial<Settings>> = {
     settings: {
       screen: {
         map: {
-          name: 'data.screen_name',
+          name: 'data.name',
           properties: {
             map: {
               build: 'data.build',

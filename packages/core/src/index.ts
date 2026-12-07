@@ -13,6 +13,7 @@ export * from './consent';
 export * from './createDestination';
 export { getCurrencyMinorUnits } from './currency';
 export * from './deepMerge';
+export * from './contracts';
 export * from './eventGenerator';
 export * from './getId';
 export * from './getSpanId';

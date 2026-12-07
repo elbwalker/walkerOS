@@ -322,8 +322,8 @@ export const googleAdsConversion: Flow.StepExample = {
 
 /**
  * Google Ads conversion with Enhanced Conversions, with
- * `enhancedConversions: { email: 'data.customerEmail', phone_number:
- * 'data.customerPhone' }` on the Ads settings. The destination resolves each
+ * `enhancedConversions: { email: 'user.email', phone_number: 'user.phone' }`
+ * on the Ads settings. The destination resolves each
  * mapping value and calls gtag('set', 'user_data', {...}) before
  * gtag('event', 'conversion', {...}).
  */
@@ -340,9 +340,8 @@ export const adsEnhancedConversions: Flow.StepExample = {
       tax: 73.76,
       shipping: 5.22,
       total: 467.22,
-      customerEmail: 'buyer@example.com',
-      customerPhone: '+1234567890',
     },
+    user: { email: 'buyer@example.com', phone: '+1234567890' },
   }),
   mapping: {
     name: 'PURCHASE_EC2',

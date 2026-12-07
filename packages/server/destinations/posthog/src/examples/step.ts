@@ -83,21 +83,18 @@ export const identifyWithSetAndSetOnce: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000102000,
-    data: {
-      user_id: 'new-user-123',
-      email: 'user@acme.com',
-      plan: 'premium',
-    },
+    data: { plan: 'premium' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
           $set: {
             map: {
-              email: 'data.email',
+              email: 'user.email',
               plan: 'data.plan',
             },
           },

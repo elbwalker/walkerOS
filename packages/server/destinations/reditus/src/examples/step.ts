@@ -1,6 +1,6 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import type { Rule } from '../types';
-import { createEvent, getEvent } from '@walkeros/core';
+import { getEvent } from '@walkeros/core';
 
 /**
  * Reditus step examples.
@@ -42,16 +42,16 @@ export const signUp: StepExample = {
   title: 'Referred sign-up',
   description:
     'A sign-up of a visitor who came through a partner link is sent as a conversion with the affiliate slug from the link, the gr_id from the Reditus cookie and your own customer id instead of the email.',
-  in: createEvent({
-    name: 'user register',
+  in: getEvent('user signup', {
     id: 'ev-1700000900',
     timestamp: 1700000900000,
-    data: { id: 'cus_42', affiliate: 'john', gr_id: 'gr_7f3a' },
+    data: { affiliate: 'john', gr_id: 'gr_7f3a' },
+    user: { id: 'cus_42' },
   }),
   mapping: {
     data: {
       map: {
-        uid: 'data.id',
+        uid: 'user.id',
         affiliate_slug: 'data.affiliate',
         gr_id: 'data.gr_id',
       },
@@ -74,15 +74,15 @@ export const signUp: StepExample = {
 export const affiliateSlug: StepExample = {
   title: 'Conversion by affiliate slug',
   description:
-    'A demo request with the affiliate slug kept from the landing URL is sent as a conversion.',
-  in: createEvent({
-    name: 'form submit',
+    'A demo lead submit with the affiliate slug kept from the landing URL is sent as a conversion.',
+  in: getEvent('lead submit', {
     id: 'ev-1700000901',
     timestamp: 1700000901000,
-    data: { type: 'demo', email: 'jane@example.com', ref: 'partner-x' },
+    data: { type: 'demo', ref: 'partner-x' },
+    user: { email: 'jane@example.com' },
   }),
   mapping: {
-    data: { map: { email: 'data.email', affiliate_slug: 'data.ref' } },
+    data: { map: { email: 'user.email', affiliate_slug: 'data.ref' } },
   },
   out: [
     [
@@ -100,29 +100,31 @@ export const affiliateSlug: StepExample = {
 export const payment: StepExample = {
   title: 'Payment',
   description:
-    "A first subscription payment of a referred customer is sent as a Reditus payment: the amount in cents as the event carries it, keyed by the payment processor's payment id.",
-  in: createEvent({
-    name: 'subscription start',
+    "A first subscription payment of a referred customer is sent as a Reditus payment: the value converted to cents in the mapping, keyed by the payment processor's payment id.",
+  in: getEvent('subscription start', {
     id: 'ev-1700000902',
     timestamp: 1700000902000,
     data: {
-      customer: 'cus_42',
-      subscription: 'sub_9',
+      id: 'sub_9',
       payment: 'pay_7c1d',
-      amount: 9900,
+      value: 99,
       currency: 'EUR',
       interval: 'year',
     },
+    user: { id: 'cus_42' },
   }),
   mapping: {
     settings: { type: 'payment' },
     data: {
       map: {
-        uid: 'data.customer',
+        uid: 'user.id',
         idempotency_key: 'data.payment',
-        amount: 'data.amount',
+        amount: {
+          fn: (event: unknown) =>
+            Math.round(Number((event as WalkerOS.Event).data.value) * 100),
+        },
         currency: 'data.currency',
-        subscription_id: 'data.subscription',
+        subscription_id: 'data.id',
         interval: 'data.interval',
         interval_count: { value: 1 },
       },
@@ -262,7 +264,7 @@ export const signUpWithoutCustomer = unsendable(
 
 export const signUpWithoutSlug = unsendable(
   signUp,
-  { ...signUp.in, data: { id: 'cus_42', gr_id: 'gr_7f3a' } },
+  { ...signUp.in, data: { gr_id: 'gr_7f3a' } },
   'Conversion without a slug',
   "Reditus needs the partner's affiliate_slug or advocate_slug for a conversion: a sign-up with only the gr_id cookie fails with missing-input, and nothing is sent.",
 );
@@ -270,8 +272,8 @@ export const signUpWithoutSlug = unsendable(
 export const demoWithoutCustomer = unsendable(
   affiliateSlug,
   bare(affiliateSlug.in),
-  'Demo request without uid or email',
-  'A demo request whose rule resolves neither a uid nor an email fails with missing-input, and nothing is sent.',
+  'Demo lead without uid or email',
+  'A demo lead whose rule resolves neither a uid nor an email fails with missing-input, and nothing is sent.',
 );
 
 export const paymentWithoutCustomer = unsendable(
@@ -285,32 +287,40 @@ export const paymentWithoutKey = unsendable(
   payment,
   {
     ...payment.in,
-    data: { customer: 'cus_42', amount: 9900, currency: 'EUR' },
+    data: { id: 'sub_9', value: 99, currency: 'EUR' },
   },
   'Payment without idempotency_key',
   "Reditus needs an idempotency_key for every payment, to never credit it twice and to match a refund later: a payment without one fails with missing-input. Map your payment processor's payment id.",
 );
 
-export const paymentAmountInUnits = unsendable(
-  payment,
-  {
-    ...payment.in,
+export const paymentAmountInUnits: StepExample = {
+  ...unsendable(
+    payment,
+    {
+      ...payment.in,
+      data: { id: 'sub_9', payment: 'pay_7c1d', value: 99.9, currency: 'EUR' },
+    },
+    'Payment amount not in minor units',
+    'Reditus takes the amount as an integer in minor units (cents): a rule that maps a value such as 99.9 as it is fails with missing-input instead of being rounded or converted.',
+  ),
+  mapping: {
+    settings: { type: 'payment' },
     data: {
-      customer: 'cus_42',
-      payment: 'pay_7c1d',
-      amount: 99.9,
-      currency: 'EUR',
+      map: {
+        uid: 'user.id',
+        idempotency_key: 'data.payment',
+        amount: 'data.value',
+        currency: 'data.currency',
+      },
     },
   },
-  'Payment amount not in minor units',
-  'Reditus takes the amount as an integer in minor units (cents): an amount such as 99.9 fails with missing-input instead of being rounded or converted.',
-);
+};
 
 export const paymentWithoutCurrency = unsendable(
   payment,
   {
     ...payment.in,
-    data: { customer: 'cus_42', payment: 'pay_7c1d', amount: 9900 },
+    data: { id: 'sub_9', payment: 'pay_7c1d', value: 99 },
   },
   'Payment without currency',
   'Reditus needs the currency of a payment and has no default: a payment without one fails with missing-input, and nothing is sent.',

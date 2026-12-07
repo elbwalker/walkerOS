@@ -272,7 +272,7 @@ export const userLoginLead: Flow.StepExample = {
     name: 'user login',
     timestamp: 1700000107000,
     id: 'ev-1700000107',
-    data: {
+    user: {
       id: 'usr_123',
       email: 'jane@example.com',
     },
@@ -282,8 +282,8 @@ export const userLoginLead: Flow.StepExample = {
     settings: {
       identify: {
         map: {
-          em: 'data.email',
-          external_id: 'data.id',
+          em: 'user.email',
+          external_id: 'user.id',
         },
       },
     },
@@ -314,12 +314,12 @@ export const userLoginLead: Flow.StepExample = {
 export const identifyOnlySilent: Flow.StepExample = {
   title: 'Identify only',
   description:
-    'A user update fires pintrk set for enhanced matching without a track call via mapping silent.',
+    'A user identify fires pintrk set for enhanced matching without a track call via mapping silent.',
   in: createEvent({
-    name: 'user update',
+    name: 'user identify',
     timestamp: 1700000108000,
     id: 'ev-1700000108',
-    data: {
+    user: {
       id: 'usr_456',
       email: 'new@example.com',
     },
@@ -329,8 +329,8 @@ export const identifyOnlySilent: Flow.StepExample = {
     settings: {
       identify: {
         map: {
-          em: 'data.email',
-          external_id: 'data.id',
+          em: 'user.email',
+          external_id: 'user.id',
         },
       },
     },
@@ -374,7 +374,7 @@ export const silentRule: Flow.StepExample = {
 };
 
 /**
- * The silent identify rule of identifyOnlySilent on an update without data:
+ * The silent identify rule of identifyOnlySilent on an identify without a user:
  * no identity resolves and the rule suppresses the track, so nothing is
  * sent. A declared skip: an unmet mapping, not a failure.
  */
@@ -382,7 +382,7 @@ export const identifyOnlySilentWithoutData: Flow.StepExample = {
   public: false,
   description:
     'A silent rule whose identify mapping finds no email or id sends nothing: an unmet mapping, not a failure, so the push returns normally.',
-  in: { name: 'user update', entity: 'user', action: 'update' },
+  in: { name: 'user identify', entity: 'user', action: 'identify' },
   mapping: identifyOnlySilent.mapping,
   out: [],
 };

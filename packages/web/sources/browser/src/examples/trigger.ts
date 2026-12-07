@@ -49,7 +49,7 @@ interface BrowserInput {
  *
  * @example
  * // Impression trigger, handleTrigger reads data-elbaction directly
- * await trigger('impression', '[data-elb="promo"]')('<div data-elb="promo" data-elbaction="impression:view">Ad</div>');
+ * await trigger('impression', '[data-elb="promotion"]')('<div data-elb="promotion" data-elb-promotion="id:spring" data-elbaction="impression:visible">Ad</div>');
  *
  * @example
  * // Route change, for a source with `history: true`: lands on `url`, then

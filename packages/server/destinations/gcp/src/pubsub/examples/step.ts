@@ -31,7 +31,7 @@ const orderEvent = getEvent('order complete', {
 
 const pageEvent = getEvent('page view', {
   timestamp: 1700001101000,
-  data: { title: 'Documentation', url: 'https://example.com/docs' },
+  data: { id: '/docs', title: 'Documentation' },
   source: {
     type: 'express',
     platform: 'server',

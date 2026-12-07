@@ -2,7 +2,7 @@ import { deriveSpanId } from '@walkeros/core';
 import { mapHitToEvents } from '../map';
 import { parseRequest } from '../parse';
 import { defaultMapping } from '../defaults';
-import type { GA4Hit, GA4Mapping } from '../types';
+import type { GA4Hit, GA4Item, GA4Mapping } from '../types';
 
 describe('mapHitToEvents — page_view', () => {
   it('maps a page_view GET hit', () => {
@@ -29,8 +29,49 @@ describe('mapHitToEvents — page_view', () => {
       name: 'page view',
       entity: 'page',
       action: 'view',
-      data: { id: 'https://shop.example/cart', title: 'Cart' },
     });
+    // No search or hash in dl: neither key is set.
+    expect(out[0].data).toEqual({
+      id: '/cart',
+      domain: 'shop.example',
+      title: 'Cart',
+    });
+  });
+
+  it('splits dl into the path as id, domain, search and hash', () => {
+    const [event] = mapHitToEvents(
+      parseRequest({
+        url:
+          'https://www.google-analytics.com/g/collect?v=2&tid=G-X&en=page_view' +
+          '&dl=' +
+          encodeURIComponent('https://www.example.com/docs/?foo=bar#hash'),
+      }),
+      defaultMapping,
+    );
+    expect(event.data).toEqual({
+      id: '/docs/',
+      domain: 'www.example.com',
+      search: '?foo=bar',
+      hash: '#hash',
+    });
+  });
+
+  it('gives no URL parts for a dl that is no absolute URL', () => {
+    const [event] = mapHitToEvents(
+      {
+        hit: { tid: 'G-X', dl: '/p/1?x', dt: 'P' },
+        events: [
+          {
+            en: 'page_view',
+            params: { ep: {}, epn: {}, up: {}, upn: {} },
+            items: [],
+          },
+        ],
+      },
+      defaultMapping,
+    );
+    expect(event.data).toEqual({ title: 'P' });
+    expect(event.source?.url).toBe('/p/1?x');
   });
 });
 
@@ -207,7 +248,7 @@ describe('mapHitToEvents — items → nested', () => {
     ]);
   });
 
-  it('maps the full set of GA4Item fields (camelCase → snake_case) and custom keys', () => {
+  it('maps the full set of GA4Item fields to camelCase keys and custom keys', () => {
     const hit: GA4Hit = {
       hit: { tid: 'G-X', dl: 'https://x' },
       events: [
@@ -256,24 +297,21 @@ describe('mapHitToEvents — items → nested', () => {
           name: 'Blue Hat',
           brand: 'Acme',
           category: 'Accessories',
-          category2: 'Hats',
-          category3: 'Casual',
-          category4: 'Summer',
-          category5: 'New',
+          categories: ['Accessories', 'Hats', 'Casual', 'Summer', 'New'],
           variant: 'blue',
           price: 19.95,
           quantity: 1,
           coupon: 'SUMMER',
           discount: 5,
-          list_name: 'related items',
-          list_id: 'list_42',
-          list_position: 3,
-          location_id: 'L1',
+          list: 'related items',
+          listId: 'list_42',
+          position: 4,
+          locationId: 'L1',
           affiliation: 'Online Store',
-          creative_name: 'banner_top',
-          creative_slot: 'top',
-          promotion_id: 'PROMO',
-          promotion_name: 'Summer Sale',
+          creativeName: 'banner_top',
+          creativeSlot: 'top',
+          promotionId: 'PROMO',
+          promotionName: 'Summer Sale',
           color: 'blue',
           size: 'M',
         },
@@ -281,6 +319,51 @@ describe('mapHitToEvents — items → nested', () => {
         context: {},
       },
     ]);
+  });
+
+  it('turns the 0-based GA4 index into a 1-based position', () => {
+    const [event] = mapHitToEvents(
+      {
+        hit: { tid: 'G-X' },
+        events: [
+          {
+            en: 'view_item_list',
+            params: { ep: {}, epn: {}, up: {}, upn: {} },
+            items: [{ id: 'SKU1', listPosition: 0, custom: {} }],
+          },
+        ],
+      },
+      defaultMapping,
+    );
+    expect(event.nested?.[0]?.data).toEqual({ id: 'SKU1', position: 1 });
+  });
+
+  it('collects category and category3 into categories, skipping the gap', () => {
+    const [event] = mapHitToEvents(
+      {
+        hit: { tid: 'G-X' },
+        events: [
+          {
+            en: 'view_item_list',
+            params: { ep: {}, epn: {}, up: {}, upn: {} },
+            items: [
+              {
+                id: 'SKU1',
+                category: 'Women',
+                category3: 'Sneakers',
+                custom: {},
+              },
+            ],
+          },
+        ],
+      },
+      defaultMapping,
+    );
+    expect(event.nested?.[0]?.data).toEqual({
+      id: 'SKU1',
+      category: 'Women',
+      categories: ['Women', 'Sneakers'],
+    });
   });
 
   it('omits nested when items is empty', () => {
@@ -408,58 +491,42 @@ describe('mapHitToEvents — ecommerce family', () => {
     events: [{ en, params, items }],
   });
 
-  it('view_item → product view', () => {
-    const out = mapHitToEvents(
-      baseHit('view_item', {
-        ep: { currency: 'EUR' },
-        epn: { value: 39.9 },
-        up: {},
-        upn: {},
-      }),
-      defaultMapping,
-    );
-    expect(out[0]).toMatchObject({
-      name: 'product view',
-      entity: 'product',
-      action: 'view',
-      data: { currency: 'EUR', value: 39.9 },
-    });
-  });
+  const item: GA4Item = {
+    id: 'SKU1',
+    name: 'Red Shirt',
+    brand: 'Acme',
+    category: 'Apparel',
+    variant: 'red',
+    price: 19.95,
+    quantity: 2,
+    custom: {},
+  };
+  const product = {
+    id: 'SKU1',
+    name: 'Red Shirt',
+    price: 19.95,
+    quantity: 2,
+    category: 'Apparel',
+    brand: 'Acme',
+    variant: 'red',
+  };
 
-  it('add_to_cart → product add', () => {
-    const out = mapHitToEvents(
-      baseHit('add_to_cart', {
-        ep: { currency: 'EUR' },
-        epn: { value: 19.95 },
-        up: {},
-        upn: {},
-      }),
+  it.each([
+    ['view_item', 'product view'],
+    ['add_to_cart', 'product add'],
+    ['remove_from_cart', 'product remove'],
+    ['add_to_wishlist', 'wishlist add'],
+  ])('%s → %s with the product keys of the first item', (en, name) => {
+    const [event] = mapHitToEvents(
+      baseHit(
+        en,
+        { ep: { currency: 'EUR' }, epn: { value: 39.9 }, up: {}, upn: {} },
+        [item, { id: 'SKU2', price: 5, custom: {} }],
+      ),
       defaultMapping,
     );
-    expect(out[0]).toMatchObject({
-      name: 'product add',
-      entity: 'product',
-      action: 'add',
-      data: { currency: 'EUR', value: 19.95 },
-    });
-  });
-
-  it('remove_from_cart → product remove', () => {
-    const out = mapHitToEvents(
-      baseHit('remove_from_cart', {
-        ep: { currency: 'EUR' },
-        epn: { value: 9.5 },
-        up: {},
-        upn: {},
-      }),
-      defaultMapping,
-    );
-    expect(out[0]).toMatchObject({
-      name: 'product remove',
-      entity: 'product',
-      action: 'remove',
-      data: { currency: 'EUR', value: 9.5 },
-    });
+    expect(event.name).toBe(name);
+    expect(event.data).toEqual({ ...product, currency: 'EUR', value: 39.9 });
   });
 
   it('view_cart → cart view', () => {
@@ -480,7 +547,7 @@ describe('mapHitToEvents — ecommerce family', () => {
     });
   });
 
-  it('begin_checkout → order start', () => {
+  it('begin_checkout → checkout start', () => {
     const out = mapHitToEvents(
       baseHit('begin_checkout', {
         ep: { currency: 'EUR', coupon: 'SUMMER10' },
@@ -491,14 +558,18 @@ describe('mapHitToEvents — ecommerce family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'order start',
-      entity: 'order',
+      name: 'checkout start',
+      entity: 'checkout',
       action: 'start',
-      data: { currency: 'EUR', value: 199.0, coupon: 'SUMMER10' },
+    });
+    expect(out[0].data).toEqual({
+      currency: 'EUR',
+      value: 199.0,
+      coupon: 'SUMMER10',
     });
   });
 
-  it('add_shipping_info → order shipping', () => {
+  it('add_shipping_info → checkout shipping with shippingMethod', () => {
     const out = mapHitToEvents(
       baseHit('add_shipping_info', {
         ep: { currency: 'EUR', shipping_tier: 'Ground' },
@@ -509,14 +580,18 @@ describe('mapHitToEvents — ecommerce family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'order shipping',
-      entity: 'order',
+      name: 'checkout shipping',
+      entity: 'checkout',
       action: 'shipping',
-      data: { currency: 'EUR', value: 199.0, tier: 'Ground' },
+    });
+    expect(out[0].data).toEqual({
+      currency: 'EUR',
+      value: 199.0,
+      shippingMethod: 'Ground',
     });
   });
 
-  it('add_payment_info → order payment', () => {
+  it('add_payment_info → checkout payment with paymentMethod', () => {
     const out = mapHitToEvents(
       baseHit('add_payment_info', {
         ep: { currency: 'EUR', payment_type: 'Card' },
@@ -527,10 +602,14 @@ describe('mapHitToEvents — ecommerce family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'order payment',
-      entity: 'order',
+      name: 'checkout payment',
+      entity: 'checkout',
       action: 'payment',
-      data: { currency: 'EUR', value: 199.0, type: 'Card' },
+    });
+    expect(out[0].data).toEqual({
+      currency: 'EUR',
+      value: 199.0,
+      paymentMethod: 'Card',
     });
   });
 
@@ -551,23 +630,51 @@ describe('mapHitToEvents — ecommerce family', () => {
       data: { id: 'T-9001', currency: 'EUR', value: 129.9 },
     });
   });
+});
 
-  it('add_to_wishlist → wishlist add', () => {
-    const out = mapHitToEvents(
-      baseHit('add_to_wishlist', {
-        ep: { currency: 'EUR' },
-        epn: { value: 29.95 },
-        up: {},
-        upn: {},
-      }),
-      defaultMapping,
+describe('mapHitToEvents - currency', () => {
+  const COLLECT =
+    'https://www.google-analytics.com/g/collect?v=2&tid=G-X&_p=p1&_s=1';
+  const decode = (url: string, body?: string) =>
+    mapHitToEvents(parseRequest({ url, body }), defaultMapping);
+
+  // Every default rule that carries a value: gtag.js sends their currency as cu.
+  it.each([
+    'purchase',
+    'view_item',
+    'add_to_cart',
+    'remove_from_cart',
+    'view_cart',
+    'begin_checkout',
+    'add_shipping_info',
+    'add_payment_info',
+    'refund',
+    'add_to_wishlist',
+    'generate_lead',
+  ])('%s reads currency from cu when ep.currency is absent', (en) => {
+    const [event] = decode(`${COLLECT}&en=${en}&cu=EUR&epn.value=10`);
+    expect(event.data).toMatchObject({ currency: 'EUR', value: 10 });
+  });
+
+  it('a body line cu wins over the cu in the query', () => {
+    const [first, second] = decode(
+      `${COLLECT}&cu=EUR`,
+      'en=add_to_cart&epn.value=1\nen=add_to_cart&cu=USD&epn.value=2',
     );
-    expect(out[0]).toMatchObject({
-      name: 'wishlist add',
-      entity: 'wishlist',
-      action: 'add',
-      data: { currency: 'EUR', value: 29.95 },
-    });
+    expect(first.data).toMatchObject({ currency: 'EUR' });
+    expect(second.data).toMatchObject({ currency: 'USD' });
+  });
+
+  it('ep.currency wins over cu', () => {
+    const [event] = decode(
+      `${COLLECT}&en=purchase&cu=EUR&ep.currency=USD&epn.value=10`,
+    );
+    expect(event.data).toMatchObject({ currency: 'USD' });
+  });
+
+  it('a hit without cu or ep.currency carries no currency', () => {
+    const [event] = decode(`${COLLECT}&en=purchase&epn.value=10`);
+    expect(event.data).toEqual({ value: 10 });
   });
 });
 
@@ -603,7 +710,7 @@ describe('mapHitToEvents — list / promotion family', () => {
     });
   });
 
-  it('select_item → product click', () => {
+  it('select_item → product click with the first item and the list name', () => {
     const hit: GA4Hit = {
       hit: { tid: 'G-X', dl: 'https://x' },
       events: [
@@ -615,7 +722,7 @@ describe('mapHitToEvents — list / promotion family', () => {
             up: {},
             upn: {},
           },
-          items: [],
+          items: [{ id: 'SKU1', name: 'Red Shirt', price: 29.95, custom: {} }],
         },
       ],
     };
@@ -624,11 +731,33 @@ describe('mapHitToEvents — list / promotion family', () => {
       name: 'product click',
       entity: 'product',
       action: 'click',
-      data: { list_id: 'L-42', list_name: 'Featured' },
+    });
+    expect(out[0].data).toEqual({
+      id: 'SKU1',
+      name: 'Red Shirt',
+      price: 29.95,
+      list: 'Featured',
     });
   });
 
-  it('view_promotion → promotion view (reads from firstItem)', () => {
+  it('select_item reads the list from the item when the event has none', () => {
+    const [event] = mapHitToEvents(
+      {
+        hit: { tid: 'G-X' },
+        events: [
+          {
+            en: 'select_item',
+            params: { ep: {}, epn: {}, up: {}, upn: {} },
+            items: [{ id: 'SKU1', listName: 'Related', custom: {} }],
+          },
+        ],
+      },
+      defaultMapping,
+    );
+    expect(event.data).toEqual({ id: 'SKU1', list: 'Related' });
+  });
+
+  it('view_promotion → promotion visible (reads from firstItem)', () => {
     const hit: GA4Hit = {
       hit: { tid: 'G-X', dl: 'https://x' },
       events: [
@@ -650,9 +779,9 @@ describe('mapHitToEvents — list / promotion family', () => {
     };
     const out = mapHitToEvents(hit, defaultMapping);
     expect(out[0]).toMatchObject({
-      name: 'promotion view',
+      name: 'promotion visible',
       entity: 'promotion',
-      action: 'view',
+      action: 'visible',
       data: {
         id: 'P-100',
         name: 'Summer Sale',
@@ -696,7 +825,7 @@ describe('mapHitToEvents — list / promotion family', () => {
     });
   });
 
-  it('select_content → content select', () => {
+  it('select_content → content click', () => {
     const hit: GA4Hit = {
       hit: { tid: 'G-X', dl: 'https://x' },
       events: [
@@ -714,9 +843,9 @@ describe('mapHitToEvents — list / promotion family', () => {
     };
     const out = mapHitToEvents(hit, defaultMapping);
     expect(out[0]).toMatchObject({
-      name: 'content select',
+      name: 'content click',
       entity: 'content',
-      action: 'select',
+      action: 'click',
       data: { type: 'article', id: 'A-7' },
     });
   });
@@ -731,7 +860,7 @@ describe('mapHitToEvents — engagement family', () => {
     events: [{ en, params, items: [] }],
   });
 
-  it('scroll → page scroll', () => {
+  it('scroll → page read', () => {
     const out = mapHitToEvents(
       baseHit('scroll', {
         ep: {},
@@ -742,9 +871,9 @@ describe('mapHitToEvents — engagement family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'page scroll',
+      name: 'page read',
       entity: 'page',
-      action: 'scroll',
+      action: 'read',
       data: { percent: 90 },
     });
   });
@@ -804,7 +933,11 @@ describe('mapHitToEvents — engagement family', () => {
   it('video_start → video start', () => {
     const out = mapHitToEvents(
       baseHit('video_start', {
-        ep: { video_title: 'Intro' },
+        ep: {
+          video_title: 'Intro',
+          video_url: 'https://www.youtube.com/watch?v=abc123',
+          video_provider: 'youtube',
+        },
         epn: {
           video_duration: 120,
           video_current_time: 0,
@@ -819,14 +952,26 @@ describe('mapHitToEvents — engagement family', () => {
       name: 'video start',
       entity: 'video',
       action: 'start',
-      data: { title: 'Intro', duration: 120, current: 0, percent: 0 },
+      data: {
+        title: 'Intro',
+        url: 'https://www.youtube.com/watch?v=abc123',
+        provider: 'youtube',
+        duration: 120,
+        position: 0,
+        percent: 0,
+      },
     });
+    expect(out[0].data).not.toHaveProperty('current');
   });
 
   it('video_progress → video progress', () => {
     const out = mapHitToEvents(
       baseHit('video_progress', {
-        ep: { video_title: 'Intro' },
+        ep: {
+          video_title: 'Intro',
+          video_url: 'https://www.youtube.com/watch?v=abc123',
+          video_provider: 'youtube',
+        },
         epn: {
           video_duration: 120,
           video_current_time: 60,
@@ -841,14 +986,25 @@ describe('mapHitToEvents — engagement family', () => {
       name: 'video progress',
       entity: 'video',
       action: 'progress',
-      data: { title: 'Intro', duration: 120, current: 60, percent: 50 },
+      data: {
+        title: 'Intro',
+        url: 'https://www.youtube.com/watch?v=abc123',
+        provider: 'youtube',
+        duration: 120,
+        position: 60,
+        percent: 50,
+      },
     });
   });
 
   it('video_complete → video complete', () => {
     const out = mapHitToEvents(
       baseHit('video_complete', {
-        ep: { video_title: 'Intro' },
+        ep: {
+          video_title: 'Intro',
+          video_url: 'https://www.youtube.com/watch?v=abc123',
+          video_provider: 'youtube',
+        },
         epn: {
           video_duration: 120,
           video_current_time: 120,
@@ -863,7 +1019,14 @@ describe('mapHitToEvents — engagement family', () => {
       name: 'video complete',
       entity: 'video',
       action: 'complete',
-      data: { title: 'Intro', duration: 120, current: 120, percent: 100 },
+      data: {
+        title: 'Intro',
+        url: 'https://www.youtube.com/watch?v=abc123',
+        provider: 'youtube',
+        duration: 120,
+        position: 120,
+        percent: 100,
+      },
     });
   });
 
@@ -937,7 +1100,7 @@ describe('mapHitToEvents — engagement family', () => {
     });
   });
 
-  it('login → session login', () => {
+  it('login → user login', () => {
     const out = mapHitToEvents(
       baseHit('login', {
         ep: { method: 'google' },
@@ -948,14 +1111,14 @@ describe('mapHitToEvents — engagement family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'session login',
-      entity: 'session',
+      name: 'user login',
+      entity: 'user',
       action: 'login',
       data: { method: 'google' },
     });
   });
 
-  it('sign_up → session signup', () => {
+  it('sign_up → user signup', () => {
     const out = mapHitToEvents(
       baseHit('sign_up', {
         ep: { method: 'email' },
@@ -966,17 +1129,17 @@ describe('mapHitToEvents — engagement family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'session signup',
-      entity: 'session',
+      name: 'user signup',
+      entity: 'user',
       action: 'signup',
       data: { method: 'email' },
     });
   });
 
-  it('generate_lead → lead generate', () => {
+  it('generate_lead → lead submit with source', () => {
     const out = mapHitToEvents(
       baseHit('generate_lead', {
-        ep: { currency: 'EUR' },
+        ep: { currency: 'EUR', lead_source: 'Trade show' },
         epn: { value: 50 },
         up: {},
         upn: {},
@@ -984,10 +1147,14 @@ describe('mapHitToEvents — engagement family', () => {
       defaultMapping,
     );
     expect(out[0]).toMatchObject({
-      name: 'lead generate',
+      name: 'lead submit',
       entity: 'lead',
-      action: 'generate',
-      data: { currency: 'EUR', value: 50 },
+      action: 'submit',
+    });
+    expect(out[0].data).toEqual({
+      currency: 'EUR',
+      value: 50,
+      source: 'Trade show',
     });
   });
 

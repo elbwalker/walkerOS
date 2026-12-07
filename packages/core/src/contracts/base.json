@@ -128,6 +128,16 @@
               "description": "The email address of the user, unhashed.",
               "examples": ["user@example.com"]
             },
+            "firstName": {
+              "type": "string",
+              "description": "The first name of the user.",
+              "examples": ["Ada"]
+            },
+            "lastName": {
+              "type": "string",
+              "description": "The last name of the user.",
+              "examples": ["Lovelace"]
+            },
             "country": {
               "type": "string",
               "description": "The country, as a two-letter code.",
@@ -202,7 +212,7 @@
         },
         "consent": {
           "type": "object",
-          "description": "The consent groups the visitor has granted, each set to true.",
+          "description": "The consent groups of the visitor: true is granted, false denied; a destination receives the granted groups only.",
           "additionalProperties": {
             "type": "boolean"
           },
@@ -288,7 +298,8 @@
                 "title": "walkerOS documentation",
                 "referrer": "https://www.walkeros.io/",
                 "domain": "www.example.com",
-                "search": "?foo=bar"
+                "search": "?foo=bar",
+                "hash": "#hash"
               },
               "globals": {
                 "pagegroup": "docs"
@@ -409,7 +420,13 @@
                 },
                 "clickId": {
                   "type": "string",
-                  "description": "For an ad click, the name of the URL parameter that carried the click id."
+                  "description": "For an ad click, the name of the highest-priority click-id parameter; its value rides under the parameter's own key.",
+                  "examples": ["gclid"]
+                },
+                "platform": {
+                  "type": "string",
+                  "description": "For an ad click, the ad network of the click id.",
+                  "examples": ["google"]
                 }
               }
             }

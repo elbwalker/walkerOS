@@ -77,7 +77,7 @@
               }
             }
           },
-          "impression": {
+          "visible": {
             "properties": {
               "data": {
                 "type": "object",
@@ -642,19 +642,19 @@
             },
             "productImpression": {
               "title": "Product impression",
-              "description": "A product tile scrolled into view fires a product impression with the list and position from its data-elb attributes.",
+              "description": "A product tile scrolled into view fires a product visible event with the list and position from its data-elb attributes.",
               "trigger": {
                 "type": "impression",
                 "options": "div"
               },
-              "in": "<div data-elb=\"product\" data-elb-product=\"id:SKU-1;name:Trail Runner;price:129.9;list:Running;position:1\" data-elbaction=\"impression:impression\"></div>",
+              "in": "<div data-elb=\"product\" data-elb-product=\"id:SKU-1;name:Trail Runner;price:129.9;list:Running;position:1\" data-elbaction=\"impression:visible\"></div>",
               "out": [
                 [
                   "elb",
                   {
-                    "name": "product impression",
+                    "name": "product visible",
                     "entity": "product",
-                    "action": "impression",
+                    "action": "visible",
                     "data": {
                       "id": "SKU-1",
                       "name": "Trail Runner",
@@ -1616,7 +1616,7 @@
             },
             "mapping": {
               "product": {
-                "impression": {
+                "visible": {
                   "batch": {
                     "wait": 5000,
                     "size": 50
@@ -3897,9 +3897,9 @@
               "title": "Impressions stay out of vendors",
               "description": "An impression is stopped before Meta, Piwik PRO and Data Manager; Pub/Sub has no eventFilter and keeps it.",
               "in": {
-                "name": "product impression",
+                "name": "product visible",
                 "entity": "product",
-                "action": "impression",
+                "action": "visible",
                 "data": {
                   "id": "SKU-1",
                   "name": "Trail Runner",

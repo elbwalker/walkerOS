@@ -71,16 +71,13 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000103000,
-    data: {
-      email: 'user@example.com',
-      plan: 'premium',
-      company: 'Acme',
-    },
+    data: { plan: 'premium', company: 'Acme' },
+    user: { email: 'user@example.com' },
   }),
   mapping: {
     silent: true,
     settings: {
-      identify: 'data.email',
+      identify: 'user.email',
       userProperties: {
         map: {
           plan: 'data.plan',
@@ -157,7 +154,7 @@ export const globalEventProperties: Flow.StepExample<Partial<Settings>> = {
     'A page view sets persistent Heap event properties so all subsequent events include the page category.',
   in: getEvent('page view', {
     timestamp: 1700000106000,
-    data: { category: 'docs' },
+    data: { id: '/docs/', category: 'docs' },
   }),
   mapping: {
     silent: true,

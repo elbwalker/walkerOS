@@ -39,7 +39,7 @@ export const purchase: Flow.StepExample = {
   in: getEvent('order complete', {
     id: 'ev-1700000900',
     timestamp: 1700000900000,
-    data: { id: 'ORD-300', total: 249.99, currency: 'eur' },
+    data: { id: 'ORD-300', value: 249.99, currency: 'eur' },
     user: { email: 'Jane@Example.com' },
     globals: { grclid: 'grc_7f3a' },
     source: {
@@ -54,7 +54,7 @@ export const purchase: Flow.StepExample = {
       map: {
         email: 'user.email',
         grclid: 'globals.grclid',
-        value: 'data.total',
+        value: 'data.value',
         currency: 'data.currency',
         order_id: 'data.id',
         event_id: 'data.id',
@@ -90,19 +90,19 @@ export const purchase: Flow.StepExample = {
 export const lead: Flow.StepExample = {
   title: 'Lead',
   description:
-    'A demo request is sent to Gravity as a Lead with the hashed phone and every Gravity click parameter stored on the landing page.',
-  in: createEvent({
-    name: 'demo request',
+    'A demo lead submit is sent to Gravity as a Lead with the hashed phone and every Gravity click parameter stored on the landing page.',
+  in: getEvent('lead submit', {
     id: 'ev-1700000901',
     timestamp: 1700000901000,
-    data: { phone: '+49 151 23456789' },
+    data: { type: 'demo' },
+    user: { phone: '+49 151 23456789' },
     globals: { grclid: 'grc_1', grcpid: 'cmp_2', gradid: 'ad_3' },
   }),
   mapping: {
     name: 'Lead',
     data: {
       map: {
-        phone: 'data.phone',
+        phone: 'user.phone',
         grclid: 'globals.grclid',
         grcpid: 'globals.grcpid',
         gradid: 'globals.gradid',
@@ -139,14 +139,15 @@ export const custom: Flow.StepExample = {
   description:
     'Any mapped name that is not a Gravity standard event is sent as a custom event with that name.',
   in: createEvent({
-    name: 'demo booked',
+    name: 'meeting book',
     id: 'ev-1700000902',
     timestamp: 1700000902000,
-    data: { user: 'user-42' },
+    data: { id: 'mtg-7', start: '2026-12-10T10:00:00Z' },
+    user: { id: 'user-42' },
   }),
   mapping: {
     name: 'demo_booked',
-    data: { map: { external_id: 'data.user' } },
+    data: { map: { external_id: 'user.id' } },
   },
   out: [
     [
@@ -198,7 +199,7 @@ export const pixel: Flow.StepExample = {
     timestamp: 1700000903000,
     data: {
       id: 'ORD-301',
-      total: 99,
+      value: 99,
       currency: 'EUR',
       gravity: {
         user_data: CAPI_USER_DATA,
@@ -214,7 +215,7 @@ export const pixel: Flow.StepExample = {
         user_data: 'data.gravity.user_data',
         client_context: 'data.gravity.client_context',
         email: 'user.email',
-        value: 'data.total',
+        value: 'data.value',
         currency: 'data.currency',
         order_id: 'data.id',
       },
@@ -291,9 +292,9 @@ export const invalidValue: Flow.StepExample = {
   in: getEvent('order complete', {
     id: 'ev-1700000992',
     timestamp: 1700000992000,
-    data: { total: -5 },
+    data: { value: -5 },
   }),
-  mapping: { name: 'Purchase', data: { map: { value: 'data.total' } } },
+  mapping: { name: 'Purchase', data: { map: { value: 'data.value' } } },
   out: [],
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
@@ -307,11 +308,11 @@ export const invalidCurrency: Flow.StepExample = {
   in: getEvent('order complete', {
     id: 'ev-1700000993',
     timestamp: 1700000993000,
-    data: { total: 10, currency: 'euro' },
+    data: { value: 10, currency: 'euro' },
   }),
   mapping: {
     name: 'Purchase',
-    data: { map: { value: 'data.total', currency: 'data.currency' } },
+    data: { map: { value: 'data.value', currency: 'data.currency' } },
   },
   out: [],
   outcome: { status: 'failed', code: 'missing-input', retryable: false },

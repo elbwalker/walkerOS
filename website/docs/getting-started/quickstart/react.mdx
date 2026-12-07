@@ -210,18 +210,12 @@ Use the `elb` function for custom events:
 <CodeSnippet
   code={`import type { FormEvent } from 'react';
 
-function CheckoutForm({
-  value,
-  itemCount,
-}: {
-  value: number;
-  itemCount: number;
-}) {
+function CheckoutForm({ orderId, value }: { orderId: string; value: number }) {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     window.elb({
-      name: 'checkout complete',
-      data: { value, items: itemCount },
+      name: 'order complete',
+      data: { id: orderId, value, currency: 'EUR' },
     });
   };
 

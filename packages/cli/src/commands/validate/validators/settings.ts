@@ -1,7 +1,7 @@
 // walkerOS/packages/cli/src/commands/validate/validators/settings.ts
 
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
-import type { Flow } from '@walkeros/core';
+import type { Flow, Logger } from '@walkeros/core';
 import {
   createLogger,
   ENV_MARKER_PREFIX,
@@ -15,10 +15,7 @@ import {
   resolveExportName,
   type ComponentKind,
 } from '../../../core/resolve-export-name.js';
-import {
-  resolveStepPackage,
-  type ResolvedStepPackage,
-} from '../../../core/step-packages.js';
+import type { ResolvedStepPackage } from '../../../core/step-packages.js';
 import { readStepPackageInfo } from '../../../core/package-info.js';
 import type { EntrySection } from '../scope.js';
 import type {
@@ -36,7 +33,7 @@ const CLIENT_HEADER = 'walkeros-cli/' + __VERSION__;
 
 // Resolving a step's package logs only a warning (a bundle pin over a
 // disagreeing inline version); the version checked is in details.packages.
-const LOGGER = createLogger();
+export const LOGGER: Logger.Instance = createLogger();
 
 /** One step whose settings are checked against its package schema. */
 export interface SettingsTarget {
@@ -300,12 +297,14 @@ function cachedCompile(
  * settings schema, at the version the bundle would install. Findings are
  * returned for the caller to report as errors or warnings; a check that
  * cannot run is a skip; values known only at runtime are deferred.
+ * `resolve` is the step package resolver of `resolvedFlow`, one per flow.
  */
 export async function checkStepSettings(
   target: SettingsTarget,
   resolvedFlow: Flow,
   check: ValidateCheck,
   context: SettingsContext,
+  resolve: (kind: ComponentKind, id: string) => ResolvedStepPackage,
 ): Promise<SettingsOutcome> {
   const at = `flows.${target.flow}.${target.section}.${target.key}`;
   const outcome: SettingsOutcome = { findings: [], skipped: [], deferred: [] };
@@ -324,12 +323,7 @@ export async function checkStepSettings(
   // The package source the bundle would install for this step.
   let resolved: ResolvedStepPackage;
   try {
-    resolved = resolveStepPackage(
-      resolvedFlow,
-      SECTION_KIND[target.section],
-      target.key,
-      LOGGER,
-    );
+    resolved = resolve(SECTION_KIND[target.section], target.key);
   } catch (error) {
     outcome.skipped.push({
       path: at,

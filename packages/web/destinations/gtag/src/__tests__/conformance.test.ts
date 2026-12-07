@@ -93,8 +93,8 @@ describe('gtag conformance', () => {
         ads: {
           ...ADS.ads,
           enhancedConversions: {
-            email: 'data.customerEmail',
-            phone_number: 'data.customerPhone',
+            email: 'user.email',
+            phone_number: 'user.phone',
           },
         },
       },

@@ -225,6 +225,9 @@ const HIT_PARAM_KEYS = new Set([
   'dma_cps',
   'npa',
   'p',
+  // Currency is a page parameter: gtag.js puts it in the query when every
+  // event of the request shares it.
+  'cu',
 ]);
 
 export function parseRequest(req: GA4Request): GA4Hit {
@@ -297,6 +300,11 @@ function buildEvent(raw: Record<string, string>): GA4Event {
     }
     if (k === '_c') {
       params._c = v;
+      continue;
+    }
+    // A body line's own currency, when it differs from the query's.
+    if (k === 'cu') {
+      params.cu = v;
       continue;
     }
     // Unknown standalone keys: drop. Add to GA4EventParams type if a future

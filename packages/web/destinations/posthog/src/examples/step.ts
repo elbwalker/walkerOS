@@ -126,23 +126,18 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    data: {
-      user_id: 'new-user-123',
-      email: 'user@acme.com',
-      plan: 'premium',
-      company: 'Acme',
-      source: 'organic',
-    },
+    data: { plan: 'premium', company: 'Acme', source: 'organic' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
           $set: {
             map: {
-              email: 'data.email',
+              email: 'user.email',
               plan: 'data.plan',
               company: 'data.company',
             },
@@ -177,25 +172,23 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
 /**
  * Person-properties-only update - when the resolved identify object has
  * NO `distinctId` key, the destination calls setPersonProperties($set, $set_once)
- * instead of identify(). This is the "profile update" pattern: enrich
+ * instead of identify(). This is the person-properties pattern: enrich
  * user properties without changing identity.
  *
  * `silent` defaults to false here - we intentionally ALSO capture a
- * "profile update" event so it shows up in PostHog's event stream.
+ * "user identify" event so it shows up in PostHog's event stream.
  */
-export const profileUpdateSetPersonProperties: Flow.StepExample<
+export const userIdentifySetPersonProperties: Flow.StepExample<
   Partial<Settings>
 > = {
   title: 'Set person properties',
   description:
-    'A profile update calls setPersonProperties to enrich the PostHog profile without changing identity.',
+    'A user identify calls setPersonProperties to enrich the PostHog profile without changing identity.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000106000,
-    data: {
-      name: 'Jane Doe',
-      avatar_url: 'https://example.com/avatar.png',
-    },
+    data: { avatar_url: 'https://example.com/avatar.png' },
+    user: { id: 'us3r', name: 'Jane Doe' },
   }),
   mapping: {
     settings: {
@@ -203,7 +196,7 @@ export const profileUpdateSetPersonProperties: Flow.StepExample<
         map: {
           $set: {
             map: {
-              name: 'data.name',
+              name: 'user.name',
               avatar: 'data.avatar_url',
             },
           },
@@ -220,7 +213,7 @@ export const profileUpdateSetPersonProperties: Flow.StepExample<
       },
       undefined,
     ],
-    ['posthog.capture', 'profile update', {}],
+    ['posthog.capture', 'user identify', {}],
   ],
 };
 

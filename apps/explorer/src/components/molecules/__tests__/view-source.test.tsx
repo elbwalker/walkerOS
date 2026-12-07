@@ -33,16 +33,16 @@ import type { SourceBrowser } from '@walkeros/web-source-browser';
 import { ViewSource } from '../view-source';
 
 const promotion = (
-  <div data-elb="promotion" data-elbaction="visible:view">
+  <div data-elb="promotion" data-elbaction="visible:visible">
     <h2 data-elb-promotion="name:#innerText">Spring sale</h2>
   </div>
 );
 
-const formattedPromotion = `<div data-elb="promotion" data-elbaction="visible:view">
+const formattedPromotion = `<div data-elb="promotion" data-elbaction="visible:visible">
   <h2 data-elb-promotion="name:#innerText">Spring sale</h2>
 </div>`;
 
-const edit = `<div data-elb="promotion" data-elbaction="visible:view">
+const edit = `<div data-elb="promotion" data-elbaction="visible:visible">
   <h2 data-elb-promotion="name:#innerText">Summer sale</h2>
 </div>`;
 

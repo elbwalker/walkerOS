@@ -29,11 +29,12 @@ it.each(TEASER_PAGE_IDS.map((id) => [id]))(
       })),
     ).toEqual(
       expected.map((card) => ({
-        name: 'article open',
+        name: 'promotion click',
         data: {
+          id: card.id,
           position: card.position,
           category: card.category,
-          title: card.title,
+          name: card.title,
         },
         list: [card.list, 0],
         pagetype: card.pagetype,

@@ -212,17 +212,17 @@ export const customEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Custom event',
   description:
-    'A video play maps to trackEvent with the entity as category, the action, the video title as name and the seconds watched as value.',
-  in: otherEvent('video play', {
-    data: { title: 'walkerOS in 60 seconds', seconds: 30 },
+    'A video start maps to trackEvent with the entity as category, the action, the video title as name and the position in seconds as value.',
+  in: otherEvent('video start', {
+    data: { id: 'intro', title: 'walkerOS in 60 seconds', position: 30 },
   }),
   mapping: {
     name: 'trackEvent',
-    data: { set: ['entity', 'action', 'data.title', 'data.seconds'] },
+    data: { set: ['entity', 'action', 'data.title', 'data.position'] },
   },
   out: [
     call([
-      `?${COMMON}&e_c=video&e_a=play&e_n=walkerOS+in+60+seconds&e_v=30&${CONTEXT}`,
+      `?${COMMON}&e_c=video&e_a=start&e_n=walkerOS+in+60+seconds&e_v=30&${CONTEXT}`,
     ]),
   ],
 };
@@ -269,17 +269,19 @@ export const contentImpression: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Content impression',
   description:
-    'A visible teaser maps to trackContentImpression with the content name, piece and target.',
-  in: otherEvent('teaser visible', {
+    'A visible promotion maps to trackContentImpression with its name as content name, its creative as piece and its target.',
+  in: otherEvent('promotion visible', {
     data: {
+      id: 'autumn_sale',
       name: 'Autumn sale',
-      piece: 'banner',
+      creative: 'banner',
+      slot: 'hero',
       target: 'https://www.example.com/sale',
     },
   }),
   mapping: {
     name: 'trackContentImpression',
-    data: { set: ['data.name', 'data.piece', 'data.target'] },
+    data: { set: ['data.name', 'data.creative', 'data.target'] },
   },
   out: [
     call([
@@ -433,7 +435,9 @@ export const eventWithoutCategory: Flow.StepExample<Partial<Settings>> = {
   title: 'Event without a category',
   description:
     'Matomo needs a category and an action for trackEvent: an event whose rule resolves no category fails with missing-input instead of counting as delivered.',
-  in: otherEvent('video play', { data: { title: 'walkerOS in 60 seconds' } }),
+  in: otherEvent('video start', {
+    data: { id: 'intro', title: 'walkerOS in 60 seconds' },
+  }),
   mapping: {
     name: 'trackEvent',
     data: { set: ['data.category', 'action'] },

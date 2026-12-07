@@ -142,25 +142,19 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    data: {
-      user_id: 'new-user-123',
-      email: 'user@acme.com',
-      name: 'Jane Doe',
-      plan: 'premium',
-      company_name: 'Acme',
-      company_id: 'comp-456',
-    },
+    data: { plan: 'premium', company_name: 'Acme', company_id: 'comp-456' },
+    user: { id: 'new-user-123', email: 'user@acme.com', name: 'Jane Doe' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          userId: 'data.user_id',
+          userId: 'user.id',
           traits: {
             map: {
-              email: 'data.email',
-              name: 'data.name',
+              email: 'user.email',
+              name: 'user.name',
               plan: 'data.plan',
               company: {
                 map: {
@@ -192,18 +186,15 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
  * Profile update - omit userId. Segment's SDK uses the currently stored
  * userId and merges the traits into the existing trait set.
  */
-export const profileUpdateTraitsOnly: Flow.StepExample<Partial<Settings>> = {
+export const userIdentifyTraitsOnly: Flow.StepExample<Partial<Settings>> = {
   title: 'Profile update',
   description:
-    'A profile update calls Segment analytics.identify with traits and no userId to merge traits into the current profile.',
+    'A user identify calls Segment analytics.identify with traits and no userId to merge traits into the current profile.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000106000,
-    data: {
-      name: 'Jane Q. Doe',
-      avatar_url: 'https://example.com/avatar.png',
-      phone: '+1234567890',
-    },
+    data: { avatar_url: 'https://example.com/avatar.png' },
+    user: { id: 'us3r', name: 'Jane Q. Doe', phone: '+1234567890' },
   }),
   mapping: {
     silent: true,
@@ -212,9 +203,9 @@ export const profileUpdateTraitsOnly: Flow.StepExample<Partial<Settings>> = {
         map: {
           traits: {
             map: {
-              name: 'data.name',
+              name: 'user.name',
               avatar: 'data.avatar_url',
-              phone: 'data.phone',
+              phone: 'user.phone',
             },
           },
         },
@@ -316,6 +307,7 @@ export const pageViewAsPage: Flow.StepExample<Partial<Settings>> = {
   in: getEvent('page view', {
     timestamp: 1700000109000,
     data: {
+      id: '/docs/getting-started/',
       category: 'docs',
       title: 'Getting Started',
       section: 'tutorials',

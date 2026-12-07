@@ -132,24 +132,20 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    data: {
-      user_id: 'new-user-123',
-      plan: 'premium',
-      company: 'Acme',
-      email: 'user@acme.com',
-    },
+    data: { plan: 'premium', company: 'Acme' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          user: 'data.user_id',
+          user: 'user.id',
           set: {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'data.email',
+              email: 'user.email',
             },
           },
           setOnce: {
@@ -220,18 +216,16 @@ export const subscriptionRenewRevenue: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'subscription renew',
     timestamp: 1700000107000,
-    data: {
-      plan_id: 'plan-pro',
-      amount: 9.99,
-    },
+    data: { id: 'sub_9f21', value: 9.99 },
+    nested: [{ entity: 'plan', data: { id: 'plan-pro' } }],
   }),
   mapping: {
     silent: true,
     settings: {
       revenue: {
         map: {
-          productId: 'data.plan_id',
-          price: 'data.amount',
+          productId: 'nested.0.data.id',
+          price: 'data.value',
           revenueType: { value: 'renewal' },
           currency: { key: 'data.currency', value: 'EUR' },
         },

@@ -111,6 +111,8 @@ export const addToCart: Flow.StepExample = {
       id: 'SKU-B2',
       name: 'Running Shoes',
       price: 89.99,
+      quantity: 1,
+      currency: 'EUR',
     },
     nested: [
       {
@@ -189,7 +191,12 @@ export const viewItem: Flow.StepExample = {
     'A product view becomes a Criteo viewItem event with the viewed product id.',
   in: getEvent('product view', {
     timestamp: 1700000902000,
-    data: { id: 'SKU-C3', name: 'Coffee Maker' },
+    data: {
+      id: 'SKU-C3',
+      name: 'Coffee Maker',
+      price: 49.99,
+      currency: 'EUR',
+    },
     nested: [
       {
         entity: 'product',

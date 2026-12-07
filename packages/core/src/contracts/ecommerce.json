@@ -186,7 +186,6 @@
                 "price": 420,
                 "currency": "EUR",
                 "position": 3,
-                "promo": true,
                 "list": "Related products"
               },
               "context": {

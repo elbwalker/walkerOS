@@ -175,24 +175,19 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000104000,
-    user: { email: 'user@example.com' },
-    data: {
-      email: 'login@acme.com',
-      first_name: 'Jane',
-      last_name: 'Doe',
-      lifecycle: 'lead',
-    },
+    user: { email: 'login@acme.com', firstName: 'Jane', lastName: 'Doe' },
+    data: { lifecycle: 'lead' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          email: 'data.email',
+          email: 'user.email',
           properties: {
             map: {
-              firstname: 'data.first_name',
-              lastname: 'data.last_name',
+              firstname: 'user.firstName',
+              lastname: 'user.lastName',
               lifecyclestage: 'data.lifecycle',
             },
           },
@@ -317,6 +312,10 @@ export const userLoginWithoutEmail: Flow.StepExample<Partial<Settings>> = {
     timestamp: 1700000112000,
     user: { email: 'user@example.com' },
   },
-  mapping: userLoginIdentify.mapping,
+  // The rule reads the contact email from data, which this event lacks.
+  mapping: {
+    silent: true,
+    settings: { identify: { map: { email: 'data.email' } } },
+  },
   out: [],
 };

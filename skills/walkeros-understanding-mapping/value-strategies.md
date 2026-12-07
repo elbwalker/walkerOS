@@ -229,7 +229,7 @@ Validate transformed value, return undefined if invalid:
 
 ```typescript
 {
-  key: 'data.email',
+  key: 'user.email',
   validate: (value) => typeof value === 'string' && value.includes('@')
 }
 ```
@@ -238,7 +238,7 @@ Validate transformed value, return undefined if invalid:
 
 ```json
 {
-  "key": "data.email",
+  "key": "user.email",
   "validate": "$code:(value) => typeof value === 'string' && value.includes('@')"
 }
 ```

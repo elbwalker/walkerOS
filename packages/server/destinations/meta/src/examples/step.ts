@@ -288,7 +288,7 @@ export const lead: Flow.StepExample = {
     name: 'form submit',
     id: 'c1d2e3f4a5b60002',
     timestamp: 1700000901000,
-    data: { type: 'newsletter' },
+    data: { id: 'newsletter-form', name: 'newsletter' },
     user: { email: 'user@example.com' },
     source: {
       type: 'browser',

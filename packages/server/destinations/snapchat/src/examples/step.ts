@@ -124,6 +124,8 @@ export const addToCart: Flow.StepExample = {
       name: 'Running Shoes',
       price: 89.99,
       color: 'blue',
+      quantity: 1,
+      currency: 'EUR',
     },
     nested: [
       {
@@ -240,7 +242,7 @@ export const lead: Flow.StepExample = {
     name: 'form submit',
     id: 'e1f2a3b4c5d60004',
     timestamp: 1700000903000,
-    data: { type: 'newsletter' },
+    data: { id: 'newsletter-form', name: 'newsletter' },
     user: { email: 'user@example.com' },
     source: {
       type: 'browser',

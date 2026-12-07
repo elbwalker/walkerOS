@@ -44,9 +44,11 @@ import { resolveFlow, type FlowResolution } from './resolve.js';
 import {
   checkStepSettings,
   createSettingsContext,
+  LOGGER,
   type CheckedPackage,
   type SettingsOutcome,
 } from './settings.js';
+import { stepPackageResolver } from '../../../core/step-packages.js';
 
 const { validateFlowConfig } = schemas;
 
@@ -142,13 +144,20 @@ export async function validateFlowWithPackages(
       });
       continue;
     }
+    const resolve = stepPackageResolver(flow, LOGGER);
     for (const section of ENTRY_SECTIONS) {
       const steps = isObject(rawFlow[section]) ? rawFlow[section] : {};
       for (const [key, entry] of Object.entries(steps)) {
         if (!isObject(entry) || entry.package === undefined) continue;
         const target = { flow: name, section, key, entry };
         pending.push(
-          checkStepSettings(target, flow, 'flow:package-settings', context),
+          checkStepSettings(
+            target,
+            flow,
+            'flow:package-settings',
+            context,
+            resolve,
+          ),
         );
       }
     }

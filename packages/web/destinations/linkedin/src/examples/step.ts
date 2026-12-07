@@ -1,5 +1,5 @@
 import type { Flow } from '@walkeros/core';
-import { createEvent, getEvent } from '@walkeros/core';
+import { getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
@@ -27,7 +27,7 @@ export const simpleConversionId: Flow.StepExample<Partial<Settings>> = {
   title: 'Simple conversion',
   description:
     'A form submit fires a LinkedIn lintrk track with only a conversion_id from Campaign Manager.',
-  in: createEvent({ name: 'form submit', timestamp: 1700000101000 }),
+  in: getEvent('form submit', { timestamp: 1700000101000 }),
   mapping: {
     settings: {
       conversion: {
@@ -131,21 +131,21 @@ export const pageViewConversion: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Middle-funnel LEAD conversion - demo request without monetary value.
+ * Middle-funnel LEAD conversion - a demo lead without monetary value.
  *
  * LinkedIn's conversion types include LEAD, CONTACT, SIGN_UP, etc. The
  * destination is agnostic to the type (set in Campaign Manager, not at call
  * time) - all we forward is the conversion_id. This fixture exercises the
  * "id + eventId only" shape.
  */
-export const demoRequestLead: Flow.StepExample<Partial<Settings>> = {
+export const leadSubmitDemo: Flow.StepExample<Partial<Settings>> = {
   title: 'Lead conversion',
   description:
-    'A demo request fires a LinkedIn lintrk track for a lead conversion with id and event_id only.',
-  in: createEvent({
-    name: 'demo request',
+    'A demo lead submit fires a LinkedIn lintrk track for a lead conversion with id and event_id only.',
+  in: getEvent('lead submit', {
     timestamp: 1700000104000,
     id: '1700000104abcdef',
+    data: { type: 'demo' },
   }),
   mapping: {
     settings: {
@@ -179,7 +179,7 @@ export const demoRequestLead: Flow.StepExample<Partial<Settings>> = {
  */
 export const conversionSilenced: Flow.StepExample<Partial<Settings>> = {
   public: false,
-  in: createEvent({ name: 'form submit', timestamp: 1700000105000 }),
+  in: getEvent('form submit', { timestamp: 1700000105000 }),
   mapping: {
     silent: true,
     settings: {
@@ -207,7 +207,7 @@ export const missingConversionIdIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A conversion mapping whose id resolves to nothing makes no lintrk call, so the push fails with missing-input instead of counting as delivered.',
-  in: createEvent({ name: 'form submit', timestamp: 1700000106000 }),
+  in: getEvent('form submit', { timestamp: 1700000106000 }),
   mapping: {
     settings: {
       conversion: {

@@ -37,7 +37,7 @@ describe('globToRegExp', () => {
     ['**/*.{svg,png}', 'a/b.png', true],
     ['a?.ts', 'ab.ts', true],
     ['src/lib/z-band.ts', 'src/lib/zXband.ts', false],
-    ['src/graphify-out/**', 'src/graphify-out/x/y.json', true],
+    ['src/generated/**', 'src/generated/x/y.json', true],
   ])('%s matches %s: %s', (glob, path, expected) => {
     expect(globToRegExp(glob)?.test(path)).toBe(expected);
   });

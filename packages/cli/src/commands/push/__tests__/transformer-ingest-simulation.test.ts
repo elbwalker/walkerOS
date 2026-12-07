@@ -135,7 +135,7 @@ describe('transformer ingest simulation', () => {
       entity: 'page',
       action: 'view',
       data: {
-        id: 'https://shop.example.com/products/sku-123',
+        id: '/products/sku-123',
         title: 'Trail Runner Pro',
         referrer: 'https://shop.example.com/',
       },

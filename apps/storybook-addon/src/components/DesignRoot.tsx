@@ -10,6 +10,7 @@ import styles from '@walkeros/explorer/styles.css';
 const LAYOUT = `
   .elb-addon-root {
     container: elb-addon / inline-size;
+    padding: 12px;
     font-weight: var(--type-product-body-weight);
     text-align: left;
   }

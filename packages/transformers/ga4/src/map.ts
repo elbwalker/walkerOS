@@ -16,8 +16,9 @@ import { getEventId } from './id';
  *
  * `en` exposes the GA4 event name (used by the `*` fallback so unknown events
  * can carry their original name through). `firstItem` exposes `items[0]` so
- * promotion-style mappings can resolve `firstItem.promotionId` etc. without
- * needing array-index syntax in `getByPath`.
+ * product and promotion mappings can resolve `firstItem.promotionId` etc.
+ * without needing array-index syntax in `getByPath`. `url` exposes the parts
+ * of `dl` for the page view, since the evaluator has no functions.
  *
  * Typed as `Record<string, unknown> & { ... }` so `getByPath` (which accepts
  * unknown) is happy without any narrowing cast on the call site.
@@ -28,7 +29,32 @@ type LookupRoot = Record<string, unknown> & {
   items: GA4Event['items'];
   en: string;
   firstItem?: GA4Item;
+  url?: UrlParts;
 };
+
+/** The parts of `dl`, named as a walkerOS page view names them. */
+interface UrlParts {
+  path: string;
+  domain: string;
+  search?: string;
+  hash?: string;
+}
+
+function getUrlParts(dl?: string): UrlParts | undefined {
+  if (!dl) return undefined;
+  try {
+    const { pathname, hostname, search, hash } = new URL(dl);
+    return {
+      path: pathname,
+      domain: hostname,
+      ...(search ? { search } : {}),
+      ...(hash ? { hash } : {}),
+    };
+  } catch {
+    // A relative or broken dl has no parts; source.url still carries it.
+    return undefined;
+  }
+}
 
 /**
  * Convert a parsed GA4 hit into zero or more walkerOS events.
@@ -68,6 +94,8 @@ function mapOneEvent(
     en: event.en,
     ...(event.items.length > 0 ? { firstItem: event.items[0] } : {}),
   };
+  const url = getUrlParts(hitParams.dl);
+  if (url) lookup.url = url;
 
   const evaluated: WalkerOS.DeepPartialEvent = {};
 
@@ -129,9 +157,10 @@ function mapOneEvent(
 
 /**
  * GA4 items → walkerOS nested product entities.
- * Field naming: camelCase GA4Item keys are emitted as snake_case data keys
- * (`listName` → `list_name`, `promotionId` → `promotion_id`, etc).
- * Custom k<N>/v<N> pairs are spread as-is.
+ * Field naming: the camelCase GA4Item keys as they are, except `listName`
+ * (→ `list`), the 0-based GA4 index `listPosition` (→ 1-based `position`)
+ * and `category2` to `category5` (→ the `categories` array, top-down, with
+ * `category` kept as well). Custom k<N>/v<N> pairs are spread as-is.
  *
  * Returns `WalkerOS.Entities` (i.e. `Array<WalkerOS.Entity>`). Note that the
  * canonical `WalkerOS.Entity` interface uses `entity: string` as the kind
@@ -139,30 +168,27 @@ function mapOneEvent(
  */
 function itemsToNested(items: GA4Item[]): WalkerOS.Entities {
   return items.map((item): WalkerOS.Entity => {
-    const data: WalkerOS.Properties = {};
-    if (item.id !== undefined) data.id = item.id;
-    if (item.name !== undefined) data.name = item.name;
-    if (item.brand !== undefined) data.brand = item.brand;
-    if (item.category !== undefined) data.category = item.category;
-    if (item.category2 !== undefined) data.category2 = item.category2;
-    if (item.category3 !== undefined) data.category3 = item.category3;
-    if (item.category4 !== undefined) data.category4 = item.category4;
-    if (item.category5 !== undefined) data.category5 = item.category5;
-    if (item.variant !== undefined) data.variant = item.variant;
-    if (item.price !== undefined) data.price = item.price;
-    if (item.quantity !== undefined) data.quantity = item.quantity;
-    if (item.coupon !== undefined) data.coupon = item.coupon;
-    if (item.discount !== undefined) data.discount = item.discount;
-    if (item.listName !== undefined) data.list_name = item.listName;
-    if (item.listId !== undefined) data.list_id = item.listId;
-    if (item.listPosition !== undefined) data.list_position = item.listPosition;
-    if (item.locationId !== undefined) data.location_id = item.locationId;
-    if (item.affiliation !== undefined) data.affiliation = item.affiliation;
-    if (item.creativeName !== undefined) data.creative_name = item.creativeName;
-    if (item.creativeSlot !== undefined) data.creative_slot = item.creativeSlot;
-    if (item.promotionId !== undefined) data.promotion_id = item.promotionId;
-    if (item.promotionName !== undefined)
-      data.promotion_name = item.promotionName;
+    const {
+      custom: _custom,
+      listName,
+      listPosition,
+      category2,
+      category3,
+      category4,
+      category5,
+      ...rest
+    } = item;
+    const data: WalkerOS.Properties = { ...rest };
+    if (listName !== undefined) data.list = listName;
+    if (listPosition !== undefined) data.position = listPosition + 1;
+    const categories = [
+      item.category,
+      category2,
+      category3,
+      category4,
+      category5,
+    ].filter((category): category is string => category !== undefined);
+    if (categories.length > 0) data.categories = categories;
     for (const [k, v] of Object.entries(item.custom)) data[k] = v;
     return { entity: 'product', data, nested: [], context: {} };
   });

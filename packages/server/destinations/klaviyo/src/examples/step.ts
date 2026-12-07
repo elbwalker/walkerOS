@@ -78,6 +78,7 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
       name: 'USB Cable',
       id: 'PROD-1',
       price: 9.99,
+      currency: 'EUR',
     },
   }),
   mapping: {
@@ -208,21 +209,21 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     id: 'a1b2c3d4e5f60103',
     timestamp: 1700000103000,
-    user: { id: 'us3r', email: 'user@acme.com' },
-    data: {
+    user: {
+      id: 'us3r',
+      email: 'user@acme.com',
       firstName: 'Jane',
       lastName: 'Doe',
-      company: 'Acme Corp',
-      plan: 'premium',
     },
+    data: { company: 'Acme Corp', plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          firstName: 'data.firstName',
-          lastName: 'data.lastName',
+          firstName: 'user.firstName',
+          lastName: 'user.lastName',
           organization: 'data.company',
           properties: {
             map: {
@@ -326,9 +327,9 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
 export const emailOnly: Flow.StepExample<Partial<Settings>> = {
   title: 'Email only',
   description:
-    'A newsletter signup uses only the email address as the Klaviyo profile identifier, with no external id.',
+    'A newsletter subscribe event uses only the email address as the Klaviyo profile identifier, with no external id.',
   in: createEvent({
-    name: 'newsletter signup',
+    name: 'newsletter subscribe',
     id: 'a1b2c3d4e5f60105',
     timestamp: 1700000105000,
     user: { email: 'subscriber@example.com' },
@@ -354,7 +355,7 @@ export const emailOnly: Flow.StepExample<Partial<Settings>> = {
             metric: {
               data: {
                 type: 'metric',
-                attributes: { name: 'newsletter signup' },
+                attributes: { name: 'newsletter subscribe' },
               },
             },
             properties: {},
@@ -520,8 +521,8 @@ export const noIdentityProductView = withoutIdentity(
   1700000991001,
 );
 export const noIdentityPageView = withoutIdentity('page view', 1700000991002);
-export const noIdentityNewsletterSignup = withoutIdentity(
-  'newsletter signup',
+export const noIdentityNewsletterSubscribe = withoutIdentity(
+  'newsletter subscribe',
   1700000991003,
 );
 export const noIdentityUserLogin = withoutIdentity('user login', 1700000991004);

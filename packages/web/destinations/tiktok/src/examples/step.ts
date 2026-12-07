@@ -146,7 +146,7 @@ export const ruleIncludeReplaces: Flow.StepExample<
  * runtime state tracks the last-resolved identity.
  *
  * walkerOS's default user fixture has user.id='us3r' and no email/phone,
- * so the example injects data and maps from there.
+ * so the example adds them to the user and maps from there.
  */
 export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Advanced matching',
@@ -154,16 +154,13 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
     'With settings.identify mapping email, phone and external id, the first push calls ttq.identify for TikTok advanced matching before the track call.',
   in: getEvent('page view', {
     id: '44444444dddddddd',
-    data: {
-      email: 'user@acme.com',
-      phone: '+14135552671',
-    },
+    user: { id: 'us3r', email: 'user@acme.com', phone: '+14135552671' },
   }),
   settings: {
     identify: {
       map: {
-        email: 'data.email',
-        phone_number: 'data.phone',
+        email: 'user.email',
+        phone_number: 'user.phone',
         external_id: 'user.id',
       },
     },
@@ -182,24 +179,23 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * User registration → CompleteRegistration standard event with per-event
+ * User signup → CompleteRegistration standard event with per-event
  * identify. The user just provided their email + phone, so this is the
  * moment to fire Advanced Matching for this session. The per-event
  * identify overrides any destination-level identify for this one push.
  */
-export const userRegisterCompleteRegistration: Flow.StepExample<
+export const userSignupCompleteRegistration: Flow.StepExample<
   Partial<Settings>
 > = {
   title: 'Complete registration',
   description:
-    'A user register fires ttq.identify for advanced matching and then tracks CompleteRegistration.',
-  in: createEvent({
-    name: 'user register',
+    'A user signup fires ttq.identify for advanced matching and then tracks CompleteRegistration.',
+  in: getEvent('user signup', {
     id: '55555555eeeeeeee',
-    data: {
+    user: {
+      id: 'new-user-123',
       email: 'new@acme.com',
       phone: '+14135551234',
-      user_id: 'new-user-123',
     },
   }),
   mapping: {
@@ -213,9 +209,9 @@ export const userRegisterCompleteRegistration: Flow.StepExample<
     settings: {
       identify: {
         map: {
-          email: 'data.email',
-          phone_number: 'data.phone',
-          external_id: 'data.user_id',
+          email: 'user.email',
+          phone_number: 'user.phone',
+          external_id: 'user.id',
         },
       },
     },
@@ -412,15 +408,15 @@ export const silentIdentifyWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose identify mapping finds no email, phone or id sends nothing: an unmet mapping, not a failure, so the push returns normally.',
-  in: { name: 'user update', entity: 'user', action: 'update' },
+  in: { name: 'user identify', entity: 'user', action: 'identify' },
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          email: 'data.email',
-          phone_number: 'data.phone',
-          external_id: 'data.id',
+          email: 'user.email',
+          phone_number: 'user.phone',
+          external_id: 'user.id',
         },
       },
     },

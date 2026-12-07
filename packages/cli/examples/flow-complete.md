@@ -6,7 +6,7 @@ Pointer, and every feature id comes from the manifest (`@walkeros/cli/examples`,
 `flowCompleteManifest`), so the guide, the docs and the talk name the same
 things.
 
-- **Scenario:** a shop with `page view`, `product view`, `product impression`,
+- **Scenario:** a shop with `page view`, `product view`, `product visible`,
   `product add`, `order complete` and `session start`.
 - **Three flows:** `web` in the browser, `server` behind it, `warehouse` reading
   the Pub/Sub topic into BigQuery.
@@ -597,8 +597,8 @@ runneros start dist/server.mjs -p 8080 --env-file .env
   `enrich` does not), and `eventFilter` alone (no events come out):
 
 ```bash
-walkeros push packages/cli/examples/flow-complete.json -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default
-walkeros push packages/cli/examples/flow-complete.json -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate transformer.eventFilter
+walkeros push packages/cli/examples/flow-complete.json -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default
+walkeros push packages/cli/examples/flow-complete.json -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate transformer.eventFilter
 ```
 
 - **MCP:** `flow_simulate`, `flow_validate`.
@@ -842,7 +842,7 @@ walkeros bundle packages/cli/examples/flow-complete.json -f web -o packages/cli/
   - `web-batch` at `/flows/web/destinations/collect/config/batch`: The browser
     sends events in batches.
   - `rule-batch` at
-    `/flows/web/destinations/collect/config/mapping/product/impression/batch`:
+    `/flows/web/destinations/collect/config/mapping/product/visible/batch`:
     Impressions get their own, bigger buffer.
   - `queue-backfill` at `/flows/web/destinations/gtm/config/queue`: queue
     backfills events from before the destination started, not a retry queue.

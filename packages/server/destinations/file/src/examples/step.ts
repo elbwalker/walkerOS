@@ -55,7 +55,7 @@ export const tsvLog: Flow.StepExample<FileSettingsJson> = {
     'An event is written as a tab-separated line selecting specific fields for a compact access-log style file.',
   in: getEvent('page view', {
     timestamp: 1700000000000,
-    data: { title: 'Docs' },
+    data: { id: '/docs', title: 'Docs' },
     user: { session: 'sess-1' },
     source: {
       type: 'browser',
@@ -136,7 +136,7 @@ export const csvObjectCell: Flow.StepExample<FileSettingsJson> = {
     'An event is written as a CSV row with the data object JSON-stringified and properly quoted for embedded commas and quotes.',
   in: getEvent('page view', {
     timestamp: 1700000000000,
-    data: { title: 'Hello, "World"', count: 3 },
+    data: { id: '/', title: 'Hello, "World"', count: 3 },
   }),
   settings: {
     filename: 'events.csv',
@@ -147,7 +147,7 @@ export const csvObjectCell: Flow.StepExample<FileSettingsJson> = {
     [
       'fs.writeFile',
       'events.csv',
-      '1700000000000,page view,"{""title"":""Hello, \\""World\\"""",""count"":3}"\n',
+      '1700000000000,page view,"{""id"":""/"",""title"":""Hello, \\""World\\"""",""count"":3}"\n',
     ],
   ],
 };

@@ -283,7 +283,7 @@ Common patterns shown below. For detailed examples of all 12 strategies, see
 { key: 'user.email', consent: { marketing: true } }
 
 // Validate
-{ key: 'data.email', validate: (v) => v.includes('@') }
+{ key: 'user.email', validate: (v) => v.includes('@') }
 ```
 
 ---

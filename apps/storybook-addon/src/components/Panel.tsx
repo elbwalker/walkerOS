@@ -2,14 +2,11 @@ import type { AttributeNode, ResolvedProperty } from '../types';
 import type { WalkerOS } from '@walkeros/core';
 import type { EventLogRecord } from '@walkeros/explorer/design/components';
 import { EventLog, TagTree } from '@walkeros/explorer/design/components';
+import { bg, fg, fg2, link } from '@walkeros/explorer/design';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AddonPanel,
-  Placeholder,
-  TabsView,
-} from 'storybook/internal/components';
+import { AddonPanel, TabsView } from 'storybook/internal/components';
 import { useChannel, useStorybookApi } from 'storybook/manager-api';
-import { useTheme } from 'storybook/theming';
+import { ThemeProvider, useTheme } from 'storybook/theming';
 import {
   STORY_ARGS_UPDATED,
   CURRENT_STORY_WAS_SET,
@@ -29,6 +26,7 @@ interface PanelProps {
 
 export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
   const theme = useTheme();
+  const mode = theme.base === 'light' ? 'light' : 'dark';
   const api = useStorybookApi();
   const story = api.getCurrentStoryData();
   const { parameters } = story || {};
@@ -166,17 +164,26 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
 
   return (
     <AddonPanel {...props}>
-      <TabsView
-        defaultSelected="live"
-        backgroundColor={theme.background.hoverable}
-        // Keep hidden panels mounted so an open event stays open across tab switches.
-        panelProps={{ renderAllChildren: true }}
-        tabs={[
-          {
-            id: 'events',
-            title: getEventTitle(events),
-            children: (
-              <Placeholder>
+      {/* Storybook draws this tab row outside the shadow root, so it takes the
+          design constants: the design Tabs' muted text and link-coloured edge. */}
+      <ThemeProvider
+        theme={{
+          ...theme,
+          barTextColor: fg2[mode],
+          barHoverColor: fg[mode],
+          barSelectedColor: link[mode],
+        }}
+      >
+        <TabsView
+          defaultSelected="live"
+          backgroundColor={bg[mode]}
+          // Keep hidden panels mounted so an open event stays open across tab switches.
+          panelProps={{ renderAllChildren: true }}
+          tabs={[
+            {
+              id: 'events',
+              title: getEventTitle(events),
+              children: (
                 <DesignRoot>
                   <Toolbar
                     action={{ label: 'Update events', onClick: updateEvents }}
@@ -193,14 +200,12 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
                     )}
                   />
                 </DesignRoot>
-              </Placeholder>
-            ),
-          },
-          {
-            id: 'live',
-            title: getLiveEventTitle(),
-            children: (
-              <Placeholder>
+              ),
+            },
+            {
+              id: 'live',
+              title: getLiveEventTitle(),
+              children: (
                 <DesignRoot>
                   <Toolbar
                     highlights={highlights}
@@ -217,14 +222,12 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
                     )}
                   />
                 </DesignRoot>
-              </Placeholder>
-            ),
-          },
-          {
-            id: 'attributes',
-            title: `Skeleton (${tagRows.length})`,
-            children: (
-              <Placeholder>
+              ),
+            },
+            {
+              id: 'attributes',
+              title: `Skeleton (${tagRows.length})`,
+              children: (
                 <DesignRoot>
                   <Toolbar
                     action={{
@@ -242,11 +245,11 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
                     )}
                   />
                 </DesignRoot>
-              </Placeholder>
-            ),
-          },
-        ]}
-      />
+              ),
+            },
+          ]}
+        />
+      </ThemeProvider>
     </AddonPanel>
   );
 });

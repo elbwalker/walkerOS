@@ -22,7 +22,7 @@ By adding a few simple attributes to your markup, you can track user behavior su
 <!-- Example usage -->
 <div data-elbglobals="language:en">
   <div data-elbcontext="test:engagement">
-    <div data-elb="promotion" data-elbaction="visible:view">
+    <div data-elb="promotion" data-elbaction="visible:visible">
       <h1 data-elb-promotion="name:Setting up tracking easily">
         Setting up tracking easily
       </h1>
@@ -41,9 +41,9 @@ An **action** can be added by setting one of the following attributes on the **s
 - **\`data-elbaction\`** - applies action to the **nearest entity only**
 - **\`data-elbactions\`** - applies action to **all entities** in the DOM hierarchy
 
-Both attributes use the same syntax, e.g., \`data-elbaction="visible:view"\` or \`data-elbactions="click:select"\` to fire events when triggered.
+Both attributes use the same syntax, e.g., \`data-elbaction="visible:visible"\` or \`data-elbactions="click:select"\` to fire events when triggered.
 
-To define the entities' **properties**, set the **composited attribute** \`data-elb-ENTITY\` with the key and value, e.g. \`data-elb-promotion="name:tagging is fun;position:overlay"\`.
+To define the entities' **properties**, set the **composited attribute** \`data-elb-ENTITY\` with the key and value, e.g. \`data-elb-promotion="name:tagging is fun;slot:overlay"\`.
 
 ## Triggers
 

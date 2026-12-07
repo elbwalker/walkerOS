@@ -1,16 +1,45 @@
+import type { Mapping } from '@walkeros/core';
 import type { GA4Mapping } from './types';
 
+// gtag.js sends an event's currency as cu, on the body line or, when every
+// event of a batch shares it, in the query; ep.currency is what other
+// clients send.
+const currency: Mapping.Value = ['params.ep.currency', 'params.cu', 'hit.cu'];
+
+// The standard product keys of a single-product event, from the first item.
+const firstProduct: Mapping.Map = {
+  id: 'firstItem.id',
+  name: 'firstItem.name',
+  price: 'firstItem.price',
+  quantity: 'firstItem.quantity',
+  category: 'firstItem.category',
+  brand: 'firstItem.brand',
+  variant: 'firstItem.variant',
+};
+
+const video: Mapping.Map = {
+  title: 'params.ep.video_title',
+  url: 'params.ep.video_url',
+  provider: 'params.ep.video_provider',
+  duration: 'params.epn.video_duration',
+  position: 'params.epn.video_current_time',
+  percent: 'params.epn.video_percent',
+};
+
 /**
- * Default GA4 event-name → walkerOS mapping rules.
+ * Default GA4 event-name → walkerOS mapping rules, named and keyed as the
+ * walkerOS standard events.
  * Users may override or extend these via settings.mapping at config time.
  * The `'*'` key is the fallback for unknown event names.
  *
  * Field naming for `data.map`:
- * - Monetary: `currency` from `ep.currency`, `value` from `epn.value`,
- *   `tax` from `epn.tax`, `shipping` from `epn.shipping`, `coupon` from
- *   `ep.coupon`.
- * - Promotions read from `firstItem` (synthetic `items[0]` reference exposed by
- *   the mapper), since GA4 encodes promotion info inside item tilde strings.
+ * - Monetary: `currency` from `ep.currency` or `cu`, `value` from
+ *   `epn.value`, `tax` from `epn.tax`, `shipping` from `epn.shipping`,
+ *   `coupon` from `ep.coupon`.
+ * - Products and promotions read from `firstItem` (synthetic `items[0]`
+ *   reference exposed by the mapper), since GA4 encodes them inside item
+ *   tilde strings.
+ * - Page view reads the parts of `dl` from `url` (see `map.ts`).
  */
 export const defaultMapping: GA4Mapping = {
   // --- page ---
@@ -18,7 +47,10 @@ export const defaultMapping: GA4Mapping = {
     name: 'page view',
     data: {
       map: {
-        id: 'hit.dl',
+        id: 'url.path',
+        domain: 'url.domain',
+        search: 'url.search',
+        hash: 'url.hash',
         title: 'hit.dt',
         referrer: 'hit.dr',
       },
@@ -31,7 +63,7 @@ export const defaultMapping: GA4Mapping = {
     data: {
       map: {
         id: 'params.ep.transaction_id',
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
         tax: 'params.epn.tax',
         shipping: 'params.epn.shipping',
@@ -43,7 +75,8 @@ export const defaultMapping: GA4Mapping = {
     name: 'product view',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        ...firstProduct,
+        currency,
         value: 'params.epn.value',
       },
     },
@@ -52,7 +85,8 @@ export const defaultMapping: GA4Mapping = {
     name: 'product add',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        ...firstProduct,
+        currency,
         value: 'params.epn.value',
       },
     },
@@ -61,7 +95,8 @@ export const defaultMapping: GA4Mapping = {
     name: 'product remove',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        ...firstProduct,
+        currency,
         value: 'params.epn.value',
       },
     },
@@ -70,38 +105,38 @@ export const defaultMapping: GA4Mapping = {
     name: 'cart view',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
       },
     },
   },
   begin_checkout: {
-    name: 'order start',
+    name: 'checkout start',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
         coupon: 'params.ep.coupon',
       },
     },
   },
   add_shipping_info: {
-    name: 'order shipping',
+    name: 'checkout shipping',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
-        tier: 'params.ep.shipping_tier',
+        shippingMethod: 'params.ep.shipping_tier',
       },
     },
   },
   add_payment_info: {
-    name: 'order payment',
+    name: 'checkout payment',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
-        type: 'params.ep.payment_type',
+        paymentMethod: 'params.ep.payment_type',
       },
     },
   },
@@ -110,7 +145,7 @@ export const defaultMapping: GA4Mapping = {
     data: {
       map: {
         id: 'params.ep.transaction_id',
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
       },
     },
@@ -119,7 +154,8 @@ export const defaultMapping: GA4Mapping = {
     name: 'wishlist add',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        ...firstProduct,
+        currency,
         value: 'params.epn.value',
       },
     },
@@ -139,13 +175,15 @@ export const defaultMapping: GA4Mapping = {
     name: 'product click',
     data: {
       map: {
-        list_id: 'params.ep.item_list_id',
-        list_name: 'params.ep.item_list_name',
+        id: 'firstItem.id',
+        name: 'firstItem.name',
+        price: 'firstItem.price',
+        list: ['params.ep.item_list_name', 'firstItem.listName'],
       },
     },
   },
   view_promotion: {
-    name: 'promotion view',
+    name: 'promotion visible',
     data: {
       map: {
         id: 'firstItem.promotionId',
@@ -167,7 +205,7 @@ export const defaultMapping: GA4Mapping = {
     },
   },
   select_content: {
-    name: 'content select',
+    name: 'content click',
     data: {
       map: {
         type: 'params.ep.content_type',
@@ -178,7 +216,7 @@ export const defaultMapping: GA4Mapping = {
 
   // --- engagement ---
   scroll: {
-    name: 'page scroll',
+    name: 'page read',
     data: {
       map: {
         percent: 'params.epn.percent_scrolled',
@@ -207,36 +245,15 @@ export const defaultMapping: GA4Mapping = {
   },
   video_start: {
     name: 'video start',
-    data: {
-      map: {
-        title: 'params.ep.video_title',
-        duration: 'params.epn.video_duration',
-        current: 'params.epn.video_current_time',
-        percent: 'params.epn.video_percent',
-      },
-    },
+    data: { map: video },
   },
   video_progress: {
     name: 'video progress',
-    data: {
-      map: {
-        title: 'params.ep.video_title',
-        duration: 'params.epn.video_duration',
-        current: 'params.epn.video_current_time',
-        percent: 'params.epn.video_percent',
-      },
-    },
+    data: { map: video },
   },
   video_complete: {
     name: 'video complete',
-    data: {
-      map: {
-        title: 'params.ep.video_title',
-        duration: 'params.epn.video_duration',
-        current: 'params.epn.video_current_time',
-        percent: 'params.epn.video_percent',
-      },
-    },
+    data: { map: video },
   },
   form_start: {
     name: 'form start',
@@ -267,7 +284,7 @@ export const defaultMapping: GA4Mapping = {
     },
   },
   login: {
-    name: 'session login',
+    name: 'user login',
     data: {
       map: {
         method: 'params.ep.method',
@@ -275,7 +292,7 @@ export const defaultMapping: GA4Mapping = {
     },
   },
   sign_up: {
-    name: 'session signup',
+    name: 'user signup',
     data: {
       map: {
         method: 'params.ep.method',
@@ -283,11 +300,12 @@ export const defaultMapping: GA4Mapping = {
     },
   },
   generate_lead: {
-    name: 'lead generate',
+    name: 'lead submit',
     data: {
       map: {
-        currency: 'params.ep.currency',
+        currency,
         value: 'params.epn.value',
+        source: 'params.ep.lead_source',
       },
     },
   },

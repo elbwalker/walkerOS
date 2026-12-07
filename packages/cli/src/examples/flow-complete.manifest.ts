@@ -1098,7 +1098,7 @@ const teaching = {
     docs: [{ page: 'getting-started/flow/routing' }],
     prompt: 'p3',
     cli: [
-      `walkeros push ${FILE} -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
+      `walkeros push ${FILE} -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
     ],
   },
   'route-next-match': {
@@ -1654,7 +1654,7 @@ const teaching = {
   },
   'rule-batch': {
     pointer:
-      '/flows/web/destinations/collect/config/mapping/product/impression/batch',
+      '/flows/web/destinations/collect/config/mapping/product/visible/batch',
     chapter: 'delivery',
     level: 'advanced',
     useCases: ['impressions'],
@@ -2233,7 +2233,7 @@ export const flowCompleteCli: CliEntry[] = [
     chapter: 'tour',
   },
   {
-    command: `walkeros push ${FILE} -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate transformer.eventFilter`,
+    command: `walkeros push ${FILE} -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate transformer.eventFilter`,
     chapter: 'chains-routing',
   },
   {
@@ -2241,7 +2241,7 @@ export const flowCompleteCli: CliEntry[] = [
     chapter: 'mapping',
   },
   {
-    command: `walkeros push ${FILE} -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
+    command: `walkeros push ${FILE} -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
     chapter: 'chains-routing',
   },
   {

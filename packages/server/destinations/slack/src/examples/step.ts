@@ -135,11 +135,14 @@ export const welcomeDM: Flow.StepExample<Partial<Settings>> = {
 export const threadedCheckoutStep: Flow.StepExample<Partial<Settings>> = {
   title: 'Threaded reply',
   description:
-    'A checkout step posts as a threaded reply under the fixed thread_ts set in the rule, broadcast to the channel.',
-  in: createEvent({
-    name: 'checkout step',
+    'A checkout shipping step posts as a threaded reply under the fixed thread_ts set in the rule, broadcast to the channel.',
+  in: getEvent('checkout shipping', {
     timestamp: 1700000400000,
-    data: { step: 2, sessionTs: '1700000000.000050' },
+    data: {
+      shippingMethod: 'express',
+      step: 2,
+      sessionTs: '1700000000.000050',
+    },
   }),
   mapping: {
     settings: {

@@ -36,10 +36,7 @@ export const withMaxLen: Flow.StepExample<Partial<Settings>> = {
   title: 'MAXLEN trim',
   description:
     'XADD uses approximate MAXLEN trimming to cap the Redis stream length, discarding older entries efficiently.',
-  in: getEvent('product view', {
-    timestamp: 1700000102000,
-    data: { id: 'SKU-123', name: 'Widget' },
-  }),
+  in: getEvent('product view', { timestamp: 1700000102000 }),
   settings: {
     redis: {
       streamKey: 'walkeros:events',

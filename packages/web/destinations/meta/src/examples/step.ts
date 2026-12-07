@@ -257,13 +257,13 @@ export const customEventWithTrackCustom: Flow.StepExample = {
   in: createEvent({
     name: 'video complete',
     id: '1700000005-gr0up-1',
-    data: { video_id: 'v1d30', duration: 120 },
+    data: { id: 'v1d30', duration: 120 },
   }),
   mapping: {
     settings: { trackCustom: 'VideoComplete' },
     data: {
       map: {
-        video_id: 'data.video_id',
+        video_id: 'data.id',
         duration: 'data.duration',
       },
     },

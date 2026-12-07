@@ -9,8 +9,8 @@ import type { Flow } from '@walkeros/core';
 import {
   readStepPackageInfo,
   resolveExportName,
-  resolveStepPackage,
   selectDevExamples,
+  stepPackageResolver,
   type ResolvedStepPackage,
   type StepPackageInfo,
 } from '@walkeros/cli/dev';
@@ -236,6 +236,7 @@ async function flowExamplesHandlerBody(runtime: FlowRuntime, input: unknown) {
       return stepExamplesOf(selected?.step);
     };
 
+    const resolve = stepPackageResolver(flowSettings, LOGGER);
     const stepTypes = [
       { key: 'sources' as const, type: 'source' as const },
       { key: 'transformers' as const, type: 'transformer' as const },
@@ -259,7 +260,7 @@ async function flowExamplesHandlerBody(runtime: FlowRuntime, input: unknown) {
         if (!ref.package) continue;
         let resolved: ResolvedStepPackage;
         try {
-          resolved = resolveStepPackage(flowSettings, type, name, LOGGER);
+          resolved = resolve(type, name);
         } catch (error) {
           unreadable.push(`${type}.${name}: ${getErrorMessage(error)}`);
           continue;

@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type * as Core from '@walkeros/core';
+import type * as CliDev from '@walkeros/cli/dev';
 import { createLocalRuntime } from '../../runtime/local.js';
 import { HINT_OUT_OF_PROCESS } from '../../runtime/types.js';
 import {
@@ -63,10 +64,21 @@ jest.mock('@walkeros/core', () => ({
   })),
 }));
 
+// The real step package resolver, wrapped so a test can read what it resolved.
+jest.mock('@walkeros/cli/dev', () => {
+  const actual = jest.requireActual<typeof CliDev>('@walkeros/cli/dev');
+  return {
+    ...actual,
+    stepPackageResolver: jest.fn(actual.stepPackageResolver),
+  };
+});
+
 import { loadJsonConfig } from '@walkeros/cli';
+import { stepPackageResolver } from '@walkeros/cli/dev';
 import { fetchPackage } from '@walkeros/core';
 const mockLoadJsonConfig = jest.mocked(loadJsonConfig);
 const mockFetchPackage = jest.mocked(fetchPackage);
+const mockResolver = jest.mocked(stepPackageResolver);
 
 function parse(text: string): unknown {
   return JSON.parse(text);
@@ -847,6 +859,39 @@ describe('flow_examples tool', () => {
 
     expect(mockFetchPackage).toHaveBeenCalledTimes(1);
     expect(structured(result).count).toBe(2);
+  });
+
+  it('resolves all 20 package steps against one normalization that shares each step config with the flow and leaves it unchanged', async () => {
+    const pkg = '@walkeros/web-destination-api';
+    const destinations = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        `d${i}`,
+        {
+          package: `${pkg}@1.0.0`,
+          config: { settings: { url: `https://example.com/${i}` } },
+        },
+      ]),
+    );
+    mockLoadJsonConfig.mockResolvedValue({
+      version: 4,
+      flows: { default: { config: { platform: 'web' }, destinations } },
+    });
+    mockFetchPackage.mockRejectedValue(new Error('HTTP 404'));
+    const result = await tool.handler({ configPath: './flow.json' });
+
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining('Could not read the package of 20 step(s)'),
+    );
+    expect(mockResolver).toHaveBeenCalledTimes(1);
+    const [[flow]] = mockResolver.mock.calls;
+    const [call] = mockResolver.mock.results;
+    if (call?.type !== 'return') throw new Error('No resolver returned');
+    const { normalizedFlow } = call.value('destination', 'd7');
+    expect(call.value('destination', 'd0').normalizedFlow).toBe(normalizedFlow);
+    expect(normalizedFlow.destinations?.d7?.config).toBe(
+      flow.destinations?.d7?.config,
+    );
+    expect(flow.destinations?.d7?.package).toBe(`${pkg}@1.0.0`);
   });
 
   it('caps package lookups per request and warns about skipped packages', async () => {

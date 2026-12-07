@@ -1,5 +1,5 @@
 import type { Flow } from '@walkeros/core';
-import { createEvent, getEvent } from '@walkeros/core';
+import { getEvent } from '@walkeros/core';
 
 /**
  * Google Data Manager step examples.
@@ -103,12 +103,11 @@ export const purchase: Flow.StepExample = {
 export const lead: Flow.StepExample = {
   title: 'Lead',
   description:
-    'A demo request form submission is sent to Data Manager as a generate_lead conversion with a hashed email.',
-  in: createEvent({
-    name: 'form submit',
+    'A demo lead submit is sent to Data Manager as a generate_lead conversion with a hashed email.',
+  in: getEvent('lead submit', {
     id: 'ev-1700000901000',
     timestamp: 1700000901000,
-    data: { type: 'demo-request' },
+    data: { type: 'demo' },
     user: { email: 'prospect@example.com' },
     source: { type: 'express', platform: 'server' },
   }),

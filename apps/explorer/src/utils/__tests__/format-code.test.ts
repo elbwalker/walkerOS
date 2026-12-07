@@ -3,10 +3,10 @@ import { formatCode } from '../format-code';
 describe('formatCode', () => {
   test('formats HTML with the HTML plugin', async () => {
     const html =
-      '<div data-elb="promotion" data-elbaction="visible:view"><h2 data-elb-promotion="name:#innerText">Spring sale</h2></div>';
+      '<div data-elb="promotion" data-elbaction="visible:visible"><h2 data-elb-promotion="name:#innerText">Spring sale</h2></div>';
     expect(await formatCode(html, 'html')).toBe(
       [
-        '<div data-elb="promotion" data-elbaction="visible:view">',
+        '<div data-elb="promotion" data-elbaction="visible:visible">',
         '  <h2 data-elb-promotion="name:#innerText">Spring sale</h2>',
         '</div>',
       ].join('\n'),

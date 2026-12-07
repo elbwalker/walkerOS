@@ -104,11 +104,11 @@ from `event.user`, `event.data`, or anywhere a mapping reaches.
       conversionId: 'AW-123456789',
       currency: 'EUR',
       enhancedConversions: {
-        email: 'data.customerEmail',
-        phone_number: 'data.customerPhone',
+        email: 'user.email',
+        phone_number: 'user.phone',
         address: {
-          city: 'data.city',
-          country: 'data.country',
+          city: 'user.city',
+          country: 'user.country',
         },
       },
     },

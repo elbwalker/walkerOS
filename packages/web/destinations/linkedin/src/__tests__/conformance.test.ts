@@ -20,7 +20,7 @@ describe('linkedin conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
       pending: [
-        { item: 1, example: 'demoRequestLead' },
+        { item: 1, example: 'leadSubmitDemo' },
         { item: 1, example: 'orderCompleteFullConversion' },
         { item: 1, example: 'pageViewConversion' },
         { item: 1, example: 'partialFieldsOmitted' },

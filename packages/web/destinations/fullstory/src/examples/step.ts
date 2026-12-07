@@ -51,17 +51,17 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000103000,
-    data: { id: 'u-123', name: 'Jane Doe', email: 'jane@example.com' },
+    user: { id: 'u-123', name: 'Jane Doe', email: 'jane@example.com' },
   }),
   mapping: {
     settings: {
       identify: {
         map: {
-          uid: 'data.id',
+          uid: 'user.id',
           properties: {
             map: {
-              displayName: 'data.name',
-              email: 'data.email',
+              displayName: 'user.name',
+              email: 'user.email',
             },
           },
         },
@@ -199,17 +199,17 @@ export const silentWithIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000108000,
-    data: { id: 'u-123', name: 'Jane Doe' },
+    user: { id: 'u-123', name: 'Jane Doe' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          uid: 'data.id',
+          uid: 'user.id',
           properties: {
             map: {
-              displayName: 'data.name',
+              displayName: 'user.name',
             },
           },
         },

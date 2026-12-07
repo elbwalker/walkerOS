@@ -121,14 +121,12 @@ export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
 export const attributesOnlySilent: Flow.StepExample<Partial<Settings>> = {
   title: 'Attributes only',
   description:
-    'A profile update sets Optimizely user attributes without firing a trackEvent for user enrichment.',
+    'A user identify sets Optimizely user attributes without firing a trackEvent for user enrichment.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000105000,
-    data: {
-      plan: 'premium',
-      country: 'DE',
-    },
+    data: { plan: 'premium' },
+    user: { id: 'us3r', country: 'DE' },
   }),
   mapping: {
     silent: true,
@@ -136,7 +134,7 @@ export const attributesOnlySilent: Flow.StepExample<Partial<Settings>> = {
       attributes: {
         map: {
           plan: 'data.plan',
-          country: 'data.country',
+          country: 'user.country',
         },
       },
     },
@@ -224,11 +222,11 @@ export const missingUserOnUserSignup: Flow.StepExample<Partial<Settings>> = {
 };
 
 /** Profile update without a user: settings.userId resolves to nothing, nothing is sent. */
-export const missingUserOnProfileUpdate: Flow.StepExample<Partial<Settings>> = {
+export const missingUserOnIdentify: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'Without a user id, settings.userId resolves to nothing: no user context can be created, so the push fails with missing-input instead of counting as delivered.',
-  in: { name: 'profile update', entity: 'profile', action: 'update' },
+  in: { name: 'user identify', entity: 'user', action: 'identify' },
   out: [],
   outcome: { status: 'failed', code: 'missing-input' },
 };
