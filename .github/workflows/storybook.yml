@@ -46,4 +46,5 @@ jobs:
           BUNNY_STORAGE_ZONE: ${{ secrets.BUNNY_STORYBOOK_STORAGE_ZONE }}
           BUNNY_STORAGE_PASSWORD: ${{ secrets.BUNNY_STORYBOOK_STORAGE_PASSWORD }}
           BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
-          BUNNY_PULLZONE_URL: ${{ secrets.BUNNY_STORYBOOK_PULLZONE_URL }}
+          # Pull zone of storybook.walkeros.io; an id, not a credential.
+          BUNNY_PULLZONE_ID: '5336630'

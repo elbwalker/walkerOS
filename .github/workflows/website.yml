@@ -44,6 +44,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Pull zone of www.walkeros.io; an id, not a credential.
+  BUNNY_PULLZONE_ID: '4998459'
+
 jobs:
   deploy:
     if: github.event.action != 'closed'
@@ -132,6 +136,8 @@ jobs:
           BUNNY_STORAGE_PASSWORD: ${{ secrets.BUNNY_TAGGING_STORAGE_PASSWORD }}
           BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
           BUNNY_PULLZONE_URL: ${{ secrets.BUNNY_TAGGING_PULLZONE_URL }}
+          # Pull zone of tagging.walkeros.io; an id, not a credential.
+          BUNNY_PULLZONE_ID: '5336639'
 
       - name: Deploy PR preview
         if: github.event_name == 'pull_request'
@@ -151,8 +157,7 @@ jobs:
           PR_NUM: ${{ github.event.pull_request.number }}
         with:
           script: |
-            // The public host serves the same pull zone as the CDN host the
-            // deploy purges through.
+            // The public host serves the same pull zone the deploy uploads to.
             const previewUrl = `https://www.walkeros.io/preview/pr-${process.env.PR_NUM}/`;
             const body = `### Preview deployed\n\n${previewUrl}`;
 
@@ -198,11 +203,9 @@ jobs:
 
       - name: Purge preview cache
         run: |
-          curl -X POST \
-            "https://api.bunny.net/purge?url=$(echo "${BUNNY_PULLZONE_URL}/preview/pr-${PR_NUMBER}/*" | jq -sRr @uri)" \
+          curl --fail-with-body -X POST \
+            "https://api.bunny.net/pullzone/${BUNNY_PULLZONE_ID}/purgeCache" \
             -H "AccessKey: ${BUNNY_API_KEY}"
           echo "Cache purged"
         env:
-          BUNNY_PULLZONE_URL: ${{ secrets.BUNNY_WEBSITE_PULLZONE_URL }}
           BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}

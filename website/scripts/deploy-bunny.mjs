@@ -5,6 +5,7 @@ const STORAGE_ZONE = process.env.BUNNY_STORAGE_ZONE;
 const STORAGE_PASSWORD = process.env.BUNNY_STORAGE_PASSWORD;
 const API_KEY = process.env.BUNNY_API_KEY;
 const PULLZONE_URL = process.env.BUNNY_PULLZONE_URL;
+const PULLZONE_ID = process.env.BUNNY_PULLZONE_ID;
 const DEPLOY_PATH = process.env.DEPLOY_PATH || ''; // e.g., 'preview/pr-123' for PR previews
 // The local folder to upload: the website build, or the demos site for tagging.walkeros.io.
 const DEPLOY_DIR = process.env.DEPLOY_DIR || 'build';
@@ -22,6 +23,12 @@ const PRUNE_EXCLUDE = (process.env.PRUNE_EXCLUDE || '')
   .split(',')
   .map((p) => p.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+// The pull zone lets browsers keep HTML for 30 days, so a file that left the
+// build stays until no cached page can still load it.
+// shortcut: the age counts from the file's last upload, not from the deploy
+// that dropped it, so 60 days covers deploy gaps up to 30 days; record drop
+// times in storage if deploys get rarer.
+const PRUNE_GRACE_MS = 60 * 24 * 60 * 60 * 1000;
 
 async function getFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
@@ -80,7 +87,7 @@ function isProtected(relPath) {
   );
 }
 
-// Recursively list files under the deploy scope, as scope-relative paths.
+// Recursively list files under the deploy scope, with scope-relative paths.
 async function listRemoteFiles(dir = '') {
   const res = await storageFetch(`${STORAGE_URL}/${SCOPE}${dir}`, {
     headers: { AccessKey: STORAGE_PASSWORD, Accept: 'application/json' },
@@ -94,7 +101,7 @@ async function listRemoteFiles(dir = '') {
     if (entry.IsDirectory) {
       if (!isProtected(rel)) files.push(...(await listRemoteFiles(`${rel}/`)));
     } else if (!isProtected(rel)) {
-      files.push(rel);
+      files.push({ path: rel, lastChanged: entry.LastChanged });
     }
   }
   return files;
@@ -111,6 +118,20 @@ async function deleteRemoteFile(rel) {
   console.log(`✗ ${SCOPE}${rel}`);
 }
 
+// Pages go at once (no cached page loads another page), every other file only
+// after the grace period. Bunny lists LastChanged in UTC without a zone suffix;
+// an unreadable date keeps the file.
+export function selectStale(remote, local, now) {
+  return remote
+    .filter(
+      (f) =>
+        !local.has(f.path) &&
+        (f.path.endsWith('.html') ||
+          now - Date.parse(`${f.lastChanged}Z`) > PRUNE_GRACE_MS),
+    )
+    .map((f) => f.path);
+}
+
 // The storage zone only ever loses a file through this prune (uploads never
 // delete), so removed pages otherwise stay live forever as stale "zombies".
 async function pruneRemote(localRelPaths) {
@@ -122,7 +143,11 @@ async function pruneRemote(localRelPaths) {
   }
   const local = new Set(localRelPaths);
   const remote = await listRemoteFiles();
-  const stale = remote.filter((p) => !local.has(p));
+  const stale = selectStale(remote, local, Date.now());
+  const kept = remote.filter((f) => !local.has(f.path)).length - stale.length;
+  if (kept > 0) {
+    console.log(`Prune: keeping ${kept} file(s) inside the grace period.`);
+  }
   if (stale.length === 0) {
     console.log('Prune: no stale remote files.');
     return;
@@ -145,11 +170,10 @@ async function pruneRemote(localRelPaths) {
   }
 }
 
+// Purges the whole pull zone, every hostname and path: a wildcard URL purge
+// does not reliably evict directory URLs such as `/`.
 async function purgeCache() {
-  const purgePath = DEPLOY_PATH
-    ? `${PULLZONE_URL}/${DEPLOY_PATH}/*`
-    : `${PULLZONE_URL}/*`;
-  const url = `https://api.bunny.net/purge?url=${encodeURIComponent(purgePath)}`;
+  const url = `https://api.bunny.net/pullzone/${PULLZONE_ID}/purgeCache`;
   const maxAttempts = 5;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -189,14 +213,31 @@ async function purgeCache() {
     }
   }
 
-  // Upload already succeeded; a failed purge only delays cache eviction.
-  // Don't fail the deploy — warn loudly so the job stays green.
+  // The edge would keep serving the previous pages, so the job fails.
+  throw new Error(`Purge failed after ${maxAttempts} attempts`);
+}
+
+// The deploy just uploaded the scope's index page, so a fresh edge copy is
+// modified after the deploy started (one minute allowed for clock skew).
+async function verifyEdge(startedAt) {
+  const url = `${PULLZONE_URL}/${SCOPE}`;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await fetch(url).catch(() => undefined);
+    const modified = Date.parse(res?.headers.get('last-modified') ?? '');
+    if (modified >= startedAt - 60_000) {
+      console.log(`✓ Edge serves the new ${url}`);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
   console.warn(
-    '::warning::Cache purge failed after retries — new content will propagate as edge TTLs expire.',
+    `::warning::Edge still serves an old ${url} after the purge; check cdn-cachedat and purge the pull zone in the Bunny dashboard.`,
   );
 }
 
 async function deploy() {
+  if (!PULLZONE_ID) throw new Error('BUNNY_PULLZONE_ID is not set');
+  const startedAt = Date.now();
   const outDir = DEPLOY_DIR;
   const files = await getFiles(outDir);
   console.log(
@@ -219,6 +260,7 @@ async function deploy() {
   }
 
   await purgeCache();
+  await verifyEdge(startedAt);
   console.log('Deploy complete!');
 
   if (DEPLOY_PATH) {
@@ -226,7 +268,9 @@ async function deploy() {
   }
 }
 
-deploy().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (import.meta.main) {
+  deploy().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}
