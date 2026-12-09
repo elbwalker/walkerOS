@@ -12,7 +12,12 @@ export interface V2AdapterContext {
   elb: Elb.Fn;
   settings: Settings;
   logger: Logger.Instance;
+  /** apiVersion 'v2' was set explicitly, not detected. */
+  forced: boolean;
 }
+
+const WRONG_VERSION =
+  "apiVersion 'v2' on a Usercentrics V3 page: set apiVersion to 'auto'";
 
 /**
  * V3 CMP event `type` values that signal a real user decision. Other event
@@ -63,8 +68,7 @@ export function hasExplicitDecision(
 /**
  * Build a synthetic UsercentricsEventDetail from the V2 services array. The
  * `type` is derived from Usercentrics' own consent history: `explicit` when any
- * service records an explicit decision, `implicit` otherwise. Per-service name
- * keys are surfaced so parseConsent can map service-level consent.
+ * service records an explicit decision, `implicit` otherwise.
  */
 export function buildDetailFromServices(
   services: UsercentricsV2Service[],
@@ -74,9 +78,6 @@ export function buildDetailFromServices(
     type: hasExplicitDecision(services) ? 'explicit' : 'implicit',
     ucCategory: aggregateByCategory(services),
   };
-  services.forEach((s) => {
-    if (s.name) detail[s.name] = s.consent.status;
-  });
   return detail;
 }
 
@@ -91,7 +92,16 @@ export function buildDetailFromServices(
  * Returns a cleanup function that removes both event listeners.
  */
 export function setupV2Adapter(ctx: V2AdapterContext): () => void {
-  const { window: win, elb, settings, logger } = ctx;
+  const { window: win, elb, settings, logger, forced } = ctx;
+
+  // A V3 page's compatibility object answers with Promises: this adapter
+  // cannot read it. Forced V2 says so once; detected V2 leaves it to V3.
+  let reported = false;
+  const wrongVersion = (): void => {
+    if (!forced || reported) return;
+    reported = true;
+    logger.error(WRONG_VERSION);
+  };
 
   const read = (): void => {
     const api = win.UC_UI;
@@ -99,8 +109,11 @@ export function setupV2Adapter(ctx: V2AdapterContext): () => void {
     // isInitialized is optional on the V2 API; only honor it when present.
     // Hard-gating on it would suppress all consent on deployments that expose
     // getServicesBaseInfo without isInitialized.
-    if (api.isInitialized && !api.isInitialized()) return;
+    const initialized = api.isInitialized ? api.isInitialized() : true;
+    if (initialized instanceof Promise) return wrongVersion();
+    if (!initialized) return;
     const services = api.getServicesBaseInfo();
+    if (!Array.isArray(services)) return wrongVersion();
     if (!services.length) return;
     const detail = buildDetailFromServices(services);
     logger.debug('consent read', detail);

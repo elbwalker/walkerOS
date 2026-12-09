@@ -25,13 +25,6 @@ export const SettingsSchema = z
         "Which Usercentrics API to use. 'auto' uses V3 (window.__ucCmp) when present, else V2 (window.UC_UI), and listens for both while neither is loaded. Default: 'auto'.",
       )
       .optional(),
-
-    v3EventName: z
-      .string()
-      .describe(
-        "Window event the V3 adapter listens to for consent decisions, replacing UC_UI_CMP_EVENT. Only events whose detail.type is ACCEPT_ALL, DENY_ALL or SAVE are processed. Default: 'UC_UI_CMP_EVENT'.",
-      )
-      .optional(),
   })
   .meta({
     id: 'UsercentricsSettings',

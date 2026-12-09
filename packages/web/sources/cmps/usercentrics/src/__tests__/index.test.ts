@@ -1,5 +1,8 @@
 import { sourceUsercentrics } from '../index';
 import { createMockLogger } from '@walkeros/core';
+import type { Logger, Source } from '@walkeros/core';
+import { Level } from '@walkeros/core';
+import { startFlow } from '@walkeros/collector';
 import type {
   UsercentricsV2Api,
   UsercentricsV2Service,
@@ -50,7 +53,6 @@ describe('Usercentrics Source', () => {
 
       expect(source.config.settings?.explicitOnly).toBe(true);
       expect(source.config.settings?.apiVersion).toBe('auto');
-      expect(source.config.settings?.v3EventName).toBe('UC_UI_CMP_EVENT');
       expect(source.config.settings?.categoryMap).toEqual({});
     });
 
@@ -69,7 +71,6 @@ describe('Usercentrics Source', () => {
       });
       // Untouched defaults remain.
       expect(source.config.settings?.apiVersion).toBe('auto');
-      expect(source.config.settings?.v3EventName).toBe('UC_UI_CMP_EVENT');
     });
 
     test('registers official V2 listeners when only UC_UI is present', async () => {
@@ -299,10 +300,8 @@ describe('Usercentrics Source', () => {
   });
 
   describe('category-level aggregation across services', () => {
-    // Through the real V2 adapter, buildDetailFromServices always produces a
-    // boolean ucCategory, so parseConsent takes the group-level branch and the
-    // per-service name keys are not consumed. These tests exercise that
-    // end-to-end V2 path (multiple services per category, strict-AND).
+    // The V2 path publishes categories only: named services fold into their
+    // category with strict AND, and no per-service key is published.
 
     test('aggregates multiple services within a category (strict AND)', async () => {
       const mockWindow = createMockWindow();
@@ -678,7 +677,7 @@ describe('Usercentrics Source', () => {
       expect(getServicesBaseInfo).not.toHaveBeenCalled();
       expect(consentCalls).toHaveLength(0);
 
-      // Attach V3 API, then dispatch the V3 event — V3 listener is active.
+      // Attach V3 API, then dispatch UC_CONSENT — the V3 listener is active.
       const v3Details: UsercentricsV3ConsentDetails = {
         consent: buildConsentData({ type: 'EXPLICIT' }),
         categories: {
@@ -689,7 +688,7 @@ describe('Usercentrics Source', () => {
         isInitialized: jest.fn().mockResolvedValue(true),
         getConsentDetails: jest.fn().mockResolvedValue(v3Details),
       });
-      mockWindow.__dispatchCmpEvent({ source: 'button', type: 'ACCEPT_ALL' });
+      mockWindow.__dispatchConsent(v3Details);
       await flushPromises();
 
       expect(consentCalls).toHaveLength(1);
@@ -756,5 +755,389 @@ describe('Usercentrics Source', () => {
       expect(source.type).toBe('usercentrics');
       expect(consentCalls).toHaveLength(0);
     });
+  });
+});
+
+describe('flow start', () => {
+  const implicitDetails: UsercentricsV3ConsentDetails = {
+    consent: { type: 'IMPLICIT' },
+    categories: { essential: { name: 'Essential', state: 'ALL_ACCEPTED' } },
+  };
+
+  beforeEach(() => {
+    jest.useRealTimers();
+  });
+
+  afterEach(() => {
+    window.__ucCmp = undefined;
+  });
+
+  it('startFlow resolves and later sources start while the CMP read has not settled', async () => {
+    // Usercentrics' pre-init placeholder: a call made before the SDK replaces
+    // it settles at the swap, a call made on it afterwards never settles.
+    const live: UsercentricsV3Api = {
+      isInitialized: async () => true,
+      getConsentDetails: async () => implicitDetails,
+    };
+    let replaced = false;
+    const never = () => new Promise<never>(() => undefined);
+    const placeholder: UsercentricsV3Api = {
+      isInitialized: () =>
+        replaced
+          ? never()
+          : new Promise<boolean>((resolve) =>
+              setTimeout(() => {
+                replaced = true;
+                window.__ucCmp = live;
+                resolve(true);
+              }, 0),
+            ),
+      getConsentDetails: () =>
+        replaced ? never() : Promise.resolve(implicitDetails),
+    };
+    window.__ucCmp = placeholder;
+
+    const probeInit = jest.fn();
+    const probe: Source.Init = async () => ({
+      type: 'probe',
+      config: {},
+      push: async () => ({ ok: true }),
+      init: probeInit,
+    });
+
+    const { collector } = await startFlow({
+      run: false,
+      sources: { cmp: { code: sourceUsercentrics }, probe: { code: probe } },
+    });
+
+    expect(probeInit).toHaveBeenCalledTimes(1);
+    await collector.command('shutdown');
+  });
+});
+
+describe('V3 consent from UC_CONSENT', () => {
+  type ConsentType = 'EXPLICIT' | 'IMPLICIT';
+  const v3 = (
+    type: ConsentType,
+    marketing: UsercentricsV3CategoryState,
+  ): UsercentricsV3ConsentDetails => ({
+    consent: { type },
+    categories: {
+      essential: { name: 'Essential', state: 'ALL_ACCEPTED' },
+      marketing: { name: 'Marketing', state: marketing },
+    },
+  });
+  const granted = { essential: true, marketing: true };
+  const dispatchConsent = (details: UsercentricsV3ConsentDetails) =>
+    window.dispatchEvent(new CustomEvent('UC_CONSENT', { detail: details }));
+  const dispatchCmpEvent = (type: string) =>
+    window.dispatchEvent(
+      new CustomEvent('UC_UI_CMP_EVENT', { detail: { type } }),
+    );
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  // The getter answers what the CMP has committed so far, as the real one does.
+  let committed: UsercentricsV3ConsentDetails;
+  let initialized: boolean;
+  const collectors: Array<{ command: (name: string) => Promise<unknown> }> = [];
+
+  async function start(
+    options: {
+      explicitOnly?: boolean;
+      destination?: jest.Mock;
+      on?: jest.Mock;
+      handler?: Logger.Handler;
+    } = {},
+  ) {
+    const flow = await startFlow({
+      run: true,
+      ...(options.handler ? { logger: { handler: options.handler } } : {}),
+      sources: {
+        cmp: {
+          code: sourceUsercentrics,
+          config: {
+            settings: { explicitOnly: options.explicitOnly ?? true },
+          },
+        },
+      },
+      ...(options.destination
+        ? {
+            destinations: {
+              probe: {
+                code: {
+                  type: 'probe',
+                  config: { consent: { marketing: true } },
+                  push: options.destination,
+                  ...(options.on ? { on: options.on } : {}),
+                },
+              },
+            },
+          }
+        : {}),
+    });
+    collectors.push(flow.collector);
+    return flow;
+  }
+
+  beforeEach(() => {
+    jest.useRealTimers();
+    committed = v3('IMPLICIT', 'ALL_DENIED');
+    initialized = true;
+    window.__ucCmp = {
+      isInitialized: async () => initialized,
+      getConsentDetails: async () => committed,
+    };
+  });
+
+  afterEach(async () => {
+    while (collectors.length) await collectors.pop()?.command('shutdown');
+    window.__ucCmp = undefined;
+  });
+
+  it('an accept click publishes the explicit state from UC_CONSENT although the getter is still implicit at UC_UI_CMP_EVENT', async () => {
+    const { collector } = await start();
+    dispatchCmpEvent('ACCEPT_ALL');
+    await settle();
+    committed = v3('EXPLICIT', 'ALL_ACCEPTED');
+    dispatchConsent(committed);
+    await settle();
+    expect(collector.consent).toEqual(granted);
+  });
+
+  it("a returning visitor's UC_CONSENT at CMP init publishes the stored decision", async () => {
+    initialized = false;
+    const { collector } = await start();
+    committed = v3('EXPLICIT', 'ALL_ACCEPTED');
+    initialized = true;
+    dispatchConsent(committed);
+    await settle();
+    expect(collector.consent).toEqual(granted);
+  });
+
+  it('a deny after a grant revokes on the same page', async () => {
+    const push = jest.fn();
+    const { collector } = await start({ destination: push });
+    dispatchConsent(v3('EXPLICIT', 'ALL_ACCEPTED'));
+    await settle();
+    await collector.push({ name: 'page view' });
+    expect(push).toHaveBeenCalledTimes(1);
+
+    dispatchConsent(v3('EXPLICIT', 'ALL_DENIED'));
+    await settle();
+    await collector.push({ name: 'product view' });
+    expect(collector.consent).toEqual({ essential: true, marketing: false });
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same explicit state published twice delivers each event once', async () => {
+    const push = jest.fn();
+    const { collector } = await start({ destination: push });
+    await collector.push({ name: 'page view' });
+    dispatchConsent(v3('EXPLICIT', 'ALL_ACCEPTED'));
+    dispatchConsent(v3('EXPLICIT', 'ALL_ACCEPTED'));
+    await settle();
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same explicit state from the setup read and UC_CONSENT reaches consent subscribers once', async () => {
+    committed = v3('EXPLICIT', 'ALL_ACCEPTED');
+    const on = jest.fn();
+    await start({ destination: jest.fn(), on });
+    await settle();
+    dispatchConsent(committed);
+    await settle();
+    expect(on.mock.calls.filter(([type]) => type === 'consent')).toHaveLength(
+      1,
+    );
+  });
+
+  it('grant, deny, grant: each change reaches consent subscribers', async () => {
+    initialized = false;
+    const on = jest.fn();
+    await start({ destination: jest.fn(), on });
+    dispatchConsent(v3('EXPLICIT', 'ALL_ACCEPTED'));
+    await settle();
+    dispatchConsent(v3('EXPLICIT', 'ALL_DENIED'));
+    await settle();
+    dispatchConsent(v3('EXPLICIT', 'ALL_ACCEPTED'));
+    await settle();
+    expect(on.mock.calls.filter(([type]) => type === 'consent')).toHaveLength(
+      3,
+    );
+  });
+
+  it.each<[boolean, ConsentType, Record<string, boolean>]>([
+    [true, 'IMPLICIT', {}],
+    [true, 'EXPLICIT', granted],
+    [false, 'IMPLICIT', granted],
+  ])(
+    'explicitOnly %s with %s consent publishes %j',
+    async (explicitOnly, type, expected) => {
+      initialized = false;
+      const { collector } = await start({ explicitOnly });
+      dispatchConsent(v3(type, 'ALL_ACCEPTED'));
+      await settle();
+      expect(collector.consent).toEqual(expected);
+    },
+  );
+
+  it('walkerOS loading after the CMP initialized still gets the stored decision', async () => {
+    committed = v3('EXPLICIT', 'ALL_ACCEPTED');
+    const { collector } = await start();
+    await settle();
+    expect(collector.consent).toEqual(granted);
+  });
+
+  it('per-service consent in UC_CONSENT publishes category keys only', async () => {
+    initialized = false;
+    const { collector } = await start();
+    const detail = {
+      ...v3('EXPLICIT', 'ALL_ACCEPTED'),
+      services: {
+        ga: {
+          name: 'Google Analytics',
+          consent: { given: true, type: 'EXPLICIT' },
+        },
+      },
+    };
+    window.dispatchEvent(new CustomEvent('UC_CONSENT', { detail }));
+    await settle();
+    expect(collector.consent).toEqual(granted);
+  });
+
+  it('UC_UI_CMP_EVENT alone publishes nothing', async () => {
+    initialized = false;
+    const { collector } = await start();
+    committed = v3('EXPLICIT', 'ALL_ACCEPTED');
+    dispatchCmpEvent('ACCEPT_ALL');
+    await settle();
+    expect(collector.consent).toEqual({});
+  });
+
+  describe('failed reads', () => {
+    it.each<[string, () => void]>([
+      [
+        'the setup read rejects',
+        () => {
+          window.__ucCmp = {
+            isInitialized: async () => true,
+            getConsentDetails: () => Promise.reject(new Error('CMP down')),
+          };
+        },
+      ],
+      [
+        'the setup read resolves without consent details',
+        () => {
+          window.__ucCmp = {
+            isInitialized: async () => true,
+            getConsentDetails: () => Promise.resolve(undefined),
+          };
+        },
+      ],
+    ])('%s: one ERROR line, nothing published', async (_case, arrange) => {
+      arrange();
+      const errors: Array<{ message: string; scope: string[] }> = [];
+      const handler: Logger.Handler = (level, message, _context, scope) => {
+        if (level === Level.ERROR) errors.push({ message, scope });
+      };
+      const { collector } = await start({ handler });
+      await settle();
+      expect(errors).toEqual([
+        { message: 'consent read failed', scope: ['source', 'cmp'] },
+      ]);
+      expect(collector.consent).toEqual({});
+    });
+
+    it('a UC_CONSENT without consent details: one ERROR line, nothing published', async () => {
+      initialized = false;
+      const errors: string[] = [];
+      const handler: Logger.Handler = (level, message) => {
+        if (level === Level.ERROR) errors.push(message);
+      };
+      const { collector } = await start({ handler });
+      window.dispatchEvent(new CustomEvent('UC_CONSENT', { detail: {} }));
+      await settle();
+      expect(errors).toEqual(['consent read failed']);
+      expect(collector.consent).toEqual({});
+    });
+  });
+});
+
+describe('apiVersion v2 on a V3 page', () => {
+  const message =
+    "apiVersion 'v2' on a Usercentrics V3 page: set apiVersion to 'auto'";
+  const explicitService = makeV2Service('essential', true, 'explicit');
+  const explicitDetails: UsercentricsV3ConsentDetails = {
+    consent: { type: 'EXPLICIT' },
+    categories: { essential: { name: 'Essential', state: 'ALL_ACCEPTED' } },
+  };
+  // The V3 script's UC_UI compatibility object answers with Promises.
+  const v3CompatUcUi: UsercentricsV2Api = {
+    isInitialized: () => Promise.resolve(true),
+    getServicesBaseInfo: () => Promise.resolve([explicitService]),
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+  const collectors: Array<{ command: (name: string) => Promise<unknown> }> = [];
+
+  async function start(apiVersion: 'auto' | 'v2') {
+    const errors: string[] = [];
+    const handler: Logger.Handler = (level, logged) => {
+      if (level === Level.ERROR) errors.push(logged);
+    };
+    const { collector } = await startFlow({
+      run: true,
+      logger: { handler },
+      sources: {
+        cmp: { code: sourceUsercentrics, config: { settings: { apiVersion } } },
+      },
+    });
+    collectors.push(collector);
+    return { collector, errors };
+  }
+
+  beforeEach(() => {
+    jest.useRealTimers();
+  });
+
+  afterEach(async () => {
+    while (collectors.length) await collectors.pop()?.command('shutdown');
+    window.UC_UI = undefined;
+    window.__ucCmp = undefined;
+  });
+
+  it("forced 'v2' on a V3 page logs one ERROR naming apiVersion 'auto' and publishes nothing", async () => {
+    window.UC_UI = v3CompatUcUi;
+    const { collector, errors } = await start('v2');
+    window.dispatchEvent(new Event('UC_UI_INITIALIZED'));
+    await settle();
+    expect(errors).toEqual([message]);
+    expect(collector.consent).toEqual({});
+  });
+
+  it("'auto' with the V3 page loading later logs no V2 ERROR and takes consent from V3", async () => {
+    const { collector, errors } = await start('auto');
+    window.UC_UI = v3CompatUcUi;
+    window.__ucCmp = {
+      isInitialized: async () => true,
+      getConsentDetails: async () => explicitDetails,
+    };
+    window.dispatchEvent(new Event('UC_UI_INITIALIZED'));
+    window.dispatchEvent(
+      new CustomEvent('UC_CONSENT', { detail: explicitDetails }),
+    );
+    await settle();
+    expect(errors).toEqual([]);
+    expect(collector.consent).toEqual({ essential: true });
+  });
+
+  it("forced 'v2' on a genuine V2 page publishes and logs no ERROR", async () => {
+    window.UC_UI = {
+      isInitialized: () => true,
+      getServicesBaseInfo: () => [explicitService],
+    };
+    const { collector, errors } = await start('v2');
+    await settle();
+    expect(errors).toEqual([]);
+    expect(collector.consent).toEqual({ essential: true });
   });
 });

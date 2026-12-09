@@ -7,7 +7,6 @@ describe('Settings schema', () => {
       'categoryMap',
       'explicitOnly',
       'apiVersion',
-      'v3EventName',
     ];
     const properties = settings.properties;
     expect(
@@ -17,18 +16,13 @@ describe('Settings schema', () => {
     ).toEqual([...keys].sort());
   });
 
-  test('keeps apiVersion and v3EventName', () => {
+  test('keeps apiVersion and drops a v3EventName', () => {
     const result = SettingsSchema.safeParse({
       apiVersion: 'v3',
       v3EventName: 'UC_UI_CMP_EVENT',
     });
     expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).toEqual({
-        apiVersion: 'v3',
-        v3EventName: 'UC_UI_CMP_EVENT',
-      });
-    }
+    if (result.success) expect(result.data).toEqual({ apiVersion: 'v3' });
   });
 
   test('rejects an unknown apiVersion', () => {

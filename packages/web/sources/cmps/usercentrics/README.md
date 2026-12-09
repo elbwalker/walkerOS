@@ -42,24 +42,29 @@ await startFlow({
 The source uses Usercentrics' official integration surface, no custom data-layer
 event is required:
 
-1. Already initialized: if the CMP has loaded before the source, consent is read
-   statically through the official getters (V2 `UC_UI.getServicesBaseInfo()`, V3
-   `__ucCmp.getConsentDetails()`).
-2. CMP loads after the source: the source listens for `UC_UI_INITIALIZED` and
-   reads the current consent state once the CMP signals it is ready.
-3. User decisions: the source listens for `UC_UI_CMP_EVENT` (consent actions
-   `ACCEPT_ALL`, `DENY_ALL`, and `SAVE`) and republishes the updated state.
+1. V3 (`window.__ucCmp`, the current Usercentrics script): the source listens
+   for `UC_CONSENT`, which Usercentrics sends whenever it applies a consent
+   state (when the CMP initializes and after every decision) with the committed
+   state as its detail. If the CMP initialized before the source, the source
+   reads the stored state once through `__ucCmp.getConsentDetails()`. The flow
+   start never waits on the CMP.
+2. V2 (`window.UC_UI`): the source reads `UC_UI.getServicesBaseInfo()` at init,
+   on `UC_UI_INITIALIZED`, and on `UC_UI_CMP_EVENT` decisions (`ACCEPT_ALL`,
+   `DENY_ALL`, `SAVE`).
 
-Consent is then mapped via `categoryMap` and published with
-`elb('walker consent', state)`.
+Consent is published per category, mapped via `categoryMap`, with
+`elb('walker consent', state)`. On V3, a failed or malformed read logs
+`consent read failed` at ERROR; `apiVersion: 'v2'` on a page that runs the V3
+script logs an ERROR naming `apiVersion: 'auto'` as the fix.
 
 ## Timing considerations
 
-A returning visitor's prior choice is applied on page load, either from the
-static getter read (CMP already initialized) or on `UC_UI_INITIALIZED` (CMP
-loads later). First-visit defaults are suppressed under the default
-`explicitOnly: true`: only a state the user has actively decided is published
-(V3 `consent.type === EXPLICIT`; V2 an `EXPLICIT` entry in the service consent
+A returning visitor's prior choice is applied on page load: on V3 from the
+`UC_CONSENT` the CMP sends at its init, or from the one-time read when the CMP
+initialized first; on V2 from the static read or on `UC_UI_INITIALIZED`.
+First-visit defaults are suppressed under the default `explicitOnly: true`: only
+a state the user has actively decided is published (V3
+`consent.type === EXPLICIT`; V2 an `EXPLICIT` entry in the service consent
 history). Set `explicitOnly: false` to publish any consent snapshot, including
 implicit first-visit defaults.
 

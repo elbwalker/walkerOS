@@ -10,10 +10,10 @@ export * as SourceUsercentrics from './types';
  * Usercentrics consent management source for walkerOS.
  *
  * Listens to Usercentrics CMP events and translates consent states to
- * walkerOS consent commands. Supports both the V2 API (`window.UC_UI`) and
- * the V3 API (`window.__ucCmp`): each reads consent on `UC_UI_INITIALIZED`
- * and on `UC_UI_CMP_EVENT` decisions (V3 listens to `v3EventName` instead
- * when it is set).
+ * walkerOS consent commands. Supports both the V2 API (`window.UC_UI`), read
+ * on `UC_UI_INITIALIZED` and on `UC_UI_CMP_EVENT` decisions, and the V3 API
+ * (`window.__ucCmp`), read from `UC_CONSENT`, which carries the committed
+ * consent state.
  *
  * @example
  * ```typescript
@@ -50,7 +50,6 @@ export const sourceUsercentrics: Source.Init<Types> = async (context) => {
     categoryMap: config?.settings?.categoryMap ?? {},
     explicitOnly: config?.settings?.explicitOnly ?? true,
     apiVersion: config?.settings?.apiVersion ?? 'auto',
-    v3EventName: config?.settings?.v3EventName ?? 'UC_UI_CMP_EVENT',
   };
 
   const fullConfig: Source.Config<Types> = { settings };
@@ -66,21 +65,22 @@ export const sourceUsercentrics: Source.Init<Types> = async (context) => {
 
     const adapterCtx = { window: actualWindow, elb, settings, logger };
     const apiVersion = settings.apiVersion ?? 'auto';
+    const v2Ctx = { ...adapterCtx, forced: apiVersion === 'v2' };
 
     if (apiVersion === 'v2') {
-      cleanups.push(setupV2Adapter(adapterCtx));
+      cleanups.push(setupV2Adapter(v2Ctx));
     } else if (apiVersion === 'v3') {
-      cleanups.push(await setupV3Adapter(adapterCtx));
+      cleanups.push(setupV3Adapter(adapterCtx));
     } else {
       // auto: detect which API is present
       if (actualWindow.__ucCmp) {
-        cleanups.push(await setupV3Adapter(adapterCtx));
+        cleanups.push(setupV3Adapter(adapterCtx));
       } else if (actualWindow.UC_UI) {
-        cleanups.push(setupV2Adapter(adapterCtx));
+        cleanups.push(setupV2Adapter(v2Ctx));
       } else {
         // Neither loaded yet: attach both listeners so whichever loads later is caught.
-        cleanups.push(setupV2Adapter(adapterCtx));
-        cleanups.push(await setupV3Adapter(adapterCtx));
+        cleanups.push(setupV2Adapter(v2Ctx));
+        cleanups.push(setupV3Adapter(adapterCtx));
       }
     }
   };
