@@ -1,12 +1,21 @@
 import type { PageElb } from '../shared/controls';
 
 /**
- * The managed walker.js of the app flow "Tagging demo", the one the static
- * tagging demo runs. Its bundle carries the `elbPreview` loader, so an app
- * preview link can swap in the preview bundle.
+ * The managed walker.js the shop loads on `hostname`. On tagging.walkeros.io,
+ * the stage app's Preview sandbox, it is the stage flow "Tagging demo", whose
+ * loader trusts the stage app and takes its preview links. Everywhere else,
+ * www.walkeros.io included, it is the walkerOS demo project's prod flow, whose
+ * loader answers the prod app's Tag Mode and previews.
  */
-export const WALKER_JS_URL =
-  'https://stage.cdn.walkeros.io/d/pl4y9p4n0dea/walker.js';
+export function walkerJsUrl(hostname: string): string {
+  return hostname === 'tagging.walkeros.io'
+    ? 'https://stage.cdn.walkeros.io/d/pl4y9p4n0dea/walker.js'
+    : 'https://cdn.walkeros.io/d/p4btr05cj4si/walker.js';
+}
+
+export const WALKER_JS_URL = walkerJsUrl(
+  typeof location === 'undefined' ? '' : location.hostname,
+);
 
 // Narrowed by `typeof`: on this page only the queue below or walker.js's
 // push sits there. The global's own type (`Elb.Fn`) lacks the browser-only
