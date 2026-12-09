@@ -1,5 +1,15 @@
 # @walkeros/web-source-cmp-cookiepro
 
+## 4.10.1
+
+### Patch Changes
+
+- Updated dependencies [6c1fe92]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+  - @walkeros/core@4.10.1
+  - @walkeros/collector@4.10.1
+
 ## 4.10.0
 
 ### Patch Changes

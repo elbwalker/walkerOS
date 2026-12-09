@@ -1,5 +1,23 @@
 # @walkeros/mcp
 
+## 4.10.1
+
+### Patch Changes
+
+- c65a5bd: `walkeros telemetry enable` now prints what is sent, to whom, for how
+  long and how to withdraw, and `walkeros telemetry disable` deletes the
+  installation id. A running CLI command or MCP server reads the choice before
+  each event, so it stops sending at once after opting out.
+- b379c81: `flow_examples` resolves a flow's step packages once per flow.
+- Updated dependencies [b379c81]
+- Updated dependencies [c65a5bd]
+- Updated dependencies [c65a5bd]
+- Updated dependencies [6c1fe92]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+  - @walkeros/cli@4.10.1
+  - @walkeros/core@4.10.1
+
 ## 4.10.0
 
 ### Patch Changes

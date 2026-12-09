@@ -1,5 +1,140 @@
 # @walkeros/explorer
 
+## 4.10.1
+
+### Patch Changes
+
+- 6c1fe92: Geist and Geist Mono are now the design system's fonts for text and
+  code, each falling back to the system stack. `design/tokens.css` (and so
+  `tailwind.css`) declares them with `@font-face`, and the package ships the
+  font files with their SIL Open Font License, so a page that imports the tokens
+  self-hosts them with no extra import. A page that declared its own Geist
+  `@font-face` rules can drop them.
+- 6c1fe92: Design components for document posts and carousels: `PostPage` draws
+  a page's ground, glow and header with the progress and the page counter, with
+  an optional foot and next pill, and `StepPills` numbers steps as an overview
+  or a stepper. `TitleCover`, `Slide` and `EndCard` take a `post` variant for a
+  post's cover, step page and closing message, `BrowserFrame` a `post` variant
+  that frames a screen on a post page, and `Button` a large size.
+- 0048d4c: New design components: `TagTree`, a page's tags as a tree that folds,
+  with a count per kind, and `TagChip`, a tag kind as a pill or a toggle. In a
+  narrow `EventLog` the selected event now keeps most of the height, however
+  many events the list holds.
+- 0048d4c: `PromotionPlayground`, `BrowserBox`, `ArchitectureFlow`, `Preview`,
+  the old `Button`, `ButtonGroup` and the `Icon` re-export are removed in favour
+  of the design-system components; `ToggleButton` and the new `Tabs`, which
+  announce the selected tab to assistive technology, live in
+  `@walkeros/explorer/design/components`. `Code`, `CodeDiff`, `Box`, `Grid` and
+  `Header` are internal now: use `CodeBox`, `CodeView`, `CodeDiffBox` or
+  `CodeStatic`, and Iconify's own `Icon` from `@iconify/react`. `Playground`
+  shows its heading, eyebrow and lead only when given a `title`.
+- 6c1fe92: `WalkerosMark` draws the walkerOS mark inline in `currentColor`,
+  decorative unless a `title` names it.
+- b379c81: The standard events now have one source: the default contracts, and
+  every example and default mapping uses their names and keys. Renames ship
+  without aliases.
+
+  `@walkeros/core`:
+  - The seven default contracts (`default`, `ecommerce`, `leadgen`, `saas`,
+    `publisher`, `travel` and `app`, each industry contract extending `default`)
+    ship in core as `defaultContracts`.
+  - `getEvent(name)` returns the first example of that event in
+    `defaultContracts`. For a contract event, `data` and `nested` are empty when
+    the example leaves them out; every other part comes from `createEvent`, as
+    before. A name no contract knows still gives the generic event under that
+    name. The output changes for many names, so tests that pin a `getEvent`
+    result may need new values.
+  - `getEvent` no longer takes `name` in its props; the name is the first
+    argument.
+  - `StandardEventName` covers every event of the default contracts.
+  - Core's type declarations are larger, because the event names come from the
+    contract files.
+  - The `User` type and schema now name `firstName` and `lastName`.
+  - `getEvent('session start', { timestamp })` no longer moves `data.start` with
+    the timestamp (it is fixed at 1700000000000), and its `user` lost `id`,
+    `hash`, `email`, address, browser and device-type fields.
+    `getEvent('product visible')` lost `promo` and gained `currency`.
+
+  `@walkeros/cli`:
+  - The contract files moved from `@walkeros/cli/examples/contracts/*.json` to
+    `defaultContracts` in `@walkeros/core`; import them from there.
+  - The `flow-complete` example renames `product impression` to
+    `product visible` (contract and mapping key `product.visible`).
+
+  `@walkeros/transformer-ga4` default mapping:
+  - `begin_checkout`: `order start` → `checkout start`
+  - `add_shipping_info`: `order shipping` → `checkout shipping`; key `tier` →
+    `shippingMethod`
+  - `add_payment_info`: `order payment` → `checkout payment`; key `type` →
+    `paymentMethod`
+  - `view_promotion`: `promotion view` → `promotion visible`
+  - `select_content`: `content select` → `content click`
+  - `scroll`: `page scroll` → `page read`
+  - `login`: `session login` → `user login`
+  - `sign_up`: `session signup` → `user signup`
+  - `generate_lead`: `lead generate` → `lead submit`; adds `source` (from
+    `lead_source`)
+  - `page_view`: `id` is the path of `dl` (was the full URL; a `dl` that is no
+    absolute URL gives no `id`); adds `domain`, `search`, `hash`
+  - `select_item` (`product click`): `list_name` → `list`; `list_id` is dropped
+    (each nested item keeps `listId`); adds `id`, `name`, `price` from the first
+    item
+  - `view_item`, `add_to_cart`, `remove_from_cart`, `add_to_wishlist`: add `id`,
+    `name`, `price`, `quantity`, `category`, `brand`, `variant` from the first
+    item
+  - `video_start`, `video_progress`, `video_complete`: key `current` →
+    `position`; add `url`, `provider`
+  - every event with a value: `currency` now also reads gtag.js's `cu` (it was
+    never decoded before)
+  - nested `product` items: `list_name` → `list`, `list_id` → `listId`,
+    `list_position` (0-based) → `position` (1-based), `location_id` →
+    `locationId`, `creative_name` → `creativeName`, `creative_slot` →
+    `creativeSlot`, `promotion_id` → `promotionId`, `promotion_name` →
+    `promotionName`, `category2` to `category5` → `categories` (array, with
+    `category` first)
+
+  A hit with neither `ep.currency` nor `cu` still carries no `currency`.
+
+  `@walkeros/server-destination-openai-ads`: the `order complete` rule's
+  `amount` reads `data.total`, else `data.value` (it read `data.total` only).
+
+  Renamed step example exports:
+  - `@walkeros/web-destination-tiktok`: `userRegisterCompleteRegistration` →
+    `userSignupCompleteRegistration`
+  - `@walkeros/web-destination-linkedin`: `demoRequestLead` → `leadSubmitDemo`
+  - `@walkeros/server-destination-klaviyo`: `noIdentityNewsletterSignup` →
+    `noIdentityNewsletterSubscribe`
+  - `@walkeros/web-destination-segment`: `profileUpdateTraitsOnly` →
+    `userIdentifyTraitsOnly`
+  - `@walkeros/web-destination-mixpanel`: `profileUpdateAllPeopleOperations` →
+    `userIdentifyAllPeopleOperations`
+  - `@walkeros/web-destination-posthog`: `profileUpdateSetPersonProperties` →
+    `userIdentifySetPersonProperties`
+  - `@walkeros/web-destination-optimizely`: `missingUserOnProfileUpdate` →
+    `missingUserOnIdentify`
+
+  `@walkeros/server-destination-datamanager`: the `userData` setting's
+  description reads the phone from `user.phone` (was `data.phone`).
+
+  `@walkeros/explorer`: the hero and article teaser demos tag a `promotion`
+  entity (`promotion visible`, `promotion click`).
+
+  Every other package listed: its examples use the standard event names and
+  keys, for example `user signup` (was `user register`), `lead submit` with
+  `type: 'demo'` (was `demo request`), `meeting book` (was `demo booked`),
+  `user identify` (was `user update` or `profile update`), `page view` with the
+  path as `id`, `value` and `currency` on money events, and personal data under
+  `user`.
+
+- Updated dependencies [6c1fe92]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+  - @walkeros/core@4.10.1
+  - @walkeros/web-destination-gtag@4.10.1
+  - @walkeros/web-source-browser@4.10.1
+  - @walkeros/collector@4.10.1
+  - @walkeros/web-core@4.10.1
+
 ## 4.10.0
 
 ### Patch Changes
