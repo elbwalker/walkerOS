@@ -10,6 +10,7 @@ import type {
 } from '@walkeros/core';
 import type { JSONSchema } from '@walkeros/core/dev';
 import {
+  applyExample,
   composeQuickstart,
   MINIMAL_EXAMPLE_FILE,
   packageMetaOf,
@@ -91,9 +92,10 @@ export interface ConformanceOptions {
   page?: Flow.StepPage;
   /**
    * Destinations: the package's minimal example (`examples.minimal`). Item
-   * 12 starts the step with the settings `composeQuickstart` composes from
-   * it and the package's `$meta` (from `<root>/package.json`), pushes one
-   * public success example and requires it delivered.
+   * 12 starts the step with the settings and config `composeQuickstart`
+   * composes from it and the package's `$meta` (from `<root>/package.json`),
+   * pushes the public success examples without their own mapping, and
+   * requires one delivered.
    */
   minimal?: Flow.MinimalExample;
   /** A package with several exports: the export this step is. */
@@ -108,6 +110,13 @@ export interface ConformanceOptions {
    * docs page then keeps a hand-written setup.
    */
   withoutMinimal?: string;
+  /**
+   * Destinations: problems known to fail until their fix lands, each the kit
+   * item and the example its problem names (`'*'` for the problems of that
+   * item that name none). A listed problem does not fail the run; an entry
+   * whose problem no longer occurs does, and so does every unlisted problem.
+   */
+  pending?: Array<{ item: number; example: string }>;
 }
 
 /** Every failed check of one conformance run: `items` lists their numbers. */
@@ -139,10 +148,22 @@ const PROFILE_ITEMS: Record<Profile, number[]> = {
 /** The value item 7 plants in an event and the boundary echoes on failure. */
 const CANARY = 'kit-canary-5f9e2c1a';
 
+/**
+ * The ingest of item 12's server runs: the two keys the `flow-complete.json`
+ * Express ingest maps (`/flows/server/sources/express/config/ingest/map`)
+ * that server destinations read by default.
+ */
+const KIT_INGEST = {
+  ip: '203.0.113.7',
+  userAgent:
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+};
+
 /** Failure codes that mean the step did not start with its settings. */
 const NOT_STARTED = ['config', 'not-ready'];
 
-type Problem = string | undefined;
+/** A list holds one problem per entry, so a pending entry matches each. */
+type Problem = string | string[] | undefined;
 
 /** A success event example: an event, no declared outcome or failure answer. */
 interface EventExample {
@@ -362,6 +383,43 @@ function withCanary(
   };
 }
 
+/**
+ * The setup a probe runs an example's input with: the run's settings with the
+ * example's own settings and config applied, as every run of an example takes
+ * them (`applyExample`). A probe's own override goes after it.
+ */
+function declared(
+  example: Flow.StepExample | undefined,
+  settings: unknown,
+): Setup {
+  return applyExample(example ?? {}, settings);
+}
+
+/**
+ * The settings with the canary in every string setting the step's minimal
+ * example names as a secret: a URL stays a URL, a key keeps its prefix.
+ */
+function withSecretCanary(
+  options: ConformanceOptions,
+  settings: unknown,
+): unknown {
+  const minimal =
+    options.minimal ??
+    (options.exportName
+      ? options.exportExamples?.[options.exportName]?.minimal
+      : undefined);
+  const secrets = Object.keys(minimal?.secrets ?? {});
+  if (!isObject(settings)) return settings;
+  return Object.fromEntries(
+    Object.entries(settings).map(([key, value]) => [
+      key,
+      secrets.includes(key) && typeof value === 'string'
+        ? `${value}${CANARY}`
+        : value,
+    ]),
+  );
+}
+
 /** Where the canary leaked: a log line or the reported error text. */
 function leaks(logs: LogLine[], step?: Step): string[] {
   const found: string[] = [];
@@ -426,6 +484,14 @@ async function settingsProblem(
   const unknown = [...reads].filter((key) => !ctx.schemaKeys.includes(key));
   if (unknown.length)
     problems.push(`reads ${unknown.join(', ')}, which the schema lacks`);
+  for (const [name, { settings }] of Object.entries(ctx.options.examples)) {
+    const keys = isObject(settings) ? Object.keys(settings) : [];
+    const extra = keys.filter((key) => !ctx.schemaKeys.includes(key));
+    if (extra.length)
+      problems.push(
+        `example ${name} sets settings ${extra.join(', ')}, which the schema lacks`,
+      );
+  }
   const forwarded = (ctx.options.passThrough ?? []).filter(
     (key) => !reads.has(key),
   );
@@ -433,7 +499,7 @@ async function settingsProblem(
     problems.push(
       `passThrough ${forwarded.join(', ')} is never forwarded in an example`,
     );
-  return problems.length ? problems.join(', ') : undefined;
+  return problems.length ? problems : undefined;
 }
 
 function pureJson(settings: Record<string, unknown>): boolean {
@@ -475,7 +541,10 @@ interface DestinationRun extends Step {
   status?: Collector.DestinationStatus;
 }
 
-/** Open, run one event, collect what the kit reads, close. */
+/**
+ * Open, run one event, collect what the kit reads, close. A `grant` is a
+ * `walker consent` run first in the same session; its effects stay out.
+ */
 async function runDestination(
   step: DestinationStep,
   ctx: Context,
@@ -483,6 +552,7 @@ async function runDestination(
   setup: Setup,
   event: WalkerOS.DeepPartialEvent = target.event,
   ingest?: Record<string, unknown>,
+  grant?: WalkerOS.Consent,
 ): Promise<DestinationRun> {
   const mapping = mappingOf(target.example, { event: target.event });
   const session = await openDestination(step, {
@@ -491,11 +561,12 @@ async function runDestination(
     ...setup,
     config: {
       timeout: RUN_TIMEOUT,
-      ...(mapping ? { mapping } : {}),
       ...setup.config,
+      ...(mapping ? { mapping } : {}),
     },
   });
   try {
+    if (grant) await session.run({ command: 'consent', data: grant });
     const run = await session.run({ event, ingest });
     return {
       ...run,
@@ -535,7 +606,8 @@ async function destinationItem(
   ctx: Context,
 ): Promise<Problem> {
   const { options, primary } = ctx;
-  const base: Setup = { settings: options.settings };
+  const base = (target?: EventExample) =>
+    declared(target?.example, options.settings);
 
   switch (item) {
     case 1: {
@@ -544,7 +616,7 @@ async function destinationItem(
       const problems: string[] = [];
       for (const target of ctx.events) {
         const run = await runDestination(step, ctx, target, {
-          ...base,
+          ...base(target),
           env: undefined,
         });
         const code = failedCode(run);
@@ -562,7 +634,7 @@ async function destinationItem(
             `example ${target.name} inserts a script without loadVendor`,
           );
       }
-      return problems.length ? problems.join(', ') : undefined;
+      return problems.length ? problems : undefined;
     }
 
     case 2: {
@@ -572,7 +644,7 @@ async function destinationItem(
       if (ctx.profile === 'http') {
         for (const { label, answer } of failureAnswers) {
           const run = await runDestination(step, ctx, primary, {
-            ...base,
+            ...base(primary),
             answers: () => answer,
           });
           const problem = reportProblem(label, run);
@@ -583,7 +655,7 @@ async function destinationItem(
       if (!ctx.env) return declaredFailures(step, ctx);
       for (const { label, answer } of failureEnvAnswers) {
         const run = await runDestination(step, ctx, primary, {
-          ...base,
+          ...base(primary),
           envAnswers: () => answer,
         });
         const problem = reportProblem(label, run);
@@ -595,7 +667,7 @@ async function destinationItem(
     case 3: {
       if (!primary) return 'no success event example to run';
       const run = await runDestination(step, ctx, primary, {
-        ...base,
+        ...base(primary),
         answers: () => ({ late: true }),
         envAnswers: () => ({ kind: 'late' }),
       });
@@ -616,6 +688,7 @@ async function destinationItem(
         return `checks no settings in init: init must throw a StepError naming ${describeRequired(ctx.requires)}`;
       const thrown: unknown[] = [];
       await runDestination(step, ctx, target, {
+        ...base(target),
         settings: {},
         initError: (error) => thrown.push(error),
       });
@@ -624,7 +697,7 @@ async function destinationItem(
 
     case 5: {
       if (!primary) return 'no success event example to run';
-      const run = await runDestination(step, ctx, primary, base);
+      const run = await runDestination(step, ctx, primary, base(primary));
       return run.initCalls
         ? `init makes ${run.initCalls} request(s) or SDK call(s); init stays offline`
         : undefined;
@@ -633,7 +706,7 @@ async function destinationItem(
     case 6: {
       const reads = new Set<string>();
       for (const target of ctx.events)
-        await runDestination(step, ctx, target, { ...base, reads });
+        await runDestination(step, ctx, target, { ...base(target), reads });
       return settingsProblem(ctx, reads);
     }
 
@@ -641,15 +714,20 @@ async function destinationItem(
       if (!primary) return 'no success event example to run';
       const event = withCanary(primary.event);
       const ingest = { kitCanary: CANARY };
+      const own = base(primary);
+      const planted: Setup = {
+        ...own,
+        settings: withSecretCanary(options, own.settings),
+      };
       const found: string[] = [];
       const runs = [
-        await runDestination(step, ctx, primary, base, event, ingest),
+        await runDestination(step, ctx, primary, planted, event, ingest),
         await runDestination(
           step,
           ctx,
           primary,
           {
-            ...base,
+            ...planted,
             answers: () => ({
               status: 500,
               body: { error: CANARY },
@@ -696,7 +774,7 @@ async function destinationItem(
         }))
           problems.push(`example ${name}: ${problem}`);
       }
-      return problems.length ? problems.join(', ') : undefined;
+      return problems.length ? problems : undefined;
     }
 
     case 9:
@@ -706,7 +784,13 @@ async function destinationItem(
       return strippedProblem(
         ctx,
         async (target, event) => {
-          const run = await runDestination(step, ctx, target, base, event);
+          const run = await runDestination(
+            step,
+            ctx,
+            target,
+            base(target),
+            event,
+          );
           return {
             step: run,
             delivered:
@@ -745,7 +829,7 @@ async function destinationItem(
         }))
           problems.push(`example ${name}: ${problem}`);
       }
-      return problems.length ? problems.join(', ') : undefined;
+      return problems.length ? problems : undefined;
     }
 
     case 12:
@@ -790,10 +874,11 @@ async function publishesMinimal(root: string): Promise<boolean> {
 }
 
 /**
- * Item 12: the package's minimal example, composed as the docs render it,
- * delivers one public success example through the step, with only the
- * kit's boundary mocked. A package without one states why in
- * `withoutMinimal`, and the file decides which of the two is true.
+ * Item 12: the package's minimal example, composed as the docs render it
+ * (its own mapping, never an example's; its gate granted), delivers a public
+ * success example through the step, with only the kit's boundary mocked. A
+ * package without one states why in `withoutMinimal`, and the file decides
+ * which of the two is true.
  */
 async function minimalProblem(
   step: DestinationStep,
@@ -857,13 +942,65 @@ async function minimalProblem(
       return `the minimal example sets no alternative of ${branches
         .map((branch) => branch.join(' and '))
         .join(' or ')}`;
-  const target = ctx.events.find(
-    ({ example }) => example.public !== false && sends(example),
-  );
-  if (!target) return 'no public success example to deliver';
+  // As published: the minimal example's own mapping is the only rule.
+  const targets = ctx.events
+    .filter(({ example }) => example.public !== false && sends(example))
+    .map((target) => ({
+      ...target,
+      example: { ...target.example, mapping: undefined },
+    }));
+  if (!targets.length) return 'no public success example to deliver';
 
-  // A key the schema leaves optional is still required where init refuses
-  // the minimal example's config without it (loadScript needs a site id).
+  // The gate granted as a user's consent would: a web page's walker consent,
+  // a server event's own consent (a server collector serves many users).
+  const gate = Object.keys(config?.consent ?? {});
+  const grant = gate.length
+    ? Object.fromEntries(gate.map((key) => [key, true]))
+    : undefined;
+  const server = meta.platform?.includes('server') ?? false;
+  const run = (
+    target: EventExample,
+    runSettings: Record<string, unknown>,
+    initError?: (error: unknown) => void,
+  ) =>
+    runDestination(
+      step,
+      ctx,
+      target,
+      { settings: runSettings, ...(config ? { config } : {}), initError },
+      server && grant
+        ? { ...target.event, consent: { ...target.event.consent, ...grant } }
+        : target.event,
+      server ? KIT_INGEST : undefined,
+      server ? undefined : grant,
+    );
+  const notDelivered = (target: EventExample, delivery: DestinationRun) => {
+    const failed = delivery.result.failed?.[STEP_ID];
+    if (failed)
+      return `the minimal example fails ${failed.reason?.code ?? 'its push'}: ${failed.reason?.message ?? textOf(failed.error)}`;
+    if (!delivery.result.done?.[STEP_ID])
+      return `the minimal example does not deliver example ${target.name}: the step is not done`;
+    if (!delivery.effects.length)
+      return `the minimal example sends nothing for example ${target.name}: the boundary received no call`;
+    return undefined;
+  };
+
+  // R1: the first public example the minimal example delivers.
+  let delivered: EventExample | undefined;
+  let first: Problem;
+  for (const target of targets) {
+    const problem = notDelivered(target, await run(target, settings));
+    if (!problem) {
+      delivered = target;
+      break;
+    }
+    first ??= problem;
+  }
+  if (!delivered) return first;
+
+  // R2: a key the schema leaves optional is still required where init
+  // refuses the minimal example's config without it (loadScript needs a site
+  // id), or where the minimal example delivers nothing without it.
   const required = new Set([
     ...keys,
     ...alternatives.flat(2).map((path) => path.split('.')[0]),
@@ -872,35 +1009,42 @@ async function minimalProblem(
   for (const key of Object.keys(settings)) {
     if (required.has(key)) continue;
     const thrown: unknown[] = [];
-    await runDestination(step, ctx, target, {
-      settings: Object.fromEntries(
+    const without = await run(
+      delivered,
+      Object.fromEntries(
         Object.entries(settings).filter(([other]) => other !== key),
       ),
-      ...(config ? { config } : {}),
-      initError: (error) => thrown.push(error),
-    });
-    if (stepError(thrown[0])?.code !== 'config') extra.push(key);
+      (error) => thrown.push(error),
+    );
+    if (
+      stepError(thrown[0])?.code !== 'config' &&
+      !notDelivered(delivered, without)
+    )
+      extra.push(key);
   }
   if (extra.length)
     return `the minimal example sets ${extra.join(', ')}, which neither the schema nor its config requires`;
 
-  const run = await runDestination(step, ctx, target, {
-    settings,
-    ...(config ? { config } : {}),
-  });
-  const failed = run.result.failed?.[STEP_ID];
-  if (failed)
-    return `the minimal example fails ${failed.reason?.code ?? 'its push'}: ${failed.reason?.message ?? textOf(failed.error)}`;
-  if (!run.result.done?.[STEP_ID])
-    return `the minimal example does not deliver example ${target.name}: the step is not done`;
-  if (!run.effects.length)
-    return `the minimal example sends nothing for example ${target.name}: the boundary received no call`;
   // A vendor global's script loads on the page: a minimal example that
   // inserts none where loadScript inserts one leaves its calls queued.
   if (
     ctx.profile === 'vendor-global' &&
-    !(await vendorScripts(step, ctx, target, settings, config ?? {})) &&
-    (await vendorScripts(step, ctx, target, settings, { loadScript: true }))
+    !(await vendorScripts(
+      step,
+      ctx,
+      delivered,
+      settings,
+      config ?? {},
+      grant,
+    )) &&
+    (await vendorScripts(
+      step,
+      ctx,
+      delivered,
+      settings,
+      { ...config, loadScript: true },
+      grant,
+    ))
   )
     return 'the minimal example loads no vendor script: the step loads it only with config.loadScript';
   return undefined;
@@ -916,6 +1060,7 @@ async function vendorScripts(
   target: EventExample,
   settings: Record<string, unknown>,
   config: Record<string, unknown>,
+  grant?: WalkerOS.Consent,
 ): Promise<number> {
   const mapping = mappingOf(target.example, { event: target.event });
   const session = await openDestination(step, {
@@ -930,6 +1075,7 @@ async function vendorScripts(
     },
   });
   try {
+    if (grant) await session.run({ command: 'consent', data: grant });
     await session.run({ event: target.event });
     return session.scripts().marked;
   } finally {
@@ -955,7 +1101,7 @@ async function declaredFailures(
       page: ctx.options.page,
     }))
       problems.push(`example ${name}: ${problem}`);
-  return problems.length ? problems.join(', ') : undefined;
+  return problems.length ? problems : undefined;
 }
 
 /** Item 2 for vendor globals: an injected script that fires `error`. */
@@ -965,8 +1111,9 @@ async function vendorFailureProblem(
   primary: EventExample,
 ): Promise<Problem> {
   const mapping = mappingOf(primary.example, { event: primary.event });
+  const own = declared(primary.example, ctx.options.settings);
   const session = await openDestination(step, {
-    settings: ctx.options.settings,
+    settings: own.settings,
     env: ctx.env,
     page: ctx.options.page,
     // The page's document replaces an env one, so the script lands where
@@ -974,6 +1121,7 @@ async function vendorFailureProblem(
     pageGlobals: true,
     config: {
       timeout: RUN_TIMEOUT,
+      ...own.config,
       loadScript: true,
       ...(mapping ? { mapping } : {}),
     },
@@ -1006,12 +1154,14 @@ async function batchProblem(
   const { primary } = ctx;
   if (!primary) return 'no success event example to batch';
   const mapping = mappingOf(primary.example, { event: primary.event });
+  const own = declared(primary.example, ctx.options.settings);
   const session = await openDestination(step, {
-    settings: ctx.options.settings,
+    settings: own.settings,
     env: ctx.runEnv,
     page: ctx.options.page,
     config: {
       timeout: RUN_TIMEOUT,
+      ...own.config,
       batch: { size: 1000, wait: 60_000 },
       ...(mapping ? { mapping } : {}),
     },
@@ -1081,7 +1231,7 @@ async function strippedProblem(
     for (const problem of await confirm(skip.example))
       problems.push(`declared skip ${skip.name}: ${problem}`);
   }
-  return problems.length ? problems.join(', ') : undefined;
+  return problems.length ? problems : undefined;
 }
 
 const SHAPE_KEYS = ['user', 'data', 'globals', 'context'];
@@ -1176,7 +1326,8 @@ async function transformerItem(
   ctx: Context,
 ): Promise<Problem> {
   const { options, primary } = ctx;
-  const base: Setup = { settings: options.settings };
+  const base = (target?: EventExample) =>
+    declared(target?.example, options.settings);
   const event = primary?.event ?? getEvent('page view');
 
   switch (item) {
@@ -1187,7 +1338,7 @@ async function transformerItem(
         const run = await runTransformer(
           step,
           ctx,
-          { ...base, env: undefined },
+          { ...base(target), env: undefined },
           target.event,
         );
         const started = startProblem(run);
@@ -1202,7 +1353,12 @@ async function transformerItem(
     case 2: {
       const problems: string[] = [];
       if (requiresSomething(ctx.requires)) {
-        const run = await runTransformer(step, ctx, { settings: {} }, event);
+        const run = await runTransformer(
+          step,
+          ctx,
+          { ...base(primary), settings: {} },
+          event,
+        );
         // Refusing to start with a StepError is reported too, at the start.
         if (run.startError !== undefined) {
           if (!stepError(run.startError))
@@ -1234,14 +1390,18 @@ async function transformerItem(
       await runTransformer(
         step,
         ctx,
-        { settings: {}, initError: (error) => thrown.push(error) },
+        {
+          ...base(primary),
+          settings: {},
+          initError: (error) => thrown.push(error),
+        },
         event,
       );
       return notReadyProblem(ctx, thrown);
     }
 
     case 5: {
-      const run = await runTransformer(step, ctx, base, event);
+      const run = await runTransformer(step, ctx, base(primary), event);
       return (
         startProblem(run) ??
         (run.initCalls
@@ -1253,14 +1413,25 @@ async function transformerItem(
     case 6: {
       const reads = new Set<string>();
       for (const target of ctx.events)
-        await runTransformer(step, ctx, { ...base, reads }, target.event);
+        await runTransformer(
+          step,
+          ctx,
+          { ...base(target), reads },
+          target.event,
+        );
       return settingsProblem(ctx, reads);
     }
 
     case 7: {
-      const run = await runTransformer(step, ctx, base, withCanary(event), {
-        kitCanary: CANARY,
-      });
+      const run = await runTransformer(
+        step,
+        ctx,
+        base(primary),
+        withCanary(event),
+        {
+          kitCanary: CANARY,
+        },
+      );
       const found = leaks(run.logs, run);
       if (textOf(run.startError).includes(CANARY))
         found.push('the start error message');
@@ -1276,8 +1447,8 @@ async function transformerItem(
       if (!ctx.events.length) return ingestInputProblem(step, ctx);
       return strippedProblem(
         ctx,
-        async (_, stripped) => {
-          const run = await runTransformer(step, ctx, base, stripped);
+        async (target, stripped) => {
+          const run = await runTransformer(step, ctx, base(target), stripped);
           return {
             step: run,
             delivered: run.result.ok && !run.effects.length,
@@ -1337,10 +1508,35 @@ async function ingestInputProblem(
 
 type StoreStep = Store.Init<Store.TypesGeneric>;
 
-function operationsOf(examples: Flow.StepExamples): StoreOperation[] {
-  return Object.values(examples).flatMap((example) =>
-    !example.outcome && isStoreOperation(example.in) ? [example.in] : [],
-  );
+/** Store operations run in one session, with the setup their examples declare. */
+interface StoreGroup {
+  setup: Setup;
+  operations: StoreOperation[];
+}
+
+/**
+ * The success examples' operations by the setup they declare (`declared`):
+ * those without their own settings or config share the run's session, one
+ * with its own gets a session of its own.
+ */
+function storeGroups(ctx: Context): StoreGroup[] {
+  const { examples, settings } = ctx.options;
+  const shared: StoreGroup = {
+    setup: { ...declared(undefined, settings), env: ctx.env },
+    operations: [],
+  };
+  const groups = [shared];
+  for (const example of Object.values(examples)) {
+    if (example.outcome || !isStoreOperation(example.in)) continue;
+    if (example.settings === undefined && example.config === undefined)
+      shared.operations.push(example.in);
+    else
+      groups.push({
+        setup: { ...declared(example, settings), env: ctx.env },
+        operations: [example.in],
+      });
+  }
+  return groups.filter(({ operations }) => operations.length);
 }
 
 async function withStore<R>(
@@ -1364,22 +1560,28 @@ async function withStore<R>(
  */
 async function reachingOperations(
   step: StoreStep,
-  base: Setup,
-  operations: StoreOperation[],
-): Promise<{ reaching: StoreOperation[]; problems: string[] }> {
-  const reached = await withStore(step, base, async (session) => {
-    const flags: boolean[] = [];
-    for (const operation of operations) {
-      const before = session.envBoundary?.calls.length ?? 0;
-      await runStoreOperation(session, operation).catch(() => undefined);
-      flags.push((session.envBoundary?.calls.length ?? 0) > before);
-    }
-    return flags;
-  });
-  const reaching = operations.filter((_, index) => reached[index]);
-  const kinds = [...new Set(operations.map(({ operation }) => operation))];
+  groups: StoreGroup[],
+): Promise<{ reaching: StoreGroup[]; problems: string[] }> {
+  const reaching: StoreGroup[] = [];
+  for (const { setup, operations } of groups) {
+    const reached = await withStore(step, setup, async (session) => {
+      const flags: boolean[] = [];
+      for (const operation of operations) {
+        const before = session.envBoundary?.calls.length ?? 0;
+        await runStoreOperation(session, operation).catch(() => undefined);
+        flags.push((session.envBoundary?.calls.length ?? 0) > before);
+      }
+      return flags;
+    });
+    const operationsReaching = operations.filter((_, index) => reached[index]);
+    if (operationsReaching.length)
+      reaching.push({ setup, operations: operationsReaching });
+  }
+  const all = groups.flatMap(({ operations }) => operations);
+  const reached = reaching.flatMap(({ operations }) => operations);
+  const kinds = [...new Set(all.map(({ operation }) => operation))];
   const problems = kinds
-    .filter((kind) => !reaching.some(({ operation }) => operation === kind))
+    .filter((kind) => !reached.some(({ operation }) => operation === kind))
     .map((kind) => `no example of ${kind} reaches the SDK`);
   return { reaching, problems };
 }
@@ -1390,7 +1592,8 @@ async function storeItem(
   ctx: Context,
 ): Promise<Problem> {
   const { options } = ctx;
-  const operations = operationsOf(options.examples);
+  const groups = storeGroups(ctx);
+  // Items 1, 4 and 5 start the store with no example to run.
   const base: Setup = { settings: options.settings, env: ctx.env };
 
   switch (item) {
@@ -1409,61 +1612,57 @@ async function storeItem(
 
     case 2: {
       if (!ctx.env) return storeDeclaredFailures(step, ctx);
-      if (!operations.length) return 'no store operation example to fail';
-      const { reaching, problems } = await reachingOperations(
-        step,
-        base,
-        operations,
-      );
+      if (!groups.length) return 'no store operation example to fail';
+      const { reaching, problems } = await reachingOperations(step, groups);
       for (const { label, answer } of failureEnvAnswers) {
         // A store call has no collector timeout around it here: a call that
         // never settles is item 3's late answer, not a failure to wait for.
         if (answer.kind === 'hang') continue;
-        await withStore(
-          step,
-          { ...base, envAnswers: () => answer },
-          async (session) => {
-            for (const operation of reaching) {
-              const logsBefore = session.logs.length;
-              const error = await runStoreOperation(session, operation).then(
-                () => undefined,
-                (thrown: unknown) => thrown,
-              );
-              if (!stepError(error))
-                problems.push(
-                  `${label} on ${operation.operation} ${error ? 'throws a plain error' : 'is not reported'}: throw a StepError`,
+        for (const { setup, operations } of reaching)
+          await withStore(
+            step,
+            { ...setup, envAnswers: () => answer },
+            async (session) => {
+              for (const operation of operations) {
+                const logsBefore = session.logs.length;
+                const error = await runStoreOperation(session, operation).then(
+                  () => undefined,
+                  (thrown: unknown) => thrown,
                 );
-              if (errorsIn(session.logs.slice(logsBefore)))
-                problems.push(
-                  `${label} on ${operation.operation} is logged by the store; the collector writes the one line`,
-                );
-            }
-          },
-        );
+                if (!stepError(error))
+                  problems.push(
+                    `${label} on ${operation.operation} ${error ? 'throws a plain error' : 'is not reported'}: throw a StepError`,
+                  );
+                if (errorsIn(session.logs.slice(logsBefore)))
+                  problems.push(
+                    `${label} on ${operation.operation} is logged by the store; the collector writes the one line`,
+                  );
+              }
+            },
+          );
       }
       return problems.length ? [...new Set(problems)].join(', ') : undefined;
     }
 
     case 3: {
       if (!ctx.env) return 'no SDK boundary to answer late (pass env)';
-      const { reaching, problems } = await reachingOperations(
-        step,
-        base,
-        operations,
-      );
-      await withStore(
-        step,
-        { ...base, envAnswers: () => ({ kind: 'late' }) },
-        async (session) => {
-          for (const operation of reaching) {
-            await runStoreOperation(session, operation).catch(() => undefined);
-            if (session.envBoundary?.pending())
-              problems.push(
-                `${operation.operation} settles before its SDK call did (a floating call)`,
+      const { reaching, problems } = await reachingOperations(step, groups);
+      for (const { setup, operations } of reaching)
+        await withStore(
+          step,
+          { ...setup, envAnswers: () => ({ kind: 'late' }) },
+          async (session) => {
+            for (const operation of operations) {
+              await runStoreOperation(session, operation).catch(
+                () => undefined,
               );
-          }
-        },
-      );
+              if (session.envBoundary?.pending())
+                problems.push(
+                  `${operation.operation} settles before its SDK call did (a floating call)`,
+                );
+            }
+          },
+        );
       return problems.length ? problems.join(', ') : undefined;
     }
 
@@ -1488,10 +1687,11 @@ async function storeItem(
 
     case 6: {
       const reads = new Set<string>();
-      await withStore(step, { ...base, reads }, async (session) => {
-        for (const operation of operations)
-          await runStoreOperation(session, operation).catch(() => undefined);
-      });
+      for (const { setup, operations } of groups)
+        await withStore(step, { ...setup, reads }, async (session) => {
+          for (const operation of operations)
+            await runStoreOperation(session, operation).catch(() => undefined);
+        });
       return settingsProblem(ctx, reads);
     }
 
@@ -1504,25 +1704,26 @@ async function storeItem(
           error: new Error(`Request failed: ${CANARY}`),
         } satisfies EnvAnswer,
       ])
-        await withStore(
-          step,
-          { ...base, envAnswers: () => envAnswer },
-          async (session) => {
-            for (const operation of operations) {
-              const planted =
-                operation.operation === 'set'
-                  ? { ...operation, value: CANARY }
-                  : operation;
-              const error = await runStoreOperation(session, planted).then(
-                () => undefined,
-                (thrown: unknown) => thrown,
-              );
-              if (textOf(error).includes(CANARY))
-                found.push('the thrown error message');
-            }
-            found.push(...leaks(session.logs));
-          },
-        );
+        for (const { setup, operations } of groups)
+          await withStore(
+            step,
+            { ...setup, envAnswers: () => envAnswer },
+            async (session) => {
+              for (const operation of operations) {
+                const planted =
+                  operation.operation === 'set'
+                    ? { ...operation, value: CANARY }
+                    : operation;
+                const error = await runStoreOperation(session, planted).then(
+                  () => undefined,
+                  (thrown: unknown) => thrown,
+                );
+                if (textOf(error).includes(CANARY))
+                  found.push('the thrown error message');
+              }
+              found.push(...leaks(session.logs));
+            },
+          );
       return found.length
         ? `personal data reaches ${[...new Set(found)].join(', ')}`
         : undefined;
@@ -1636,13 +1837,15 @@ async function sourceItem(
         if (!hasCanary(input)) continue;
         planted++;
         const logs: LogLine[] = [];
+        const own = declared(example, options.settings);
         await onPage(options.page, async () => {
           const instance = await createTrigger(
             sourceConfig(
               step,
-              { env: options.env, settings: options.settings },
+              { env: options.env, config: own.config },
               [],
               logs,
+              own.settings,
             ),
           );
           try {
@@ -1767,14 +1970,44 @@ export async function conformance(...given: ConformanceArgs): Promise<void> {
   );
   if (args[0] === 'destination') items.push(11, 12);
 
-  const failures: Array<[number, string]> = [];
+  const pending = options.pending ?? [];
+  const seen = new Set<(typeof pending)[number]>();
+  const found = new Map<number, string[]>();
   for (const item of items) {
     const problem = await check(args, item, ctx).catch(
       (error: unknown) => `the check threw: ${textOf(error)}`,
     );
-    if (problem) failures.push([item, problem]);
+    const unlisted = [problem ?? []].flat().filter((text) => {
+      const example = exampleOf(text, Object.keys(options.examples));
+      const entry = pending.find(
+        (known) => known.item === item && known.example === example,
+      );
+      if (entry) seen.add(entry);
+      return !entry;
+    });
+    if (unlisted.length) found.set(item, unlisted);
   }
+  for (const entry of pending)
+    if (!seen.has(entry))
+      found.set(entry.item, [
+        ...(found.get(entry.item) ?? []),
+        `pending entry { item: ${entry.item}, example: '${entry.example}' } no longer fails: remove it`,
+      ]);
+  const failures = [...found]
+    .sort(([a], [b]) => a - b)
+    .map(([item, list]): [number, string] => [item, list.join(', ')]);
   if (failures.length) throw new ConformanceError(failures);
+}
+
+/** The example a problem opens with (`example <name>`), else `'*'`. */
+function exampleOf(problem: string, names: string[]): string {
+  const named = names.filter(
+    (name) =>
+      problem.startsWith(`example ${name}:`) ||
+      problem.startsWith(`example ${name} `),
+  );
+  // The longest name wins where one name starts another (page, page view).
+  return named.sort((a, b) => b.length - a.length)[0] ?? '*';
 }
 
 /**
@@ -1784,13 +2017,10 @@ export async function conformance(...given: ConformanceArgs): Promise<void> {
 function publishedArgs(args: KitArgs, ctx: Context): RunArgs {
   const { examples, settings, env, page, createTrigger } = ctx.options;
   switch (args[0]) {
+    // The examples env as the test passes it: outs written against it are
+    // recorded on its simulation paths, under every profile.
     case 'destination':
-      return [
-        'destination',
-        args[1],
-        examples,
-        { settings, env: ctx.runEnv ? env : undefined, page },
-      ];
+      return ['destination', args[1], examples, { settings, env, page }];
     case 'transformer':
       return ['transformer', args[1], examples, { settings, env }];
     case 'store':
@@ -1807,7 +2037,8 @@ function publishedArgs(args: KitArgs, ctx: Context): RunArgs {
 
 /**
  * Item 1 of every kind also runs each example as `walkerOS.json` publishes
- * it: its published code must do what its source does.
+ * it: its published code must do what its source does. A destination's
+ * examples must also hold: every out and outcome as declared.
  */
 async function check(
   args: KitArgs,
@@ -1816,9 +2047,12 @@ async function check(
 ): Promise<Problem> {
   const problem = await kindCheck(args, item, ctx);
   if (item !== 1) return problem;
-  const problems = await publishedProblems(publishedArgs(args, ctx));
-  if (problem) problems.unshift(problem);
-  return problems.length ? problems.join(', ') : undefined;
+  const problems = await publishedProblems(
+    publishedArgs(args, ctx),
+    args[0] === 'destination',
+  );
+  if (problem) problems.unshift(...[problem].flat());
+  return problems.length ? problems : undefined;
 }
 
 function kindCheck(

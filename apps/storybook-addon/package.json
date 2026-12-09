@@ -1,6 +1,6 @@
 {
   "name": "@walkeros/storybook-addon",
-  "version": "4.10.0",
+  "version": "4.10.1",
   "description": "Visualize, debug, and validate walkerOS event tracking in your Storybook stories. Real-time event capture with visual DOM highlighting for data-attribute based tagging.",
   "keywords": [
     "storybook-addons",
@@ -61,21 +61,20 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
-    "@storybook/icons": "^2.0.1",
-    "@walkeros/collector": "4.10.0",
-    "@walkeros/core": "4.10.0",
-    "@walkeros/web-core": "4.10.0",
-    "@walkeros/web-source-browser": "4.10.0"
+    "@walkeros/collector": "4.10.1",
+    "@walkeros/core": "4.10.1",
+    "@walkeros/web-core": "4.10.1",
+    "@walkeros/web-source-browser": "4.10.1"
   },
   "devDependencies": {
-    "@storybook/addon-docs": "^10.1.9",
-    "@storybook/react-vite": "^10.1.9",
+    "@storybook/addon-docs": "^11.0.0",
+    "@storybook/react-vite": "^11.0.0",
     "@types/node": "^25",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
-    "@walkeros/config": "4.10.0",
-    "@walkeros/explorer": "4.10.0",
+    "@walkeros/config": "4.10.1",
+    "@walkeros/explorer": "4.10.1",
     "auto": "^11.3.6",
     "boxen": "^8.0.1",
     "npm-run-all2": "^8.0.4",
@@ -83,7 +82,7 @@
     "prompts": "^2.4.2",
     "react": "^19.2.3",
     "react-dom": "^19.2.4",
-    "storybook": "^10.1.9",
+    "storybook": "^11.0.0",
     "ts-dedent": "^2.2.0",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
@@ -91,7 +90,7 @@
     "zx": "^8.8.5"
   },
   "peerDependencies": {
-    "storybook": "^10.0.0"
+    "storybook": "^10.1.0 || ^11.0.0"
   },
   "engines": {
     "node": ">=20"

@@ -291,6 +291,18 @@ export const StepExampleSchema = z
       })
       .optional()
       .describe('What the boundary answers for this example'),
+    settings: z
+      .unknown()
+      .optional()
+      .describe(
+        "Step settings this example runs with, merged over the run's own one level deep",
+      ),
+    config: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        "Step config keys this example runs with (before, include, consent, ...), each replacing the run's",
+      ),
   })
   .meta({
     id: 'FlowStepExample',

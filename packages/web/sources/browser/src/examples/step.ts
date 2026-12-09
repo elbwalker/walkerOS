@@ -125,16 +125,16 @@ export const clickEvent: Flow.StepExample = {
 export const submitEvent: Flow.StepExample = {
   title: 'Submit event',
   description:
-    'A form submit with walker data attributes produces a signup complete event carrying the selected plan.',
+    'A form submit with walker data attributes produces a user signup event carrying the selected plan.',
   trigger: { type: 'submit', options: 'form' },
-  in: '<form data-elb="signup" data-elb-signup="plan:premium" data-elbaction="submit:complete"></form>',
+  in: '<form data-elb="user" data-elb-user="plan:premium" data-elbaction="submit:signup"></form>',
   out: [
     [
       'elb',
       {
-        name: 'signup complete',
-        entity: 'signup',
-        action: 'complete',
+        name: 'user signup',
+        entity: 'user',
+        action: 'signup',
         data: { plan: 'premium' },
         context: {},
         globals: {},
@@ -154,17 +154,17 @@ export const submitEvent: Flow.StepExample = {
 export const impressionEvent: Flow.StepExample = {
   title: 'Impression event',
   description:
-    'An intersection observer impression on a div with walker attributes emits a banner view event.',
+    'An intersection observer impression on a div with walker attributes emits a promotion visible event.',
   trigger: { type: 'impression', options: 'div' },
-  in: '<div data-elb="banner" data-elb-banner="type:promotional;position:sidebar" data-elbaction="impression:view"></div>',
+  in: '<div data-elb="promotion" data-elb-promotion="id:summer-sale;slot:sidebar" data-elbaction="impression:visible"></div>',
   out: [
     [
       'elb',
       {
-        name: 'banner view',
-        entity: 'banner',
-        action: 'view',
-        data: { type: 'promotional', position: 'sidebar' },
+        name: 'promotion visible',
+        entity: 'promotion',
+        action: 'visible',
+        data: { id: 'summer-sale', slot: 'sidebar' },
         context: {},
         globals: {},
         nested: [],
@@ -242,15 +242,20 @@ export const dataAttributeTypes: Flow.StepExample = {
   description:
     'Walker data attributes parse scalar, boolean, and array values into typed fields on the emitted event.',
   trigger: { type: 'click', options: 'div' },
-  in: '<div data-elb="product" data-elb-product="price:99.99;available:true;colors[]:red;colors[]:blue" data-elbaction="click:select"></div>',
+  in: '<div data-elb="product" data-elb-product="id:SKU-42;price:99.99;available:true;colors[]:red;colors[]:blue" data-elbaction="click:click"></div>',
   out: [
     [
       'elb',
       {
-        name: 'product select',
+        name: 'product click',
         entity: 'product',
-        action: 'select',
-        data: { price: 99.99, available: true, colors: ['red', 'blue'] },
+        action: 'click',
+        data: {
+          id: 'SKU-42',
+          price: 99.99,
+          available: true,
+          colors: ['red', 'blue'],
+        },
         context: {},
         globals: {},
         nested: [],
@@ -271,14 +276,14 @@ export const contextAndGlobals: Flow.StepExample = {
   description:
     'Walker context and globals attributes attach ambient metadata to events emitted by the browser source.',
   trigger: { type: 'click', options: '[data-elb="cta"]' },
-  in: '<div data-elbcontext="test:engagement_flow" data-elbglobals="language:en;plan:premium"><div data-elb="cta" data-elb-cta="label:Try Now" data-elbaction="click:signup">Try Now</div></div>',
+  in: '<div data-elbcontext="test:engagement_flow" data-elbglobals="language:en;plan:premium"><div data-elb="cta" data-elb-cta="label:Try Now" data-elbaction="click:click">Try Now</div></div>',
   out: [
     [
       'elb',
       {
-        name: 'cta signup',
+        name: 'cta click',
         entity: 'cta',
-        action: 'signup',
+        action: 'click',
         data: { label: 'Try Now' },
         context: { test: ['engagement_flow', 0] },
         globals: { language: 'en', plan: 'premium' },

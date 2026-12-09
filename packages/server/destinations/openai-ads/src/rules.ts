@@ -48,7 +48,9 @@ export const orderComplete: Rule = {
   name: 'order_created',
   data: {
     map: {
-      amount: 'data.total',
+      // OpenAI calls amount the value of the whole event, without saying
+      // gross or net: the gross total first, else the merchandise value.
+      amount: ['data.total', 'data.value'],
       currency: 'data.currency',
       contents: {
         loop: [

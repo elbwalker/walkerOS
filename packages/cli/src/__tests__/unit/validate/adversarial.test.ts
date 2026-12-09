@@ -178,26 +178,19 @@ type CliOptions = ValidateCommandOptions & { offline?: boolean };
 async function runCli(
   options: CliOptions,
 ): Promise<{ exit: string | number | null | undefined; output: string }> {
-  const exitCodes: Array<string | number | null | undefined> = [];
-  const exitSpy = jest
-    .spyOn(process, 'exit')
-    .mockImplementation((code?: string | number | null | undefined) => {
-      exitCodes.push(code);
-      throw new Error(`__exit__:${code}`);
-    });
   const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   const outFile = path.join(
     fs.mkdtempSync(path.join(os.tmpdir(), 'walkeros-adv-')),
     'result.txt',
   );
   try {
-    await validateCommand({ ...options, output: outFile }).catch(() => {});
+    await validateCommand({ ...options, output: outFile });
     const output = fs.existsSync(outFile)
       ? fs.readFileSync(outFile, 'utf-8')
       : '';
-    return { exit: exitCodes[0], output };
+    return { exit: process.exitCode, output };
   } finally {
-    exitSpy.mockRestore();
+    process.exitCode = undefined;
     errSpy.mockRestore();
     fs.rmSync(path.dirname(outFile), { recursive: true, force: true });
   }

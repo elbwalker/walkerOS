@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, existsSync } from 'fs';
+import { mkdirSync, rmSync, existsSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import type { SendDataValue, SendResponse } from '@walkeros/core';
@@ -126,6 +126,88 @@ describe('emitter', () => {
       source: { type: 'cli', platform: 'terminal', release: { cli: '3.4.2' } },
     });
     expect(parsed).not.toHaveProperty('source.version');
+  });
+
+  describe('first-run notice', () => {
+    function output(run: () => Promise<unknown>) {
+      const errSpy = jest
+        .spyOn(process.stderr, 'write')
+        .mockImplementation(() => true);
+      const outSpy = jest
+        .spyOn(process.stdout, 'write')
+        .mockImplementation(() => true);
+      return run().then(() => {
+        const text = [...errSpy.mock.calls, ...outSpy.mock.calls]
+          .map((c) => String(c[0]))
+          .join('');
+        errSpy.mockRestore();
+        outSpy.mockRestore();
+        return text;
+      });
+    }
+
+    it('prints for the CLI while telemetry is off and no config exists', async () => {
+      const text = await output(() =>
+        createEmitter({
+          source: { type: 'cli', platform: 'terminal' },
+          packageVersion: '3.4.2',
+        }),
+      );
+      expect(text).toContain('walkeros telemetry enable');
+    });
+
+    it('prints nothing for the MCP, which talks over stdio', async () => {
+      const text = await output(() =>
+        createEmitter({
+          source: { type: 'mcp', platform: 'server' },
+          packageVersion: '3.4.2',
+        }),
+      );
+      expect(text).toBe('');
+    });
+  });
+
+  describe('reads the choice before each send', () => {
+    async function enabledEmitter() {
+      writeConfig({ installationId: 'install-x', telemetryEnabled: true });
+      process.env.WALKEROS_APP_URL = 'http://telemetry.test';
+      return createEmitter({
+        source: { type: 'mcp', platform: 'server' },
+        packageVersion: '3.4.2',
+      });
+    }
+
+    it('sends nothing once telemetry is disabled after creation', async () => {
+      const emitter = await enabledEmitter();
+      writeConfig({ installationId: undefined, telemetryEnabled: false });
+      await emitter.send('cmd invoke', { tool: 'x', outcome: 'success' });
+      expect(mockSendServer).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the config file no longer parses', async () => {
+      const emitter = await enabledEmitter();
+      writeFileSync(getConfigPath(), '{ "telemetryEnabled": true,');
+      await emitter.send('cmd invoke', { tool: 'x', outcome: 'success' });
+      expect(mockSendServer).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the config file does not parse at creation', async () => {
+      writeFileSync(getConfigPath(), '{ "telemetryEnabled": true,');
+      process.env.WALKEROS_APP_URL = 'http://telemetry.test';
+      const emitter = await createEmitter({
+        source: { type: 'cli', platform: 'terminal' },
+        packageVersion: '3.4.2',
+      });
+      await emitter.send('cmd invoke', { command: 'x', outcome: 'success' });
+      expect(mockSendServer).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing under the old id after disable and enable', async () => {
+      const emitter = await enabledEmitter();
+      writeConfig({ installationId: 'install-new', telemetryEnabled: true });
+      await emitter.send('cmd invoke', { tool: 'x', outcome: 'success' });
+      expect(mockSendServer).not.toHaveBeenCalled();
+    });
   });
 
   it('passes user.session to the collector when provided (MCP case)', async () => {

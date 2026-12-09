@@ -190,6 +190,12 @@ export const ExamplesListOutputShape = {
         hasTrigger: z
           .boolean()
           .describe('Whether the example has trigger metadata'),
+        hasSettings: z
+          .boolean()
+          .describe('Whether the example has its own step settings'),
+        hasConfig: z
+          .boolean()
+          .describe('Whether the example has its own step config keys'),
         in: z.unknown().optional().describe('Input event data'),
         out: z.unknown().optional().describe('Expected output data'),
         mapping: z
@@ -203,6 +209,18 @@ export const ExamplesListOutputShape = {
           })
           .optional()
           .describe('Trigger metadata for source simulation'),
+        settings: z
+          .unknown()
+          .optional()
+          .describe(
+            "The example's own step settings, merged over the step's config.settings one level deep",
+          ),
+        config: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe(
+            "The example's own step config keys, each replacing the step's",
+          ),
       }),
     )
     .describe('Step examples'),

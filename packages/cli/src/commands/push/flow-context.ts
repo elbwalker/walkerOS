@@ -282,13 +282,19 @@ export async function withFlowContext<T>(
       await timerControl.flush(asyncDrain?.timeout ?? 5000);
       return result;
     } else if (timeout) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(
+        timer = setTimeout(
           () => reject(new Error(`Push timeout after ${timeout}ms`)),
           timeout,
         );
       });
-      return await Promise.race([fn(flowModule), timeoutPromise]);
+      try {
+        return await Promise.race([fn(flowModule), timeoutPromise]);
+      } finally {
+        // A pending timer would keep the CLI process alive after the push.
+        clearTimeout(timer);
+      }
     }
 
     return await fn(flowModule);

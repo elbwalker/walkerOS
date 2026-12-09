@@ -42,21 +42,21 @@ Each rule picks its call with `settings.type`; without it, `settings.type` of th
 
 An event without what its call needs fails with `missing-input`, and nothing is sent. Without `apiKey`, or with a `type` other than `conversion` or `payment`, the destination does not start, and every push fails with `config`.
 
-Map `idempotency_key` to your payment processor's payment id: Reditus uses it to never credit a payment twice, and a refund in Reditus names the payment by it. If your event carries a decimal price, convert it to minor units in the mapping, for example with [`fn`](/docs/mapping/value#fn).
+Map `idempotency_key` to your payment processor's payment id: Reditus uses it to never credit a payment twice, and a refund in Reditus names the payment by it. A standard event carries `value` in major units (99.00 EUR is `99`): convert it to minor units in the mapping with [`fn`](/docs/mapping/value#fn), as the snippet below does. The `* 100` fits a currency with two decimals, such as EUR or USD; core's `getCurrencyMinorUnits` gives the digits for others.
 
 <CodeSnippet
   code={`"mapping": {
-  "user": { "register": { "data": { "map": {
-    "uid": "data.id",
+  "user": { "signup": { "data": { "map": {
+    "uid": "user.id",
     "affiliate_slug": "globals.red",
     "gr_id": "globals.gr_id"
   } } } },
   "subscription": { "start": {
     "settings": { "type": "payment" },
     "data": { "map": {
-      "uid": "data.customer",
+      "uid": "user.id",
       "idempotency_key": "data.payment",
-      "amount": "data.amount",
+      "amount": { "fn": "$code:(event) => Math.round(event.data.value * 100)" },
       "currency": "data.currency",
       "subscription_id": "data.id"
     } }

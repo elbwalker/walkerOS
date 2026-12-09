@@ -40,9 +40,9 @@ optional page-wide base rules (font, colours, focus ring, selection).
 ## Themes
 
 Set `data-theme="dark"` (the default) or `data-theme="light"` on the page root.
-Code surfaces (`CodeBox`, `CodeView`, `Code`, the preview) stay dark in both
-themes. Monaco uses one code theme; `Code` and `CodeBox` register it themselves.
-A Monaco editor of your own registers it with:
+Code surfaces (`CodeBox`, `CodeView`, `CodeStatic`, the playground panels) stay
+dark in both themes. Monaco uses one code theme; `CodeBox` and `CodeDiffBox`
+register it themselves. A Monaco editor of your own registers it with:
 
 ```ts
 import { registerTheme, ELB_THEME_DARK } from '@walkeros/explorer';

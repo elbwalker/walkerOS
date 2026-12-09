@@ -7,7 +7,10 @@ export interface Client {
   remove(key: string): Promise<void>;
 }
 
-type Types = Store.Types<{ bucket?: string }, { client?: Client }>;
+type Types = Store.Types<
+  { bucket?: string; verbose?: boolean },
+  { client?: Client }
+>;
 
 function clientOf(env: { client?: Client }): Client {
   if (!env.client)
@@ -54,6 +57,19 @@ export const missing: Store.Init<Types> = async (context) => {
       } catch {
         return undefined;
       }
+    },
+  };
+};
+
+/** Logs the value it writes only with settings verbose, as an example's own settings set it (item 7). */
+export const verboseStore: Store.Init<Types> = async (context) => {
+  const store = await remote(context);
+  if (!context.config.settings?.verbose) return store;
+  return {
+    ...store,
+    set: (key, value) => {
+      context.logger.debug('writing', { value });
+      return store.set(key, value);
     },
   };
 };

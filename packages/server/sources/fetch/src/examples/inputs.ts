@@ -9,8 +9,8 @@ import type { WalkerOS } from '@walkeros/core';
 export const pageView: WalkerOS.DeepPartialEvent = {
   name: 'page view',
   data: {
+    id: '/',
     title: 'Home Page',
-    path: '/',
     referrer: 'https://google.com',
   },
   user: {

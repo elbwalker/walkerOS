@@ -42,12 +42,12 @@ describe('walkerOS Mapping Example', () => {
     const { source } = await testMapping();
 
     // Pushed through the source instance, so the source's config.mapping runs:
-    // user login -> user authenticated, and policy adds the normalized
+    // user signin -> user login, and policy adds the normalized
     // `method` field to the event data that flows downstream.
     expect(source).toEqual([
       {
-        name: 'user authenticated',
-        data: { id: 'user-456', loginMethod: 'google', method: 'google' },
+        name: 'user login',
+        data: { loginMethod: 'google', method: 'google' },
       },
     ]);
   });

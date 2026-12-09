@@ -15,9 +15,7 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Destination bootstrap configures Piano with the site id and collection domain.',
-  in: {
-    settings,
-  },
+  settings,
   out: [['pa.setConfigurations', settings]],
 };
 

@@ -307,7 +307,7 @@ fan-out), or `stop` (drop), never more than one:
 
 // Drop (stop), here for one destination only:
 "before": [
-  { "match": { "key": "event.name", "operator": "eq", "value": "product impression" }, "stop": true },
+  { "match": { "key": "event.name", "operator": "eq", "value": "product visible" }, "stop": true },
   "redact"
 ]
 ```
@@ -646,7 +646,7 @@ walkeros push packages/cli/examples/flow-complete.json -f web -e '{"name":"page 
 walkeros validate packages/cli/examples/flow-complete.json -t contract
 
 # chains-routing: follow an impression through the server flow
-walkeros push packages/cli/examples/flow-complete.json -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default
+walkeros push packages/cli/examples/flow-complete.json -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default
 
 # state-stores: build walker.js into the folder the server flow serves
 walkeros bundle packages/cli/examples/flow-complete.json -f web -o packages/cli/examples/shared/walker.js

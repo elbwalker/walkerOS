@@ -2,7 +2,7 @@ import type { Elb, Source, WalkerOS } from '@walkeros/core';
 import { StepError } from '@walkeros/core';
 
 type Push = (content: WalkerOS.DeepPartialEvent) => Promise<Elb.PushResult>;
-type Types = Source.Types<{ path?: string }, unknown, Push>;
+type Types = Source.Types<{ path?: string; verbose?: boolean }, unknown, Push>;
 
 /** Forwards what it receives to the collector. */
 export const forwarding: Source.Init<Types> = async ({ config, env }) => {
@@ -26,3 +26,7 @@ export const chatty: Source.Init<Types> = async (context) => {
     },
   };
 };
+
+/** Logs its input only with settings verbose, as an example's own settings set it (item 7). */
+export const verboseSource: Source.Init<Types> = async (context) =>
+  context.config.settings?.verbose ? chatty(context) : forwarding(context);

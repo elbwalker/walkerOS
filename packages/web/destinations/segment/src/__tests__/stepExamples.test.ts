@@ -25,13 +25,14 @@ import type {
   Mapping as WalkerOSMapping,
 } from '@walkeros/core';
 import { createMockLogger } from '@walkeros/core';
+import { applyExample } from '@walkeros/core/dev';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
-import type { Env, SegmentAnalytics, Settings } from '../types';
+import type { Env, SegmentAnalytics } from '../types';
 
 type CallRecord = [string, ...unknown[]];
 
-const initConfig = examples.step.init.in as Destination.Config;
+const initExample = examples.step.init;
 const initOut = (examples.step.init.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createMockLogger();
@@ -107,9 +108,10 @@ describe('segment destination: step examples', () => {
     const { env, collected } = spyEnv();
     const dest = jest.requireActual('../').default;
 
+    const { settings, config } = applyExample(initExample);
     await dest.init({
       id: 'segment',
-      config: initConfig,
+      config: { ...config, settings },
       env,
       logger: noopLogger,
       collector: {} as Destination.Context['collector'],
@@ -126,21 +128,11 @@ describe('segment destination: step examples', () => {
       mapping?: unknown;
       out?: ReadonlyArray<CallRecord>;
       command?: 'consent' | 'user' | 'config' | 'run';
-      settings?: Partial<Settings>;
-      configInclude?: string[];
     };
 
     const { env, collected } = spyEnv();
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
-
-    const baseInitSettings = (initConfig.settings || {}) as Partial<Settings>;
-    const baseSettings: Partial<Settings> & { apiKey: string } = {
-      ...baseInitSettings,
-      apiKey:
-        (baseInitSettings as { apiKey?: string }).apiKey ?? 'test-project',
-      ...(example.settings || {}),
-    };
 
     const isConsent = example.command === 'consent';
 
@@ -149,13 +141,14 @@ describe('segment destination: step examples', () => {
       // on('consent') handler defers load() until the first grant. Because
       // load() is deferred, no init-time effect is captured: the load()
       // fired by consent IS the feature under test.
+      const { settings, config } = applyExample(
+        rawExample,
+        initExample.settings,
+        { consent: { analytics: true } },
+      );
       await elb('walker destination', {
         code: { ...dest, env },
-        config: {
-          consent: { analytics: true },
-          include: example.configInclude,
-          settings: baseSettings,
-        },
+        config: { ...config, settings },
       });
       await elb('walker consent', example.in as WalkerOS.Consent);
 
@@ -173,13 +166,14 @@ describe('segment destination: step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(
+      rawExample,
+      initExample.settings,
+      { mapping: mappingConfig },
+    );
     await elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        include: example.configInclude,
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
     await elb(event);
 

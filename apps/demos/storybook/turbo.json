@@ -2,18 +2,6 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
-    "typecheck": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/cli/examples/contracts/*.json"
-      ]
-    },
-    "test": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/cli/examples/contracts/*.json"
-      ]
-    },
     "lint": {
       "dependsOn": ["^build"],
       "inputs": [

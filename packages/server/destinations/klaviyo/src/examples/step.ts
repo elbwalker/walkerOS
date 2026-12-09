@@ -18,17 +18,10 @@ import type { Settings } from '../types';
  */
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type KlaviyoStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Default event forwarding -- eventsApi.createEvent() with event name and
  * inline profile. Email resolved from default settings.email = 'user.email'.
  */
-export const defaultEvent: KlaviyoStepExample = {
+export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'An event is sent to Klaviyo as a metric with an inline profile resolved from the user email and id.',
@@ -73,7 +66,7 @@ export const defaultEvent: KlaviyoStepExample = {
  * Mapped event name -- mapping.name renames the event to Klaviyo's expected
  * metric name for ecommerce reporting.
  */
-export const mappedEventName: KlaviyoStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Viewed product',
   description:
     'A product view is mapped to the Klaviyo Viewed Product metric with properties such as product name and price.',
@@ -85,6 +78,7 @@ export const mappedEventName: KlaviyoStepExample = {
       name: 'USB Cable',
       id: 'PROD-1',
       price: 9.99,
+      currency: 'EUR',
     },
   }),
   mapping: {
@@ -137,7 +131,7 @@ export const mappedEventName: KlaviyoStepExample = {
  * Revenue event -- order complete with value mapping. Sets $value and
  * valueCurrency on the Klaviyo event for revenue tracking.
  */
-export const revenueEvent: KlaviyoStepExample = {
+export const revenueEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Placed order',
   description:
     'An order complete is sent to Klaviyo as Placed Order with value and currency for revenue attribution: the rule maps settings.value, the currency (EUR) comes from settings.currency on the destination.',
@@ -207,7 +201,7 @@ export const revenueEvent: KlaviyoStepExample = {
  * Per-event identify with silent -- user login fires
  * profilesApi.createOrUpdateProfile() only, no event tracked.
  */
-export const userLoginIdentify: KlaviyoStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login upserts the Klaviyo profile with name, organization, and custom properties without firing an event.',
@@ -215,21 +209,21 @@ export const userLoginIdentify: KlaviyoStepExample = {
     name: 'user login',
     id: 'a1b2c3d4e5f60103',
     timestamp: 1700000103000,
-    user: { id: 'us3r', email: 'user@acme.com' },
-    data: {
+    user: {
+      id: 'us3r',
+      email: 'user@acme.com',
       firstName: 'Jane',
       lastName: 'Doe',
-      company: 'Acme Corp',
-      plan: 'premium',
     },
+    data: { company: 'Acme Corp', plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          firstName: 'data.firstName',
-          lastName: 'data.lastName',
+          firstName: 'user.firstName',
+          lastName: 'user.lastName',
           organization: 'data.company',
           properties: {
             map: {
@@ -266,7 +260,7 @@ export const userLoginIdentify: KlaviyoStepExample = {
  * Destination-level identify -- fires profilesApi.createOrUpdateProfile()
  * on first push when settings.identify resolves, then fires createEvent().
  */
-export const destinationIdentify: KlaviyoStepExample = {
+export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     'With settings.identify mapping user.firstName, the destination upserts the Klaviyo profile before the event, on the first push and again when the identifiers or the attributes change.',
@@ -330,12 +324,12 @@ export const destinationIdentify: KlaviyoStepExample = {
 /**
  * Email only -- no externalId. Klaviyo accepts email as sole identifier.
  */
-export const emailOnly: KlaviyoStepExample = {
+export const emailOnly: Flow.StepExample<Partial<Settings>> = {
   title: 'Email only',
   description:
-    'A newsletter signup uses only the email address as the Klaviyo profile identifier, with no external id.',
+    'A newsletter subscribe event uses only the email address as the Klaviyo profile identifier, with no external id.',
   in: createEvent({
-    name: 'newsletter signup',
+    name: 'newsletter subscribe',
     id: 'a1b2c3d4e5f60105',
     timestamp: 1700000105000,
     user: { email: 'subscriber@example.com' },
@@ -361,7 +355,7 @@ export const emailOnly: KlaviyoStepExample = {
             metric: {
               data: {
                 type: 'metric',
-                attributes: { name: 'newsletter signup' },
+                attributes: { name: 'newsletter subscribe' },
               },
             },
             properties: {},
@@ -378,7 +372,7 @@ export const emailOnly: KlaviyoStepExample = {
  * Wildcard ignore -- the event matches a mapping rule with ignore: true.
  * The destination fires zero API calls.
  */
-export const wildcardIgnored: KlaviyoStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({
     name: 'debug noise',
@@ -396,7 +390,7 @@ export const wildcardIgnored: KlaviyoStepExample = {
  * event time truncated to the second, which admits only one event per
  * profile per metric per second and silently drops or duplicates the rest.
  */
-export const dedupedOrder: KlaviyoStepExample = {
+export const dedupedOrder: Flow.StepExample<Partial<Settings>> = {
   title: 'Deduplicated order',
   description:
     'An order carries a stable unique id so Klaviyo keeps only the first copy when the same order arrives from another producer.',
@@ -448,7 +442,7 @@ export const dedupedOrder: KlaviyoStepExample = {
  * the dedup key instead of dropping it, which would silently return Klaviyo
  * to its time-to-the-second fallback and re-admit duplicates.
  */
-export const numericUniqueId: KlaviyoStepExample = {
+export const numericUniqueId: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('order complete', {
     id: 'a1b2c3d4e5f60108',
@@ -527,8 +521,8 @@ export const noIdentityProductView = withoutIdentity(
   1700000991001,
 );
 export const noIdentityPageView = withoutIdentity('page view', 1700000991002);
-export const noIdentityNewsletterSignup = withoutIdentity(
-  'newsletter signup',
+export const noIdentityNewsletterSubscribe = withoutIdentity(
+  'newsletter subscribe',
   1700000991003,
 );
 export const noIdentityUserLogin = withoutIdentity('user login', 1700000991004);

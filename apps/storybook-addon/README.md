@@ -14,7 +14,7 @@ Visualize and debug walkerOS events directly in your Storybook stories.
 
 ## Installation
 
-The addon needs Storybook 10.
+The addon needs Storybook 10.1 or 11.
 
 ```bash
 npm install --save-dev @walkeros/storybook-addon
@@ -29,6 +29,19 @@ Register the addon in your Storybook config:
 const config: StorybookConfig = {
   addons: ['@walkeros/storybook-addon'],
 };
+```
+
+With the CSF 4 config (`definePreview`), add the addon to the preview as well;
+without it the panel stays empty and says so:
+
+```ts
+// .storybook/preview.ts
+import { definePreview } from '@storybook/react-vite';
+import walkerOS from '@walkeros/storybook-addon';
+
+export default definePreview({
+  addons: [walkerOS()],
+});
 ```
 
 Tag a component, and the addon's Events panels list the detected walkerOS events

@@ -3,13 +3,6 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type RudderStackStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * RudderStack server destination invokes the injected `env.analytics` SDK
  * methods (`track`, `identify`, `group`, `page`, `screen`, `alias`) - not a
  * raw HTTP endpoint. Each `out` entry is therefore
@@ -24,7 +17,7 @@ export type RudderStackStepExample = Flow.StepExample & {
  * Default event forwarding -- analytics.track() with event name and empty
  * properties. userId resolved from default settings.userId = 'user.id'.
  */
-export const defaultTrack: RudderStackStepExample = {
+export const defaultTrack: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'A walker event becomes a RudderStack analytics.track call with userId and anonymousId resolved from the event.',
@@ -51,7 +44,7 @@ export const defaultTrack: RudderStackStepExample = {
 /**
  * Mapped event name -- mapping.name renames the event for RudderStack.
  */
-export const mappedEventName: RudderStackStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Renamed event',
   description:
     'A mapping renames the event so the RudderStack track call uses a canonical name such as Order Completed.',
@@ -82,7 +75,7 @@ export const mappedEventName: RudderStackStepExample = {
  * Destination-level identify -- fires analytics.identify() on first push
  * when settings.identify mapping resolves. Then fires analytics.track().
  */
-export const destinationIdentify: RudderStackStepExample = {
+export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping the email trait to 'user.email', the first push fires analytics.identify with the traits before the track call. Later pushes repeat it only when the userId or traits differ.",
@@ -130,7 +123,7 @@ export const destinationIdentify: RudderStackStepExample = {
 /**
  * Per-event identify with silent -- user login fires identify() only.
  */
-export const userLoginIdentify: RudderStackStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires only an analytics.identify call with the resolved userId and traits, skipping the track.',
@@ -138,24 +131,24 @@ export const userLoginIdentify: RudderStackStepExample = {
     name: 'user login',
     id: 'ev1700000103',
     timestamp: 1700000103000,
-    user: { id: 'us3r', session: 's3ss10n' },
-    data: {
-      user_id: 'new-user-123',
+    user: {
+      id: 'new-user-123',
+      session: 's3ss10n',
       email: 'user@acme.com',
       name: 'Jane Doe',
-      plan: 'premium',
     },
+    data: { plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          userId: 'data.user_id',
+          userId: 'user.id',
           traits: {
             map: {
-              email: 'data.email',
-              name: 'data.name',
+              email: 'user.email',
+              name: 'user.name',
               plan: 'data.plan',
             },
           },
@@ -180,7 +173,7 @@ export const userLoginIdentify: RudderStackStepExample = {
 /**
  * Per-event group with silent -- company update fires group() only.
  */
-export const companyGroup: RudderStackStepExample = {
+export const companyGroup: Flow.StepExample<Partial<Settings>> = {
   title: 'Group company',
   description:
     'A company update fires analytics.group with the groupId and group traits for B2B account tracking.',
@@ -232,7 +225,7 @@ export const companyGroup: RudderStackStepExample = {
  * Explicit page() call with properties. RudderStack requires name -- resolved
  * from mapping. silent: true suppresses track().
  */
-export const pageView: RudderStackStepExample = {
+export const pageView: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view fires analytics.page with a resolved page name and properties instead of a generic track.',
@@ -241,6 +234,7 @@ export const pageView: RudderStackStepExample = {
     timestamp: 1700000105000,
     user: { id: 'us3r', session: 's3ss10n' },
     data: {
+      id: '/docs/getting-started/',
       title: 'Getting Started',
       section: 'tutorials',
     },
@@ -279,7 +273,7 @@ export const pageView: RudderStackStepExample = {
  * Screen call -- server-only method for mobile app backends.
  * RudderStack requires name -- resolved from mapping.
  */
-export const screenView: RudderStackStepExample = {
+export const screenView: Flow.StepExample<Partial<Settings>> = {
   title: 'Screen view',
   description:
     'A screen view from a mobile app backend fires analytics.screen with a screen name and properties.',
@@ -289,7 +283,7 @@ export const screenView: RudderStackStepExample = {
     timestamp: 1700000106000,
     user: { id: 'us3r', session: 's3ss10n' },
     data: {
-      screen_name: 'Welcome',
+      name: 'Welcome',
       section: 'onboarding',
       build: '1.2.3',
     },
@@ -299,7 +293,7 @@ export const screenView: RudderStackStepExample = {
     settings: {
       screen: {
         map: {
-          name: 'data.screen_name',
+          name: 'data.name',
           properties: {
             map: {
               build: 'data.build',
@@ -328,7 +322,7 @@ export const screenView: RudderStackStepExample = {
  * Alias call -- links anonymous user identity to registered user.
  * silent: true suppresses track(). Requires previousId from mapping.
  */
-export const aliasUser: RudderStackStepExample = {
+export const aliasUser: Flow.StepExample<Partial<Settings>> = {
   title: 'Alias user',
   description:
     'An identity merge fires analytics.alias to link a previous anonymous id to the newly registered user id.',
@@ -367,7 +361,7 @@ export const aliasUser: RudderStackStepExample = {
 /**
  * AnonymousId only -- no userId resolved. RudderStack accepts anonymousId alone.
  */
-export const anonymousOnly: RudderStackStepExample = {
+export const anonymousOnly: Flow.StepExample<Partial<Settings>> = {
   title: 'Anonymous only',
   description:
     'When no userId is resolved RudderStack accepts the track call keyed solely by anonymousId.',
@@ -402,7 +396,7 @@ export const anonymousOnly: RudderStackStepExample = {
 function withoutIdentity(
   name: string,
   timestamp: number,
-): RudderStackStepExample {
+): Flow.StepExample<Partial<Settings>> {
   const [entity, action] = name.split(' ');
   return {
     public: false,
@@ -425,7 +419,7 @@ export const noIdentityScreen = withoutIdentity('screen view', 1700000115000);
 export const noIdentityMerge = withoutIdentity('identity merge', 1700000116000);
 
 /** A silent rule without identify, group, page, screen or alias calls nothing. */
-export const silentRule: RudderStackStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true and no identify, group, page, screen or alias mapping sends nothing to RudderStack.',
@@ -441,7 +435,7 @@ export const silentRule: RudderStackStepExample = {
  * Wildcard ignore -- the event matches a mapping rule with ignore: true.
  * The destination fires zero SDK calls.
  */
-export const wildcardIgnored: RudderStackStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({
     name: 'debug noise',
@@ -456,7 +450,7 @@ export const wildcardIgnored: RudderStackStepExample = {
  * The silent group rule of companyGroup on an event without company data: no
  * groupId resolves and the rule suppresses the track, so nothing is sent.
  */
-export const companyGroupWithoutData: RudderStackStepExample = {
+export const companyGroupWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent group rule whose groupId finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',

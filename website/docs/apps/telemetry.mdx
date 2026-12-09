@@ -6,9 +6,9 @@ sidebar_position: 6
 
 # Telemetry
 
-walkerOS `@walkeros/cli` and `@walkeros/mcp` support anonymous usage
-telemetry to help us improve the tools. Telemetry is **off by default** and
-requires explicit opt-in. Nothing is sent from your machine until you run
+walkerOS `@walkeros/cli` and `@walkeros/mcp` support usage telemetry, sent to
+elbwalker GmbH to help us improve the tools. Telemetry is **off by default**
+and requires explicit opt-in. Nothing is sent from your machine until you run
 `walkeros telemetry enable`.
 
 This page describes the data contract, how to enable or disable it, and the
@@ -32,9 +32,9 @@ Your choice is stored in `~/.config/walkeros/config.json`
 
 | State | Meaning |
 |-------|---------|
-| field absent | You have not made a choice yet. Default: nothing is collected, no installation UUID is written. |
-| `true` | You opted in via `walkeros telemetry enable`. The first opt-in generates the installation UUID; a later one reuses it. The emitter is active. |
-| `false` | You opted out via `walkeros telemetry disable`. CLI commands and MCP servers started after that collect nothing. The installation UUID stays in the config file, and a later `telemetry enable` reuses it. The choice is read once: by a CLI command when it starts, by an MCP server when its client connects. So when telemetry was on, the `telemetry disable` command itself is still reported once, and an MCP server that is already running keeps sending an event per tool call, and `error throw` events, until it restarts. The CLI's `Nothing will be sent from this machine.` does not cover such a server: restart it after opting out. |
+| field absent | You have not made a choice yet. Default: nothing is collected, no installation UUID is written, and the CLI prints a short notice to `stderr` (the MCP prints nothing). |
+| `true` | You opted in via `walkeros telemetry enable`, which prints what is sent, to whom, for how long and how to withdraw. The opt-in generates the installation UUID; enabling again keeps it. |
+| `false` | You opted out via `walkeros telemetry disable`, which deletes the installation UUID; a later `telemetry enable` generates a new one. A running CLI command or MCP server reads the choice before each event, so nothing more is sent. |
 
 ## Commands
 
@@ -63,7 +63,8 @@ uses). The emitted events:
 For each event we attach:
 
 - **Installation UUID**: generated at opt-in, stored in
-  `~/.config/walkeros/config.json`, not linked to any account or user.
+  `~/.config/walkeros/config.json`, deleted at opt-out, not linked to any
+  account or user.
 - **Environment**: OS, OS version, Node.js version, language, timezone, and
   on `mcp start` whether the process runs in CI, with the CI vendor's name.
 - **Command or tool name**: for example `bundle`, `push`, `flow_validate`.
@@ -95,10 +96,9 @@ lives in the CLI source tree:
 
 [`packages/cli/src/telemetry/flow.json`](https://github.com/elbwalker/walkerOS/blob/main/packages/cli/src/telemetry/flow.json)
 
-It declares the `user` properties and each event's `data` properties, with
-one gap: MCP `cmd invoke` also carries `data.client`, which the contract
-declares only for `mcp start`. The MCP tool name, which it lists under
-`data`, travels in `source.tool`. The other fields are the standard
+It declares the `user` properties and each event's `data` properties. The
+MCP tool name, which it lists under `data`, travels in `source.tool`. The
+other fields are the standard
 [walkerOS event](/docs/getting-started/event-model#event-structure) fields
 listed above.
 
@@ -110,8 +110,9 @@ every other process read the stored choice. In practice:
 - If you have opted in via `walkeros telemetry enable` on the same machine,
   MCP and CI invocations emit telemetry normally.
 - If you have never opted in on the machine, those surfaces stay silent.
-- An MCP server reads the choice once, when its client connects. After
-  `walkeros telemetry disable`, it keeps sending until you restart it.
+- An MCP server reads the choice before each event: after
+  `walkeros telemetry disable` it sends nothing more. One that started before
+  your opt-in sends nothing until it restarts.
 
 There is no environment variable to force-enable telemetry on a machine
 that has not opted in. That is intentional: consent must be an explicit
@@ -148,6 +149,7 @@ counter). While telemetry is off, debug mode prints nothing.
 Telemetry events are sent to `https://app.walkeros.io/api/telemetry`, the
 walkerOS app operated by elbwalker GmbH on EU infrastructure.
 `WALKEROS_APP_URL`, or `appUrl` in the config file, replaces the base URL,
-and `/api/telemetry` is appended to it. We do
-not share the data with any third party and do not use it for advertising. It
-exists to help us prioritize fixes and improvements to the open-source tools.
+and `/api/telemetry` is appended to it. Events are kept 365 days, then
+deleted. We do not share the data with any third party and do not use it for
+advertising. It exists to help us prioritize fixes and improvements to the
+open-source tools.

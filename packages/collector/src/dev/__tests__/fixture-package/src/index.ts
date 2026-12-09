@@ -1,9 +1,14 @@
 import * as https from 'https';
-import { StepError } from '@walkeros/core';
+import { isObject, StepError } from '@walkeros/core';
 import type { Destination } from '@walkeros/core';
 import { send } from './send';
 
-type Settings = { url?: string; siteId?: string };
+type Settings = {
+  url?: string;
+  siteId?: string;
+  pageViewEvent?: string;
+  identify?: boolean;
+};
 type Types = Destination.Types<Settings>;
 
 function requireUrl(config: Destination.Config<Types>): string {
@@ -200,5 +205,123 @@ export const loudCoded: Destination.Instance<Types> = {
       context.logger.error('Vendor request failed', { code: 'transport' });
       throw error;
     }
+  },
+};
+
+/** Reads the SDK's 2xx answer: a body that lists errors is a refusal. */
+export const answerReading: Destination.Instance<
+  Destination.Types<
+    Settings,
+    unknown,
+    { sdk: { send: (name: string) => Promise<unknown> } }
+  >
+> = {
+  type: 'answer-reading',
+  config: {},
+  push: async (event, { env }) => {
+    const result = await env.sdk.send(event.name);
+    if (
+      isObject(result) &&
+      Array.isArray(result.errors) &&
+      result.errors.length
+    )
+      throw new StepError('vendor refused', {
+        code: 'transport',
+        retryable: false,
+      });
+  },
+};
+
+/** Reads `sendServer`'s answer, `{ data }`, as the server destinations do. */
+export const sendServerReading: Destination.Instance<
+  Destination.Types<
+    Settings,
+    unknown,
+    {
+      sendServer: (
+        url: string,
+        body: string,
+      ) => Promise<{ data: { errors?: unknown[] } }>;
+    }
+  >
+> = {
+  type: 'send-server-reading',
+  config: {},
+  push: async (event, { config, env }) => {
+    const { data } = await env.sendServer(
+      config.settings?.url ?? '',
+      JSON.stringify({ name: event.name }),
+    );
+    if (data.errors?.length)
+      throw new StepError('vendor refused', {
+        code: 'transport',
+        retryable: false,
+      });
+  },
+};
+
+/** Delivers only through a mapping rule, as a vendor needing a mapped name (item 12). */
+export const mappedOnly: Destination.Instance<Types> = {
+  ...good,
+  type: 'mapped-only',
+  push: async (event, context) => {
+    if (!context.rule)
+      throw new StepError('no rule', {
+        code: 'missing-input',
+        retryable: false,
+      });
+    await good.push(event, context);
+  },
+};
+
+/** Delivers only with settings pageViewEvent, which its schema leaves optional (item 12). */
+export const namedView: Destination.Instance<Types> = {
+  ...good,
+  type: 'named-view',
+  push: async (event, context) => {
+    if (typeof context.config.settings?.pageViewEvent !== 'string')
+      throw new StepError('Settings pageViewEvent missing', {
+        code: 'missing-input',
+        retryable: false,
+      });
+    await good.push(event, context);
+  },
+};
+
+/** Needs the client's ip from the ingest, as server destinations read it (item 12). */
+export const clientOnly: Destination.Instance<Types> = {
+  ...good,
+  type: 'client-only',
+  push: async (event, context) => {
+    if (typeof context.ingest.ip !== 'string')
+      throw new StepError('No client ip', {
+        code: 'missing-input',
+        retryable: false,
+      });
+    await good.push(event, context);
+  },
+};
+
+/** Logs its url setting, which a minimal example may name as a secret (item 7). */
+export const settingLogging: Destination.Instance<Types> = {
+  ...good,
+  type: 'setting-logging',
+  push: async (event, context) => {
+    context.logger.debug('sending', { url: context.config.settings?.url });
+    await good.push(event, context);
+  },
+};
+
+/** Sends the user id only with settings identify, as an example's own settings set it. */
+export const identifying: Destination.Instance<Types> = {
+  ...good,
+  type: 'identifying',
+  push: async (event, { config, rule }) => {
+    if (rule?.silent) return;
+    const user = config.settings?.identify ? { user: event.user.id } : {};
+    await post(
+      requireUrl(config),
+      JSON.stringify({ name: event.name, ...user }),
+    );
   },
 };

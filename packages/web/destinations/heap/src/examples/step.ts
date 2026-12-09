@@ -1,23 +1,12 @@
-import type { Flow, WalkerOS } from '@walkeros/core';
+import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
-
-/**
- * Examples may optionally carry destination-level settings overrides.
- * The test runner reads `settings` from the example and merges it on top
- * of the fixed appId when registering the destination.
- */
-export type HeapStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
 
 /**
  * Default event forwarding - every walkerOS event becomes
  * heap.track(event.name, properties). With no mapping, properties is `{}`.
  */
-export const defaultEventForwarding: HeapStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'A walker event becomes a Heap track call with the event name and empty properties.',
@@ -29,7 +18,7 @@ export const defaultEventForwarding: HeapStepExample = {
  * Rename + map event properties via rule.data.map.
  * data resolves to { order_id, total, currency } → heap.track('purchase', props).
  */
-export const destinationLevelInclude: HeapStepExample = {
+export const destinationLevelInclude: Flow.StepExample<Partial<Settings>> = {
   title: 'Renamed purchase',
   description:
     'An order complete is renamed to purchase and mapped to Heap track properties such as order_id, total, and currency.',
@@ -57,7 +46,7 @@ export const destinationLevelInclude: HeapStepExample = {
  * Destination-level settings.identify - heap.identify() resolves user.id,
  * then the default heap.track() call fires.
  */
-export const destinationLevelIdentify: HeapStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify set to 'user.id', the destination calls heap.identify before the default track.",
@@ -75,23 +64,20 @@ export const destinationLevelIdentify: HeapStepExample = {
  * Per-event login identify - heap.identify() from data.email + user
  * properties from the same rule. silent: true suppresses the track() call.
  */
-export const userLoginIdentify: HeapStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login identifies the Heap user by email and adds user properties while skipping the track.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000103000,
-    data: {
-      email: 'user@example.com',
-      plan: 'premium',
-      company: 'Acme',
-    },
+    data: { plan: 'premium', company: 'Acme' },
+    user: { email: 'user@example.com' },
   }),
   mapping: {
     silent: true,
     settings: {
-      identify: 'data.email',
+      identify: 'user.email',
       userProperties: {
         map: {
           plan: 'data.plan',
@@ -109,7 +95,7 @@ export const userLoginIdentify: HeapStepExample = {
 /**
  * User logout - heap.resetIdentity(). silent: true suppresses the track() call.
  */
-export const userLogoutReset: HeapStepExample = {
+export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
   title: 'User logout reset',
   description:
     'A user logout calls heap.resetIdentity to clear the identified user from the Heap client.',
@@ -127,7 +113,7 @@ export const userLogoutReset: HeapStepExample = {
  * Event with user properties from mapping - heap.addUserProperties() fires,
  * then the default heap.track() call.
  */
-export const eventWithUserProperties: HeapStepExample = {
+export const eventWithUserProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'User properties on event',
   description:
     'An order fires Heap addUserProperties with last-order fields and then tracks the event.',
@@ -162,13 +148,13 @@ export const eventWithUserProperties: HeapStepExample = {
  * Global event properties - heap.addEventProperties() sets persistent
  * properties on all subsequent events. silent: true on this rule.
  */
-export const globalEventProperties: HeapStepExample = {
+export const globalEventProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'Global event properties',
   description:
     'A page view sets persistent Heap event properties so all subsequent events include the page category.',
   in: getEvent('page view', {
     timestamp: 1700000106000,
-    data: { category: 'docs' },
+    data: { id: '/docs/', category: 'docs' },
   }),
   mapping: {
     silent: true,
@@ -189,12 +175,11 @@ export const globalEventProperties: HeapStepExample = {
  * the revoke's call. A gated destination never loads under denial, so the
  * stop is a real revocation of an already-granted destination.
  */
-export const consentRevokeStopTracking: HeapStepExample = {
+export const consentRevokeStopTracking: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent revoked',
   description:
     'With consent: { analytics: true } in the destination config, a revocation of analytics calls heap.stopTracking once Heap has loaded. The classic Heap SDK that loadScript loads has no such method, so there only the pushes stop.',
   command: 'consent',
-  before: { analytics: true },
   in: { analytics: false },
   out: [['window.heap.stopTracking']],
 };
@@ -203,7 +188,7 @@ export const consentRevokeStopTracking: HeapStepExample = {
  * Consent granted - on('consent') handler calls heap.startTracking()
  * when one of the required consent keys is granted.
  */
-export const consentGrantStartTracking: HeapStepExample = {
+export const consentGrantStartTracking: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent granted',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent grant for analytics calls heap.startTracking.',
@@ -213,7 +198,7 @@ export const consentGrantStartTracking: HeapStepExample = {
 };
 
 /** A silent rule without settings of its own calls nothing. */
-export const silentRule: HeapStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true and no settings calls nothing.',
   in: getEvent('page view', { timestamp: 1700000107000 }),

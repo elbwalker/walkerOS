@@ -1,25 +1,13 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
-
-/**
- * Examples may optionally carry destination-level settings. The test runner
- * reads `settings` from the example and merges it into the base destination
- * settings on top of the fixed apiKey.
- */
-export type MixpanelStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
+import type { Config, Settings } from '../types';
 
 /**
  * Default event forwarding - every walkerOS event becomes
  * mixpanel.track(event.name, properties). With no mapping and no
  * destination-level include, properties is `{}`.
  */
-export const defaultEventForwarding: MixpanelStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'A walker event becomes a Mixpanel track call with the event name and empty properties.',
@@ -31,7 +19,7 @@ export const defaultEventForwarding: MixpanelStepExample = {
  * Wildcard ignore - walkerOS's standard way to drop events. The rule
  * matches but does nothing. The destination fires zero SDK calls.
  */
-export const wildcardIgnored: MixpanelStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -42,12 +30,15 @@ export const wildcardIgnored: MixpanelStepExample = {
  * Destination-level include (config.include) flattens the walkerOS `data`
  * section into prefixed track() properties on every push.
  */
-export const destinationLevelInclude: MixpanelStepExample = {
+export const destinationLevelInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Include data',
   description:
     "With include: ['data'] in the destination config, the event data section is flattened into prefixed Mixpanel track properties.",
   in: getEvent('product view', { timestamp: 1700000102000 }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   out: [
     [
       'mixpanel.track',
@@ -69,12 +60,15 @@ export const destinationLevelInclude: MixpanelStepExample = {
  * matched rule. Here destination-level sends `data`, but the rule
  * overrides it with `globals` only.
  */
-export const ruleIncludeReplaces: MixpanelStepExample = {
+export const ruleIncludeReplaces: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Rule include overrides',
   description:
     "With include: ['data'] in the destination config, the rule's include: ['globals'] replaces it, so this event forwards only globals.",
   in: getEvent('order complete', { timestamp: 1700000103000 }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   mapping: {
     include: ['globals'],
   },
@@ -95,7 +89,7 @@ export const ruleIncludeReplaces: MixpanelStepExample = {
  * then tracks the result in runtime state. Subsequent pushes with unchanged
  * distinctId do NOT re-fire identify().
  */
-export const destinationLevelIdentify: MixpanelStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping distinctId to 'user.id', the destination calls mixpanel.identify before the default track.",
@@ -118,26 +112,22 @@ export const destinationLevelIdentify: MixpanelStepExample = {
  * pattern. `silent: true` suppresses the default mixpanel.track() call
  * because we're running identity side effects only.
  */
-export const userLoginIdentifyAndPeople: MixpanelStepExample = {
+export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login identifies the user and fires Mixpanel people set, set_once, and increment operations.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    data: {
-      user_id: 'new-user-123',
-      plan: 'premium',
-      company: 'Acme',
-      email: 'user@acme.com',
-    },
+    data: { plan: 'premium', company: 'Acme' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
         },
       },
       people: {
@@ -146,7 +136,7 @@ export const userLoginIdentifyAndPeople: MixpanelStepExample = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'data.email',
+              email: 'user.email',
             },
           },
           set_once: {
@@ -189,24 +179,25 @@ export const userLoginIdentifyAndPeople: MixpanelStepExample = {
 };
 
 /**
- * Full people operation vocabulary - a profile update rule that exercises
+ * Full people operation vocabulary - a user identify rule that exercises
  * set, set_once, increment, append, union, remove, and unset in a single
  * rule. `silent: true` because only side effects are needed.
  */
-export const profileUpdateAllPeopleOperations: MixpanelStepExample = {
+export const userIdentifyAllPeopleOperations: Flow.StepExample<
+  Partial<Settings>
+> = {
   title: 'All people operations',
   description:
-    'A profile update exercises the full Mixpanel people vocabulary including set, increment, append, union, and remove.',
+    'A user identify exercises the full Mixpanel people vocabulary including set, increment, append, union, and remove.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000106000,
     data: {
-      name: 'Jane Doe',
-      email: 'jane@acme.com',
       page: '/docs/getting-started',
       removed_tag: 'trial',
       source: 'referral',
     },
+    user: { id: 'us3r', name: 'Jane Doe', email: 'jane@acme.com' },
   }),
   mapping: {
     silent: true,
@@ -215,8 +206,8 @@ export const profileUpdateAllPeopleOperations: MixpanelStepExample = {
         map: {
           set: {
             map: {
-              name: 'data.name',
-              email: 'data.email',
+              name: 'user.name',
+              email: 'user.email',
             },
           },
           set_once: {
@@ -264,7 +255,7 @@ export const profileUpdateAllPeopleOperations: MixpanelStepExample = {
  * people.delete_user - destructive operation. The resolved people object
  * uses `{ delete_user: true }` to trigger the call.
  */
-export const accountDeleteUser: MixpanelStepExample = {
+export const accountDeleteUser: Flow.StepExample<Partial<Settings>> = {
   title: 'Delete user',
   description:
     'An account delete fires Mixpanel people.delete_user to remove the user profile from the project.',
@@ -286,7 +277,7 @@ export const accountDeleteUser: MixpanelStepExample = {
  * User logout - reset: true fires mixpanel.reset(), which clears all
  * persistence and generates a new anonymous distinct_id.
  */
-export const userLogoutReset: MixpanelStepExample = {
+export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
   title: 'User logout reset',
   description:
     'A user logout calls mixpanel.reset to clear persistence and generate a new anonymous distinct id.',
@@ -304,17 +295,15 @@ export const userLogoutReset: MixpanelStepExample = {
  * User-group association - settings.group resolves to { key, id } and
  * calls mixpanel.set_group(key, id). Fires default track too.
  */
-export const userGroupAssociation: MixpanelStepExample = {
+export const userGroupAssociation: Flow.StepExample<Partial<Settings>> = {
   title: 'Group association',
   description:
     'A user login associates the user to a company group via mixpanel.set_group and fires the default track.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000109000,
-    data: {
-      user_id: 'user-456',
-      company_id: 'acme-inc',
-    },
+    data: { company_id: 'acme-inc' },
+    user: { id: 'user-456' },
   }),
   mapping: {
     settings: {
@@ -336,7 +325,7 @@ export const userGroupAssociation: MixpanelStepExample = {
  * Destination-level settings.group is resolved on every push, not at init:
  * mixpanel.set_group fires before each track call.
  */
-export const destinationLevelGroup: MixpanelStepExample = {
+export const destinationLevelGroup: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('page view', { timestamp: 1700000111000 }),
   settings: {
@@ -358,7 +347,7 @@ export const destinationLevelGroup: MixpanelStepExample = {
  * { key, id, set?, set_once?, ... } and calls
  * mixpanel.get_group(key, id).set(...), .set_once(...), etc.
  */
-export const companyUpdateGroupProfile: MixpanelStepExample = {
+export const companyUpdateGroupProfile: Flow.StepExample<Partial<Settings>> = {
   title: 'Group profile',
   description:
     'A company update sets Mixpanel group profile properties via get_group.set and get_group.set_once.',
@@ -419,32 +408,37 @@ export const companyUpdateGroupProfile: MixpanelStepExample = {
  * never loaded under denied consent, so the opt-out is a real revocation of an
  * already-granted destination.
  */
-export const consentRevokeOptOut: MixpanelStepExample = {
+export const consentRevokeOptOut: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent revoked',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent command that denies analytics calls mixpanel.opt_out_tracking to stop event capture.',
   command: 'consent',
-  before: { analytics: true },
   in: { analytics: false } as WalkerOS.Consent,
-  settings: {} as Partial<Settings>,
-  out: [['mixpanel.opt_in_tracking'], ['mixpanel.opt_out_tracking']],
+  config: { consent: { analytics: true } },
+  out: [['mixpanel.opt_out_tracking']],
 };
 
 /**
  * Consent granted → mixpanel.opt_in_tracking().
  */
-export const consentGrantOptIn: MixpanelStepExample = {
+export const consentGrantOptIn: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent granted',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent command that grants analytics calls mixpanel.opt_in_tracking.',
   command: 'consent',
   in: { analytics: true } as WalkerOS.Consent,
-  settings: {} as Partial<Settings>,
+  config: { consent: { analytics: true } },
   out: [['mixpanel.opt_in_tracking']],
 };
 
 /** A silent rule sends no track call. */
-export const pageViewSilent: MixpanelStepExample = {
+export const pageViewSilent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true sends no Mixpanel track call.',
   in: getEvent('page view', { timestamp: 1700000108000 }),
@@ -458,7 +452,7 @@ export const pageViewSilent: MixpanelStepExample = {
  * track, so nothing is sent. A declared skip: an unmet mapping, not a
  * failure.
  */
-export const companyUpdateWithoutData: MixpanelStepExample = {
+export const companyUpdateWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose group profile mapping finds no group sends nothing: an unmet mapping, not a failure, so the push returns normally.',

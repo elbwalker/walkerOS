@@ -1,25 +1,13 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
-
-/**
- * Examples may optionally carry destination-level settings.
- * The test runner reads `settings` from the example and merges them
- * into the base destination settings on top of the fixed apiKey.
- */
-export type PostHogStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
+import type { Config, Settings } from '../types';
 
 /**
  * Default event forwarding - every walkerOS event becomes
  * posthog.capture(event.name, properties). With no mapping and no
  * destination-level include, properties is `{}`.
  */
-export const defaultEventForwarding: PostHogStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default capture',
   description:
     'A walker event becomes a PostHog capture call with the event name and empty properties.',
@@ -31,7 +19,7 @@ export const defaultEventForwarding: PostHogStepExample = {
  * Wildcard ignore - walkerOS's standard way to drop events. The rule
  * matches but does nothing. The destination fires zero SDK calls.
  */
-export const wildcardIgnored: PostHogStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({ name: 'debug noise', timestamp: 1700000101000 }),
   mapping: { ignore: true },
@@ -42,12 +30,15 @@ export const wildcardIgnored: PostHogStepExample = {
  * Destination-level include (config.include) flattens the walkerOS `data` section
  * into prefixed capture() properties on every push.
  */
-export const destinationLevelInclude: PostHogStepExample = {
+export const destinationLevelInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Include data',
   description:
     "With include: ['data'] in the destination config, the event data section is flattened into prefixed PostHog capture properties.",
   in: getEvent('product view', { timestamp: 1700000102000 }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   out: [
     [
       'posthog.capture',
@@ -69,12 +60,15 @@ export const destinationLevelInclude: PostHogStepExample = {
  * matched rule. Here destination-level sends `data`, but the rule
  * overrides it with `globals` only.
  */
-export const ruleIncludeReplaces: PostHogStepExample = {
+export const ruleIncludeReplaces: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Rule include overrides',
   description:
     "With include: ['data'] in the destination config, the rule's include: ['globals'] replaces it, so this event forwards only globals.",
   in: getEvent('order complete', { timestamp: 1700000103000 }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   mapping: {
     include: ['globals'],
   },
@@ -98,7 +92,7 @@ export const ruleIncludeReplaces: PostHogStepExample = {
  * With NO $set/$set_once keys in the resolved object, posthog.identify
  * is called with just the distinctId.
  */
-export const destinationLevelIdentify: PostHogStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping distinctId to 'user.id', the destination calls posthog.identify before the default capture.",
@@ -125,30 +119,25 @@ export const destinationLevelIdentify: PostHogStepExample = {
  * PostHog identify signature:
  *   posthog.identify(distinctId, $set, $set_once)
  */
-export const userLoginIdentify: PostHogStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires PostHog identify with $set and $set_once person properties, skipping the capture.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    data: {
-      user_id: 'new-user-123',
-      email: 'user@acme.com',
-      plan: 'premium',
-      company: 'Acme',
-      source: 'organic',
-    },
+    data: { plan: 'premium', company: 'Acme', source: 'organic' },
+    user: { id: 'new-user-123', email: 'user@acme.com' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          distinctId: 'data.user_id',
+          distinctId: 'user.id',
           $set: {
             map: {
-              email: 'data.email',
+              email: 'user.email',
               plan: 'data.plan',
               company: 'data.company',
             },
@@ -183,23 +172,23 @@ export const userLoginIdentify: PostHogStepExample = {
 /**
  * Person-properties-only update - when the resolved identify object has
  * NO `distinctId` key, the destination calls setPersonProperties($set, $set_once)
- * instead of identify(). This is the "profile update" pattern: enrich
+ * instead of identify(). This is the person-properties pattern: enrich
  * user properties without changing identity.
  *
  * `silent` defaults to false here - we intentionally ALSO capture a
- * "profile update" event so it shows up in PostHog's event stream.
+ * "user identify" event so it shows up in PostHog's event stream.
  */
-export const profileUpdateSetPersonProperties: PostHogStepExample = {
+export const userIdentifySetPersonProperties: Flow.StepExample<
+  Partial<Settings>
+> = {
   title: 'Set person properties',
   description:
-    'A profile update calls setPersonProperties to enrich the PostHog profile without changing identity.',
+    'A user identify calls setPersonProperties to enrich the PostHog profile without changing identity.',
   in: createEvent({
-    name: 'profile update',
+    name: 'user identify',
     timestamp: 1700000106000,
-    data: {
-      name: 'Jane Doe',
-      avatar_url: 'https://example.com/avatar.png',
-    },
+    data: { avatar_url: 'https://example.com/avatar.png' },
+    user: { id: 'us3r', name: 'Jane Doe' },
   }),
   mapping: {
     settings: {
@@ -207,7 +196,7 @@ export const profileUpdateSetPersonProperties: PostHogStepExample = {
         map: {
           $set: {
             map: {
-              name: 'data.name',
+              name: 'user.name',
               avatar: 'data.avatar_url',
             },
           },
@@ -224,7 +213,7 @@ export const profileUpdateSetPersonProperties: PostHogStepExample = {
       },
       undefined,
     ],
-    ['posthog.capture', 'profile update', {}],
+    ['posthog.capture', 'user identify', {}],
   ],
 };
 
@@ -233,7 +222,7 @@ export const profileUpdateSetPersonProperties: PostHogStepExample = {
  * distinct ID and generates a new anonymous one. `silent: true` because
  * we're only running the reset side effect, no default capture().
  */
-export const userLogoutReset: PostHogStepExample = {
+export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
   title: 'User logout reset',
   description:
     'A user logout calls posthog.reset to clear the distinct id and generate a new anonymous one.',
@@ -254,7 +243,9 @@ export const userLogoutReset: PostHogStepExample = {
  * posthog.group(type, key, properties). `silent: true` keeps this a
  * pure side-effect rule - no "company update" capture().
  */
-export const groupAssignmentWithProperties: PostHogStepExample = {
+export const groupAssignmentWithProperties: Flow.StepExample<
+  Partial<Settings>
+> = {
   title: 'Group assignment',
   description:
     'A company update assigns the user to a PostHog group and sets group properties via posthog.group.',
@@ -307,7 +298,7 @@ export const groupAssignmentWithProperties: PostHogStepExample = {
  * capture. The order total, shipping, currency, etc. all become
  * data_* properties on the PostHog event.
  */
-export const orderCompleteWithInclude: PostHogStepExample = {
+export const orderCompleteWithInclude: Flow.StepExample<Partial<Settings>> = {
   title: 'Order complete',
   description:
     'An order complete captures order data and globals as prefixed properties for revenue analysis in PostHog.',
@@ -342,33 +333,38 @@ export const orderCompleteWithInclude: PostHogStepExample = {
  * runner dispatches via elb('walker consent', in) instead of pushing
  * an event.
  */
-export const consentRevokeOptOut: PostHogStepExample = {
+export const consentRevokeOptOut: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent revoked',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent command that denies analytics calls posthog.opt_out_capturing to stop capture and replay.',
   command: 'consent',
-  before: { analytics: true },
   in: { analytics: false } as WalkerOS.Consent,
-  settings: {} as Partial<Settings>,
-  out: [['posthog.opt_in_capturing'], ['posthog.opt_out_capturing']],
+  config: { consent: { analytics: true } },
+  out: [['posthog.opt_out_capturing']],
 };
 
 /**
  * Consent granted → posthog.opt_in_capturing(). Called without arguments
  * by default (the SDK fires its own $opt_in event).
  */
-export const consentGrantOptIn: PostHogStepExample = {
+export const consentGrantOptIn: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent granted',
   description:
     'With consent: { analytics: true } in the destination config, a walker consent command that grants analytics calls posthog.opt_in_capturing.',
   command: 'consent',
   in: { analytics: true } as WalkerOS.Consent,
-  settings: {} as Partial<Settings>,
+  config: { consent: { analytics: true } },
   out: [['posthog.opt_in_capturing']],
 };
 
 /** A silent rule sends no capture call. */
-export const pageViewSilent: PostHogStepExample = {
+export const pageViewSilent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true sends no PostHog capture call.',
   in: getEvent('page view', { timestamp: 1700000109000 }),
@@ -382,7 +378,7 @@ export const pageViewSilent: PostHogStepExample = {
  * capture, so nothing is sent. A declared skip: an unmet mapping, not a
  * failure.
  */
-export const companyUpdateWithoutData: PostHogStepExample = {
+export const companyUpdateWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose group mapping finds no group sends nothing: an unmet mapping, not a failure, so the push returns normally.',

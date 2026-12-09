@@ -3,6 +3,17 @@ import { isStringRecord, parsePackageMeta } from './packageMeta';
 
 const JSDELIVR_BASE = 'https://cdn.jsdelivr.net/npm';
 const DEFAULT_SCHEMA_PATH = 'dist/walkerOS.json';
+// A published package decides its own file size, so each read is counted.
+const MAX_FILE_BYTES = 1048576;
+// npm's name rule: optional @scope/, lowercase URL-safe characters, no leading . or _.
+const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+// A version, range or tag, with no character that ends a URL path segment.
+const VERSION_SPEC = /^[0-9a-zA-Z.+\-^~<>=|* ]{1,100}$/;
+
+/** Whether a string is a valid npm package name (at most 214 characters). */
+export function isNpmPackageName(name: string): boolean {
+  return name.length <= 214 && NPM_NAME.test(name);
+}
 
 export interface ExampleSummary {
   name: string;
@@ -82,6 +93,10 @@ export async function fetchPackage(
   },
 ): Promise<WalkerOSPackage> {
   const ver = options?.version || 'latest';
+  if (!isNpmPackageName(packageName))
+    throw new Error(`Invalid package name "${packageName}"`);
+  if (!VERSION_SPEC.test(ver))
+    throw new Error(`Invalid version "${ver}" for ${packageName}`);
   const timeoutMs = options?.timeout || 10000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -170,7 +185,30 @@ async function fetchJson(
 ): Promise<Record<string, unknown>> {
   const res = await fetch(url, { signal, ...(headers && { headers }) });
   if (!res.ok) throw new Error(`Failed to fetch ${url} (HTTP ${res.status})`);
-  return (await res.json()) as Record<string, unknown>;
+  const tooLarge = `Failed to fetch ${url}: the body passes ${MAX_FILE_BYTES} bytes`;
+  if (Number(res.headers.get('content-length')) > MAX_FILE_BYTES) {
+    await res.body?.cancel();
+    throw new Error(tooLarge);
+  }
+  let text = '';
+  if (res.body) {
+    const reader = res.body.getReader();
+    // Every platform with a streamed fetch body also has TextDecoder.
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_FILE_BYTES) {
+        await reader.cancel();
+        throw new Error(tooLarge);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  }
+  return JSON.parse(text);
 }
 
 /**

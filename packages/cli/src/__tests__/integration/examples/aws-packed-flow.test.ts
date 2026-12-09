@@ -22,7 +22,10 @@ import { promisify } from 'util';
 import type { Flow } from '@walkeros/core';
 import { isObject } from '@walkeros/core';
 import { bundle } from '../../../commands/bundle/index.js';
-import { localPackage, localPackageDir } from '../../helpers/local-packages.js';
+import {
+  localPackageDir,
+  withLocalPackages,
+} from '../../helpers/local-packages.js';
 
 jest.setTimeout(180_000);
 
@@ -160,7 +163,7 @@ describe('packed AWS destinations in a bundled JSON flow', () => {
       accessKeyId: '$secret.T4_AWS_KEY_ID',
       secretAccessKey: '$secret.T4_AWS_SECRET',
     };
-    const config: Flow.Json = {
+    const config: Flow.Json = withLocalPackages({
       version: 4,
       flows: {
         default: {
@@ -168,12 +171,7 @@ describe('packed AWS destinations in a bundled JSON flow', () => {
             platform: 'server',
             bundle: {
               packages: {
-                '@walkeros/collector': {
-                  ...localPackage('@walkeros/collector'),
-                  imports: ['startFlow'],
-                },
-                '@walkeros/core': localPackage('@walkeros/core'),
-                '@walkeros/server-core': localPackage('@walkeros/server-core'),
+                '@walkeros/collector': { imports: ['startFlow'] },
                 '@walkeros/server-destination-aws': { path: awsPackage },
               },
             },
@@ -203,7 +201,7 @@ describe('packed AWS destinations in a bundled JSON flow', () => {
           },
         },
       },
-    };
+    });
 
     const bundlePath = path.join(workDir, 'out', 'bundle.mjs');
     await bundle(config, {

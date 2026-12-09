@@ -89,10 +89,9 @@ Everything in this loop runs locally and needs no account:
 
 `@walkeros/mcp` and `@walkeros/mcp-source-browser` need no environment
 variables, and the hosted server needs none either: it signs you in with OAuth.
-The local server's anonymous usage telemetry follows the CLI setting (see
-[Telemetry](/docs/apps/telemetry)). A running server reads that setting once,
-when its client connects: after `walkeros telemetry disable`, it keeps sending
-until you restart it.
+The local server's usage telemetry follows the CLI setting (see
+[Telemetry](/docs/apps/telemetry)). A running server reads that setting before
+each event, so after `walkeros telemetry disable` it sends nothing more.
 
 ---
 

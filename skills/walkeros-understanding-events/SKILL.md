@@ -41,6 +41,11 @@ separation.
 - **Entity:** Noun (page, product, user, order, button)
 - **Action:** Verb (view, add, complete, click, login)
 
+**Standard events:** before naming an event, look it up in `defaultContracts`
+from `@walkeros/core` (`default` plus `ecommerce`, `leadgen`, `saas`,
+`publisher`, `travel` and `app`, each extending `default`); `getEvent(name)`
+returns its first example.
+
 ## Event Properties
 
 See

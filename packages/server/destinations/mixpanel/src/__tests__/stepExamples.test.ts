@@ -9,7 +9,7 @@ import type {
   Mapping,
   Settings,
 } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [callable: string, ...args: unknown[]];
 
@@ -188,8 +188,6 @@ describe('mixpanel server destination — step examples', () => {
       in?: unknown;
       mapping?: unknown;
       out?: unknown;
-      settings?: Partial<Settings>;
-      configInclude?: string[];
     };
 
     const env = clone(examples.env.push) as Env;
@@ -201,7 +199,6 @@ describe('mixpanel server destination — step examples', () => {
 
     const baseSettings: Partial<Settings> & { apiKey: string } = {
       apiKey: 'test-project-token',
-      ...(example.settings || {}),
     };
 
     const event = example.in as Record<string, unknown>;
@@ -218,13 +215,13 @@ describe('mixpanel server destination — step examples', () => {
         }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     await elb('walker destination', {
       code: { ...dest, env: spiedEnv },
-      config: {
-        include: example.configInclude,
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
     await elb(event);
 

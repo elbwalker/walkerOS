@@ -24,7 +24,7 @@ import type {
   ProducerRecord,
   Settings,
 } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 type ExpectedOut = CallRecord | CallRecord[];
@@ -137,19 +137,16 @@ describe('kafka server destination -- step examples', () => {
       in?: unknown;
       mapping?: unknown;
       out?: unknown;
-      settings?: Partial<Settings>;
     };
 
     const { env, collected } = spyEnv();
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
-    const exampleKafka = example.settings?.kafka;
     const baseSettings: Settings = {
       kafka: {
         brokers: ['localhost:9092'],
         topic: 'walkeros-events',
-        ...(exampleKafka ?? {}),
       },
     };
 
@@ -159,12 +156,13 @@ describe('kafka server destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
 
     await elb(event);

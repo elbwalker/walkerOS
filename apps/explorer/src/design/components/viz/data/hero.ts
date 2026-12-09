@@ -48,30 +48,36 @@ const CUE = {
 const ENTITY = [
   tok('data-elb', 'attr'),
   tok('=', 'punct'),
-  tok('"article"', 'str'),
+  tok('"promotion"', 'str'),
+];
+const ID = (article: HeroArticle) => [
+  tok(' ', 'punct'),
+  tok('data-elb-promotion', 'attr'),
+  tok('=', 'punct'),
+  tok(`"id:${article.thumb}"`, 'str'),
 ];
 const IMPRESSION = [
   tok('data-elbaction', 'attr'),
   tok('=', 'punct'),
-  tok('"impression"', 'str'),
+  tok('"impression:visible"', 'str'),
 ];
 const CATEGORY = [
   tok(' ', 'punct'),
-  tok('data-elb-article', 'attr'),
+  tok('data-elb-promotion', 'attr'),
   tok('=', 'punct'),
   tok('"category:#innerText"', 'str'),
 ];
 const TITLE = [
   tok(' ', 'punct'),
-  tok('data-elb-article', 'attr'),
+  tok('data-elb-promotion', 'attr'),
   tok('=', 'punct'),
-  tok('"title:#innerText"', 'str'),
+  tok('"name:#innerText"', 'str'),
 ];
 const ACTION = [
   tok(' ', 'punct'),
   tok('data-elbaction', 'attr'),
   tok('=', 'punct'),
-  tok('"click:open"', 'str'),
+  tok('"click"', 'str'),
 ];
 
 export interface HeroEvent {
@@ -87,10 +93,14 @@ function articleAt(loop: number): HeroArticle {
 export function heroEvents(
   article: HeroArticle,
 ): readonly [HeroEvent, HeroEvent] {
-  const data = { category: article.kicker, title: article.title };
+  const data = {
+    id: article.thumb,
+    category: article.kicker,
+    name: article.title,
+  };
   return [
-    { name: 'article impression', data },
-    { name: 'article open', data },
+    { name: 'promotion visible', data },
+    { name: 'promotion click', data },
   ];
 }
 
@@ -112,7 +122,7 @@ function heroCode(article: HeroArticle) {
       tok('=', 'punct'),
       tok('"teaser"', 'str'),
     ],
-    entity: [indent, ...ENTITY],
+    entity: [indent, ...ENTITY, ...ID(article)],
     impression: [indent, ...IMPRESSION],
     close: [tok('>', 'tag')],
     image: [

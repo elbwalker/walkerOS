@@ -1,15 +1,6 @@
 import type { Flow } from '@walkeros/core';
-import type { Settings } from '../types';
+import type { Config, Settings } from '../types';
 import { createEvent, getEvent } from '@walkeros/core';
-
-/**
- * Matomo step example. The test runner registers the destination with the
- * init example's config and merges an example's optional `settings` on top.
- */
-export type StepExample = Flow.StepExample & {
-  /** Destination settings merged over the init example's settings. */
-  settings?: Settings;
-};
 
 /**
  * Destination bootstrap.
@@ -17,16 +8,14 @@ export type StepExample = Flow.StepExample & {
  * the tracker URL, site ID, and link tracking. Reproduce by passing the same
  * settings to `startFlow` as the destination config.
  */
-export const init: StepExample = {
+export const init: Flow.StepExample<Partial<Settings>, Partial<Config>> = {
   title: 'Initialization',
   description:
     'Destination bootstrap loads the Matomo tracker script and configures the tracker URL and site id.',
-  in: {
-    loadScript: true,
-    settings: {
-      siteId: '1',
-      url: 'https://analytics.example.com/',
-    },
+  config: { loadScript: true },
+  settings: {
+    siteId: '1',
+    url: 'https://analytics.example.com/',
   },
   out: [
     [
@@ -42,7 +31,7 @@ export const init: StepExample = {
  * Default page view -- no mapping name needed.
  * Destination auto-calls trackPageView with the page title.
  */
-export const pageView: StepExample = {
+export const pageView: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view is tracked in Matomo via trackPageView with the page title from event data.',
@@ -57,7 +46,7 @@ export const pageView: StepExample = {
  * Page view rule with a goal -- the default trackPageView stays and the goal
  * follows it.
  */
-export const pageViewWithGoal: StepExample = {
+export const pageViewWithGoal: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view with goal',
   description:
     'A page view rule with a goal keeps the default trackPageView and adds a trackGoal conversion.',
@@ -77,7 +66,7 @@ export const pageViewWithGoal: StepExample = {
  * Custom event tracking with goal conversion.
  * Uses trackEvent with mapped name, followed by trackGoal.
  */
-export const customEvent: StepExample = {
+export const customEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom event with goal',
   description:
     'A promotion visible event fires Matomo trackEvent and then trackGoal to record a goal conversion.',
@@ -103,7 +92,7 @@ export const customEvent: StepExample = {
  * addEcommerceItem call per product, which one rule cannot send, so this
  * shows mapping mechanics only.
  */
-export const ecommerceOrder: StepExample = {
+export const ecommerceOrder: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Ecommerce order',
   description:
@@ -180,7 +169,7 @@ export const ecommerceOrder: StepExample = {
  * Not public: Matomo takes trackEcommerceCartUpdate(grandTotal) after an
  * addEcommerceItem call per product, which one rule cannot send.
  */
-export const ecommerceCartUpdate: StepExample = {
+export const ecommerceCartUpdate: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Cart update',
   description:
@@ -238,7 +227,7 @@ export const ecommerceCartUpdate: StepExample = {
  * Not public: Matomo has no ecommerceProductDetailView; it tracks a product
  * view with setEcommerceView followed by trackPageView, two commands.
  */
-export const productDetailView: StepExample = {
+export const productDetailView: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Product detail view',
   description:
@@ -284,7 +273,7 @@ export const productDetailView: StepExample = {
 /**
  * Site search -- trackSiteSearch with keyword, category, result count.
  */
-export const siteSearch: StepExample = {
+export const siteSearch: Flow.StepExample<Partial<Settings>> = {
   title: 'Site search',
   description:
     'A search submit fires Matomo trackSiteSearch with the keyword, category, and number of results.',
@@ -309,7 +298,7 @@ export const siteSearch: StepExample = {
  * Goal tracking alongside a tracked event.
  * Uses a known fixture event (promotion visible) so data paths resolve.
  */
-export const goalTracking: StepExample = {
+export const goalTracking: Flow.StepExample<Partial<Settings>> = {
   title: 'Goal with value',
   description:
     'A promotion event fires Matomo trackEvent and then trackGoal with a monetary goal value from event data.',
@@ -338,7 +327,7 @@ export const goalTracking: StepExample = {
  * dimensions come from `settings`, which the docs do not show, so this
  * example stays out of them.
  */
-export const customDimensions: StepExample = {
+export const customDimensions: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom dimensions',
   description:
     'Destination and rule custom dimensions are set right before the page view; afterwards the rule-only dimension is deleted and the destination value is set again.',
@@ -362,7 +351,7 @@ export const customDimensions: StepExample = {
 };
 
 /** A silent rule without a goal sends nothing. */
-export const silentRule: StepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true and no goal sends no command, its dimensions included.',
@@ -375,7 +364,7 @@ export const silentRule: StepExample = {
  * An event no rule maps: Matomo has no command for it, so the push fails
  * instead of counting as delivered.
  */
-export const unmappedEvent: StepExample = {
+export const unmappedEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'An event without a rule name, a tracking flag or a goal, and not a page view, has no Matomo command: the push fails with missing-input.',
@@ -388,7 +377,7 @@ export const unmappedEvent: StepExample = {
  * A revocation of the consent the destination requires stops Matomo:
  * config.consent { marketing: true }, granted first, then revoked.
  */
-export const consentRevoke: StepExample = {
+export const consentRevoke: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'For a destination with config.consent { marketing: true }, revoking marketing pushes forgetConsentGiven, which stops every tracking request of the page, link tracking included.',

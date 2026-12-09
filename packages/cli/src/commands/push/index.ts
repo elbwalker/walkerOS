@@ -315,8 +315,8 @@ async function pushCore(
  * CLI command handler for push command.
  *
  * Thin wrapper around `runPushCommand`: delegates result production to the
- * pure helper, then formats output and decides the exit code. Tests target
- * `runPushCommand` directly to avoid `process.exit` killing Jest workers.
+ * pure helper, then formats output and sets the exit code. Tests target
+ * `runPushCommand` directly for the result.
  */
 export async function pushCommand(options: PushCommandOptions): Promise<void> {
   const { result, knownSecrets } = await runPushCommandWithSecrets(options);
@@ -328,7 +328,7 @@ export async function pushCommand(options: PushCommandOptions): Promise<void> {
   // Write to file or stdout
   await writeResult(output + '\n', { output: options.output });
 
-  process.exit(result.success ? 0 : 1);
+  process.exitCode = result.success ? 0 : 1;
 }
 
 /**

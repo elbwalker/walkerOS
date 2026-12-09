@@ -6,9 +6,9 @@ level (atom, molecule, organism) includes component names and associated example
 props for use in Storybook.
 
 One shared kit (`src/shared`, stories under `Shared/*`) serves every demo. Two
-demos build on it: **Shop**, the static tagging demo (`apps/demos/tagging`) as
-components, and **Media**, a streaming site. Every visible string goes through
-the text function, so each component shows English or Elbish; tags stay English.
+demos build on it: **Shop**, a shop with products, cart and checkout, and
+**Media**, a streaming site. Every visible string goes through the text
+function, so each component shows English or Elbish; tags stay English.
 
 ---
 

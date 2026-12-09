@@ -73,7 +73,7 @@ The app, the explorer and Tag Mode use these tokens with a few more rules.
 ## Iconography
 
 - Icons are simple 2px-stroke line glyphs with round caps, drawn in `currentColor`: the check (`M3 8.5l3 3 7-7` on a 16 grid), copy, sun/moon for the theme toggle. Check icons are always `primary`.
-- Source and destination logos on walkeros.io come from Iconify sets (`logos:*`, `simple-icons:*`, `mdi:*`) via the `@walkeros/explorer` Icon component.
+- Source and destination logos on walkeros.io come from Iconify sets (`logos:*`, `simple-icons:*`, `mdi:*`) via Iconify's own `Icon` component (`@iconify/react`).
 - The walkerOS mark is three slanted bars; never redraw it; use `walkerOS-mark.svg` or `walkerOS-logo.svg` from Logos.
 
 ## Components
@@ -85,4 +85,4 @@ Three product visualisations show the mechanism instead of describing it: `HeroT
 ## Not synced
 
 - The Bundled / Integrated / MCP setup tabs are not rebuilt as a component.
-- `@walkeros/explorer` components (ArchitectureFlow, CodeBox) used on the live site are not included.
+- `@walkeros/explorer` components (CodeBox, FlowMap, Playground) used on the live site are not included.

@@ -128,6 +128,14 @@ export const eventFormatSchema = Object.freeze({
           description: 'User phone number',
           type: 'string',
         },
+        firstName: {
+          description: 'User first name',
+          type: 'string',
+        },
+        lastName: {
+          description: 'User last name',
+          type: 'string',
+        },
         userAgent: {
           description: 'Browser user agent string',
           type: 'string',
@@ -465,6 +473,14 @@ export const eventFormatSchema = Object.freeze({
             },
             phone: {
               description: 'User phone number',
+              type: 'string',
+            },
+            firstName: {
+              description: 'User first name',
+              type: 'string',
+            },
+            lastName: {
+              description: 'User last name',
               type: 'string',
             },
             userAgent: {

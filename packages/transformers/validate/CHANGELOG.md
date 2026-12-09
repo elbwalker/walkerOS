@@ -1,5 +1,18 @@
 # @walkeros/transformer-validate
 
+## 4.10.1
+
+### Patch Changes
+
+- b379c81: The cache of compiled contract schemas is bounded at 1,000 schemas
+  and an estimated 8 MiB of memory, counted per schema from its text and the
+  subschemas and references its compiled validator registers; the least recently
+  used schema leaves first and is compiled again when it returns.
+- Updated dependencies [6c1fe92]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+  - @walkeros/core@4.10.1
+
 ## 4.10.0
 
 ### Patch Changes

@@ -83,13 +83,13 @@ component's root, never on `.elb-explorer` and never as a stand-in for a token.
 Code and product visualisations stay dark in both themes. These roots carry
 `data-theme="dark"`, so every token inside them resolves to its dark value:
 
-- `Code`, `CodeDiff`, `CodeStatic`, and the boxes of `CodeBox`, `CodeView`,
-  `CodeDiffBox`, `BrowserBox` and the preview (through `Box`'s `theme` prop).
-- `EventLegend`, the design demos and `PhotoPlaceholder` with `tone="viz"`.
+- `Code`, `CodeDiff`, `CodeStatic`, and the boxes of `CodeBox`, `CodeView` and
+  `CodeDiffBox` (through `Box`'s `theme` prop).
+- The playground's panels, `EventLegend`, the design demos and
+  `PhotoPlaceholder` with `tone="viz"`.
 
 The code panels also take `.elb-explorer-box--code`, which paints the box,
-header and footer in the `code-*` tokens. The preview iframe's ground is
-`viz-bg`.
+header and footer in the `code-*` tokens.
 
 ---
 

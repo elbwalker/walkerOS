@@ -1,9 +1,8 @@
 import type { WalkerOS } from '@walkeros/core';
 import { createMockLogger } from '@walkeros/core';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 import { startFlow, wrapEnv } from '@walkeros/collector';
 import { examples } from '../dev';
-import type { FileStepExample } from '../examples/step';
 import type { CapturedFile, SpyEnv, SpyState } from '../examples/env';
 import type { Env, FileWriteStream } from '../types';
 
@@ -68,8 +67,7 @@ describe('@walkeros/server-destination-file step examples', () => {
     ([, example]) => example.public !== false,
   );
 
-  it.each(published)('%s', async (_name, rawExample) => {
-    const example = rawExample as FileStepExample;
+  it.each(published)('%s', async (_name, example) => {
     const inEvent = example.in as WalkerOS.Event;
 
     const env = makeSpyEnv();
@@ -80,11 +78,10 @@ describe('@walkeros/server-destination-file step examples', () => {
     // FileSettingsJson is the serialisable view of Settings;
     // walkerOS resolves `$code:` fn strings at flow start.
     // `elb(...)` accepts a generic Config whose settings is `unknown`.
+    const { settings, config } = applyExample(example);
     elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: example.settings,
-      },
+      config: { ...config, settings },
     });
 
     await elb(inEvent);

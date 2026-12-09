@@ -1,17 +1,15 @@
+// Registers the walkeros:* vendor logos with Iconify, for FlowMap stage icons
+import './components/atoms/icons/icons';
+
 // Ready-to-use demos
-export { PromotionPlayground } from './components/demos/PromotionPlayground';
-export type { PromotionPlaygroundProps } from './components/demos/PromotionPlayground';
 export { Playground } from './components/demos/playground/Playground';
 export type { PlaygroundProps } from './components/demos/playground/Playground';
 
 // Organisms
 export { LiveCode } from './components/organisms/live-code';
-export { BrowserBox } from './components/organisms/browser-box';
 export type { LiveCodeProps } from './components/organisms/live-code';
-export type { BrowserBoxProps } from './components/organisms/browser-box';
 
 // Molecules
-export { ArchitectureFlow } from './components/molecules/architecture-flow';
 export { CodeBox } from './components/molecules/code-box';
 export { CodeDiffBox } from './components/molecules/code-diff-box';
 export type { CodeDiffBoxProps } from './components/molecules/code-diff-box';
@@ -19,12 +17,6 @@ export { CodeSnippet } from './components/molecules/code-snippet';
 export { FlowMap } from './components/molecules/flow-map';
 export { PropertyTable } from './components/molecules/property-table';
 export { StepExample } from './components/molecules/step-example';
-export type {
-  ArchitectureFlowProps,
-  FlowColumn,
-  FlowSection,
-  FlowItem,
-} from './components/molecules/architecture-flow';
 export type { CodeBoxProps, CodeBoxTab } from './components/molecules/code-box';
 export { CodeView } from './components/molecules/code-view';
 export type {
@@ -39,35 +31,12 @@ export type {
 export type { PropertyTableProps } from './components/molecules/property-table';
 export type { StepExampleProps } from './components/molecules/step-example';
 
-export { Preview } from './components/molecules/preview';
-export type { PreviewProps } from './components/molecules/preview';
 export { ViewSource } from './components/molecules/view-source';
 export type { ViewSourceProps } from './components/molecules/view-source';
 
 // Atoms
-export { Code } from './components/atoms/code';
-export { CodeDiff } from './components/atoms/code-diff';
 export { CodeStatic } from './components/atoms/code-static';
-export { Box } from './components/atoms/box';
-export { Grid } from './components/atoms/grid';
-export { Header } from './components/atoms/header';
-export { Button } from './components/atoms/button';
-export { ButtonGroup } from './components/atoms/button-group';
-export { ToggleButton } from './components/atoms/toggle-button';
-
-export { Icon } from './components/atoms/icons';
-export type { CodeProps } from './components/atoms/code';
-export type {
-  CodeDiffProps,
-  CodeDiffSummary,
-} from './components/atoms/code-diff';
 export type { CodeStaticProps } from './components/atoms/code-static';
-export type { BoxProps, BoxTab } from './components/atoms/box';
-export type { GridProps } from './components/atoms/grid';
-export type { HeaderProps } from './components/atoms/header';
-export type { ButtonProps } from './components/atoms/button';
-export type { ButtonGroupProps } from './components/atoms/button-group';
-export type { ToggleButtonProps } from './components/atoms/toggle-button';
 
 // Utils
 export { isMonacoCancellation } from './utils/is-monaco-cancellation';

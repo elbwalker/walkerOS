@@ -9,7 +9,7 @@ export const postEvent: Flow.StepExample = {
     method: 'POST',
     body: {
       name: 'page view',
-      data: { title: 'Home', url: 'https://example.com/' },
+      data: { id: '/', title: 'Home' },
     },
     headers: { 'content-type': 'application/json' },
   },
@@ -18,7 +18,7 @@ export const postEvent: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home', url: 'https://example.com/' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],
@@ -57,7 +57,7 @@ export const cloudFunctionPostForwardsSource: Flow.StepExample = {
     method: 'POST',
     body: {
       name: 'page view',
-      data: { title: 'Home' },
+      data: { id: '/', title: 'Home' },
       source: { release: { web: 'r1' } },
     },
     headers: { 'content-type': 'application/json' },
@@ -67,7 +67,7 @@ export const cloudFunctionPostForwardsSource: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
         source: { release: { web: 'r1' } },
       },
     ],

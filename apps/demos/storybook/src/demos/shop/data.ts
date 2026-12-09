@@ -1,6 +1,5 @@
-// The shop's content, carried over from the static tagging demo
-// (apps/demos/tagging/index.html): products, prices, ids and the catalog the
-// "Add product" button draws from.
+// The shop's content: products, prices, ids and the catalog the "Add product"
+// button draws from.
 
 import type { NavLink } from '../../shared/molecules/NavLinks';
 import type { FooterLink } from '../../shared/organisms/Footer';

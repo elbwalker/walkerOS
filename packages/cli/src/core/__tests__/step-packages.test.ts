@@ -1,4 +1,8 @@
-import { applyStepPackages, resolveStepPackage } from '../step-packages';
+import {
+  applyStepPackages,
+  resolveStepPackage,
+  stepPackageResolver,
+} from '../step-packages';
 import { createMockLogger } from '@walkeros/core';
 import type { Flow } from '@walkeros/core';
 
@@ -44,6 +48,62 @@ describe('applyStepPackages path precedence', () => {
 
     expect(() => applyStepPackages(flow, {}, logger)).toThrow(
       /Conflicting inline versions/,
+    );
+  });
+
+  it.each<[string, string, Record<string, string>, Flow.BundlePackage[]]>([
+    [
+      './a@b@c',
+      '.Ab@c',
+      { a: '.Abc', b: '.Abc' },
+      [{ path: './a@b@c' }, { path: '.Ab@c' }],
+    ],
+    [
+      '.Ab@c',
+      './a@b@c',
+      { a: '.Abc', b: '.Ab@c' },
+      [{ path: '.Ab@c' }, { path: './a@b@c' }],
+    ],
+    [
+      '/x@y@z',
+      'xy@z',
+      { a: 'xy', b: 'xy' },
+      [{ path: '/x@y@z' }, { version: 'z' }],
+    ],
+    [
+      'xy@z',
+      '/x@y@z',
+      { a: 'xy', b: 'xy@z' },
+      [{ version: 'z' }, { path: '/x@y@z' }],
+    ],
+  ])(
+    'rewrites a step whose package is another step key in declaration order (%s, then %s)',
+    (first, second, rewritten, entries) => {
+      const flow: Flow = {
+        destinations: { a: { package: first }, b: { package: second } },
+      };
+      const packages: Record<string, Flow.BundlePackage> = {};
+
+      applyStepPackages(flow, packages, logger);
+
+      expect({
+        a: flow.destinations?.a?.package,
+        b: flow.destinations?.b?.package,
+      }).toEqual(rewritten);
+      expect(Object.values(packages)).toEqual(entries);
+    },
+  );
+
+  it('refuses an inline version over 100 characters, naming it by its length', () => {
+    const flow: Flow = {
+      destinations: {
+        a: { package: `@walkeros/dest@${'1'.repeat(1000)}` },
+        b: { package: '@walkeros/dest@2.0.0' },
+      },
+    };
+
+    expect(() => applyStepPackages(flow, {}, logger)).toThrow(
+      new Error('Invalid version (1000 characters) for @walkeros/dest'),
     );
   });
 
@@ -194,6 +254,71 @@ describe('resolveStepPackage', () => {
     expect(() => resolveStepPackage(flow, 'destination', 'd', logger)).toThrow(
       /package/,
     );
+  });
+});
+
+describe('stepPackageResolver', () => {
+  it('throws the one normalization error object from every step', () => {
+    const resolve = stepPackageResolver(
+      flowWith({
+        destinations: {
+          a: { package: '__proto__@1.2.3' },
+          b: { package: '@walkeros/x' },
+        },
+      }),
+      createMockLogger(),
+    );
+    const thrown = (id: string): unknown => {
+      try {
+        resolve('destination', id);
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    };
+    const first = thrown('a');
+    expect(first).toBeInstanceOf(Error);
+    expect(thrown('b')).toBe(first);
+  });
+});
+
+describe('resolveStepPackage package names as object keys', () => {
+  const logger = createMockLogger();
+
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'version');
+    Reflect.deleteProperty(Object, 'version');
+  });
+
+  it('refuses a step package name that is not an npm name', () => {
+    const flow = flowWith({
+      destinations: { d: { package: '__proto__@1.2.3' } },
+    });
+    expect(() => resolveStepPackage(flow, 'destination', 'd', logger)).toThrow(
+      'Invalid package name "__proto__@1.2.3"',
+    );
+    expect('version' in {}).toBe(false);
+  });
+
+  it('resolves a name shared with an Object member to its own spec', () => {
+    const flow = flowWith({
+      destinations: { d: { package: 'constructor@1.2.3' } },
+    });
+    const result = resolveStepPackage(flow, 'destination', 'd', logger);
+    expect(result.spec).toEqual({ version: '1.2.3' });
+    expect('version' in Object).toBe(false);
+  });
+
+  it('gives a later unversioned step no version after a refused name', () => {
+    const refused = flowWith({
+      destinations: { d: { package: '__proto__@1.2.3' } },
+    });
+    expect(() =>
+      resolveStepPackage(refused, 'destination', 'd', logger),
+    ).toThrow();
+    const flow = flowWith({ destinations: { d: { package: '@walkeros/x' } } });
+    const result = resolveStepPackage(flow, 'destination', 'd', logger);
+    expect(result.spec.version).toBeUndefined();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { WalkerOS } from '@walkeros/core';
+import { Validator } from '@cfworker/json-schema';
 import { getValidator, validateEventAgainstContract } from '../validate';
 import type { ContractSource } from '../types';
 
@@ -262,6 +263,110 @@ describe('validateEventAgainstContract', () => {
     };
     expect(schemaA).not.toBe(schemaB);
     expect(getValidator(schemaA)).toBe(getValidator(schemaB));
+  });
+});
+
+describe('getValidator cache bounds', () => {
+  const MiB = 1024 * 1024;
+  const fill = (tag: string, count: number) => {
+    for (let i = 0; i < count; i++) getValidator({ title: `${tag}-${i}` });
+  };
+  const sized = (title: string, chars: number) => ({
+    title,
+    description: 'x'.repeat(chars),
+  });
+
+  it('compiles a schema again after 1,000 newer distinct schemas', () => {
+    const first = getValidator({ title: 'count-first' });
+    fill('count', 1000);
+    expect(getValidator({ title: 'count-first' })).not.toBe(first);
+  });
+
+  it('drops the oldest schema when the summed charge passes 8 MiB', () => {
+    const first = getValidator(sized('size-first', 3 * MiB));
+    getValidator(sized('size-second', 3 * MiB));
+    expect(getValidator(sized('size-first', 3 * MiB))).not.toBe(first);
+  });
+
+  it('charges a nested schema per subschema, so small keys fill the budget', () => {
+    // Eleven keys of about 6 KB each: far below 8 MiB of key text.
+    const nested = (title: string) => {
+      let schema: Record<string, unknown> = { title };
+      for (let depth = 0; depth < 1000; depth++) schema = { a: schema };
+      return schema;
+    };
+    const first = getValidator(nested('nested-first'));
+    for (let i = 0; i < 10; i++) getValidator(nested(`nested-${i}`));
+    expect(getValidator(nested('nested-first'))).not.toBe(first);
+  });
+
+  it('keeps a schema used between fills, as a hit makes it the newest', () => {
+    const pinned = getValidator({ title: 'recent' });
+    fill('before-hit', 999);
+    getValidator({ title: 'recent' });
+    fill('after-hit', 999);
+    expect(getValidator({ title: 'recent' })).toBe(pinned);
+  });
+
+  it('compiles a schema past 8 MiB on every call and keeps the cached ones', () => {
+    const neighbour = getValidator({ title: 'oversized-neighbour' });
+    const oversized = sized('oversized', 8 * MiB);
+    expect(getValidator(oversized)).not.toBe(getValidator(oversized));
+    expect(getValidator({ title: 'oversized-neighbour' })).toBe(neighbour);
+  });
+});
+
+describe('getValidator keeps the engine verdict', () => {
+  const named: WalkerOS.DeepPartialEvent = {
+    name: 'page view',
+    entity: 'page',
+    action: 'view',
+    data: {},
+  };
+  const unnamed: WalkerOS.DeepPartialEvent = { entity: 'page', data: {} };
+  const engineVerdict = (
+    schema: Record<string, unknown>,
+    event: WalkerOS.DeepPartialEvent,
+  ) =>
+    new Validator(JSON.parse(JSON.stringify(schema)), '2020-12').validate(event)
+      .valid;
+
+  // An embedded resource with an absolute $id and a relative $ref under a
+  // root $id with an opaque scheme: the $ref resolves against its own base.
+  const embedded = {
+    $id: 'urn:example:root',
+    $ref: 'https://example.com/a',
+    $defs: {
+      a: { $id: 'https://example.com/a', $ref: 'b' },
+      b: { $id: 'https://example.com/b', type: 'object', required: ['name'] },
+    },
+  };
+
+  it.each([
+    ['a valid', named],
+    ['an invalid', unnamed],
+  ])('gives %s event the verdict of the engine alone', (_case, event) => {
+    const result = validateEventAgainstContract(event, undefined, {
+      contracts: [embedded],
+    });
+    expect(result.engineError).toBeUndefined();
+    expect(result.isValid).toBe(engineVerdict(embedded, event));
+  });
+
+  it('keeps the verdict and does not cache a schema whose estimate fails', () => {
+    // The engine takes a present __absolute_ref__ as already resolved, so it
+    // never resolves "b" against the opaque base; the estimate does and fails.
+    const preResolved = {
+      $id: 'urn:example:pre',
+      $ref: 'b',
+      __absolute_ref__: 'urn:example:pre#/$defs/b',
+      $defs: { b: { type: 'object', required: ['name'] } },
+    };
+    const result = validateEventAgainstContract(named, undefined, {
+      contracts: [preResolved],
+    });
+    expect(result.isValid).toBe(engineVerdict(preResolved, named));
+    expect(getValidator(preResolved)).not.toBe(getValidator(preResolved));
   });
 });
 

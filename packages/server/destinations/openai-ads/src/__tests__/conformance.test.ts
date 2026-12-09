@@ -25,6 +25,7 @@ describe('openai-ads conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationOpenAIAds, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings,

@@ -24,10 +24,8 @@ export const ga4Init: Flow.StepExample = {
   title: 'GA4 init',
   description:
     'Configures a GA4 property with pageview false, so gtag sends no page_view of its own next to the walkerOS page view.',
-  in: {
-    settings: {
-      ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false },
-    },
+  settings: {
+    ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false },
   },
   out: [['window.gtag', 'config', 'G-XXXXXXXXXX', { send_page_view: false }]],
 };
@@ -40,10 +38,8 @@ export const adsInit: Flow.StepExample = {
   title: 'Google Ads init',
   description:
     'Configures a Google Ads account via its conversionId. gtag already exists here, so no `js` is sent.',
-  in: {
-    settings: {
-      ads: { conversionId: 'AW-123456789', currency: 'EUR' },
-    },
+  settings: {
+    ads: { conversionId: 'AW-123456789', currency: 'EUR' },
   },
   out: [['window.gtag', 'config', 'AW-123456789']],
 };
@@ -56,11 +52,11 @@ export const gtmInit: Flow.StepExample = {
   title: 'GTM init',
   description:
     'With script loading enabled the destination initializes the dataLayer, pushes the gtm.js start event, and loads the GTM container.',
-  in: {
+  settings: {
+    gtm: { containerId: 'GTM-XXXXXXX' },
+  },
+  config: {
     loadScript: true,
-    settings: {
-      gtm: { containerId: 'GTM-XXXXXXX' },
-    },
   },
   out: [
     [
@@ -326,8 +322,8 @@ export const googleAdsConversion: Flow.StepExample = {
 
 /**
  * Google Ads conversion with Enhanced Conversions, with
- * `enhancedConversions: { email: 'data.customerEmail', phone_number:
- * 'data.customerPhone' }` on the Ads settings. The destination resolves each
+ * `enhancedConversions: { email: 'user.email', phone_number: 'user.phone' }`
+ * on the Ads settings. The destination resolves each
  * mapping value and calls gtag('set', 'user_data', {...}) before
  * gtag('event', 'conversion', {...}).
  */
@@ -344,9 +340,8 @@ export const adsEnhancedConversions: Flow.StepExample = {
       tax: 73.76,
       shipping: 5.22,
       total: 467.22,
-      customerEmail: 'buyer@example.com',
-      customerPhone: '+1234567890',
     },
+    user: { email: 'buyer@example.com', phone: '+1234567890' },
   }),
   mapping: {
     name: 'PURCHASE_EC2',

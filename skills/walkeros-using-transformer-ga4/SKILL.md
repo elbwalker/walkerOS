@@ -190,7 +190,7 @@ keyword keeps the existing replace behavior.
         "map": {
           "id": "params.ep.transaction_id",
           "value": "params.epn.value",
-          "currency": "params.ep.currency",
+          "currency": ["params.ep.currency", "params.cu", "hit.cu"],
           "coupon": "params.ep.promo_code"
         }
       }
@@ -220,7 +220,7 @@ For events fired via `gtag('event', '<your_name>', ...)`:
 "settings": {
   "mapping": {
     "newsletter_subscribe": {
-      "name": "newsletter signup",
+      "name": "newsletter subscribe",
       "data": {
         "map": { "source": "params.ep.source" }
       }

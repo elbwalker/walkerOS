@@ -1,5 +1,19 @@
 # walkeros-demo-react
 
+## 2.0.30
+
+### Patch Changes
+
+- Updated dependencies [6c1fe92]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+  - @walkeros/core@4.10.1
+  - @walkeros/web-destination-api@4.10.1
+  - @walkeros/web-destination-gtag@4.10.1
+  - @walkeros/web-source-browser@4.10.1
+  - @walkeros/collector@4.10.1
+  - @walkeros/web-core@4.10.1
+
 ## 2.0.29
 
 ### Patch Changes

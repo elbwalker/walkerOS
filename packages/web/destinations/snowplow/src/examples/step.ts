@@ -12,13 +12,13 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Destination bootstrap creates a Snowplow tracker pointed at the configured collector URL.',
-  in: {
+  settings: {
+    collectorUrl: 'https://collector.example.com',
+    appId: 'my-app',
+    pageViewEvent: 'page view',
+  },
+  config: {
     loadScript: true,
-    settings: {
-      collectorUrl: 'https://collector.example.com',
-      appId: 'my-app',
-      pageViewEvent: 'page view',
-    },
   },
   out: [
     [
@@ -256,7 +256,7 @@ export const promoView: Flow.StepExample = {
           data: {
             id: 'data.id',
             name: 'data.name',
-            creative_id: 'data.creative_id',
+            creative_id: 'data.creative',
             type: 'data.type',
             position: 'data.position',
             slot: 'data.slot',

@@ -7,15 +7,18 @@ jest.mock('posthog-js', () => ({
   default: {},
 }));
 
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type {
+  Flow,
+  WalkerOS,
+  Mapping as WalkerOSMapping,
+} from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
-import { clone, createEvent, Level } from '@walkeros/core';
+import { clone, createEvent, isObject, Level } from '@walkeros/core';
 import { destinationPostHog } from '..';
 import { examples } from '../dev';
-import type { PostHogStepExample } from '../examples/step';
 import type { Env, PostHogSDK, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -74,61 +77,61 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
 }
 
 describe('posthog destination — step examples', () => {
-  it.each<[string, PostHogStepExample]>(Object.entries(examples.step))(
-    '%s',
-    async (name, example) => {
-      const env = clone(examples.env.push) as Env;
-      const { env: spiedEnv, collected } = spyEnv(env);
+  it.each<[string, Flow.StepExample<Partial<Settings>>]>(
+    Object.entries(examples.step),
+  )('%s', async (name, example) => {
+    const env = clone(examples.env.push) as Env;
+    const { env: spiedEnv, collected } = spyEnv(env);
 
-      const dest = jest.requireActual('../').default;
-      const { elb } = await startFlow();
+    const dest = jest.requireActual('../').default;
+    const { elb } = await startFlow();
 
-      const baseSettings: Partial<Settings> & { apiKey: string } = {
-        apiKey: 'phc_test',
-        ...(example.settings || {}),
-      };
+    // Effects before this index belong to a revoke's prior grant.
+    let before = 0;
+    const baseSettings: Partial<Settings> = { apiKey: 'phc_test' };
 
-      if (example.command === 'consent') {
-        // Consent examples need config.consent declared so the destination's
-        // on() handler knows which walkerOS consent key to check.
-        elb('walker destination', {
-          code: { ...dest, env: spiedEnv },
-          config: {
-            consent: { analytics: true },
-            include: example.configInclude,
-            settings: baseSettings,
-          },
-        });
-        // Load the gated destination under a prior grant first when the example
-        // declares one, so a revoke acts on an already-granted destination. The
-        // pre-grant's calls are dropped so only the example's consent is asserted.
-        if (example.before) await elb('walker consent', example.before);
-        await elb('walker consent', example.in as WalkerOS.Consent);
-      } else {
-        const event = example.in as WalkerOS.Event;
-        const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
-        const mappingConfig = mapping
-          ? { [event.entity]: { [event.action]: mapping } }
-          : undefined;
+    if (example.command === 'consent') {
+      const { settings, config } = applyExample(example, baseSettings);
+      await elb('walker destination', {
+        code: { ...dest, env: spiedEnv },
+        config: { ...config, settings },
+      });
+      // A revoke acts on a granted destination: its revoked keys are
+      // granted first, and only the revoke's own calls are asserted.
+      const input = isObject(example.in) ? example.in : {};
+      const grant = Object.fromEntries(
+        Object.entries(input)
+          .filter(([, value]) => value === false)
+          .map(([key]) => [key, true]),
+      );
+      if (Object.keys(grant).length) await elb('walker consent', grant);
+      before = collected().length;
+      await elb('walker consent', example.in as WalkerOS.Consent);
+    } else {
+      const event = example.in as WalkerOS.Event;
+      const mapping = example.mapping as WalkerOSMapping.Rule | undefined;
+      const mappingConfig = mapping
+        ? { [event.entity]: { [event.action]: mapping } }
+        : undefined;
 
-        elb('walker destination', {
-          code: { ...dest, env: spiedEnv },
-          config: {
-            include: example.configInclude,
-            settings: baseSettings,
-            mapping: mappingConfig,
-          },
-        });
-        await elb(event);
-      }
+      const { settings, config } = applyExample(example, baseSettings, {
+        mapping: mappingConfig,
+      });
+      elb('walker destination', {
+        code: { ...dest, env: spiedEnv },
+        config: { ...config, settings },
+      });
+      await elb(event);
+    }
 
-      // Drop init — every example triggers init once; it's not part of `out`.
-      const expected = (example.out ?? []) as ReadonlyArray<CallRecord>;
-      const actual = collected().filter(([path]) => path !== 'posthog.init');
+    // Drop init — every example triggers init once; it's not part of `out`.
+    const expected = (example.out ?? []) as ReadonlyArray<CallRecord>;
+    const actual = collected()
+      .slice(before)
+      .filter(([path]) => path !== 'posthog.init');
 
-      expect(actual).toEqual(expected);
-    },
-  );
+    expect(actual).toEqual(expected);
+  });
 
   it('writes one DEBUG line naming the event and the mapping key for a declared skip', async () => {
     const lines: Array<[Level, string, unknown]> = [];

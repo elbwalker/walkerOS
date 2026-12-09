@@ -112,9 +112,8 @@ in `tsup.config.ts`.
 
 Currently bundled:
 
-- `clsx` - Class name utility
-- `tailwind-merge` - Tailwind class merging
-- `@iconify/react` - Icon component library
+- `@iconify/react` - Icon component library (FlowMap's stage icons and the
+  `walkeros:*` vendor logos registered in `src/components/atoms/icons/`)
 
 **Why bundle these?** Explorer is used via symlink in the walkerOS monorepo. If
 a dependency is externalized (the default), it must exist in the consumer's
@@ -135,25 +134,26 @@ install these dependencies.
 The codebase strictly follows **Atomic Design** principles:
 
 1. **Atoms** (`src/components/atoms/`): Base UI elements
-   - `Box`, `Button`, `ButtonGroup`, `ToggleButton`, `Grid`, `Header`, `Icon`
-     (`icons/`)
-   - Code: `Code`, `CodeStatic`, `CodeDiff`; `PreviewFooter`
+   - `Box`, `Grid`, `Header`, `CopyButton`; `icons/` registers the `walkeros:*`
+     vendor logos with Iconify
+   - Code: `Code`, `CodeStatic`, `CodeDiff`
+   - Only `CodeStatic` is in the public entry; the rest are internal parts
 
 2. **Molecules** (`src/components/molecules/`): Component combinations
    - Code: `code-box.tsx` (Monaco editor with formatting controls),
      `code-diff-box.tsx`, `code-snippet.tsx`, `code-view.tsx`
-   - Docs blocks: `preview`, `property-table`, `step-example`
+   - Docs blocks: `property-table`, `step-example`
    - `view-source.tsx`: wraps one element of a page; its toolbar switches it to
      its live HTML, editable in place, then re-registers the edit's triggers
      with `elb('walker init', element)`
-   - Visualization: `flow-map/`, `architecture-flow/`
+   - Visualization: `flow-map/`
 
 3. **Organisms** (`src/components/organisms/`): Complex integrated components
    - `live-code.tsx` - Generic live code execution (input/config/output panels)
-   - `browser-box.tsx` - Multi-tab editor (HTML/CSS/JS) with live preview
 
 4. **Demos** (`src/components/demos/`): Ready-to-use complete demos
-   - `PromotionPlayground.tsx` - Promotion event playground
+   - `playground/Playground.tsx` - The walkeros.io playground: a tagged
+     component, its event, the mapping and the gtag call it becomes
 
 ### Design components (`@walkeros/explorer/design/components`)
 
@@ -162,14 +162,14 @@ design tokens; walkeros.io's home page is built from it.
 
 - Folders follow the atomic order: `atoms/` (Button, InlineCode, EventLegend,
   Icon, InstallCommand, Card, Eyebrow, Stat, Text, TextLink, PhotoPlaceholder,
-  StepNumber), `molecules/` (CheckList, SectionHeading, ProblemCard,
-  FeatureItem, FaqItem, PlanCard, CaseCard, HighlightCard, BrowserFrame,
-  EventLog, QuickstartSteps, and the walk-through parts TitleCover, Slide,
-  Captions, StepMarker, EndCard, Terminal, StepPills), `layout/` (Section,
-  CardGrid, Split, Cluster (`separated` sets a call to action apart from the
-  content above), Hero, PostPage) and `viz/` (TaggingViz, HeroTaggingViz,
-  ArticleTeaserTracking, DestinationMappingViz). Nothing imports upward; a demo
-  may use atoms.
+  StepNumber, TagChip, Tabs, ToggleButton), `molecules/` (CheckList,
+  SectionHeading, ProblemCard, FeatureItem, FaqItem, PlanCard, CaseCard,
+  HighlightCard, BrowserFrame, EventLog, TagTree, QuickstartSteps, and the
+  walk-through parts TitleCover, Slide, Captions, StepMarker, EndCard, Terminal,
+  StepPills), `layout/` (Section, CardGrid, Split, Cluster (`separated` sets a
+  call to action apart from the content above), Hero, PostPage) and `viz/`
+  (TaggingViz, HeroTaggingViz, ArticleTeaserTracking, DestinationMappingViz).
+  Nothing imports upward; a demo may use atoms.
 - A document post or carousel page is a `PostPage` (the ground and its glow, the
   header with the logo, the progress and the counter, an optional foot and next
   pill) around parts in their `post` variant, which the caller places: the cover
@@ -240,9 +240,7 @@ Components Only"). The few shared pieces of state:
 - `src/themes/`: the one code theme (`palenight.ts`, built from the design
   constants) for Monaco and Shiki; `registerTheme(monaco)` registers it as
   `ELB_THEME_DARK`. Code surfaces are dark in both page themes.
-- `src/lib/utils.ts`: `cn()` merges Tailwind class names.
-- `src/helpers/destinations.ts`: demo destinations, see "Integration with
-  walkerOS".
+- `src/helpers/mapping-rules.ts`: parses the playground's mapping input.
 
 ## Styling Architecture (CRITICAL)
 
@@ -263,8 +261,8 @@ outputs are: [SKILL.md](./SKILL.md), "Design area".
 `"light"`. The page imports `@walkeros/explorer/design/tokens.css` (or
 `design/tailwind.css` in a Tailwind build) once, then
 `@walkeros/explorer/styles.css`. Explorer's code roots (`Code`, `CodeDiff`,
-`CodeStatic`, `CodeView`, `CodeBox`), the preview, `EventLegend` and the design
-demos carry `data-theme="dark"` themselves: they stay dark in both themes.
+`CodeStatic`, `CodeView`, `CodeBox`), `EventLegend` and the design demos carry
+`data-theme="dark"` themselves: they stay dark in both themes.
 
 **Monaco:** one theme, `elbTheme-dark` (`ELB_THEME_DARK`), built from the
 `syntax-*` and `code-*` design constants and registered by `Code` and `CodeDiff`
@@ -363,7 +361,7 @@ step.
       fits
 - [ ] No inline `style` attributes
 - [ ] Both themes checked in Storybook
-- [ ] Reuses existing components (Box, Button, CodeBox, etc.)
+- [ ] Reuses existing components (Box, CodeBox, the design components)
 - [ ] Content components have no root padding (follows Pane Standards)
 - [ ] Build succeeds: `npm run build`
 - [ ] Exported from `src/index.ts` if public API
@@ -387,12 +385,6 @@ step.
 This library depends on `@walkeros/core`, `@walkeros/collector`, and
 `@walkeros/web-source-browser`. It provides interactive documentation and
 testing components for the walkerOS ecosystem.
-
-**Destination helpers** (`src/helpers/destinations.ts`):
-
-- `createGtagDestination()` - Google Analytics 4
-- `createFbqDestination()` - Facebook Pixel
-- `createPlausibleDestination()` - Plausible Analytics
 
 ### Monaco ambient globals (CodeBox IntelliSense)
 

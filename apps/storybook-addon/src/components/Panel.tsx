@@ -1,15 +1,12 @@
 import type { AttributeNode, ResolvedProperty } from '../types';
 import type { WalkerOS } from '@walkeros/core';
-import React, { Fragment, memo, useCallback, useEffect, useState } from 'react';
-import {
-  AddonPanel,
-  Placeholder,
-  TabsState,
-  SyntaxHighlighter,
-  Button,
-} from 'storybook/internal/components';
+import type { EventLogRecord } from '@walkeros/explorer/design/components';
+import { EventLog, TagTree } from '@walkeros/explorer/design/components';
+import { bg, fg, fg2, link } from '@walkeros/explorer/design';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { AddonPanel, TabsView } from 'storybook/internal/components';
 import { useChannel, useStorybookApi } from 'storybook/manager-api';
-import { useTheme } from 'storybook/theming';
+import { ThemeProvider, useTheme } from 'storybook/theming';
 import {
   STORY_ARGS_UPDATED,
   CURRENT_STORY_WAS_SET,
@@ -18,10 +15,10 @@ import {
 } from 'storybook/internal/core-events';
 
 import { ADDON_ID, EVENTS } from '../constants';
-import { List } from './List';
-import { HighlightButtons } from './HighlightButtons';
-import { AttributeTreeView } from './AttributeTreeView';
-import { formatEventTitle } from '../utils/formatEventTitle';
+import { DesignRoot } from './DesignRoot';
+import { Toolbar } from './Toolbar';
+import { addLive, pageRecords } from '../utils/eventRecords';
+import { skeletonRows } from '../utils/skeletonRows';
 
 interface PanelProps {
   active: boolean;
@@ -29,8 +26,10 @@ interface PanelProps {
 
 export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
   const theme = useTheme();
+  const mode = theme.base === 'light' ? 'light' : 'dark';
   const api = useStorybookApi();
-  const { parameters } = api.getCurrentStoryData() || {};
+  const story = api.getCurrentStoryData();
+  const { parameters } = story || {};
 
   const defaultConfig = {
     autoRefresh: true,
@@ -52,11 +51,18 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
   });
 
   const [events, setState] = useState<WalkerOS.Event[]>([]);
-  const [liveEvents, setLiveEvents] = useState<WalkerOS.Event[]>([]);
+  const [liveEvents, setLiveEvents] = useState<EventLogRecord[]>([]);
+  const liveCount = useRef(0);
+  const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
+  const [selectedLive, setSelectedLive] = useState<number | null>(null);
   const [skeleton, setSkeleton] = useState<{
     nodes: AttributeNode[];
     globals: ResolvedProperty[];
   }>({ nodes: [], globals: [] });
+  // Under CSF 4 a preview without walkerOS() in its addons never answers. The
+  // empty states say so once a request went out and nothing answered yet.
+  const [connected, setConnected] = useState(false);
+  const [requested, setRequested] = useState(false);
 
   const toggleHighlight = (type: keyof typeof highlights) => {
     const newHighlights = {
@@ -72,26 +78,32 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
   // https://storybook.js.org/docs/react/addons/addons-api#usechannel
   const emit = useChannel({
     [EVENTS.RESULT]: (newEvents: WalkerOS.Event[]) => {
+      setConnected(true);
       setState(newEvents);
     },
     [EVENTS.LIVE_EVENT]: (event: WalkerOS.Event) => {
+      setConnected(true);
+      const seq = ++liveCount.current;
       setLiveEvents((prev) =>
-        [{ ...event, timestamp: Date.now() }].concat(prev).slice(0, 50),
+        addLive(prev, { ...event, timestamp: Date.now() }, seq),
       );
     },
     [EVENTS.ATTRIBUTES_RESULT]: (result: {
       nodes: AttributeNode[];
       globals: ResolvedProperty[];
     }) => {
+      setConnected(true);
       setSkeleton(result);
     },
   });
 
   const updateEvents = useCallback(() => {
+    setRequested(true);
     emit(EVENTS.REQUEST, { ...config, highlights });
   }, [config, highlights, emit]);
 
   const updateAttributes = useCallback(() => {
+    setRequested(true);
     emit(EVENTS.ATTRIBUTES_REQUEST, { ...config, highlights });
   }, [config, highlights, emit]);
 
@@ -133,185 +145,111 @@ export const Panel: React.FC<PanelProps> = memo(function MyPanel(props) {
   const getLiveEventTitle = () => `Live Events (${liveEvents.length})`;
 
   const clearLiveEvents = () => {
+    liveCount.current = 0;
     setLiveEvents([]);
+    setSelectedLive(null);
   };
 
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleTimeString();
   };
 
-  const getSkeletonTitle = () => {
-    const count = (nodes: AttributeNode[]): number =>
-      nodes.reduce((total, node) => {
-        let n = 0;
-        if (node.attributes.entity) n++;
-        if (node.attributes.action) n++;
-        if (
-          node.attributes.context &&
-          Object.keys(node.attributes.context).length
-        )
-          n++;
-        if (
-          node.attributes.globals &&
-          Object.keys(node.attributes.globals).length
-        )
-          n++;
-        n += node.attributes.properties?.length ?? 0;
-        return total + n + count(node.children || []);
-      }, 0);
-    return `Skeleton (${count(skeleton.nodes)})`;
-  };
+  const tagRows = skeletonRows(skeleton.nodes, skeleton.globals);
+
+  // What an empty log says: the missing wiring, else what brings events.
+  const emptyText = (text: string) =>
+    !connected && requested
+      ? 'No answer from the walkerOS preview yet. With CSF 4 (definePreview), add walkerOS() from @walkeros/storybook-addon to its addons.'
+      : text;
 
   return (
     <AddonPanel {...props}>
-      <TabsState
-        initial="live"
-        backgroundColor={theme.background.hoverable as string}
+      {/* Storybook draws this tab row outside the shadow root, so it takes the
+          design constants: the design Tabs' muted text and link-coloured edge. */}
+      <ThemeProvider
+        theme={{
+          ...theme,
+          barTextColor: fg2[mode],
+          barHoverColor: fg[mode],
+          barSelectedColor: link[mode],
+        }}
       >
-        <div id="events" title={getEventTitle(events)}>
-          <Placeholder>
-            <Fragment>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  marginBottom: '12px',
-                  padding: '8px',
-                  backgroundColor: theme.background.app,
-                  borderRadius: '4px',
-                  border: `1px solid ${theme.color.border}`,
-                }}
-              >
-                <Button onClick={updateEvents}>Update events</Button>
-                <HighlightButtons
-                  highlights={highlights}
-                  toggleHighlight={toggleHighlight}
-                />
-              </div>
-            </Fragment>
-            {events.length > 0 ? (
-              <List
-                items={events.map((item, index) => {
-                  return {
-                    title: formatEventTitle(item, index),
-                    content: (
-                      <SyntaxHighlighter
-                        language="json"
-                        copyable={true}
-                        bordered={true}
-                        padded={true}
-                      >
-                        {JSON.stringify(item, null, 2)}
-                      </SyntaxHighlighter>
-                    ),
-                  };
-                })}
-              />
-            ) : (
-              <p>No events yet</p>
-            )}
-          </Placeholder>
-        </div>
-        <div id="live" title={getLiveEventTitle()}>
-          <Placeholder>
-            <Fragment>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  marginBottom: '12px',
-                  padding: '8px',
-                  backgroundColor: theme.background.app,
-                  borderRadius: '4px',
-                  border: `1px solid ${theme.color.border}`,
-                }}
-              >
-                <div
-                  style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
-                >
-                  <Button size="small" onClick={clearLiveEvents}>
-                    Clear Events
-                  </Button>
-                </div>
-                <HighlightButtons
-                  highlights={highlights}
-                  toggleHighlight={toggleHighlight}
-                />
-              </div>
-            </Fragment>
-            {liveEvents.length > 0 ? (
-              <List
-                items={liveEvents.map((event, index) => {
-                  return {
-                    title: formatEventTitle(
-                      event,
-                      liveEvents.length - index - 1,
-                    ),
-                    content: (
-                      <SyntaxHighlighter
-                        language="json"
-                        copyable={true}
-                        bordered={true}
-                        padded={true}
-                      >
-                        {JSON.stringify(event, null, 2)}
-                      </SyntaxHighlighter>
-                    ),
-                  };
-                })}
-              />
-            ) : (
-              <p
-                style={{
-                  textAlign: 'center',
-                  color: theme.color.mediumdark,
-                  padding: '20px',
-                }}
-              >
-                Waiting for live events...
-                <br />
-                <small>
-                  Interact with components to see events appear here in
-                  real-time
-                </small>
-              </p>
-            )}
-          </Placeholder>
-        </div>
-        <div id="attributes" title={getSkeletonTitle()}>
-          <Placeholder>
-            <Fragment>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  marginBottom: '12px',
-                  padding: '8px',
-                  backgroundColor: theme.background.app,
-                  borderRadius: '4px',
-                  border: `1px solid ${theme.color.border}`,
-                }}
-              >
-                <Button onClick={updateAttributes}>Update skeleton</Button>
-                <HighlightButtons
-                  highlights={highlights}
-                  toggleHighlight={toggleHighlight}
-                />
-              </div>
-            </Fragment>
-            <AttributeTreeView tree={skeleton.nodes} />
-          </Placeholder>
-        </div>
-      </TabsState>
+        <TabsView
+          defaultSelected="live"
+          backgroundColor={bg[mode]}
+          // Keep hidden panels mounted so an open event stays open across tab switches.
+          panelProps={{ renderAllChildren: true }}
+          tabs={[
+            {
+              id: 'events',
+              title: getEventTitle(events),
+              children: (
+                <DesignRoot>
+                  <Toolbar
+                    action={{ label: 'Update events', onClick: updateEvents }}
+                    highlights={highlights}
+                    toggleHighlight={toggleHighlight}
+                  />
+                  <EventLog
+                    className="elb-addon-log"
+                    records={pageRecords(events)}
+                    selectedSeq={selectedEvent}
+                    onSelect={setSelectedEvent}
+                    emptyText={emptyText(
+                      'Tag an element of the story and its events show up here.',
+                    )}
+                  />
+                </DesignRoot>
+              ),
+            },
+            {
+              id: 'live',
+              title: getLiveEventTitle(),
+              children: (
+                <DesignRoot>
+                  <Toolbar
+                    highlights={highlights}
+                    toggleHighlight={toggleHighlight}
+                  />
+                  <EventLog
+                    className="elb-addon-log"
+                    records={liveEvents}
+                    selectedSeq={selectedLive}
+                    onSelect={setSelectedLive}
+                    onClear={clearLiveEvents}
+                    emptyText={emptyText(
+                      'Interact with the story and its events show up here.',
+                    )}
+                  />
+                </DesignRoot>
+              ),
+            },
+            {
+              id: 'attributes',
+              title: `Skeleton (${tagRows.length})`,
+              children: (
+                <DesignRoot>
+                  <Toolbar
+                    action={{
+                      label: 'Update skeleton',
+                      onClick: updateAttributes,
+                    }}
+                    highlights={highlights}
+                    toggleHighlight={toggleHighlight}
+                  />
+                  <TagTree
+                    key={story?.id}
+                    rows={tagRows}
+                    emptyText={emptyText(
+                      'Tag an element of the story, for example with data-elb, and it shows up here.',
+                    )}
+                  />
+                </DesignRoot>
+              ),
+            },
+          ]}
+        />
+      </ThemeProvider>
     </AddonPanel>
   );
 });

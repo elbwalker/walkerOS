@@ -11,6 +11,7 @@ describe('ga4 conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationGA4, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings: examples.minimal.settings,

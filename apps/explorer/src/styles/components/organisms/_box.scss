@@ -46,7 +46,7 @@
   }
 }
 
-// Code panels (CodeBox, CodeView, CodeDiffBox, BrowserBox) are dark islands in
+// Code panels (CodeBox, CodeView, CodeDiffBox) are dark islands in
 // the code block colours, matching the docs' code blocks.
 .elb-explorer-box--code {
   background: var(--code-bg);
@@ -122,11 +122,6 @@
   flex-shrink: 0;
   height: 40px;
   box-sizing: border-box;
-
-  // PreviewFooter fills entire footer space - no padding needed
-  &:has(.elb-preview-footer) {
-    padding: 0;
-  }
 }
 
 // Content section - the key to proper height management
@@ -160,29 +155,10 @@
   flex-shrink: 0;
   min-height: 36px;
   box-sizing: border-box;
-}
 
-.elb-explorer-tab {
-  padding: 8px 16px;
-  font-size: var(--type-product-small-size);
-  font-weight: 600;
-  color: var(--fg-2);
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-  transition:
-    color var(--motion) var(--ease),
-    border-color var(--motion) var(--ease);
-  user-select: none;
-
-  &:hover {
-    color: var(--fg);
-  }
-
-  &--active {
-    color: var(--link);
-    border-bottom-color: var(--primary);
+  // The selected tab's edge sits on the bar's bottom line.
+  > .elb-tabs {
+    align-self: stretch;
   }
 }
 

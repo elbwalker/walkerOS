@@ -4,6 +4,8 @@ import { validateEntry } from '../../../commands/validate/validators/entry.js';
 const mockFetch = jest.fn();
 global.fetch = mockFetch;
 
+const jsonResponse = (body: unknown) => new Response(JSON.stringify(body));
+
 const flowConfig = {
   version: 3,
   flows: {
@@ -41,30 +43,26 @@ describe('validateEntry (dot-notation)', () => {
 
   it('should validate destinations.snowplow against fetched schema', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            walkerOS: { type: 'destination', platform: 'web' },
-            version: '0.0.12',
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            schemas: {
-              settings: {
-                type: 'object',
-                properties: {
-                  collectorUrl: { type: 'string' },
-                  appId: { type: 'string' },
-                },
-                required: ['collectorUrl'],
+      .mockResolvedValueOnce(
+        jsonResponse({
+          walkerOS: { type: 'destination', platform: 'web' },
+          version: '0.0.12',
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          schemas: {
+            settings: {
+              type: 'object',
+              properties: {
+                collectorUrl: { type: 'string' },
+                appId: { type: 'string' },
               },
+              required: ['collectorUrl'],
             },
-          }),
-      });
+          },
+        }),
+      );
 
     const result = await validateEntry('destinations.snowplow', flowConfig);
     expect(result.valid).toBe(true);
@@ -79,15 +77,10 @@ describe('validateEntry (dot-notation)', () => {
 
   it('should resolve unambiguous key without section prefix', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ version: '0.0.12' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ schemas: { settings: { type: 'object' } } }),
-      });
+      .mockResolvedValueOnce(jsonResponse({ version: '0.0.12' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ schemas: { settings: { type: 'object' } } }),
+      );
 
     const result = await validateEntry('snowplow', flowConfig);
     expect(result.valid).toBe(true);
@@ -124,23 +117,18 @@ describe('validateEntry (dot-notation)', () => {
     };
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ version: '0.0.12' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            schemas: {
-              settings: {
-                type: 'object',
-                properties: { collectorUrl: { type: 'string' } },
-                required: ['collectorUrl'],
-              },
+      .mockResolvedValueOnce(jsonResponse({ version: '0.0.12' }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          schemas: {
+            settings: {
+              type: 'object',
+              properties: { collectorUrl: { type: 'string' } },
+              required: ['collectorUrl'],
             },
-          }),
-      });
+          },
+        }),
+      );
 
     const result = await validateEntry('destinations.snowplow', badFlow);
     expect(result.valid).toBe(false);
@@ -155,14 +143,10 @@ describe('validateEntry (dot-notation)', () => {
       }),
     );
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ version: '0.0.12' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ schemas: { settings: settingsSchema } }),
-      });
+      .mockResolvedValueOnce(jsonResponse({ version: '0.0.12' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ schemas: { settings: settingsSchema } }),
+      );
     const metaFlow = {
       version: 4,
       flows: {
@@ -210,15 +194,10 @@ describe('validateEntry (dot-notation)', () => {
         }),
       );
       mockFetch
-        .mockResolvedValueOnce({
-          ok: true,
-          json: () => Promise.resolve({ version: '0.0.12' }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: () =>
-            Promise.resolve({ schemas: { settings: settingsSchema } }),
-        });
+        .mockResolvedValueOnce(jsonResponse({ version: '0.0.12' }))
+        .mockResolvedValueOnce(
+          jsonResponse({ schemas: { settings: settingsSchema } }),
+        );
       const formatFlow = {
         version: 4,
         flows: {

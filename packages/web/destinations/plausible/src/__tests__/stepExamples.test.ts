@@ -6,12 +6,13 @@ import type {
 import { createLogger, isObject } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
-import type { Config, Env } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import type { Env } from '../types';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
-const initConfig = examples.step.init.in as Config;
+const initOwn = applyExample(examples.step.init);
+const initConfig = { ...initOwn.config, settings: initOwn.settings };
 const initOut = (examples.step.init.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createLogger();

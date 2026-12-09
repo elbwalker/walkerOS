@@ -4,7 +4,7 @@ import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
 import type { Config, Env, Rule } from '../types';
 import destinationPiano from '..';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type Effect = [string, ...unknown[]];
 
@@ -43,7 +43,9 @@ function spyEnv(): { env: Env; calls: Effect[] } {
 }
 
 const initExample = examples.step.init;
-const initConfig: Config = isConfig(initExample.in) ? initExample.in : {};
+const initOwn = applyExample(initExample);
+const initRun = { ...initOwn.config, settings: initOwn.settings };
+const initConfig: Config = isConfig(initRun) ? initRun : {};
 const initOut: Effect[] = [...(initExample.out ?? [])].map((effect) => [
   ...effect,
 ]);

@@ -8,7 +8,6 @@ import {
 } from '@walkeros/core';
 import { CodeBox } from '../molecules/code-box';
 import { Grid } from '../atoms/grid';
-import { cn } from '../../lib/utils';
 import { formatCode } from '../../utils/format-code';
 
 export interface LiveCodeProps {

@@ -20,6 +20,12 @@ describe('sqlite conformance', () => {
       root: path.join(__dirname, '..', '..'),
       withoutMinimal:
         'the install line cannot express the driver choice (better-sqlite3 or @libsql/client)',
+      pending: [
+        { item: 1, example: 'customTable' },
+        { item: 1, example: 'defaultInsert' },
+        { item: 1, example: 'orderComplete' },
+        { item: 1, example: 'tableOverride' },
+      ],
     });
   });
 });

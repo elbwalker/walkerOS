@@ -92,6 +92,13 @@ describe('d8a conformance', () => {
         'file_download_extensions',
       ],
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'addToCart' },
+        { item: 1, example: 'consentMode' },
+        { item: 1, example: 'init' },
+        { item: 1, example: 'pageView' },
+        { item: 1, example: 'purchase' },
+      ],
     });
   });
 });

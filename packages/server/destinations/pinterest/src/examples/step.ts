@@ -136,7 +136,13 @@ export const addToCart: Flow.StepExample = {
   in: getEvent('product add', {
     id: 'a1b2c3d4e5f60002',
     timestamp: 1700000901000,
-    data: { id: 'SKU-B2', name: 'Cool Cap', price: '42.00', quantity: 1 },
+    data: {
+      id: 'SKU-B2',
+      name: 'Cool Cap',
+      price: '42.00',
+      quantity: 1,
+      currency: 'EUR',
+    },
     user: { id: 'user-456' },
     source: {
       type: 'browser',
@@ -296,7 +302,7 @@ export const signup: Flow.StepExample = {
   title: 'Signup',
   description:
     'A user signup is sent to Pinterest as a signup conversion with the hashed email and external id.',
-  in: getEvent('entity action', {
+  in: createEvent({
     id: 'a1b2c3d4e5f60005',
     timestamp: 1700000904000,
     name: 'user signup',

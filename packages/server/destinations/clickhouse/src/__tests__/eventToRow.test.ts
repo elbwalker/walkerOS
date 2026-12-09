@@ -5,7 +5,10 @@ import { eventToRow } from '../eventToRow';
 const timestamp = 1700000000123;
 
 /** Every payload carries content, so each JSON column has something to encode. */
-const event = getEvent('page view', { timestamp });
+const event = getEvent('page view', {
+  timestamp,
+  nested: [{ entity: 'child', data: { is: 'subordinated' } }],
+});
 
 /** The same event with every payload emptied, the `''` collapse case. */
 const emptyEvent = getEvent('page view', {

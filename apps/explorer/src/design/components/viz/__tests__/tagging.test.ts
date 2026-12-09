@@ -81,14 +81,14 @@ const PRODUCT: TaggingScript = {
     },
     {
       id: 'impression',
-      tokens: htmlTokens('  data-elbaction="impression"'),
+      tokens: htmlTokens('  data-elbaction="impression:visible"'),
       typeFrom: 3500,
       typeTo: 4000,
     },
   ],
   card: { parts: [{ id: 'title', text: 'Cotton Tee', role: 'title' }] },
   events: [
-    { name: 'product impression', data: { name: 'Cotton Tee' }, at: 4500 },
+    { name: 'product visible', data: { name: 'Cotton Tee' }, at: 4500 },
     { name: 'product add', data: { name: 'Cotton Tee' }, at: 6000 },
   ],
 };
@@ -114,7 +114,7 @@ describe('taggingFrame', () => {
       3500,
       4000,
       null,
-      '  data-elbaction="impression"',
+      '  data-elbaction="impression:visible"',
     ],
   ])('typing %s', (_name, id, typeFrom, typeTo, before, after) => {
     expect(shownText(taggingFrame(PRODUCT, typeFrom - 1), id)).toBe(before);
@@ -129,7 +129,7 @@ describe('taggingFrame', () => {
       true,
       [
         { part: 'entity', text: 'product' },
-        { part: 'action', text: 'impression' },
+        { part: 'action', text: 'impression:visible' },
       ],
     ],
   ])(
@@ -160,7 +160,7 @@ describe('taggingFrame', () => {
     expect(rows(4499)).toEqual([]);
     expect(rows(7000)).toEqual([
       ['product add', 1000],
-      ['product impression', 2500],
+      ['product visible', 2500],
     ]);
   });
 });

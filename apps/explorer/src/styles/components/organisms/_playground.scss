@@ -19,6 +19,9 @@
     --elb-pg-code-fg: var(--code-fg);
     --elb-pg-line-height: 1.75;
 
+    // Breakpoints follow the playground's own width, so it stacks in a docs column too.
+    container-type: inline-size;
+    container-name: elb-pg;
     box-sizing: border-box;
     max-width: 1320px;
     margin: 0 auto;
@@ -58,6 +61,11 @@
     font-size: var(--type-title-item-size);
     line-height: var(--type-body-line-height);
     text-wrap: pretty;
+  }
+
+  // Without the intro, Reset keeps its place at the end of the row.
+  .elb-pg__reset:only-child {
+    margin-left: auto;
   }
 
   .elb-pg__reset .elb-icon {
@@ -109,18 +117,11 @@
     border-bottom: 1px solid var(--elb-pg-line);
   }
 
-  .elb-pg-step {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
+  // The step number sized to the bar.
+  .elb-pg-bar > .elb-step-number {
     width: 20px;
     height: 20px;
-    border: 1px solid var(--primary);
-    border-radius: var(--radius-full);
-    color: var(--link);
-    font: 600 var(--type-viz-legend-size) var(--font-mono);
+    font-size: var(--type-viz-legend-size);
   }
 
   .elb-pg-name {
@@ -167,25 +168,9 @@
     }
   }
 
-  .elb-pg-tabs {
-    display: flex;
-    gap: 2px;
-    margin-left: 8px;
-  }
-
-  .elb-pg-tab {
-    padding: 6px 10px;
-    color: var(--elb-pg-muted);
-    background: transparent;
-    border: 0;
-    border-radius: 6px;
-    font: 500 var(--type-product-small-size) var(--font-sans);
-    cursor: pointer;
-
-    &[aria-selected='true'] {
-      color: var(--elb-pg-text);
-      background: var(--elb-pg-line-2);
-    }
+  // The selected tab's edge sits on the bar's bottom line.
+  .elb-pg-bar > .elb-tabs {
+    align-self: stretch;
   }
 
   .elb-pg-pane {
@@ -207,51 +192,6 @@
       color: var(--elb-pg-dim);
       font: var(--type-product-caption-size) var(--font-mono);
     }
-  }
-
-  .elb-pg-chip {
-    --elb-pg-chip: var(--event-entity);
-
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
-    color: var(--elb-pg-muted);
-    background: transparent;
-    border: 1px solid var(--viz-border);
-    border-radius: var(--radius-full);
-    font: 500 var(--type-product-caption-size) var(--font-mono);
-    cursor: pointer;
-
-    i {
-      width: 7px;
-      height: 7px;
-      background: var(--viz-line-number);
-      border-radius: var(--radius-full);
-    }
-
-    &[aria-pressed='true'] {
-      color: var(--elb-pg-text);
-      background: color-mix(in srgb, var(--viz-fg) 4%, transparent);
-      border-color: var(--elb-pg-chip);
-
-      i {
-        background: var(--elb-pg-chip);
-      }
-    }
-  }
-
-  .elb-pg-chip--property {
-    --elb-pg-chip: var(--event-property);
-  }
-  .elb-pg-chip--action {
-    --elb-pg-chip: var(--event-action);
-  }
-  .elb-pg-chip--context {
-    --elb-pg-chip: var(--event-context);
-  }
-  .elb-pg-chip--globals {
-    --elb-pg-chip: var(--event-globals);
   }
 
   .elb-pg-preview {
@@ -445,7 +385,8 @@
     color: var(--event-context);
   }
 
-  @media (max-width: 1127px) {
+  // A full-width page switches at 1127px and 747px: the content box is two gutters (48px) narrower.
+  @container elb-pg (max-width: 1079px) {
     .elb-pg__grid {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       grid-template-areas:
@@ -460,7 +401,7 @@
     }
   }
 
-  @media (max-width: 747px) {
+  @container elb-pg (max-width: 699px) {
     .elb-pg__grid {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: 'comp' 'event' 'mapping' 'result';

@@ -7,7 +7,11 @@ export interface Vendor {
   consent(granted: boolean): void;
 }
 
-type Types = Destination.Types<{ site?: string }, unknown, { vendor?: Vendor }>;
+type Types = Destination.Types<
+  { site?: string; mirror?: string },
+  unknown,
+  { vendor?: Vendor }
+>;
 
 function isVendor(value: unknown): value is Vendor {
   return (
@@ -81,6 +85,9 @@ export const initCalling: Destination.Instance<Types> = {
     if (!env.vendor) return;
     try {
       await env.vendor.init(config.settings?.site ?? '');
+      // A second site starts too, as gtag configures each tool it is given.
+      if (config.settings?.mirror)
+        await env.vendor.init(config.settings.mirror);
     } catch (error) {
       throw new StepError('Vendor did not start', {
         code: 'vendor-not-ready',

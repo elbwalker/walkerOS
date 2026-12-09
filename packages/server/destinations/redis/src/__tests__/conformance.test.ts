@@ -17,6 +17,13 @@ describe('redis conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'jsonDefault' },
+        { item: 1, example: 'orderComplete' },
+        { item: 1, example: 'streamKeyOverride' },
+        { item: 1, example: 'withExactTrim' },
+        { item: 1, example: 'withMaxLen' },
+      ],
     });
   });
 });

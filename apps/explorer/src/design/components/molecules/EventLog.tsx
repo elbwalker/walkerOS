@@ -8,6 +8,7 @@ import { Button } from '../atoms/Button';
 import { CodeTokens } from '../atoms/CodeTokens';
 import { Icon, type IconName } from '../atoms/Icon';
 import { InlineCode } from '../atoms/InlineCode';
+import { Tabs } from '../atoms/Tabs';
 import { useCopy, type CopyState } from '../atoms/useCopy';
 import { tok, type CodeToken } from '../codeTokens';
 import { cx } from '../cx';
@@ -64,11 +65,11 @@ const SECTIONS = [
 ] as const;
 
 const VIEWS = [
-  ['fields', 'Fields'],
-  ['json', 'JSON'],
+  { id: 'fields', label: 'Fields' },
+  { id: 'json', label: 'JSON' },
 ] as const;
 
-type View = (typeof VIEWS)[number][0];
+type View = (typeof VIEWS)[number]['id'];
 
 const COPY: Readonly<Record<CopyState, { label: string; icon: IconName }>> = {
   idle: { label: 'Copy', icon: 'copy' },
@@ -297,23 +298,12 @@ export function EventLog({
                     .join(' · ')}
                 </span>
               </div>
-              <div
-                className="elb-event-log__views"
-                role="group"
-                aria-label="View"
-              >
-                {VIEWS.map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="elb-event-log__view"
-                    aria-pressed={view === id}
-                    onClick={() => setView(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Tabs
+                items={VIEWS}
+                value={view}
+                onChange={setView}
+                label="View"
+              />
               <Button
                 variant="secondary"
                 className="elb-event-log__button"

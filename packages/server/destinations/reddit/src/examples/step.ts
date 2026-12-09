@@ -136,6 +136,7 @@ export const addToCart: Flow.StepExample = {
       category: 'hats',
       price: 42,
       quantity: 1,
+      currency: 'EUR',
     },
     user: { id: 'user-456' },
     source: { type: 'express', platform: 'server' },
@@ -232,7 +233,7 @@ export const lead: Flow.StepExample = {
     name: 'form submit',
     id: 'ev-1700000903',
     timestamp: 1700000903000,
-    data: { form: 'contact' },
+    data: { id: 'contact-form', name: 'contact' },
     user: {
       id: 'user-lead-1',
       email: ' Lead.Name+Promo@Example.com ',

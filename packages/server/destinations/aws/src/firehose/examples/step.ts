@@ -20,8 +20,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Init builds one FirehoseClient for the stream region with the credentials from config.credentials and a 2500 ms per-attempt timeout. Nothing is sent until the first event.',
-  in: {
-    settings: { streamName: STREAM, region: 'eu-central-1' },
+  settings: { streamName: STREAM, region: 'eu-central-1' },
+  config: {
     credentials: {
       accessKeyId: '$secret.AWS_ACCESS_KEY_ID',
       secretAccessKey: '$secret.AWS_SECRET_ACCESS_KEY',
@@ -45,7 +45,7 @@ export const init: Flow.StepExample = {
 const pageEvent = getEvent('page view', {
   id: 'ev-1700001000',
   timestamp: 1700001000000,
-  data: { title: 'Home', url: 'https://example.com/' },
+  data: { id: '/', title: 'Home' },
   source: { type: 'express', platform: 'server' },
 });
 
@@ -79,7 +79,7 @@ export const firehoseRecord: Flow.StepExample = {
         Records: [
           {
             Data: Buffer.from(
-              '{"name":"page view","data":{"title":"Home","url":"https://example.com/"},"context":{"dev":["test",1]},"globals":{"pagegroup":"docs"},"custom":{"completely":"random"},"user":{"id":"us3r","device":"c00k13","session":"s3ss10n"},"nested":[{"entity":"child","data":{"is":"subordinated"}}],"consent":{"functional":true},"id":"ev-1700001000","trigger":"load","entity":"page","action":"view","timestamp":1700001000000,"timing":3.14,"source":{"count":1,"trace":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","type":"express","platform":"server"}}\n',
+              '{"name":"page view","data":{"id":"/","title":"Home"},"context":{"dev":["test",1]},"globals":{"pagegroup":"docs"},"custom":{"completely":"random"},"user":{"id":"us3r","device":"c00k13","session":"s3ss10n"},"nested":[],"consent":{"functional":true},"id":"ev-1700001000","trigger":"load","entity":"page","action":"view","timestamp":1700001000000,"timing":3.14,"source":{"count":1,"trace":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","type":"express","platform":"server"}}\n',
             ),
           },
         ],

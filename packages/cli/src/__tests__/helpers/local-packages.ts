@@ -94,26 +94,22 @@ export function localPackageDir(name: string): string {
   return dir;
 }
 
-/** A `bundle.packages` entry pointing at the monorepo package. */
-export function localPackage(name: string): { path: string } {
-  return { path: localPackageDir(name) };
-}
-
 /**
  * Points every monorepo package of a flow, and its @walkeros dependencies, at
- * the monorepo (in place). Packages named in `keep` stay as declared.
+ * the monorepo (in place). None may stay on the registry: the bundler would
+ * fetch it by the version its dependent pins, which a release snapshot
+ * (`changeset version --snapshot`) has not published. A package that already
+ * has a path keeps it, and its dependencies are followed from there.
  */
-export function injectLocalPaths(
-  flow: Flow,
-  options: { keep?: string[] } = {},
-): void {
+export function injectLocalPaths(flow: Flow): void {
   const packages = flow.config?.bundle?.packages;
   if (!packages) return;
   const dirs = findPackageDirs();
+  const seen = new Set<string>();
   const add = (name: string): void => {
-    if (!dirs.has(name) || options.keep?.includes(name)) return;
-    if (packages[name]?.path) return;
-    const dir = localPackageDir(name);
+    if (!dirs.has(name) || seen.has(name)) return;
+    seen.add(name);
+    const dir = packages[name]?.path ?? localPackageDir(name);
     packages[name] = { ...packages[name], path: dir };
     for (const dep of walkerosNames(readManifest(dir)?.dependencies)) add(dep);
   };

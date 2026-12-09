@@ -22,6 +22,16 @@ describe('pinterest conformance', () => {
       minimal: examples.minimal,
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'defaultForward' },
+        { item: 1, example: 'identifyOnlySilent' },
+        { item: 1, example: 'orderCompleteCheckout' },
+        { item: 1, example: 'pageViewRename' },
+        { item: 1, example: 'productAddToCart' },
+        { item: 1, example: 'productViewContent' },
+        { item: 1, example: 'siteSearch' },
+        { item: 1, example: 'userLoginLead' },
+      ],
     });
   });
 });

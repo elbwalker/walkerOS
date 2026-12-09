@@ -1,5 +1,5 @@
 import type { Flow } from '@walkeros/core';
-import { createEvent, getEvent } from '@walkeros/core';
+import { getEvent } from '@walkeros/core';
 
 /**
  * GA4 Measurement Protocol step examples.
@@ -27,7 +27,7 @@ export const purchase: Flow.StepExample = {
   in: getEvent('order complete', {
     id: 'ev-1700000900',
     timestamp: 1700000900000,
-    data: { id: 'ORD-300', total: 249.99, currency: 'EUR' },
+    data: { id: 'ORD-300', value: 249.99, currency: 'EUR' },
     globals: {
       ga_client_id: '1234567890.1699990000',
       ga_session_id: '1699999000',
@@ -42,7 +42,7 @@ export const purchase: Flow.StepExample = {
         session_id: 'globals.ga_session_id',
         params: {
           map: {
-            value: 'data.total',
+            value: 'data.value',
             currency: 'data.currency',
             transaction_id: 'data.id',
           },
@@ -78,12 +78,11 @@ export const purchase: Flow.StepExample = {
 export const generateLead: Flow.StepExample = {
   title: 'Lead with user id',
   description:
-    'A demo request is sent as generate_lead with the visitor GA4 client id and the signed-in user id.',
-  in: createEvent({
-    name: 'demo request',
+    'A demo lead submit is sent as generate_lead with the visitor GA4 client id and the signed-in user id.',
+  in: getEvent('lead submit', {
     id: 'ev-1700000901',
     timestamp: 1700000901000,
-    data: { location: 'hero' },
+    data: { type: 'demo', location: 'hero' },
     user: { id: 'user-42' },
     globals: { ga_client_id: '1234567890.1699990000' },
   }),
@@ -121,8 +120,7 @@ export const withoutClientId: Flow.StepExample = {
   title: 'Event without GA4 client id',
   description:
     'Without a _ga client id, a stable one is derived from the event id so the event still counts (as a new user) and a retry keeps the same id.',
-  in: createEvent({
-    name: 'user register',
+  in: getEvent('user signup', {
     id: 'ev-1700000902',
     timestamp: 1700000902000,
     data: { method: 'email' },

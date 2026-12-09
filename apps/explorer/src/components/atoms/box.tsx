@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import type { Theme } from '../../design';
 import { Header } from './header';
-import { ErrorIcon } from './status-icons';
+import { Icon } from '../../design/components/atoms/Icon';
+import { Tabs } from '../../design/components/atoms/Tabs';
 import { useGridHeight } from '../../contexts/GridHeightContext';
 
 export interface BoxTab {
@@ -55,8 +56,8 @@ export interface BoxProps {
  * - In Grid: fills row height (equal heights per row)
  *
  * @example
- * <Box header="Preview">
- *   <Preview html={html} css={css} />
+ * <Box header="Event">
+ *   <CodeStatic code={event} language="json" />
  * </Box>
  *
  * @example
@@ -171,16 +172,12 @@ export function Box({
       {hasTabs && (
         <div className="elb-explorer-tabs">
           {showTrafficLights && <TrafficLights />}
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`elb-explorer-tab ${activeTabId === tab.id ? 'elb-explorer-tab--active' : ''}`}
-              onClick={() => handleTabClick(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
+          <Tabs
+            items={tabs}
+            value={activeTabId}
+            onChange={handleTabClick}
+            label={header || 'View'}
+          />
           {headerActions && (
             <div className="elb-explorer-tab-actions">{headerActions}</div>
           )}
@@ -189,7 +186,7 @@ export function Box({
       {showRegularHeader && <Header label={header}>{headerActions}</Header>}
       {error && (
         <div className="elb-explorer-box-error" role={errorRole}>
-          <ErrorIcon />
+          <Icon name="danger" size={14} />
           <strong>Error</strong>
           <span>{error}</span>
         </div>

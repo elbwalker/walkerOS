@@ -11,11 +11,13 @@ describe('api conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationAPI, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings: examples.minimal.settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [{ item: 1, example: 'customHeaders' }],
     });
   });
 });

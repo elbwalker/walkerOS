@@ -22,7 +22,7 @@ for core concepts.
 | Transform value                | `{ fn: (value, { event }) => transform(event) }`                 |
 | Build object                   | `{ map: { key: 'source' } }`                                     |
 | Process array                  | `{ loop: ['source', { map: {...} }] }`                           |
-| Gate by consent                | `{ key: 'data.email', consent: { marketing: true } }`            |
+| Gate by consent                | `{ key: 'user.email', consent: { marketing: true } }`            |
 | Gate one event type by consent | rule `consent: { marketing: true }` (on top of `config.consent`) |
 | First defined value (fallback) | `[{ key: 'data.sku' }, { key: 'data.id' }]`                      |
 | Add a field to a default rule  | `{ extend: { data: { map: { x: 'path' } } } }`                   |

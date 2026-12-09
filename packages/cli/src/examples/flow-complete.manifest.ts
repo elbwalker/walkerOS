@@ -772,7 +772,15 @@ const teaching = {
     chapter: 'consent-privacy',
     level: 'beginner',
     useCases: ['consent', 'privacy-analytics'],
-    note: 'An opted-out user (user.optout true) is stopped first: on the server before dedup, so no dedup entry, hash or delivery; on the web first in collector.next, so the browser sends nothing.',
+    note: 'An opted-out user (user.optout true) is stopped first: on the server before dedup, so no dedup entry, hash or delivery; on the web first in collector.next, for an opt-out set after the page ran.',
+    docs: [{ page: 'guides/consent/index', anchor: 'opt-out' }],
+  },
+  'optout-run-false': {
+    pointer: '/flows/web/collector/run',
+    chapter: 'consent-privacy',
+    level: 'intermediate',
+    useCases: ['consent', 'privacy-analytics'],
+    note: 'The web flow is built with run false: the page sends walker run only for a visitor who has not opted out, so no destination starts and no vendor script loads for one who has.',
     docs: [{ page: 'guides/consent/index', anchor: 'opt-out' }],
   },
   'value-consent': {
@@ -1090,7 +1098,7 @@ const teaching = {
     docs: [{ page: 'getting-started/flow/routing' }],
     prompt: 'p3',
     cli: [
-      `walkeros push ${FILE} -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
+      `walkeros push ${FILE} -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
     ],
   },
   'route-next-match': {
@@ -1646,7 +1654,7 @@ const teaching = {
   },
   'rule-batch': {
     pointer:
-      '/flows/web/destinations/collect/config/mapping/product/impression/batch',
+      '/flows/web/destinations/collect/config/mapping/product/visible/batch',
     chapter: 'delivery',
     level: 'advanced',
     useCases: ['impressions'],
@@ -1799,6 +1807,10 @@ const INHERITED: Inherited = { inherited: 'Mapping.Config' };
 const RUNTIME = (what: string): Excluded => ({
   excluded: `${what} is managed by the runtime or used in tests only`,
 });
+const PACKAGE_EXAMPLE: Excluded = {
+  excluded:
+    "a package example's own step settings or config; an inline example sits on the step whose config it uses",
+};
 const FLOW_LEVEL: Excluded = {
   excluded:
     'declared on the flow (sources, destinations, transformers, stores), not under collector',
@@ -1967,6 +1979,8 @@ export const flowCompleteCoverage = {
     command: 'example-command',
     outcome: RUNTIME('outcome (a failure example, public: false)'),
     respond: RUNTIME('respond (a failure example, public: false)'),
+    settings: PACKAGE_EXAMPLE,
+    config: PACKAGE_EXAMPLE,
   } satisfies Coverage<keyof Flow.StepExample>,
   sourceConfig: {
     settings: 'step-settings',
@@ -2056,7 +2070,7 @@ export const flowCompleteCoverage = {
     file: 'store-file',
   } satisfies Coverage<keyof Store.Config>,
   collector: {
-    run: RUNTIME('run'),
+    run: 'optout-run-false',
     globalsStatic: 'collector-globals-static',
     sessionStatic: {
       excluded: 'the session source owns session data',
@@ -2219,7 +2233,7 @@ export const flowCompleteCli: CliEntry[] = [
     chapter: 'tour',
   },
   {
-    command: `walkeros push ${FILE} -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate transformer.eventFilter`,
+    command: `walkeros push ${FILE} -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate transformer.eventFilter`,
     chapter: 'chains-routing',
   },
   {
@@ -2227,7 +2241,7 @@ export const flowCompleteCli: CliEntry[] = [
     chapter: 'mapping',
   },
   {
-    command: `walkeros push ${FILE} -f server -e '{"name":"product impression","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
+    command: `walkeros push ${FILE} -f server -e '{"name":"product visible","trigger":"impression","data":{"id":"SKU-1"}}' --simulate collector.default`,
     chapter: 'chains-routing',
   },
   {

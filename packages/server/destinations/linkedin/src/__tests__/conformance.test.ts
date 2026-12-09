@@ -11,6 +11,7 @@ describe('linkedin conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationLinkedIn, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings: examples.minimal.settings,

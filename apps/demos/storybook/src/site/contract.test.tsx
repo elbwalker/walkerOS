@@ -2,6 +2,7 @@ import { act, fireEvent, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import type { Root } from 'react-dom/client';
 import {
+  defaultContracts,
   isObject,
   isString,
   resolveContracts,
@@ -18,9 +19,6 @@ import {
   Triggers,
 } from '@walkeros/web-source-browser';
 import { sourceSession } from '@walkeros/web-source-session';
-import base from '../../../../../packages/cli/examples/contracts/base.json';
-import ecommerce from '../../../../../packages/cli/examples/contracts/ecommerce.json';
-import publisher from '../../../../../packages/cli/examples/contracts/publisher.json';
 import { MediaPage } from '../demos/media';
 import { extras as mediaExtras } from '../demos/media/extras';
 import { extras as shopExtras } from '../demos/shop/extras';
@@ -29,8 +27,7 @@ import { bootDemo } from './boot';
 import { ShopSitePage } from './pages';
 import { WALKER_JS_URL, currentElb } from './walkerjs';
 
-const written: Flow.Contract = { ...base, ...ecommerce, ...publisher };
-const contracts = resolveContracts(written);
+const contracts = resolveContracts(defaultContracts);
 const handled: string[] = Object.values(Triggers);
 
 // A contract example is an event as its author wrote it: an object with a
@@ -48,22 +45,24 @@ function examplesOf(
 
 // Every example a contract file carries, its whole-event schema's included,
 // with the entity and action it is filed under.
-const examples = Object.entries(written).flatMap(([contract, rule]) => [
-  ...examplesOf(rule.schema ?? {}).map((example) => ({
-    contract,
-    name: 'schema',
-    example,
-  })),
-  ...Object.entries(rule.events ?? {}).flatMap(([entity, actions]) =>
-    Object.entries(actions).flatMap(([action, schema]) =>
-      examplesOf(schema).map((example) => ({
-        contract,
-        name: `${entity} ${action}`,
-        example: { entity, action, ...example },
-      })),
+const examples = Object.entries(defaultContracts).flatMap(
+  ([contract, rule]) => [
+    ...examplesOf(rule.schema ?? {}).map((example) => ({
+      contract,
+      name: 'schema',
+      example,
+    })),
+    ...Object.entries(rule.events ?? {}).flatMap(([entity, actions]) =>
+      Object.entries(actions).flatMap(([action, schema]) =>
+        examplesOf(schema).map((example) => ({
+          contract,
+          name: `${entity} ${action}`,
+          example: { entity, action, ...example },
+        })),
+      ),
     ),
-  ),
-]);
+  ],
+);
 
 it.each(examples)(
   '$contract example $name validates',
@@ -78,7 +77,7 @@ it.each(examples)(
 
 const videoUrl = 'https://www.example.com/videos/life-in-code.mp4';
 
-// A video event names its video by id or url, the crosswalk's rule.
+// A video event names its video by id or url, as the publisher contract says.
 it.each([
   { name: 'video start', data: {}, valid: false },
   { name: 'video progress', data: { percent: 25 }, valid: false },
@@ -275,8 +274,8 @@ async function endLife(life: PageLife) {
  */
 // shortcut: getAllEvents drops a trigger with a parameter (scroll(90),
 // wait(3000)) before it reaches here, so such a tag is neither unhandled nor
-// an undeclared extra; upgrade when mesh issue
-// getallevents-drops-parameterised-triggers is fixed.
+// an undeclared extra; upgrade when getAllEvents keeps triggers with a
+// parameter.
 async function resolveTags(root: Element, unhandled: string[]) {
   for (const event of getAllEvents(root)) {
     const trigger = event.trigger ?? '';

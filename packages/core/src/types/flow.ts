@@ -818,7 +818,11 @@ export namespace Flow {
    * When `command` is absent (default), `in` is pushed as a normal event via
    * `elb(event)`.
    */
-  export interface StepExample {
+  /**
+   * A named step example. `TSettings` and `TConfig` let a package type the
+   * example's own `settings` and `config` with its step's types.
+   */
+  export interface StepExample<TSettings = unknown, TConfig = unknown> {
     /** Human-readable title (overrides camelCase-to-spaced default heading in docs). */
     title?: string;
     description?: string;
@@ -859,6 +863,21 @@ export namespace Flow {
     outcome?: StepOutcome;
     /** What the boundary answers for this example (a failure fixture). */
     respond?: StepRespond;
+    /**
+     * The step settings this example runs with, merged over the run's own
+     * one level deep: each top-level key replaces the run's. An init example
+     * (no `in`, no `command`) runs on these alone. In a flow they go into the
+     * step's `config.settings`.
+     */
+    settings?: TSettings;
+    /**
+     * Step config keys this example runs with (`before`, `include`,
+     * `consent`, or any other key the step's config takes), each replacing
+     * the run's. The example's rule stays in `mapping`. An example without
+     * an `in` or `command` is an init example: its `out` is the calls the
+     * step makes while it initializes with these.
+     */
+    config?: TConfig;
   }
 
   /** How a failure or queue example is reported in the push result. */
@@ -905,9 +924,12 @@ export namespace Flow {
     /**
      * Destination config the package needs to deliver beyond its settings:
      * `loadScript` for a web destination that loads its vendor script only
-     * when asked to.
+     * when asked to; `consent` the destination's gate, one walkerOS key its
+     * docs page names, or none for a destination that writes to the
+     * operator's own systems; `mapping` for a quick start whose vendor needs
+     * a mapped event name or identity.
      */
-    config?: Pick<DestinationConfig, 'loadScript'>;
+    config?: Pick<DestinationConfig, 'loadScript' | 'consent' | 'mapping'>;
   }
 
   /** The `$meta` of a package's walkerOS.json, as its build writes it. */
@@ -938,7 +960,7 @@ export namespace Flow {
      */
     run: {
       settings: Record<string, unknown>;
-      config?: Pick<DestinationConfig, 'loadScript'>;
+      config?: MinimalExample['config'];
     };
   }
 }

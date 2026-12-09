@@ -7,6 +7,7 @@ import type {
   UsercentricsV2Api,
   UsercentricsV2Service,
   UsercentricsV3CmpEventDetail,
+  UsercentricsV3ConsentDetails,
 } from '../types';
 
 /**
@@ -28,6 +29,8 @@ export interface MockWindow extends Window {
   __dispatchInitialized: () => void;
   /** Dispatch a `UC_UI_CMP_EVENT` with the given V3 CMP event detail. */
   __dispatchCmpEvent: (detail: UsercentricsV3CmpEventDetail) => void;
+  /** Dispatch a V3 `UC_CONSENT` with the committed consent details. */
+  __dispatchConsent: (detail: UsercentricsV3ConsentDetails) => void;
   /** Attach (or replace) the `window.UC_UI` V2 API mock. */
   __setUcUi: (ucUi: UsercentricsV2Api) => void;
 }
@@ -51,7 +54,7 @@ export function createMockElb(consentCalls: ConsentCall[]) {
 /**
  * Build a single V2 service entry. When `historyType` is provided the service
  * carries a one-entry consent history with that type, which the explicit-gate
- * inspects. `name` is the service display name surfaced as a service-level key.
+ * inspects. `name` is the service display name.
  */
 export function makeV2Service(
   categorySlug: string,
@@ -100,6 +103,7 @@ export function createMockWindow(): MockWindow {
     UC_UI?: UsercentricsV2Api;
     __dispatchInitialized: MockWindow['__dispatchInitialized'];
     __dispatchCmpEvent: MockWindow['__dispatchCmpEvent'];
+    __dispatchConsent: MockWindow['__dispatchConsent'];
     __setUcUi: MockWindow['__setUcUi'];
   } = {
     get UC_UI() {
@@ -126,6 +130,10 @@ export function createMockWindow(): MockWindow {
     __dispatchCmpEvent: (detail: UsercentricsV3CmpEventDetail) => {
       const e = new CustomEvent('UC_UI_CMP_EVENT', { detail });
       listeners['UC_UI_CMP_EVENT']?.forEach((handler) => handler(e));
+    },
+    __dispatchConsent: (detail: UsercentricsV3ConsentDetails) => {
+      const e = new CustomEvent('UC_CONSENT', { detail });
+      listeners['UC_CONSENT']?.forEach((handler) => handler(e));
     },
   };
 

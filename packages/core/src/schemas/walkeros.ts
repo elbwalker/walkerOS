@@ -142,6 +142,8 @@ export const UserFieldsSchema = z.object({
   address: z.string().optional().describe('User address'),
   email: z.string().email().optional().describe('User email address'),
   phone: z.string().optional().describe('User phone number'),
+  firstName: z.string().optional().describe('User first name'),
+  lastName: z.string().optional().describe('User last name'),
   // Technical attributes
   userAgent: z.string().optional().describe('Browser user agent string'),
   browser: z.string().optional().describe('Browser name'),

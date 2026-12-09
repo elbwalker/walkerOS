@@ -26,6 +26,19 @@ import {
   vizSurface,
 } from '@walkeros/explorer/design';
 
+const LEGAL_PATHS = [
+  'privacy',
+  'imprint',
+  ...[
+    'terms',
+    'dpa',
+    'switching',
+    'data-location',
+    'data-export-register',
+    'price-list',
+  ].flatMap((doc) => [doc, `${doc}/v1`]),
+];
+
 const vars = {
   github: 'https://github.com/elbwalker/walkerOS/',
   linkedin: 'https://www.linkedin.com/company/elbwalker/',
@@ -304,8 +317,8 @@ const config: Config = {
           items: [
             { label: 'About us', href: EXTERNAL.about },
             { label: 'Services', href: EXTERNAL.services },
-            { label: 'Privacy Policy', to: ROUTES.privacy },
-            { label: 'Imprint', to: ROUTES.imprint },
+            { label: 'Privacy Policy', href: EXTERNAL.privacy },
+            { label: 'Imprint', href: EXTERNAL.imprint },
           ],
         },
       ],
@@ -356,16 +369,23 @@ const config: Config = {
         // Inbound links from the walker.js era still arrive under the old
         // `clients/`, `collectors/`, `stacks/`, `utils/` and `consent_management/`
         // trees, forwarded here by www.elbwalker.com and docs.elbwalker.com.
-        // The plugin fails the build when a `to` is not a real route, so these
-        // stay honest as the docs move.
+        // The plugin fails the build when a `to` starting with `/` is not a real
+        // route, so these stay honest as the docs move; an external `to` (the
+        // legal pages below) is not checked.
         redirects: [
           // `/contact` is the path a reader or a crawler guesses for the legal
           // contact details. Forward it to the imprint rather than growing a
           // second contact surface that then drifts from it.
           {
             from: '/contact',
-            to: '/legal/imprint',
+            to: EXTERNAL.imprint,
           },
+          // The legal pages live on www.elbwalker.com; their old addresses here
+          // stay valid for links in the app and in mails already sent.
+          ...LEGAL_PATHS.map((path) => ({
+            from: `/legal/${path}`,
+            to: `https://www.elbwalker.com/legal/${path}/`,
+          })),
           {
             from: '/docs/sources/web/session/detection',
             to: '/docs/sources/web/session',

@@ -34,6 +34,9 @@ jobs:
     env:
       # The moving tags release.yml publishes to Docker Hub.
       IMAGES: walkeros/flow:latest walkeros/cli:latest
+      # Nothing about our scans leaves the runner: no usage telemetry, no update check.
+      TRIVY_DISABLE_TELEMETRY: 'true'
+      TRIVY_SKIP_VERSION_CHECK: 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

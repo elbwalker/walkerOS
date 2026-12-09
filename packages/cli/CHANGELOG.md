@@ -1,5 +1,132 @@
 # @walkeros/cli
 
+## 4.10.1
+
+### Patch Changes
+
+- b379c81: A step package whose name is not a valid npm package name is refused
+  with an error naming it; this includes a `config.bundle.packages` key used as
+  a step's `package` (local path steps are unchanged). A step package version or
+  a `config.bundle.packages` version longer than 100 characters is refused the
+  same way. `validate` resolves a flow's step packages once per flow instead of
+  once per step, so flows with many package steps validate in steady memory.
+- c65a5bd: `walkeros telemetry enable` now prints what is sent, to whom, for how
+  long and how to withdraw, and `walkeros telemetry disable` deletes the
+  installation id. A running CLI command or MCP server reads the choice before
+  each event, so it stops sending at once after opting out.
+- c65a5bd: With telemetry enabled, `walkeros bundle`, `push` and `validate` now
+  send their usage event with the real outcome before the process ends, and a
+  slow or unreachable telemetry endpoint holds a command for about one second at
+  most. Exit codes are unchanged. Called from code, `bundleCommand`,
+  `pushCommand` and `validateCommand` now set `process.exitCode` instead of
+  ending the process.
+- b379c81: The standard events now have one source: the default contracts, and
+  every example and default mapping uses their names and keys. Renames ship
+  without aliases.
+
+  `@walkeros/core`:
+  - The seven default contracts (`default`, `ecommerce`, `leadgen`, `saas`,
+    `publisher`, `travel` and `app`, each industry contract extending `default`)
+    ship in core as `defaultContracts`.
+  - `getEvent(name)` returns the first example of that event in
+    `defaultContracts`. For a contract event, `data` and `nested` are empty when
+    the example leaves them out; every other part comes from `createEvent`, as
+    before. A name no contract knows still gives the generic event under that
+    name. The output changes for many names, so tests that pin a `getEvent`
+    result may need new values.
+  - `getEvent` no longer takes `name` in its props; the name is the first
+    argument.
+  - `StandardEventName` covers every event of the default contracts.
+  - Core's type declarations are larger, because the event names come from the
+    contract files.
+  - The `User` type and schema now name `firstName` and `lastName`.
+  - `getEvent('session start', { timestamp })` no longer moves `data.start` with
+    the timestamp (it is fixed at 1700000000000), and its `user` lost `id`,
+    `hash`, `email`, address, browser and device-type fields.
+    `getEvent('product visible')` lost `promo` and gained `currency`.
+
+  `@walkeros/cli`:
+  - The contract files moved from `@walkeros/cli/examples/contracts/*.json` to
+    `defaultContracts` in `@walkeros/core`; import them from there.
+  - The `flow-complete` example renames `product impression` to
+    `product visible` (contract and mapping key `product.visible`).
+
+  `@walkeros/transformer-ga4` default mapping:
+  - `begin_checkout`: `order start` → `checkout start`
+  - `add_shipping_info`: `order shipping` → `checkout shipping`; key `tier` →
+    `shippingMethod`
+  - `add_payment_info`: `order payment` → `checkout payment`; key `type` →
+    `paymentMethod`
+  - `view_promotion`: `promotion view` → `promotion visible`
+  - `select_content`: `content select` → `content click`
+  - `scroll`: `page scroll` → `page read`
+  - `login`: `session login` → `user login`
+  - `sign_up`: `session signup` → `user signup`
+  - `generate_lead`: `lead generate` → `lead submit`; adds `source` (from
+    `lead_source`)
+  - `page_view`: `id` is the path of `dl` (was the full URL; a `dl` that is no
+    absolute URL gives no `id`); adds `domain`, `search`, `hash`
+  - `select_item` (`product click`): `list_name` → `list`; `list_id` is dropped
+    (each nested item keeps `listId`); adds `id`, `name`, `price` from the first
+    item
+  - `view_item`, `add_to_cart`, `remove_from_cart`, `add_to_wishlist`: add `id`,
+    `name`, `price`, `quantity`, `category`, `brand`, `variant` from the first
+    item
+  - `video_start`, `video_progress`, `video_complete`: key `current` →
+    `position`; add `url`, `provider`
+  - every event with a value: `currency` now also reads gtag.js's `cu` (it was
+    never decoded before)
+  - nested `product` items: `list_name` → `list`, `list_id` → `listId`,
+    `list_position` (0-based) → `position` (1-based), `location_id` →
+    `locationId`, `creative_name` → `creativeName`, `creative_slot` →
+    `creativeSlot`, `promotion_id` → `promotionId`, `promotion_name` →
+    `promotionName`, `category2` to `category5` → `categories` (array, with
+    `category` first)
+
+  A hit with neither `ep.currency` nor `cu` still carries no `currency`.
+
+  `@walkeros/server-destination-openai-ads`: the `order complete` rule's
+  `amount` reads `data.total`, else `data.value` (it read `data.total` only).
+
+  Renamed step example exports:
+  - `@walkeros/web-destination-tiktok`: `userRegisterCompleteRegistration` →
+    `userSignupCompleteRegistration`
+  - `@walkeros/web-destination-linkedin`: `demoRequestLead` → `leadSubmitDemo`
+  - `@walkeros/server-destination-klaviyo`: `noIdentityNewsletterSignup` →
+    `noIdentityNewsletterSubscribe`
+  - `@walkeros/web-destination-segment`: `profileUpdateTraitsOnly` →
+    `userIdentifyTraitsOnly`
+  - `@walkeros/web-destination-mixpanel`: `profileUpdateAllPeopleOperations` →
+    `userIdentifyAllPeopleOperations`
+  - `@walkeros/web-destination-posthog`: `profileUpdateSetPersonProperties` →
+    `userIdentifySetPersonProperties`
+  - `@walkeros/web-destination-optimizely`: `missingUserOnProfileUpdate` →
+    `missingUserOnIdentify`
+
+  `@walkeros/server-destination-datamanager`: the `userData` setting's
+  description reads the phone from `user.phone` (was `data.phone`).
+
+  `@walkeros/explorer`: the hero and article teaser demos tag a `promotion`
+  entity (`promotion visible`, `promotion click`).
+
+  Every other package listed: its examples use the standard event names and
+  keys, for example `user signup` (was `user register`), `lead submit` with
+  `type: 'demo'` (was `demo request`), `meeting book` (was `demo booked`),
+  `user identify` (was `user update` or `profile update`), `page view` with the
+  path as `id`, `value` and `currency` on money events, and personal data under
+  `user`.
+
+- Updated dependencies [6c1fe92]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+- Updated dependencies [b379c81]
+  - @walkeros/core@4.10.1
+  - @walkeros/server-destination-api@4.10.1
+  - @walkeros/transformer-validate@4.10.1
+  - @walkeros/collector@4.10.1
+  - @walkeros/server-core@4.10.1
+  - @walkeros/web-core@4.10.1
+
 ## 4.10.0
 
 ### Minor Changes

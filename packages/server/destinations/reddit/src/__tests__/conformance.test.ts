@@ -13,6 +13,7 @@ describe('reddit conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationReddit, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings,

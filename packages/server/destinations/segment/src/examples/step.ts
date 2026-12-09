@@ -3,13 +3,6 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type SegmentStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Segment server destination invokes the injected `env.analytics` SDK methods
  * (`track`, `identify`, `group`, `page`, `screen`) - not a raw HTTP endpoint.
  * Each `out` entry is therefore `[callable, params]` where `callable` is the
@@ -24,7 +17,7 @@ export type SegmentStepExample = Flow.StepExample & {
  * Default event forwarding -- analytics.track() with event name and empty
  * properties. userId resolved from default settings.userId = 'user.id'.
  */
-export const defaultTrack: SegmentStepExample = {
+export const defaultTrack: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'A walker event becomes a Segment analytics.track call with userId and anonymousId resolved from the event.',
@@ -51,7 +44,7 @@ export const defaultTrack: SegmentStepExample = {
 /**
  * Mapped event name -- mapping.name renames the event for Segment.
  */
-export const mappedEventName: SegmentStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Renamed event',
   description:
     "A mapping renames the event so the Segment track call uses Segment's canonical 'Order Completed' name.",
@@ -82,7 +75,7 @@ export const mappedEventName: SegmentStepExample = {
  * Destination-level identify -- fires analytics.identify() on first push
  * when settings.identify mapping resolves. Then fires analytics.track().
  */
-export const destinationIdentify: SegmentStepExample = {
+export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     "With settings.identify mapping the email trait to 'user.email', the first push fires Segment analytics.identify with the traits before the track call. Later pushes repeat it only when the userId or traits differ.",
@@ -130,7 +123,7 @@ export const destinationIdentify: SegmentStepExample = {
 /**
  * Per-event identify with silent -- user login fires identify() only.
  */
-export const userLoginIdentify: SegmentStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login fires only Segment analytics.identify with the userId and traits, skipping the track.',
@@ -138,24 +131,24 @@ export const userLoginIdentify: SegmentStepExample = {
     name: 'user login',
     id: 'ev1700000103',
     timestamp: 1700000103000,
-    user: { id: 'us3r', session: 's3ss10n' },
-    data: {
-      user_id: 'new-user-123',
+    user: {
+      id: 'new-user-123',
+      session: 's3ss10n',
       email: 'user@acme.com',
       name: 'Jane Doe',
-      plan: 'premium',
     },
+    data: { plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          userId: 'data.user_id',
+          userId: 'user.id',
           traits: {
             map: {
-              email: 'data.email',
-              name: 'data.name',
+              email: 'user.email',
+              name: 'user.name',
               plan: 'data.plan',
             },
           },
@@ -180,7 +173,7 @@ export const userLoginIdentify: SegmentStepExample = {
 /**
  * Per-event group with silent -- company update fires group() only.
  */
-export const companyGroup: SegmentStepExample = {
+export const companyGroup: Flow.StepExample<Partial<Settings>> = {
   title: 'Group company',
   description:
     'A company update fires Segment analytics.group with groupId and group traits for account-level tracking.',
@@ -232,7 +225,7 @@ export const companyGroup: SegmentStepExample = {
  * Explicit page() call with properties -- the canonical Segment page view.
  * silent: true suppresses track(); settings.page fires analytics.page().
  */
-export const pageView: SegmentStepExample = {
+export const pageView: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view fires Segment analytics.page with category, name, and properties instead of a generic track.',
@@ -241,6 +234,7 @@ export const pageView: SegmentStepExample = {
     timestamp: 1700000105000,
     user: { id: 'us3r', session: 's3ss10n' },
     data: {
+      id: '/docs/getting-started/',
       category: 'docs',
       title: 'Getting Started',
       section: 'tutorials',
@@ -281,7 +275,7 @@ export const pageView: SegmentStepExample = {
 /**
  * Screen call -- server-only method for mobile app backends.
  */
-export const screenView: SegmentStepExample = {
+export const screenView: Flow.StepExample<Partial<Settings>> = {
   title: 'Screen view',
   description:
     'A screen view fires Segment analytics.screen with name, category, and properties for mobile app tracking.',
@@ -291,7 +285,7 @@ export const screenView: SegmentStepExample = {
     timestamp: 1700000106000,
     user: { id: 'us3r', session: 's3ss10n' },
     data: {
-      screen_name: 'Welcome',
+      name: 'Welcome',
       section: 'onboarding',
       build: '1.2.3',
     },
@@ -301,7 +295,7 @@ export const screenView: SegmentStepExample = {
     settings: {
       screen: {
         map: {
-          name: 'data.screen_name',
+          name: 'data.name',
           category: 'data.section',
           properties: {
             map: {
@@ -331,7 +325,7 @@ export const screenView: SegmentStepExample = {
 /**
  * AnonymousId only -- no userId resolved. Segment accepts anonymousId alone.
  */
-export const anonymousOnly: SegmentStepExample = {
+export const anonymousOnly: Flow.StepExample<Partial<Settings>> = {
   title: 'Anonymous only',
   description:
     'When no userId is resolved Segment accepts a track call keyed solely by anonymousId.',
@@ -361,7 +355,7 @@ export const anonymousOnly: SegmentStepExample = {
  * Consent context forwarding -- settings.consent maps walkerOS consent
  * keys to Segment categoryPreferences on the context object.
  */
-export const consentForwarding: SegmentStepExample = {
+export const consentForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent forwarding',
   description:
     "With settings.consent mapping analytics to 'Analytics' and marketing to 'Advertising', the event's consent is sent as Segment categoryPreferences on the analytics context for downstream filtering.",
@@ -406,7 +400,10 @@ export const consentForwarding: SegmentStepExample = {
  * counting as delivered. One per event name above, so every example's event
  * without identity has its declared outcome.
  */
-function withoutIdentity(name: string, timestamp: number): SegmentStepExample {
+function withoutIdentity(
+  name: string,
+  timestamp: number,
+): Flow.StepExample<Partial<Settings>> {
   const [entity, action] = name.split(' ');
   return {
     public: false,
@@ -428,7 +425,7 @@ export const noIdentityCompany = withoutIdentity(
 export const noIdentityScreen = withoutIdentity('screen view', 1700000115000);
 
 /** A silent rule without identify, group, page or screen calls nothing. */
-export const silentRule: SegmentStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A rule with silent: true and no identify, group, page or screen mapping sends nothing to Segment.',
@@ -444,7 +441,7 @@ export const silentRule: SegmentStepExample = {
  * Wildcard ignore -- the event matches a mapping rule with ignore: true.
  * The destination fires zero SDK calls.
  */
-export const wildcardIgnored: SegmentStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({
     name: 'debug noise',
@@ -459,7 +456,7 @@ export const wildcardIgnored: SegmentStepExample = {
  * The silent group rule of companyGroup on an event without company data: no
  * groupId resolves and the rule suppresses the track, so nothing is sent.
  */
-export const companyGroupWithoutData: SegmentStepExample = {
+export const companyGroupWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent group rule whose groupId finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',

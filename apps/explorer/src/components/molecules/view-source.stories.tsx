@@ -35,14 +35,14 @@ export const TaggedSample: Story = {
     children: (
       <section
         data-elb="promotion"
-        data-elbaction="visible:view"
+        data-elbaction="visible:visible"
         data-elbcontext="test:engagement"
       >
-        <h2 data-elb-promotion="name:#innerText">Spring sale</h2>
+        <h2 data-elb-promotion="id:spring-sale;name:#innerText">Spring sale</h2>
         <p data-elb-promotion="category:analytics">
           Twenty percent off every tagging workshop.
         </p>
-        <button type="button" data-elbaction="click:start">
+        <button type="button" data-elbaction="click:click">
           Get started
         </button>
       </section>

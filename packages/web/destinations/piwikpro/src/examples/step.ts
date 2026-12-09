@@ -23,12 +23,12 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Destination bootstrap loads the Piwik PRO tracker and configures the tracker URL and app id.',
-  in: {
+  settings: {
+    appId: 'XXX-XXX-XXX-XXX-XXX',
+    url: 'https://your_account_name.piwik.pro/',
+  },
+  config: {
     loadScript: true,
-    settings: {
-      appId: 'XXX-XXX-XXX-XXX-XXX',
-      url: 'https://your_account_name.piwik.pro/',
-    },
   },
   out: [
     [

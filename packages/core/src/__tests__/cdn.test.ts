@@ -1,7 +1,12 @@
+/**
+ * @jest-environment node
+ */
 import { fetchPackageSchema, fetchPackage } from '..';
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch;
+
+const jsonResponse = (body: unknown) => new Response(JSON.stringify(body));
 
 describe('fetchPackageSchema', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -24,14 +29,8 @@ describe('fetchPackageSchema', () => {
     };
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockWalkerOSJson),
-      });
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
+      .mockResolvedValueOnce(jsonResponse(mockWalkerOSJson));
 
     const result = await fetchPackageSchema(
       '@walkeros/web-destination-snowplow',
@@ -61,14 +60,10 @@ describe('fetchPackageSchema', () => {
 
   it('should always use convention path dist/walkerOS.json', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ name: 'some-pkg', version: '1.0.0' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ schemas: { settings: {} } }),
-      });
+      .mockResolvedValueOnce(
+        jsonResponse({ name: 'some-pkg', version: '1.0.0' }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ schemas: { settings: {} } }));
 
     await fetchPackageSchema('some-pkg');
 
@@ -87,10 +82,7 @@ describe('fetchPackageSchema', () => {
 
   it('should throw when walkerOS.json not found', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ name: 'pkg', version: '1.0.0' }),
-      })
+      .mockResolvedValueOnce(jsonResponse({ name: 'pkg', version: '1.0.0' }))
       .mockResolvedValueOnce({ ok: false, status: 404 });
 
     await expect(fetchPackageSchema('pkg')).rejects.toThrow('HTTP 404');
@@ -98,14 +90,8 @@ describe('fetchPackageSchema', () => {
 
   it('should support version parameter', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ name: 'pkg', version: '2.0.0' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ schemas: {} }),
-      });
+      .mockResolvedValueOnce(jsonResponse({ name: 'pkg', version: '2.0.0' }))
+      .mockResolvedValueOnce(jsonResponse({ schemas: {} }));
 
     await fetchPackageSchema('pkg', { version: '2.0.0' });
 
@@ -117,14 +103,8 @@ describe('fetchPackageSchema', () => {
 
   it('should return empty objects when schemas/examples are missing', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ name: 'pkg', version: '1.0.0' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({}),
-      });
+      .mockResolvedValueOnce(jsonResponse({ name: 'pkg', version: '1.0.0' }))
+      .mockResolvedValueOnce(jsonResponse({}));
 
     const result = await fetchPackageSchema('pkg');
     expect(result.schemas).toEqual({});
@@ -133,14 +113,8 @@ describe('fetchPackageSchema', () => {
 
   it('should pass AbortSignal to fetch calls', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ name: 'pkg', version: '1.0.0' }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ schemas: {} }),
-      });
+      .mockResolvedValueOnce(jsonResponse({ name: 'pkg', version: '1.0.0' }))
+      .mockResolvedValueOnce(jsonResponse({ schemas: {} }));
 
     await fetchPackageSchema('pkg', { timeout: 5000 });
 
@@ -178,14 +152,8 @@ describe('fetchPackage', () => {
 
   function setupMocks() {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockWalkerOSJson),
-      });
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
+      .mockResolvedValueOnce(jsonResponse(mockWalkerOSJson));
   }
 
   it('should return full package info with summaries', async () => {
@@ -218,10 +186,7 @@ describe('fetchPackage', () => {
 
   it('should throw when walkerOS.json not found', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
       .mockResolvedValueOnce({ ok: false, status: 404 });
     await expect(
       fetchPackage('@walkeros/web-destination-gtag'),
@@ -230,22 +195,17 @@ describe('fetchPackage', () => {
 
   it('should extract docs and source from $meta', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            $meta: {
-              docs: 'https://www.walkeros.io/docs/destinations/web/gtag',
-              source:
-                'https://github.com/elbwalker/walkerOS/tree/main/packages/web/destinations/gtag/src',
-            },
-            schemas: {},
-          }),
-      });
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          $meta: {
+            docs: 'https://www.walkeros.io/docs/destinations/web/gtag',
+            source:
+              'https://github.com/elbwalker/walkerOS/tree/main/packages/web/destinations/gtag/src',
+          },
+          schemas: {},
+        }),
+      );
     const result = await fetchPackage('@walkeros/web-destination-gtag');
     expect(result.docs).toBe(
       'https://www.walkeros.io/docs/destinations/web/gtag',
@@ -257,14 +217,8 @@ describe('fetchPackage', () => {
 
   it('should handle missing hints and examples', async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ $meta: {}, schemas: {} }),
-      });
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
+      .mockResolvedValueOnce(jsonResponse({ $meta: {}, schemas: {} }));
     const result = await fetchPackage('@walkeros/web-destination-gtag');
     expect(result.hints).toBeUndefined();
     expect(result.examples).toEqual({});
@@ -278,14 +232,10 @@ describe('fetchPackage', () => {
       destinationPubSub: { env: { push: {} } },
     };
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ $meta: {}, schemas: {}, exportExamples }),
-      });
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
+      .mockResolvedValueOnce(
+        jsonResponse({ $meta: {}, schemas: {}, exportExamples }),
+      );
     const result = await fetchPackage('@walkeros/server-destination-gcp');
     expect(result.exportExamples).toEqual(exportExamples);
   });
@@ -306,15 +256,10 @@ describe('fetchPackage', () => {
       destinationPubSub: 'Pub/Sub event publishing',
     };
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockPkgJson),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ $meta: { exports }, schemas: {}, exportSchemas }),
-      });
+      .mockResolvedValueOnce(jsonResponse(mockPkgJson))
+      .mockResolvedValueOnce(
+        jsonResponse({ $meta: { exports }, schemas: {}, exportSchemas }),
+      );
     const result = await fetchPackage('@walkeros/server-destination-gcp');
     expect(result.exportSchemas).toEqual(exportSchemas);
     expect(result.exports).toEqual(exports);
@@ -390,10 +335,7 @@ describe('fetchPackage — baseUrl branch (single round-trip)', () => {
   function setupDetailMock(
     response: Record<string, unknown> = mockDetailResponse,
   ) {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
+    mockFetch.mockResolvedValueOnce(jsonResponse(response));
   }
 
   it('makes a single GET to /api/packages/[name]?expand=all', async () => {
@@ -547,5 +489,101 @@ describe('fetchPackage — baseUrl branch (single round-trip)', () => {
     await expect(
       fetchPackage('@walkeros/x', { baseUrl: 'http://app.test' }),
     ).rejects.toThrow('HTTP 404');
+  });
+});
+
+describe('fetchPackage, name and version checks', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const gtag = '@walkeros/web-destination-gtag';
+  const longName = 'a'.repeat(215);
+  const longVersion = '1'.repeat(101);
+
+  it.each([
+    ['__proto__', undefined, 'Invalid package name "__proto__"'],
+    ['../x', undefined, 'Invalid package name "../x"'],
+    ['@a/b/c', undefined, 'Invalid package name "@a/b/c"'],
+    ['a?b', undefined, 'Invalid package name "a?b"'],
+    ['', undefined, 'Invalid package name ""'],
+    [longName, undefined, `Invalid package name "${longName}"`],
+    [gtag, '1/../x', `Invalid version "1/../x" for ${gtag}`],
+    [gtag, '1\\x', `Invalid version "1\\x" for ${gtag}`],
+    [gtag, '1?x', `Invalid version "1?x" for ${gtag}`],
+    [gtag, '1#x', `Invalid version "1#x" for ${gtag}`],
+    [gtag, '1%2fx', `Invalid version "1%2fx" for ${gtag}`],
+    [gtag, longVersion, `Invalid version "${longVersion}" for ${gtag}`],
+  ])(
+    'refuses name %j with version %j before any request',
+    async (name, version, message) => {
+      for (const baseUrl of [undefined, 'http://app.test']) {
+        await expect(fetchPackage(name, { version, baseUrl })).rejects.toThrow(
+          message,
+        );
+      }
+      expect(mockFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['^4.10.0', '>=4 <5', 'latest', '4.10.0-next-1795597667146'])(
+    'requests version %j of an npm package name',
+    async (version) => {
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse({ version: '4.10.0' }))
+        .mockResolvedValueOnce(jsonResponse({}));
+
+      await fetchPackage(gtag, { version });
+
+      expect(mockFetch).toHaveBeenNthCalledWith(
+        1,
+        `https://cdn.jsdelivr.net/npm/${gtag}@${version}/package.json`,
+        expect.any(Object),
+      );
+    },
+  );
+});
+
+describe('fetchPackage, package file size', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const limit = 1024 * 1024;
+  const message =
+    'Failed to fetch https://cdn.jsdelivr.net/npm/pkg@latest/package.json: the body passes 1048576 bytes';
+
+  it('rejects a streamed body one byte past 1 MiB and cancels the stream', async () => {
+    const encoder = new TextEncoder();
+    const cancel = jest.fn();
+    // Left open: only the count can end the read.
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(' '.repeat(limit - 1)));
+        controller.enqueue(encoder.encode('{}'));
+      },
+      cancel,
+    });
+    mockFetch.mockResolvedValueOnce(new Response(body));
+
+    await expect(fetchPackage('pkg')).rejects.toThrow(message);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('rejects a declared Content-Length past 1 MiB before reading the body', async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response('{}', { headers: { 'content-length': String(limit + 1) } }),
+    );
+
+    await expect(fetchPackage('pkg')).rejects.toThrow(message);
+  });
+
+  it('parses a body of exactly 1 MiB', async () => {
+    const json = JSON.stringify({ version: '1.2.3' });
+    mockFetch
+      .mockResolvedValueOnce(
+        new Response(' '.repeat(limit - json.length) + json),
+      )
+      .mockResolvedValueOnce(jsonResponse({}));
+
+    const result = await fetchPackage('pkg');
+
+    expect(result.version).toBe('1.2.3');
   });
 });

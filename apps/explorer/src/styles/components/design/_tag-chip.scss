@@ -1,0 +1,85 @@
+// TagChip (@walkeros/explorer/design/components): a tag kind as a pill, as text
+// or as a toggle. On the page theme; the square carries the kind's colour.
+@layer components {
+  // The colour of a tag kind, for the chip and the tree.
+  .elb-tag-kind--entity {
+    --elb-tag-kind: var(--event-entity);
+  }
+
+  .elb-tag-kind--action {
+    --elb-tag-kind: var(--event-action);
+  }
+
+  .elb-tag-kind--data {
+    --elb-tag-kind: var(--event-property);
+  }
+
+  .elb-tag-kind--context {
+    --elb-tag-kind: var(--event-context);
+  }
+
+  .elb-tag-kind--globals {
+    --elb-tag-kind: var(--event-globals);
+  }
+
+  .elb-tag-chip {
+    --elb-tag-chip-on-weight: 600;
+
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 26px;
+    padding: 0 10px;
+    gap: 6px;
+    color: var(--fg);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    font-family: inherit;
+    font-size: var(--type-product-caption-size);
+    line-height: var(--type-product-caption-line-height);
+  }
+
+  // A hidden bold copy of the text sets the width, so a toggle keeps its size
+  // when it turns bold.
+  .elb-tag-chip__label {
+    display: inline-flex;
+    flex-direction: column;
+
+    &::after {
+      content: attr(data-label);
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      font-weight: var(--elb-tag-chip-on-weight);
+      pointer-events: none;
+      user-select: none;
+    }
+  }
+
+  .elb-tag-chip__square {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    background: var(--elb-tag-kind);
+    border-radius: var(--radius-xs);
+  }
+
+  button.elb-tag-chip {
+    cursor: pointer;
+    transition:
+      border-color var(--motion) var(--ease),
+      background var(--motion) var(--ease);
+
+    &:hover {
+      border-color: var(--primary);
+    }
+
+    // On: bold too, not by colour alone.
+    &[aria-pressed='true'] {
+      background: color-mix(in srgb, var(--primary) 8%, transparent);
+      border-color: var(--primary);
+      font-weight: var(--elb-tag-chip-on-weight);
+    }
+  }
+}

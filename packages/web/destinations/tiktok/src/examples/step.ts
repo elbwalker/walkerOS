@@ -1,18 +1,6 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
-import type { Settings } from '../types';
-
-/**
- * Examples may optionally carry destination-level settings. The test
- * runner reads `settings` from the example and merges it into the base
- * destination settings on top of the fixed apiKey.
- */
-export type TikTokStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-  configInclude?: string[];
-  /** Consent granted before `in` so a gated destination is loaded first. */
-  before?: WalkerOS.Consent;
-};
+import type { Config, Settings } from '../types';
 
 /**
  * Default event forwarding - every walkerOS event becomes a ttq.track()
@@ -25,7 +13,7 @@ export type TikTokStepExample = Flow.StepExample & {
  * it as a custom event - functional for audience building, no
  * optimization. The next example shows the recommended override.
  */
-export const defaultEventForwarding: TikTokStepExample = {
+export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'Without a mapping the walker event name is forwarded to ttq.track with an event_id for TikTok dedup.',
@@ -39,7 +27,7 @@ export const defaultEventForwarding: TikTokStepExample = {
  * Wildcard ignore - walkerOS's standard way to drop events. The rule
  * matches but does nothing. The destination fires zero SDK calls.
  */
-export const wildcardIgnored: TikTokStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: getEvent('product view'),
   mapping: { ignore: true },
@@ -53,7 +41,7 @@ export const wildcardIgnored: TikTokStepExample = {
  * currency). include is explicitly set to [] so prefixed walkerOS
  * properties don't leak onto the call and confuse TikTok's matcher.
  */
-export const productViewContent: TikTokStepExample = {
+export const productViewContent: Flow.StepExample<Partial<Settings>> = {
   title: 'View content',
   description:
     'A product view is renamed to the TikTok ViewContent standard event with content_type, id, value, and currency.',
@@ -96,12 +84,15 @@ export const productViewContent: TikTokStepExample = {
  * "dump everything" mode - useful for custom events where TikTok won't
  * do optimization anyway, and no mapping.data is needed.
  */
-export const destinationLevelInclude: TikTokStepExample = {
+export const destinationLevelInclude: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Include data',
   description:
     'With config.include set to data, the event data section is flattened into prefixed TikTok event parameters.',
   in: getEvent('product view', { id: '22222222bbbbbbbb' }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   out: [
     [
       'window.ttq.track',
@@ -123,12 +114,15 @@ export const destinationLevelInclude: TikTokStepExample = {
  * A rule's include REPLACES the destination-level config.include for the
  * matched rule; the two are not merged.
  */
-export const ruleIncludeReplaces: TikTokStepExample = {
+export const ruleIncludeReplaces: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Rule include overrides',
   description:
     'With config.include set to data, a rule include of globals replaces it, so this event forwards only globals.',
   in: getEvent('order complete', { id: '33333333cccccccc' }),
-  configInclude: ['data'],
+  config: { include: ['data'] },
   mapping: {
     include: ['globals'],
   },
@@ -152,24 +146,21 @@ export const ruleIncludeReplaces: TikTokStepExample = {
  * runtime state tracks the last-resolved identity.
  *
  * walkerOS's default user fixture has user.id='us3r' and no email/phone,
- * so the example injects data and maps from there.
+ * so the example adds them to the user and maps from there.
  */
-export const destinationLevelIdentify: TikTokStepExample = {
+export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Advanced matching',
   description:
     'With settings.identify mapping email, phone and external id, the first push calls ttq.identify for TikTok advanced matching before the track call.',
   in: getEvent('page view', {
     id: '44444444dddddddd',
-    data: {
-      email: 'user@acme.com',
-      phone: '+14135552671',
-    },
+    user: { id: 'us3r', email: 'user@acme.com', phone: '+14135552671' },
   }),
   settings: {
     identify: {
       map: {
-        email: 'data.email',
-        phone_number: 'data.phone',
+        email: 'user.email',
+        phone_number: 'user.phone',
         external_id: 'user.id',
       },
     },
@@ -188,22 +179,23 @@ export const destinationLevelIdentify: TikTokStepExample = {
 };
 
 /**
- * User registration → CompleteRegistration standard event with per-event
+ * User signup → CompleteRegistration standard event with per-event
  * identify. The user just provided their email + phone, so this is the
  * moment to fire Advanced Matching for this session. The per-event
  * identify overrides any destination-level identify for this one push.
  */
-export const userRegisterCompleteRegistration: TikTokStepExample = {
+export const userSignupCompleteRegistration: Flow.StepExample<
+  Partial<Settings>
+> = {
   title: 'Complete registration',
   description:
-    'A user register fires ttq.identify for advanced matching and then tracks CompleteRegistration.',
-  in: createEvent({
-    name: 'user register',
+    'A user signup fires ttq.identify for advanced matching and then tracks CompleteRegistration.',
+  in: getEvent('user signup', {
     id: '55555555eeeeeeee',
-    data: {
+    user: {
+      id: 'new-user-123',
       email: 'new@acme.com',
       phone: '+14135551234',
-      user_id: 'new-user-123',
     },
   }),
   mapping: {
@@ -217,9 +209,9 @@ export const userRegisterCompleteRegistration: TikTokStepExample = {
     settings: {
       identify: {
         map: {
-          email: 'data.email',
-          phone_number: 'data.phone',
-          external_id: 'data.user_id',
+          email: 'user.email',
+          phone_number: 'user.phone',
+          external_id: 'user.id',
         },
       },
     },
@@ -257,7 +249,7 @@ export const userRegisterCompleteRegistration: TikTokStepExample = {
  * The default "order complete" fixture has 3 nested entries: two
  * products (ers, cc) and one gift (Surprise - no id, no price).
  */
-export const orderCompletePurchase: TikTokStepExample = {
+export const orderCompletePurchase: Flow.StepExample<Partial<Settings>> = {
   title: 'Purchase',
   description:
     'A completed order is mapped to TikTok Purchase with value, currency, and nested product contents.',
@@ -327,7 +319,7 @@ export const orderCompletePurchase: TikTokStepExample = {
  * a walkerOS search event flips through mapping.name with a single
  * mapping.data field (the query string).
  */
-export const searchSubmitSearch: TikTokStepExample = {
+export const searchSubmitSearch: Flow.StepExample<Partial<Settings>> = {
   title: 'Search',
   description:
     'A search submit fires TikTok Search with the query field mapped from event data.',
@@ -368,13 +360,16 @@ export const searchSubmitSearch: TikTokStepExample = {
  * runner dispatches via elb('walker consent', in) instead of pushing
  * an event.
  */
-export const consentGrantEnableCookie: TikTokStepExample = {
+export const consentGrantEnableCookie: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent granted',
   description:
     'With config.consent set to marketing, a walker consent grant for marketing calls ttq.enableCookie so TikTok can set and read its attribution cookie.',
   command: 'consent',
   in: { marketing: true } as WalkerOS.Consent,
-  settings: {} as Partial<Settings>, // the consent key comes from config.consent
+  config: { consent: { marketing: true } },
   out: [['window.ttq.enableCookie']],
 };
 
@@ -382,19 +377,21 @@ export const consentGrantEnableCookie: TikTokStepExample = {
  * Consent revoked → ttq.disableCookie(). TikTok stops setting and
  * reading its first-party cookie (_ttp) for attribution.
  */
-export const consentRevokeDisableCookie: TikTokStepExample = {
+export const consentRevokeDisableCookie: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
   title: 'Consent revoked',
   description:
     'With config.consent set to marketing, a walker consent revoke for marketing calls ttq.disableCookie so TikTok stops using its first-party cookie.',
   command: 'consent',
-  before: { marketing: true },
   in: { marketing: false } as WalkerOS.Consent,
-  settings: {} as Partial<Settings>,
+  config: { consent: { marketing: true } },
   out: [['window.ttq.disableCookie']],
 };
 
 /** A silent rule sends no track call. */
-export const silentRule: TikTokStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true sends no ttq.track call.',
   in: getEvent('page view', { timestamp: 1700000600000 }),
@@ -407,19 +404,19 @@ export const silentRule: TikTokStepExample = {
  * or id: nothing resolves and the rule suppresses the track, so nothing is
  * sent. A declared skip: an unmet mapping, not a failure.
  */
-export const silentIdentifyWithoutData: TikTokStepExample = {
+export const silentIdentifyWithoutData: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
     'A silent rule whose identify mapping finds no email, phone or id sends nothing: an unmet mapping, not a failure, so the push returns normally.',
-  in: { name: 'user update', entity: 'user', action: 'update' },
+  in: { name: 'user identify', entity: 'user', action: 'identify' },
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          email: 'data.email',
-          phone_number: 'data.phone',
-          external_id: 'data.id',
+          email: 'user.email',
+          phone_number: 'user.phone',
+          external_id: 'user.id',
         },
       },
     },

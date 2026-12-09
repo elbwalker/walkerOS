@@ -18,7 +18,7 @@ function expectedRow(event: WalkerOS.Event) {
  */
 const pageViewEvent = getEvent('page view', {
   timestamp: 1700001100000,
-  data: { title: 'Documentation', url: 'https://example.com/docs' },
+  data: { id: '/docs', title: 'Documentation' },
   source: { type: 'express', platform: 'server' },
 });
 

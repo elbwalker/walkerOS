@@ -9,15 +9,18 @@ global.beforeEach(() => {
   jest.clearAllMocks();
   jest.resetModules();
 
-  // reset DOM with event listeners etc.
-  document.getElementsByTagName('html')[0].innerHTML = '';
-  document.body = document.body.cloneNode();
+  // A file under `@jest-environment node` has no DOM to reset.
+  if (typeof document !== 'undefined') {
+    // reset DOM with event listeners etc.
+    document.getElementsByTagName('html')[0].innerHTML = '';
+    document.body = document.body.cloneNode();
 
-  // elbLayer and dataLayer
-  const w = window;
-  w.elbLayer = undefined;
-  w.dataLayer = [];
-  w.dataLayer.push = mockDataLayer;
+    // elbLayer and dataLayer
+    const w = window;
+    w.elbLayer = undefined;
+    w.dataLayer = [];
+    w.dataLayer.push = mockDataLayer;
+  }
 
   // Performance
   global.performance.getEntriesByType = jest

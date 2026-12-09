@@ -25,8 +25,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'Init builds one SNSClient in the region of the topic ARN with the credentials from config.credentials and a 2500 ms per-attempt timeout. No topic is created and nothing is sent until the first event.',
-  in: {
-    settings: { topicArn: TOPIC_ARN },
+  settings: { topicArn: TOPIC_ARN },
+  config: {
     credentials: {
       accessKeyId: '$secret.AWS_ACCESS_KEY_ID',
       secretAccessKey: '$secret.AWS_SECRET_ACCESS_KEY',
@@ -50,7 +50,7 @@ export const init: Flow.StepExample = {
 const pageEvent = getEvent('page view', {
   id: 'ev-1700001000',
   timestamp: 1700001000000,
-  data: { title: 'Home', url: 'https://example.com/' },
+  data: { id: '/', title: 'Home' },
   source: { type: 'express', platform: 'server' },
 });
 
@@ -65,7 +65,7 @@ const orderEvt = getEvent('order complete', {
 const productViewEvt = getEvent('product view', {
   id: 'ev-1700001002',
   timestamp: 1700001002000,
-  data: { id: 'SKU-1', tenant_id: 'acme' },
+  data: { id: 'SKU-1', price: 25, currency: 'EUR', tenant_id: 'acme' },
   source: { type: 'express', platform: 'server' },
 });
 

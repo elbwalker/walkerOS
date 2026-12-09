@@ -65,7 +65,7 @@ export const SettingsSchema = z
     userData: z
       .record(z.string(), z.unknown())
       .describe(
-        "Guided helper: User data mapping for all events (like { email: 'user.email', phone: 'data.phone' })",
+        "Guided helper: User data mapping for all events (like { email: 'user.email', phone: 'user.phone' })",
       )
       .optional(),
     userId: z

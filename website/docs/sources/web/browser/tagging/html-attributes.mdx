@@ -118,12 +118,12 @@ on a child element, together with a matching trigger:
   above it in the DOM hierarchy. It works for the `click` and `submit` triggers
   only. For every other trigger, use `data-elbaction`.
 
-Both attributes use the same syntax, e.g. `data-elbaction="visible:view"` or
+Both attributes use the same syntax, e.g. `data-elbaction="visible:visible"` or
 `data-elbactions="click:select"`.
 
 To define the entity's properties, set the composite attribute
 `data-elb-ENTITY` with keys and values, e.g.
-`data-elb-promotion="name:tagging is fun;slot:overlay"`.
+`data-elb-promotion="id:tagging;name:tagging is fun;slot:overlay"`.
 
 ## Triggers
 
@@ -788,8 +788,8 @@ needed:
   code={`// The SPA renders tagged markup into the observed container.
 // No walker init call is required afterwards.
 container.innerHTML = \`
-  <div data-elb="product" data-elbaction="visible:view">
-    <h2 data-elb-product="name:Everyday Ruck Snack">Everyday Ruck Snack</h2>
+  <div data-elb="product" data-elbaction="visible:visible">
+    <h2 data-elb-product="id:ruck-snack;name:Everyday Ruck Snack">Everyday Ruck Snack</h2>
   </div>
 \`;`}
   language="javascript"

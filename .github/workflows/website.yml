@@ -48,7 +48,7 @@ jobs:
   deploy:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write
@@ -101,6 +101,37 @@ jobs:
             ${{ github.event.inputs.prune_mode == 'dry-run' && '1' || '' }}
           PRUNE_FORCE:
             ${{ github.event.inputs.prune_mode == 'force' && '1' || '' }}
+
+      # The demos also serve tagging.walkeros.io, the app's Preview sandbox
+      # (DEMO_SITE_URL): the build above made their pages, and the root page
+      # forwards to the shop keeping the query, so a Preview link's
+      # ?elbPreview=<grant> reaches the shop's walker.js.
+      - name: Deploy demos to tagging.walkeros.io
+        if:
+          github.ref == 'refs/heads/main' && (github.event_name == 'push' ||
+          github.event_name == 'workflow_dispatch')
+        working-directory: website
+        run: |
+          rm -rf build-tagging
+          cp -r ../apps/demos/storybook/dist build-tagging
+          cp ../apps/demos/storybook/index.html build-tagging/index.html
+          node scripts/deploy-bunny.mjs
+        env:
+          DEPLOY_DIR: build-tagging
+          # The demos site is about 16 files, below the website's prune floor.
+          PRUNE_MIN_LOCAL_FILES: 10
+          # shortcut: old hashed assets stay, because the zone caches HTML for 30
+          # days and a returning browser asks for the old ones; drop this once
+          # the pull zone revalidates HTML (edge rule).
+          PRUNE_EXCLUDE: assets
+          PRUNE_DRY_RUN:
+            ${{ github.event.inputs.prune_mode == 'dry-run' && '1' || '' }}
+          PRUNE_FORCE:
+            ${{ github.event.inputs.prune_mode == 'force' && '1' || '' }}
+          BUNNY_STORAGE_ZONE: ${{ secrets.BUNNY_TAGGING_STORAGE_ZONE }}
+          BUNNY_STORAGE_PASSWORD: ${{ secrets.BUNNY_TAGGING_STORAGE_PASSWORD }}
+          BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
+          BUNNY_PULLZONE_URL: ${{ secrets.BUNNY_TAGGING_PULLZONE_URL }}
 
       - name: Deploy PR preview
         if: github.event_name == 'pull_request'

@@ -4,7 +4,6 @@ import {
   hasExplicitDecision,
   setupV2Adapter,
 } from '../lib/v2';
-import { parseConsent } from '../lib/parseConsent';
 import type { Settings, UsercentricsV2Service } from '../types';
 import {
   ConsentCall,
@@ -24,7 +23,6 @@ function buildSettings(overrides: Partial<Settings> = {}): Settings {
     explicitOnly: true,
     categoryMap: {},
     apiVersion: 'auto',
-    v3EventName: 'UC_UI_CMP_EVENT',
     ...overrides,
   };
 }
@@ -76,7 +74,7 @@ describe('hasExplicitDecision', () => {
 });
 
 describe('buildDetailFromServices', () => {
-  test('explicit history → type explicit, strict-AND ucCategory, per-service name keys', () => {
+  test('explicit history → type explicit, strict-AND ucCategory, no per-service keys', () => {
     const services: UsercentricsV2Service[] = [
       makeV2Service('essential', true, 'explicit', 'Essential Cookie'),
       makeV2Service('marketing', true, 'explicit', 'Google Ads'),
@@ -85,13 +83,13 @@ describe('buildDetailFromServices', () => {
 
     const detail = buildDetailFromServices(services);
 
-    expect(detail.event).toBe('consent_status');
-    expect(detail.type).toBe('explicit');
-    // marketing has one denied service → category denied (strict AND).
-    expect(detail.ucCategory).toEqual({ essential: true, marketing: false });
-    expect(detail['Essential Cookie']).toBe(true);
-    expect(detail['Google Ads']).toBe(true);
-    expect(detail['Meta Pixel']).toBe(false);
+    // marketing has one denied service → category denied (strict AND); the
+    // named services publish no keys of their own.
+    expect(detail).toEqual({
+      event: 'consent_status',
+      type: 'explicit',
+      ucCategory: { essential: true, marketing: false },
+    });
   });
 
   test('only-implicit history → type implicit', () => {
@@ -125,6 +123,7 @@ describe('setupV2Adapter (official events)', () => {
       elb: mockElb,
       settings,
       logger: createMockLogger(),
+      forced: false,
     });
   }
 
@@ -288,33 +287,6 @@ describe('setupV2Adapter (official events)', () => {
     expect(mockElb).toHaveBeenCalledTimes(1);
 
     cleanup();
-  });
-
-  test('service-level: per-service name keys carry through buildDetailFromServices into parseConsent', () => {
-    // buildDetailFromServices surfaces each named service's status as a
-    // top-level key. parseConsent reads those service-level keys whenever the
-    // detail is service-level (ucCategory has a non-boolean entry), normalizing
-    // the names to consent keys.
-    const detail = buildDetailFromServices([
-      makeV2Service('marketing', true, 'explicit', 'Google Analytics'),
-      makeV2Service('marketing', false, 'explicit', 'Meta Pixel'),
-    ]);
-
-    expect(detail['Google Analytics']).toBe(true);
-    expect(detail['Meta Pixel']).toBe(false);
-
-    // Force parseConsent's service-level branch with a non-boolean ucCategory
-    // entry so the top-level service keys are consumed.
-    const serviceLevelDetail = {
-      ...detail,
-      ucCategory: { marketing: 'partial' },
-    };
-    const state = parseConsent(serviceLevelDetail, buildSettings());
-
-    expect(state).toMatchObject({
-      google_analytics: true,
-      meta_pixel: false,
-    });
   });
 
   test('cleanup removes both UC_UI_INITIALIZED and UC_UI_CMP_EVENT listeners', () => {

@@ -38,13 +38,6 @@ const mockWriteResult = jest.mocked(writeResult);
 
 const SERVED = { casamoda: 'casamoda/walker.js', venti: 'walker2.js' };
 
-/** process.exit never returns: the stub throws, so its type is `never`. */
-class ExitCalled extends Error {
-  constructor(readonly code: string | number | null | undefined) {
-    super(`process.exit(${String(code)})`);
-  }
-}
-
 function flowJson(
   served: Record<string, string> = SERVED,
   root: Pick<Flow.Json, 'include'> = {},
@@ -74,7 +67,6 @@ describe('a server flow that lists web flows', () => {
   let workDir: string;
   let dist: string;
   let lines: string[];
-  let exit: jest.SpiedFunction<typeof process.exit>;
 
   async function writeFlow(json: Flow.Json): Promise<string> {
     const file = path.join(workDir, 'flow.json');
@@ -125,9 +117,6 @@ describe('a server flow that lists web flows', () => {
     jest.spyOn(console, 'error').mockImplementation(capture);
     jest.spyOn(console, 'warn').mockImplementation(capture);
     jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    exit = jest.spyOn(process, 'exit').mockImplementation((code) => {
-      throw new ExitCalled(code);
-    });
 
     // A node call writes what the real server build leaves beside its output
     // and copies the includes as finishArtifact does; a browser call writes
@@ -164,6 +153,7 @@ describe('a server flow that lists web flows', () => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
+    process.exitCode = undefined;
     await fs.remove(workDir);
   });
 
@@ -393,12 +383,10 @@ describe('a server flow that lists web flows', () => {
       });
       const file = await writeFlow(flowJson());
 
-      await expect(
-        bundleCommand({ config: file, flow: 'server', output }),
-      ).rejects.toThrow(ExitCalled);
+      await bundleCommand({ config: file, flow: 'server', output });
       await fs.remove(mockBundleCore.mock.calls[0][1].output);
 
-      expect(exit).toHaveBeenNthCalledWith(1, 0);
+      expect(process.exitCode).toBeUndefined();
       expect(mockBundleCore).toHaveBeenCalledTimes(1);
       expect(lines).toContainEqual(
         expect.stringContaining(
@@ -426,23 +414,20 @@ describe('a server flow that lists web flows', () => {
     async (_name, output, builds, entry) => {
       const file = await writeFlow(flowJson());
 
-      await expect(
-        bundleCommand({
-          config: file,
-          flow: 'server',
-          output: output && path.join(workDir, output),
-          json: true,
-        }),
-      ).rejects.toThrow(ExitCalled);
+      await bundleCommand({
+        config: file,
+        flow: 'server',
+        output: output && path.join(workDir, output),
+        json: true,
+      });
       const written = mockWriteResult.mock.calls.map(([content]) =>
         String(content),
       );
       await fs.remove(mockBundleCore.mock.calls[0][1].output);
 
-      expect(exit).toHaveBeenNthCalledWith(1, 0);
+      expect(process.exitCode).toBeUndefined();
       expect(mockBundleCore).toHaveBeenCalledTimes(builds);
-      // The first write is the result; the stubbed exit(0) throws, so the
-      // catch writes an error result after it.
+      expect(written).toHaveLength(1);
       const result: unknown = JSON.parse(written[0]);
       expect(result).toHaveProperty(['data', 'flows'], [entry]);
     },
@@ -714,19 +699,17 @@ describe('a server flow that lists web flows', () => {
     beforeEach(async () => {
       out = path.join(workDir, 'out');
       const file = await writeFlow(flowJson());
-      await expect(
-        bundleCommand({
-          config: file,
-          all: true,
-          output: out,
-          release: 'r1',
-          silent: true,
-        }),
-      ).rejects.toThrow(ExitCalled);
+      await bundleCommand({
+        config: file,
+        all: true,
+        output: out,
+        release: 'r1',
+        silent: true,
+      });
     });
 
     it('places the served files in the server flow folder and keeps each web flow folder', async () => {
-      expect(exit).toHaveBeenNthCalledWith(1, 0);
+      expect(process.exitCode).toBeUndefined();
       expect(await read(out, 'server', 'casamoda', 'walker.js')).toBe(
         '// casamoda',
       );

@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 import { z } from '../schemas';
 import { toSerializable } from '../toSerializable';
 
@@ -221,6 +222,18 @@ describe('toSerializable', () => {
       name: 'test',
       handler: { $code: expect.stringContaining('a * 2') },
       data: [1, 'two', { nested: true }],
+    });
+  });
+
+  it('writes a Date as its ISO string, as JSON publishes it', () => {
+    expect(toSerializable({ at: new Date(0) })).toEqual({
+      at: '1970-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('writes a value with its own toJSON as that returns, as JSON publishes it', () => {
+    expect(toSerializable({ data: Buffer.from('ab') })).toEqual({
+      data: { type: 'Buffer', data: [97, 98] },
     });
   });
 

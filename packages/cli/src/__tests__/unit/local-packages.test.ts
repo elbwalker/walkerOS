@@ -44,6 +44,33 @@ describe('local monorepo packages', () => {
     );
   });
 
+  it('leaves no @walkeros dependency on the registry, also below a package that already has a path', () => {
+    // A dependency left on the registry resolves by the version its dependent
+    // pins, which a release snapshot (4.x.y-next-<timestamp>) never published.
+    const piwikpro = path.join(packagesDir, 'server/destinations/piwikpro');
+    const flow: Flow = {
+      config: {
+        platform: 'server',
+        bundle: {
+          packages: {
+            '@walkeros/server-destination-piwikpro': { path: piwikpro },
+          },
+        },
+      },
+    };
+    injectLocalPaths(flow);
+    const packages = flow.config?.bundle?.packages ?? {};
+    expect(packages['@walkeros/server-destination-piwikpro']).toEqual({
+      path: piwikpro,
+    });
+    expect(packages['@walkeros/server-core']?.path).toBe(
+      path.join(packagesDir, 'server/core'),
+    );
+    expect(packages['@walkeros/core']?.path).toBe(
+      path.join(packagesDir, 'core'),
+    );
+  });
+
   it('is the only way cli tests reach a directory outside packages/cli', () => {
     const cliDir = path.join(packagesDir, 'cli');
     const helper = path.join(cliDir, 'src/__tests__/helpers/local-packages.ts');

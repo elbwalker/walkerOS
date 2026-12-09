@@ -8,7 +8,7 @@ import type {
   SqliteClient,
   SqliteClientFactory,
 } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 type ExpectedOut = CallRecord | CallRecord[];
@@ -35,8 +35,9 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
         calls.push(['client.runInsert', args as unknown[]]);
       };
     },
-    async query() {
-      return [];
+    // Every table an example names exists, as after `walkeros setup`.
+    async query(_sql, params) {
+      return [{ name: params?.[0] }];
     },
     async close() {
       // no-op
@@ -57,21 +58,18 @@ describe('sqlite server destination -- step examples', () => {
       in?: unknown;
       mapping?: unknown;
       out?: unknown;
-      settings?: Partial<Settings>;
     };
 
     const { env, collected } = spyEnv();
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
-    const exampleSqlite = example.settings?.sqlite;
     const baseSettings: Settings = {
       sqlite: {
         url: ':memory:',
         // Legacy-compat: drive the auto-create path so init() does not require
         // pre-existing table state in step-example simulations.
         schema: 'auto',
-        ...(exampleSqlite ?? {}),
       },
     };
 
@@ -81,12 +79,13 @@ describe('sqlite server destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
 
     await elb(event);

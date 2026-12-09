@@ -240,47 +240,57 @@ Decoded events carry `source.url`, so the [fingerprint transformer](/docs/transf
 
 ## Default mappings
 
-`transformer-ga4` ships with default mappings for 32 standard GA4 event names, plus a fallback for all others. Out of the box, you get pageviews, ecommerce, list/promotion, engagement, and auth events mapped to walkerOS's [entity-action naming](/docs/getting-started/event-model).
+`transformer-ga4` ships with default mappings for 32 standard GA4 event names, plus a fallback for all others. Out of the box, you get pageviews, ecommerce, list/promotion, engagement, and auth events, named and keyed as the walkerOS standard events in [entity-action naming](/docs/getting-started/event-model).
 
 ### Page / scroll / click
 
 | GA4 (`en`)        | walkerOS (`name`) | Fields                              |
 | ----------------- | ----------------- | ----------------------------------- |
-| `page_view`       | `page view`       | `id`, `title`, `referrer`           |
-| `scroll`          | `page scroll`     | `percent`                           |
+| `page_view`       | `page view`       | `id` (the path of `dl`), `domain`, `search`, `hash`, `title`, `referrer` |
+| `scroll`          | `page read`       | `percent` (gtag.js sends `scroll` at 90 percent) |
 | `click`           | `link click`      | `url`, `domain`, `outbound`         |
 | `file_download`   | `file download`   | `name`, `extension`, `url`          |
 
+`search` and `hash` are set only when `dl` has them. A `dl` that is no absolute URL gives no `id` or `domain`; `source.url` still carries it as sent.
+
 ### Ecommerce
 
-| GA4 (`en`)            | walkerOS (`name`)  | Fields                            |
-| --------------------- | ------------------ | --------------------------------- |
-| `view_item`           | `product view`     | `currency`, `value`               |
-| `add_to_cart`         | `product add`      | `currency`, `value`               |
-| `remove_from_cart`    | `product remove`   | `currency`, `value`               |
-| `view_cart`           | `cart view`        | `currency`, `value`               |
-| `begin_checkout`      | `order start`      | `currency`, `value`, `coupon`     |
-| `add_shipping_info`   | `order shipping`   | `currency`, `value`, `tier`       |
-| `add_payment_info`    | `order payment`    | `currency`, `value`, `type`       |
-| `purchase`            | `order complete`   | `id`, `currency`, `value`, `tax`, `shipping`, `coupon` |
-| `refund`              | `order refund`     | `id`, `currency`, `value`         |
-| `add_to_wishlist`     | `wishlist add`     | `currency`, `value`               |
+| GA4 (`en`)            | walkerOS (`name`)   | Fields                            |
+| --------------------- | ------------------- | --------------------------------- |
+| `view_item`           | `product view`      | product keys, `currency`, `value` |
+| `add_to_cart`         | `product add`       | product keys, `currency`, `value` |
+| `remove_from_cart`    | `product remove`    | product keys, `currency`, `value` |
+| `view_cart`           | `cart view`         | `currency`, `value`               |
+| `begin_checkout`      | `checkout start`    | `currency`, `value`, `coupon`     |
+| `add_shipping_info`   | `checkout shipping` | `currency`, `value`, `shippingMethod` |
+| `add_payment_info`    | `checkout payment`  | `currency`, `value`, `paymentMethod` |
+| `purchase`            | `order complete`    | `id`, `currency`, `value`, `tax`, `shipping`, `coupon` |
+| `refund`              | `order refund`      | `id`, `currency`, `value`         |
+| `add_to_wishlist`     | `wishlist add`      | product keys, `currency`, `value` |
+
+The product keys are `id`, `name`, `price`, `quantity`, `category`, `brand` and `variant`, read from the first item. `currency` reads `ep.currency`, else the event's `cu` (gtag.js sends the currency as `cu`); a hit with neither gives no `currency`.
 
 ### List / promotion
 
-| GA4 (`en`)         | walkerOS (`name`)  | Fields                |
-| ------------------ | ------------------ | --------------------- |
-| `view_item_list`   | `list view`        | `id`, `name`          |
-| `select_item`      | `product click`    | `list_id`, `list_name` |
-| `view_promotion`   | `promotion view`   | reads from `items[0]` |
-| `select_promotion` | `promotion click`  | reads from `items[0]` |
-| `select_content`   | `content select`   | `type`, `id`          |
+| GA4 (`en`)         | walkerOS (`name`)   | Fields                |
+| ------------------ | ------------------- | --------------------- |
+| `view_item_list`   | `list view`         | `id`, `name`          |
+| `select_item`      | `product click`     | `id`, `name`, `price` from `items[0]`, `list` |
+| `view_promotion`   | `promotion visible` | reads from `items[0]` |
+| `select_promotion` | `promotion click`   | reads from `items[0]` |
+| `select_content`   | `content click`     | `type`, `id`          |
+
+`list` is the event's `item_list_name`, else the first item's list name.
+
+### Items
+
+Every GA4 item (`pr1`, `pr2`, ...) becomes a nested `product` entity. Its keys keep the GA4 item names in camelCase (`id`, `name`, `brand`, `category`, `variant`, `price`, `quantity`, `coupon`, `discount`, `listId`, `locationId`, `affiliation`, `creativeName`, `creativeSlot`, `promotionId`, `promotionName`), with three changes: the list name becomes `list`, the 0-based GA4 `index` becomes the 1-based `position`, and `category` to `category5` become the `categories` array, top-down (`category` stays as well). Custom item parameters (`k0`/`v0`) keep their own names.
 
 ### Video / form / search
 
 | GA4 (`en`)        | walkerOS (`name`) | Fields                                |
 | ----------------- | ----------------- | ------------------------------------- |
-| `video_start`     | `video start`     | `title`, `duration`, `current`, `percent` |
+| `video_start`     | `video start`     | `title`, `url`, `provider`, `duration`, `position`, `percent` |
 | `video_progress`  | `video progress`  | same as `video_start`                |
 | `video_complete`  | `video complete`  | same as `video_start`                |
 | `form_start`      | `form start`      | `id`, `name`, `destination`           |
@@ -291,10 +301,12 @@ Decoded events carry `source.url`, so the [fingerprint transformer](/docs/transf
 
 | GA4 (`en`)        | walkerOS (`name`) | Fields                |
 | ----------------- | ----------------- | --------------------- |
-| `login`           | `session login`   | `method`              |
-| `sign_up`         | `session signup`  | `method`              |
-| `generate_lead`   | `lead generate`   | `currency`, `value`   |
+| `login`           | `user login`      | `method`              |
+| `sign_up`         | `user signup`     | `method`              |
+| `generate_lead`   | `lead submit`     | `currency`, `value`, `source` |
 | `share`           | `content share`   | `method`, `type`, `id` |
+
+GA4 sends no lead or form id with `generate_lead`. If your contract requires one, add it with an `extend` rule.
 
 ### Auto-fired noise (dropped by default)
 
@@ -305,6 +317,8 @@ Decoded events carry `source.url`, so the [fingerprint transformer](/docs/transf
 | `first_visit`     | `ignore: true`        |
 
 These events are emitted automatically by `gtag` and rarely carry analytics intent. Override the rule if you need them.
+
+A decoded stream therefore carries no `session start` event: `session_start` is dropped like the others. Session facts still arrive on every event as `user.session` (from `sid`).
 
 ### Fallback
 
@@ -318,7 +332,7 @@ Any GA4 event name not listed above falls through to `'*'` and produces a generi
 
 User config applies per event name; other events keep their defaults. A rule with `extend` or `remove` patches the matching default rule. A rule with neither replaces it.
 
-A GA4 rule reads `name`, `ignore`, `data`, `extend` and `remove`. A value in `data` is a path string, `{ "key": ... }`, `{ "value": ... }`, `{ "map": { ... } }`, or a fallback array that takes the first value it finds. Paths read from the decoded hit: `hit.<param>` for hit-level parameters (`hit.dl`, `hit.dt`), `params.ep.<name>` and `params.epn.<name>` for string and number event parameters, `params.up.<name>` and `params.upn.<name>` for user properties, `params._et` for the engagement time, `items`, `firstItem` (the first item) and `en` (the GA4 event name). Other mapping features, such as `fn`, `loop`, `set` or a rule's `condition`, have no effect in a GA4 rule, and neither `walkeros validate` nor the transformer reports them.
+A GA4 rule reads `name`, `ignore`, `data`, `extend` and `remove`. A value in `data` is a path string, `{ "key": ... }`, `{ "value": ... }`, `{ "map": { ... } }`, or a fallback array that takes the first value it finds. Paths read from the decoded hit: `hit.<param>` for hit-level parameters (`hit.dl`, `hit.dt`), `params.ep.<name>` and `params.epn.<name>` for string and number event parameters, `params.up.<name>` and `params.upn.<name>` for user properties, `params._et` for the engagement time, `params.cu` for a body line's own currency (`hit.cu` for the one the query carries), `items`, `firstItem` (the first item), `url.path`, `url.domain`, `url.search` and `url.hash` for the parts of `dl`, and `en` (the GA4 event name). Other mapping features, such as `fn`, `loop`, `set` or a rule's `condition`, have no effect in a GA4 rule, and neither `walkeros validate` nor the transformer reports them.
 
 ### Patch a default rule
 
@@ -366,7 +380,7 @@ Without `extend` or `remove`, the whole rule is taken from your config:
                 "map": {
                   "id": "params.ep.transaction_id",
                   "value": "params.epn.value",
-                  "currency": "params.ep.currency",
+                  "currency": ["params.ep.currency", "params.cu", "hit.cu"],
                   "coupon": "params.ep.promo_code"
                 }
               }
@@ -418,7 +432,7 @@ Two patterns:
 "settings": {
   "mapping": {
     "newsletter_subscribe": {
-      "name": "newsletter signup",
+      "name": "newsletter subscribe",
       "data": { "map": { "source": "params.ep.source" } }
     }
   }

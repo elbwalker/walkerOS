@@ -3,17 +3,10 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type SqliteStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Canonical insert into the default `events` table. `out` records the
  * column args the prepared INSERT is bound with.
  */
-export const defaultInsert: SqliteStepExample = {
+export const defaultInsert: Flow.StepExample<Partial<Settings>> = {
   title: 'Default insert',
   description:
     'A walker event is inserted into the default events table with canonical columns and JSON-encoded sections.',
@@ -21,7 +14,7 @@ export const defaultInsert: SqliteStepExample = {
     timestamp: 1700000100000,
     id: 'evt-1',
     user: { session: 'sess-1', id: 'user-42' },
-    data: { title: 'Home' },
+    data: { id: '/', title: 'Home' },
     source: {
       type: 'browser',
       platform: 'web',
@@ -45,7 +38,7 @@ export const defaultInsert: SqliteStepExample = {
         'https://example.com/',
         'Home',
         'https://example.com/prev',
-        JSON.stringify({ title: 'Home' }),
+        JSON.stringify({ id: '/', title: 'Home' }),
         JSON.stringify({ env: 'prod' }),
         JSON.stringify({ analytics: true }),
       ],
@@ -56,7 +49,7 @@ export const defaultInsert: SqliteStepExample = {
 /**
  * Custom table name. Verifies table overrides while using the canonical column set.
  */
-export const customTable: SqliteStepExample = {
+export const customTable: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom table',
   description:
     'A destination-level table setting inserts events into a custom SQLite table with the same column layout.',
@@ -65,7 +58,7 @@ export const customTable: SqliteStepExample = {
     timestamp: 1700000101000,
     id: 'evt-2',
     user: { session: 'sess-99', id: '' },
-    data: { type: 'contact' },
+    data: { id: 'contact-form', name: 'contact' },
     source: {
       type: 'browser',
       platform: 'web',
@@ -94,7 +87,7 @@ export const customTable: SqliteStepExample = {
         'https://example.com/contact',
         '',
         '',
-        JSON.stringify({ type: 'contact' }),
+        JSON.stringify({ id: 'contact-form', name: 'contact' }),
         JSON.stringify({}),
         JSON.stringify({}),
       ],
@@ -105,7 +98,7 @@ export const customTable: SqliteStepExample = {
 /**
  * Order event with numeric data. Confirms JSON serialization of nested values.
  */
-export const orderComplete: SqliteStepExample = {
+export const orderComplete: Flow.StepExample<Partial<Settings>> = {
   title: 'Order insert',
   description:
     'An order complete is inserted with numeric data serialized as JSON in the data column.',
@@ -143,7 +136,7 @@ export const orderComplete: SqliteStepExample = {
 /**
  * Table override per rule -- routes this event to a dedicated table.
  */
-export const tableOverride: SqliteStepExample = {
+export const tableOverride: Flow.StepExample<Partial<Settings>> = {
   title: 'Table override',
   description:
     'A mapping rule overrides the target table so specific events are inserted into a dedicated SQLite table.',
@@ -186,7 +179,7 @@ export const tableOverride: SqliteStepExample = {
 /**
  * Ignored event -- mapping.ignore: true produces no insert call.
  */
-export const ignoredEvent: SqliteStepExample = {
+export const ignoredEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({
     name: 'debug noise',
@@ -201,7 +194,7 @@ export const ignoredEvent: SqliteStepExample = {
 /**
  * Silent rule -- mapping.silent: true writes nothing.
  */
-export const silentRule: SqliteStepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description: 'A rule with silent: true inserts no row.',
   in: getEvent('page view', { timestamp: 1700000105000, id: 'evt-6' }),

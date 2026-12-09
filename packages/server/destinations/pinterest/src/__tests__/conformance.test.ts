@@ -13,6 +13,7 @@ describe('pinterest conformance', () => {
   it('conforms', async () => {
     await conformance('destination', destinationPinterest, {
       profile: 'http',
+      env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
       settings,

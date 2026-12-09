@@ -66,6 +66,7 @@ describe('posthog conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
       passThrough,
+      pending: [{ item: 1, example: 'destinationLevelIdentify' }],
     });
   });
 });

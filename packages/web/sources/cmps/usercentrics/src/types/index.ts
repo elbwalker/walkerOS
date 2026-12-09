@@ -10,8 +10,7 @@ declare module '@walkeros/core' {
  * Usercentrics consent detail structure.
  *
  * Built by the V2 and V3 adapters from the CMP's API and passed to the
- * consent parser. Contains both category-level (ucCategory) and
- * service-level consent.
+ * consent parser. Carries category-level consent (ucCategory).
  */
 export interface UsercentricsEventDetail {
   /** Always 'consent_status' for consent events */
@@ -21,15 +20,14 @@ export interface UsercentricsEventDetail {
   /** Action taken: 'onAcceptAllServices', 'onDenyAllServices', 'onUpdateServices' */
   action?: string;
   /** Category-level consent booleans (e.g. { marketing: true, functional: false }) */
-  ucCategory?: Record<string, boolean | unknown>;
-  /** Service-level consent as top-level keys (e.g. 'Google Analytics': true) */
-  [service: string]: unknown;
+  ucCategory?: Record<string, boolean>;
 }
 
 declare global {
   interface WindowEventMap {
     UC_UI_INITIALIZED: Event;
     UC_UI_CMP_EVENT: CustomEvent<UsercentricsV3CmpEventDetail>;
+    UC_CONSENT: CustomEvent<UsercentricsV3ConsentDetails>;
   }
 }
 
@@ -52,7 +50,7 @@ export interface UsercentricsV2ConsentHistoryEntry {
 export interface UsercentricsV2Service {
   /** Category slug: 'essential' | 'functional' | 'marketing' | custom */
   categorySlug: string;
-  /** Service display name (used for service-level consent keys) */
+  /** Service display name */
   name?: string;
   /** Consent state for this service */
   consent: {
@@ -69,8 +67,11 @@ export interface UsercentricsV2Service {
  * Usercentrics does not guarantee every deployment exposes every method.
  */
 export interface UsercentricsV2Api {
-  isInitialized?: () => boolean;
-  getServicesBaseInfo?: () => UsercentricsV2Service[];
+  /** On a V3 page the script's compatibility object answers with Promises. */
+  isInitialized?: () => boolean | Promise<boolean>;
+  getServicesBaseInfo?: () =>
+    | UsercentricsV2Service[]
+    | Promise<UsercentricsV2Service[]>;
   getServicesFullInfo?: () => Promise<UsercentricsV2Service[]>;
   areAllConsentsAccepted?: () => boolean;
 }
@@ -105,8 +106,7 @@ export interface UsercentricsV3ConsentData {
 
 /**
  * Minimal V3 ConsentDetails - only the fields the adapter reads.
- * The real SDK also exposes `services`, but the adapter currently operates
- * at category level only.
+ * The real SDK also exposes `services`; the source publishes categories only.
  */
 export interface UsercentricsV3ConsentDetails {
   consent: UsercentricsV3ConsentData;
@@ -121,12 +121,13 @@ export interface UsercentricsV3ConsentDetails {
  */
 export interface UsercentricsV3Api {
   isInitialized: () => Promise<boolean>;
-  getConsentDetails: () => Promise<UsercentricsV3ConsentDetails>;
+  /** Resolves with nothing while the CMP holds no consent object yet. */
+  getConsentDetails: () => Promise<UsercentricsV3ConsentDetails | undefined>;
 }
 
 /**
- * V3 CMP event detail. Fired on `UC_UI_CMP_EVENT` (or custom name).
- * `source: 'CMP'` + a decision `type` tells us a user action has been taken.
+ * Detail of `UC_UI_CMP_EVENT`, the CMP's UI-interaction event the V2 adapter
+ * reads decisions from.
  */
 export interface UsercentricsV3CmpEventDetail {
   source?:
@@ -167,7 +168,6 @@ export interface Settings {
    * Keys: Usercentrics category names (from ucCategory)
    * Values: walkerOS consent group names
    *
-   * Applied in both group-level and service-level consent modes.
    * When multiple source categories map to the same group, strict AND logic
    * applies: ALL contributing source categories must be true for the target
    * group to be true. Any single false denies consent.
@@ -193,20 +193,6 @@ export interface Settings {
    * - 'v3': force current `window.__ucCmp` path.
    */
   apiVersion?: 'auto' | 'v2' | 'v3';
-
-  /**
-   * V3 window event name to listen for consent changes.
-   *
-   * Usercentrics V3 hardcodes its built-in event names (`UC_UI_CMP_EVENT`,
-   * `UC_UI_INITIALIZED`, `UC_UI_VIEW_CHANGED`, `UC_CONSENT`) - they cannot be
-   * renamed. However, the Usercentrics admin dashboard (Implementation >
-   * Data Layer & Events) lets admins configure an ADDITIONAL custom window
-   * event. Use this setting to point at that custom event name if
-   * configured; otherwise leave as default.
-   *
-   * Default: 'UC_UI_CMP_EVENT'
-   */
-  v3EventName?: string;
 }
 
 /**

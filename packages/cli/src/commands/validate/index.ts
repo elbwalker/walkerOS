@@ -360,7 +360,7 @@ export async function validateCommand(
 
     exitCode = 3;
   }
-  process.exit(exitCode);
+  process.exitCode = exitCode;
 }
 
 /**

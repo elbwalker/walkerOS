@@ -11,8 +11,8 @@
                 {
                   "name": "page view",
                   "data": {
-                    "title": "Home",
-                    "path": "/"
+                    "id": "/",
+                    "title": "Home"
                   },
                   "delay": 0
                 },
@@ -21,7 +21,8 @@
                   "data": {
                     "id": "P123",
                     "name": "Test Product",
-                    "price": 99.99
+                    "price": 99.99,
+                    "currency": "EUR"
                   },
                   "delay": 100
                 }

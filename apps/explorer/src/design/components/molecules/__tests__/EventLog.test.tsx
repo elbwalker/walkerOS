@@ -283,15 +283,16 @@ describe('EventLog', () => {
     const { container, getByRole } = render(
       <EventLog records={[{ seq: 1, event }]} />,
     );
-    expect(getByRole('button', { name: 'Fields' })).toHaveAttribute(
-      'aria-pressed',
+    expect(getByRole('tablist', { name: 'View' })).toBeInTheDocument();
+    expect(getByRole('tab', { name: 'Fields' })).toHaveAttribute(
+      'aria-selected',
       'true',
     );
     expect(container.querySelector('.elb-event-log__json')).toBeNull();
 
-    fireEvent.click(getByRole('button', { name: 'JSON' }));
-    expect(getByRole('button', { name: 'JSON' })).toHaveAttribute(
-      'aria-pressed',
+    fireEvent.click(getByRole('tab', { name: 'JSON' }));
+    expect(getByRole('tab', { name: 'JSON' })).toHaveAttribute(
+      'aria-selected',
       'true',
     );
     expect(container.querySelector('.elb-event-log__section')).toBeNull();

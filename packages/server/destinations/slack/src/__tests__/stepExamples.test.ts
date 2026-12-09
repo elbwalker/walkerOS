@@ -10,7 +10,7 @@ import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
 import type { Env, SlackClientMock, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type Captured = [callable: string, ...args: unknown[]];
 
@@ -70,7 +70,6 @@ describe('slack server destination -- step examples', () => {
       mapping?: unknown;
       out?: unknown;
       command?: string;
-      settings?: Partial<Settings>;
     };
 
     const { env, collected } = spyEnv();
@@ -78,11 +77,9 @@ describe('slack server destination -- step examples', () => {
     const { elb } = await startFlow();
 
     // Default: Web API mode with bot token + #default channel.
-    // Step examples may override via `example.settings`.
     const baseSettings: Partial<Settings> = {
       token: 'xoxb-test',
       channel: '#default',
-      ...(example.settings || {}),
     };
 
     const event = example.in as WalkerOS.Event;
@@ -91,12 +88,13 @@ describe('slack server destination -- step examples', () => {
       ? { [event.entity]: { [event.action]: mapping } }
       : undefined;
 
+    const { settings, config } = applyExample(rawExample, baseSettings, {
+      mapping: mappingConfig,
+    });
+
     await elb('walker destination', {
       code: { ...dest, env },
-      config: {
-        settings: baseSettings,
-        mapping: mappingConfig,
-      },
+      config: { ...config, settings },
     });
 
     await elb(event);

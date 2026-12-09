@@ -41,6 +41,7 @@ export interface TeaserCode {
 export type TeaserItem = TeaserFile | TeaserCode;
 
 export interface TeaserArticle {
+  readonly id: string;
   readonly kicker: string;
   readonly title: string;
 }
@@ -61,6 +62,7 @@ export interface TeaserPage {
 }
 
 export interface TeaserExpectation {
+  readonly id: string;
   readonly position: number;
   readonly category: string;
   readonly title: string;
@@ -74,8 +76,8 @@ export interface TeaserAdvance {
   readonly delay: number | null;
 }
 
-export const TEASER_ENTITY = 'article';
-export const TEASER_ACTION = 'click:open';
+export const TEASER_ENTITY = 'promotion';
+export const TEASER_ACTION = 'click';
 
 export const TEASER_PAGE_IDS: readonly TeaserPageId[] = ['home', 'article'];
 
@@ -91,9 +93,17 @@ export const TEASER_PAGES: Readonly<Record<TeaserPageId, TeaserPage>> = {
     globalsEffect: 'homepage',
     header: '<HomeFeed /> · homepage',
     articles: [
-      { kicker: 'Tech', title: 'Return of the Bug' },
-      { kicker: 'Tech', title: 'The quiet return of RSS' },
-      { kicker: 'Food', title: 'Why sourdough came back' },
+      { id: 'return-of-the-bug', kicker: 'Tech', title: 'Return of the Bug' },
+      {
+        id: 'quiet-return-of-rss',
+        kicker: 'Tech',
+        title: 'The quiet return of RSS',
+      },
+      {
+        id: 'sourdough-came-back',
+        kicker: 'Food',
+        title: 'Why sourdough came back',
+      },
     ],
   },
   article: {
@@ -108,9 +118,21 @@ export const TEASER_PAGES: Readonly<Record<TeaserPageId, TeaserPage>> = {
     header: '<RelatedStories /> · article page',
     heading: 'Related stories',
     articles: [
-      { kicker: 'Tech', title: 'The quiet return of RSS' },
-      { kicker: 'Science', title: 'A year on the ice shelf' },
-      { kicker: 'Culture', title: 'Small venues, big nights' },
+      {
+        id: 'quiet-return-of-rss',
+        kicker: 'Tech',
+        title: 'The quiet return of RSS',
+      },
+      {
+        id: 'year-on-the-ice-shelf',
+        kicker: 'Science',
+        title: 'A year on the ice shelf',
+      },
+      {
+        id: 'small-venues-big-nights',
+        kicker: 'Culture',
+        title: 'Small venues, big nights',
+      },
     ],
   },
 };
@@ -128,7 +150,7 @@ export const TEASER_STEPS: ReadonlyArray<{
 
 export const TEASER_CAPTIONS: Readonly<Record<TeaserStep, string>> = {
   1: `Link carries the ${TEASER_ACTION} action wherever it is rendered.`,
-  2: `ArticleTeaser makes each card an ${TEASER_ENTITY} entity and reads category and title from its elements.`,
+  2: `ArticleTeaser makes each card a ${TEASER_ENTITY} entity and reads category and name from its elements.`,
   3: `${TEASER_PAGES.home.organism} wraps three teasers and adds list:${TEASER_PAGES.home.list} context to their events.`,
   4: `${TEASER_PAGES.article.organism} reuses the same ArticleTeaser and adds list:${TEASER_PAGES.article.list} context.`,
   5: 'Each page template sets pagetype as a global, which is added to every event on that page.',
@@ -187,7 +209,7 @@ function buildItems(): TeaserItem[] {
       tok(' ArticleTeaser ', 'text'),
       tok('= ({', 'punct'),
     ]),
-    code(2, [tok('  title, category, image, url, position,', 'punct')]),
+    code(2, [tok('  id, title, category, image, url, position,', 'punct')]),
     code(2, [tok('}) => (', 'punct')]),
     code(
       2,
@@ -208,7 +230,7 @@ function buildItems(): TeaserItem[] {
         tok('    ', 'punct'),
         tok(PROPERTY, 'attr', 'property'),
         tok('={`', 'punct'),
-        tok('position:${position}', 'str', 'property'),
+        tok('id:${id};position:${position}', 'str', 'property'),
         tok('`}', 'punct'),
         tok('>', 'tag'),
       ],
@@ -251,7 +273,7 @@ function buildItems(): TeaserItem[] {
         tok(' ', 'punct'),
         tok(PROPERTY, 'attr', 'property'),
         tok('=', 'punct'),
-        tok('"title:#innerText"', 'str', 'property'),
+        tok('"name:#innerText"', 'str', 'property'),
         tok('>', 'tag'),
         tok('{title}', 'punct'),
         tok('</h3>', 'tag'),
@@ -377,10 +399,10 @@ export function teaserPageHtml(id: TeaserPageId): string {
   const page = TEASER_PAGES[id];
   const cards = page.articles.map((article, index) =>
     [
-      `    <article data-elb="${TEASER_ENTITY}" ${PROPERTY}="position:${index + 1}">`,
+      `    <article data-elb="${TEASER_ENTITY}" ${PROPERTY}="id:${article.id};position:${index + 1}">`,
       '      <img alt="" />',
       `      <span ${PROPERTY}="category:#innerText">${article.kicker}</span>`,
-      `      <h3 ${PROPERTY}="title:#innerText">${article.title}</h3>`,
+      `      <h3 ${PROPERTY}="name:#innerText">${article.title}</h3>`,
       `      <a href="#" data-elbaction="${TEASER_ACTION}">Open →</a>`,
       '    </article>',
     ].join('\n'),
@@ -398,6 +420,7 @@ export function teaserPageHtml(id: TeaserPageId): string {
 export function teaserExpectations(id: TeaserPageId): TeaserExpectation[] {
   const page = TEASER_PAGES[id];
   return page.articles.map((article, index) => ({
+    id: article.id,
     position: index + 1,
     category: article.kicker,
     title: article.title,

@@ -3,17 +3,10 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
 
 /**
- * Extended step example that may carry destination-level settings overrides.
- */
-export type CustomerIoStepExample = Flow.StepExample & {
-  settings?: Partial<Settings>;
-};
-
-/**
  * Default event forwarding -- trackClient.track() with event name and data.
  * customerId resolved from default settings.customerId = 'user.id'.
  */
-export const defaultTrack: CustomerIoStepExample = {
+export const defaultTrack: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
     'A walkerOS event is forwarded to Customer.io as a track call keyed by the user id.',
@@ -37,7 +30,7 @@ export const defaultTrack: CustomerIoStepExample = {
 /**
  * Mapped event name -- mapping.name renames the event for Customer.io.
  */
-export const mappedEventName: CustomerIoStepExample = {
+export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Rename event',
   description:
     'A mapping rule renames the walker event to a Customer.io-specific event name such as purchase.',
@@ -64,7 +57,7 @@ export const mappedEventName: CustomerIoStepExample = {
 /**
  * Track with mapped data properties.
  */
-export const mappedData: CustomerIoStepExample = {
+export const mappedData: Flow.StepExample<Partial<Settings>> = {
   title: 'Mapped properties',
   description:
     'A data mapping transforms the event payload into Customer.io track properties for an order.',
@@ -99,7 +92,7 @@ export const mappedData: CustomerIoStepExample = {
 /**
  * Anonymous event -- no customerId resolved, falls back to trackAnonymous().
  */
-export const anonymousTrack: CustomerIoStepExample = {
+export const anonymousTrack: Flow.StepExample<Partial<Settings>> = {
   title: 'Anonymous track',
   description:
     'When no customer id is resolved the event is sent via trackAnonymous keyed by the session id.',
@@ -127,7 +120,7 @@ export const anonymousTrack: CustomerIoStepExample = {
  * Destination-level identify -- fires trackClient.identify() on first push
  * when settings.identify mapping resolves. Then fires trackClient.track().
  */
-export const destinationIdentify: CustomerIoStepExample = {
+export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
     'With settings.identify mapping user.email, the destination fires a Customer.io identify call before the track, on the first push and again when the customer or the attributes change.',
@@ -159,27 +152,28 @@ export const destinationIdentify: CustomerIoStepExample = {
 /**
  * Per-event identify with silent -- user login fires identify() only.
  */
-export const userLoginIdentify: CustomerIoStepExample = {
+export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
     'A user login triggers only a Customer.io identify call with profile attributes, skipping the track.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
-    user: { id: 'us3r', session: 's3ss10n' },
-    data: {
+    user: {
+      id: 'us3r',
+      session: 's3ss10n',
       email: 'user@acme.com',
-      first_name: 'Jane',
-      plan: 'premium',
+      firstName: 'Jane',
     },
+    data: { plan: 'premium' },
   }),
   mapping: {
     silent: true,
     settings: {
       identify: {
         map: {
-          email: 'data.email',
-          first_name: 'data.first_name',
+          email: 'user.email',
+          first_name: 'user.firstName',
           plan: 'data.plan',
         },
       },
@@ -198,16 +192,18 @@ export const userLoginIdentify: CustomerIoStepExample = {
  * Page view -- fires trackClient.trackPageView() with url.
  * silent: true suppresses track(); settings.page fires trackPageView().
  */
-export const pageView: CustomerIoStepExample = {
+export const pageView: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view fires trackPageView instead of a generic track call. Customer.io receives only the URL: the SDK does not send the mapped referrer.',
   in: getEvent('page view', {
     timestamp: 1700000106000,
     user: { id: 'us3r', session: 's3ss10n' },
-    data: {
+    data: { id: '/pricing', referrer: 'https://google.com' },
+    source: {
+      type: 'express',
+      platform: 'server',
       url: 'https://example.com/pricing',
-      referrer: 'https://google.com',
     },
   }),
   mapping: {
@@ -215,7 +211,7 @@ export const pageView: CustomerIoStepExample = {
     settings: {
       page: {
         map: {
-          url: 'data.url',
+          url: 'source.url',
           referrer: 'data.referrer',
         },
       },
@@ -234,7 +230,7 @@ export const pageView: CustomerIoStepExample = {
 /**
  * Destroy -- permanently deletes a person from Customer.io.
  */
-export const destroyPerson: CustomerIoStepExample = {
+export const destroyPerson: Flow.StepExample<Partial<Settings>> = {
   title: 'Destroy person',
   description:
     'A user delete event permanently removes the person from Customer.io via trackClient.destroy.',
@@ -255,7 +251,7 @@ export const destroyPerson: CustomerIoStepExample = {
 /**
  * Suppress -- unlike destroy, the id cannot be re-added.
  */
-export const suppressPerson: CustomerIoStepExample = {
+export const suppressPerson: Flow.StepExample<Partial<Settings>> = {
   title: 'Suppress person',
   description:
     'A user suppress event suppresses the person via trackClient.suppress; unlike destroy, the id cannot be re-added.',
@@ -276,7 +272,7 @@ export const suppressPerson: CustomerIoStepExample = {
 /**
  * Unsuppress -- resumes messaging for a suppressed person.
  */
-export const unsuppressPerson: CustomerIoStepExample = {
+export const unsuppressPerson: Flow.StepExample<Partial<Settings>> = {
   title: 'Unsuppress person',
   description:
     'A user unsuppress event lifts an earlier suppress for the person via trackClient.unsuppress.',
@@ -298,7 +294,7 @@ export const unsuppressPerson: CustomerIoStepExample = {
  * Wildcard ignore -- the event matches a mapping rule with ignore: true.
  * The destination fires zero SDK calls.
  */
-export const wildcardIgnored: CustomerIoStepExample = {
+export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
   in: createEvent({
     name: 'debug noise',

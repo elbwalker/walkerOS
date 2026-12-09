@@ -45,6 +45,8 @@ export interface UserFields {
   address?: string;
   email?: string;
   phone?: string;
+  firstName?: string;
+  lastName?: string;
   userAgent?: string;
   browser?: string;
   browserVersion?: string;

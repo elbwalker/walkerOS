@@ -26,6 +26,13 @@ describe('kafka conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'defaultEvent' },
+        { item: 1, example: 'keyFromUser' },
+        { item: 1, example: 'mappedData' },
+        { item: 1, example: 'mappedEventName' },
+        { item: 1, example: 'topicOverride' },
+      ],
     });
   });
 });

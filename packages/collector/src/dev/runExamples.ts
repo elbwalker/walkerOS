@@ -19,8 +19,9 @@ import {
   isObject,
   isStoreValue,
   StepError,
+  toFailureReason,
 } from '@walkeros/core';
-import { toSerializable } from '@walkeros/core/dev';
+import { applyExample, toSerializable } from '@walkeros/core/dev';
 import { startFlow } from '../flow';
 import { wrapEnv } from '../wrapEnv';
 import type { Boundary, EnvAnswer, EnvBoundary } from './boundary';
@@ -128,6 +129,9 @@ export function envAnswerOf(respond?: Flow.StepRespond): EnvAnswer {
         body: respond.body,
       }),
     };
+  // A 2xx body answers in the call's place, so the step reads it.
+  if (respond.body !== undefined)
+    return { kind: 'resolve', value: respond.body };
   return { kind: 'pass' };
 }
 
@@ -175,6 +179,8 @@ export interface Session {
   envBoundary?: EnvBoundary;
   /** Requests and SDK calls made while the step initialized. */
   initCalls(): number;
+  /** What the step did while it initialized: an init example's out. */
+  initEffects(): Flow.StepEffect[];
   /** Scripts added to the page (web), with and without the marker. */
   scripts(): { marked: number; unmarked: number };
   run(input: Input): Promise<Step>;
@@ -291,19 +297,20 @@ async function open(
     throw error;
   }
 
-  /** What the step did for its inputs: never what its init did. */
-  const effects = (): Flow.StepEffect[] => {
-    if (effectsOf) return effectsOf();
+  /** What the step did for its inputs, or (`init`) while it initialized. */
+  const effectsIn = (init: boolean): Flow.StepEffect[] => {
+    if (effectsOf) return init ? [] : effectsOf();
     if (setup.env)
       return recorded.flatMap(({ fn, args }, index) => {
-        if (initRecorded.has(index)) return [];
+        if (initRecorded.has(index) !== init) return [];
         const effect: Flow.StepEffect = [fn, ...args];
         return [effect];
       });
     return boundary.requests
-      .filter((request) => request.phase !== 'init')
+      .filter((request) => (request.phase === 'init') === init)
       .map((request) => request.effect);
   };
+  const effects = () => effectsIn(false);
 
   return {
     collector,
@@ -313,6 +320,7 @@ async function open(
     initCalls: () =>
       boundary.requests.filter((request) => request.phase === 'init').length +
       (envBoundary?.calls.filter((call) => call.phase === 'init').length ?? 0),
+    initEffects: () => effectsIn(true),
     scripts: () => boundary.page?.scripts() ?? { marked: 0, unmarked: 0 },
     run: async (input) => {
       const effectsBefore = effects().length;
@@ -582,11 +590,47 @@ export function compareOutcome(
   return undefined;
 }
 
+/**
+ * A value in the JSON form `walkerOS.json` publishes an out in: a value with
+ * its own `toJSON` is what that returns (a `Date` its ISO string, a `Buffer`
+ * its bytes), an object drops its function values, an array drops its
+ * trailing functions and holds `null` for a function inside it.
+ */
+export function publishedForm(value: unknown): unknown {
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'toJSON' in value &&
+    typeof value.toJSON === 'function'
+  ) {
+    const json: unknown = value.toJSON();
+    return publishedForm(json);
+  }
+  if (Array.isArray(value)) {
+    let end = value.length;
+    while (end && typeof value[end - 1] === 'function') end--;
+    return value
+      .slice(0, end)
+      .map((item) => (typeof item === 'function' ? null : publishedForm(item)));
+  }
+  if (isObject(value))
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, inner]) => typeof inner !== 'function')
+        .map(([key, inner]) => [key, publishedForm(inner)]),
+    );
+  return value;
+}
+
+/** The recorded calls against the out, both in their published form. */
 function compareOut(
   effects: Flow.StepEffect[],
   example: Flow.StepExample,
 ): string | undefined {
-  if (example.out === undefined || isEqual(effects, example.out))
+  if (
+    example.out === undefined ||
+    isEqual(publishedForm(effects), publishedForm(example.out))
+  )
     return undefined;
   return `out differs: expected ${show(example.out)}, got ${show(effects)}`;
 }
@@ -624,19 +668,21 @@ export interface SourceRunOptions extends RunOptions {
   page?: Flow.StepPage;
 }
 
-/** The setup of an example's run. */
+/** The setup of an example's run: the run's own with the example's applied. */
 function setupOf(
   example: Flow.StepExample,
   options: RunOptions & { config?: object; page?: Flow.StepPage },
   mapping?: Mapping.Rules,
 ): Setup {
   const respond = example.respond;
-  const config: Record<string, unknown> = { ...options.config };
+  const { settings, config } = applyExample(example, options.settings, {
+    ...options.config,
+  });
   if (mapping) config.mapping = mapping;
   if (respond?.error === 'timeout' && config.timeout === undefined)
     config.timeout = RUN_TIMEOUT;
   return {
-    settings: options.settings,
+    settings,
     config,
     env: readEnv(options.env),
     page: options.page,
@@ -656,12 +702,61 @@ export function revokedKeys(example: Flow.StepExample): string[] {
     .map(([key]) => key);
 }
 
+/**
+ * An init example (no `in`, no `command`): the destination starts with the
+ * example's settings and config, and its `out` is the calls init makes, its
+ * `outcome` what init reports. A destination that is not initialized after
+ * startFlow gets its first event, one that grants its consent gate.
+ */
+async function checkInitExample(
+  step: Destination.Instance<Destination.TypesGeneric>,
+  example: Flow.StepExample,
+  options: DestinationRunOptions,
+): Promise<string[]> {
+  const thrown: unknown[] = [];
+  const setup: Setup = {
+    ...setupOf(example, options),
+    initError: (error) => thrown.push(error),
+  };
+  const gate = setup.config?.consent ?? step.config.consent;
+  const consent = isObject(gate)
+    ? Object.fromEntries(Object.keys(gate).map((key) => [key, true]))
+    : {};
+  const session = await openDestination(step, setup);
+  const initialized = () =>
+    session.collector.destinations[STEP_ID]?.config.init === true;
+  try {
+    if (!thrown.length && !initialized())
+      await session.run({ event: { ...getEvent('page view'), consent } });
+    const problems: string[] = [];
+    const out = compareOut(session.initEffects(), example);
+    if (out) problems.push(out);
+    const reason = thrown.length ? toFailureReason(thrown[0]) : undefined;
+    if (!reason && !initialized())
+      problems.push('the destination did not initialize');
+    const outcome = compareOutcome(
+      reason && {
+        status: 'failed',
+        code: reason.code,
+        retryable: reason.retryable,
+      },
+      example.outcome,
+    );
+    if (outcome) problems.push(outcome);
+    return problems;
+  } finally {
+    await session.close();
+  }
+}
+
 /** Run one destination example; its problems, empty when it holds. */
 export async function checkDestinationExample(
   step: Destination.Instance<Destination.TypesGeneric>,
   example: Flow.StepExample,
   options: DestinationRunOptions,
 ): Promise<string[]> {
+  if (example.in === undefined && !example.command)
+    return checkInitExample(step, example, options);
   const input = inputOf(example);
   if (typeof input === 'string') return [input];
   const setup = setupOf(example, options, mappingOf(example, input));
@@ -806,10 +901,13 @@ async function checkSourceExample(
   const { createTrigger } = options;
   if (!createTrigger)
     return ['sources run through the package createTrigger: pass it'];
+  const { settings, config } = applyExample(example, options.settings, {
+    ...options.config,
+  });
   return onPage(options.page, async () => {
     const captured: Flow.StepEffect[] = [];
     const instance = await createTrigger(
-      sourceConfig(step, options, captured, []),
+      sourceConfig(step, { ...options, config }, captured, [], settings),
     );
     try {
       await instance.trigger(
@@ -961,8 +1059,9 @@ function mapCode(value: unknown, map: (fn: unknown) => unknown): unknown {
 
 /**
  * An example with every function in it replaced by `map`: in `in`,
- * `mapping`, `trigger.options` and `respond.body`, the fields whose type
- * holds one. `out` is compared as a literal, where a function never holds.
+ * `mapping`, `settings`, `config`, `trigger.options` and `respond.body`, the
+ * fields whose type holds one. `out` is compared as a literal, where a
+ * function never holds.
  */
 function mapExampleCode(
   example: Flow.StepExample,
@@ -971,6 +1070,8 @@ function mapExampleCode(
   const mapped: Flow.StepExample = { ...example };
   if ('in' in example) mapped.in = mapCode(example.in, map);
   if ('mapping' in example) mapped.mapping = mapCode(example.mapping, map);
+  if ('settings' in example) mapped.settings = mapCode(example.settings, map);
+  if ('config' in example) mapped.config = mapCode(example.config, map);
   if (example.trigger)
     mapped.trigger = {
       ...example.trigger,
@@ -1093,14 +1194,18 @@ function namedProblems(name: string, run: AsPublished): string[] {
 /**
  * Every published failure of a step's examples (`runAsPublished`), for the
  * conformance kit, and every example whose run throws in the kit's setup.
- * Other problems of an example are its own runExamples test's to report.
+ * With `every`, an example's own problems too (its out or outcome differs);
+ * without, they are its own runExamples test's to report.
  */
-export async function publishedProblems(args: RunArgs): Promise<string[]> {
+export async function publishedProblems(
+  args: RunArgs,
+  every = false,
+): Promise<string[]> {
   const problems: string[] = [];
   for (const [name, example] of Object.entries(args[2])) {
     try {
       const run = await runAsPublished(args, example);
-      if ('fails' in run) problems.push(...namedProblems(name, run));
+      if (every || 'fails' in run) problems.push(...namedProblems(name, run));
     } catch (error) {
       problems.push(
         `example ${name}: its run throws: ${getErrorMessage(error)}`,
@@ -1112,9 +1217,9 @@ export async function publishedProblems(args: RunArgs): Promise<string[]> {
 
 /**
  * Run every example of a step through a real collector, as `walkerOS.json`
- * publishes it (`runAsPublished`), and compare its `out` (as a literal) and
- * `outcome`. Resolves when every example holds; otherwise rejects with
- * one error naming each failing example.
+ * publishes it (`runAsPublished`), and compare its `out` (in its published
+ * form, `publishedForm`) and `outcome`. Resolves when every example holds;
+ * otherwise rejects with one error naming each failing example.
  */
 export function runExamples<T extends Destination.TypesGeneric>(
   kind: 'destination',

@@ -54,7 +54,7 @@ export interface GridProps {
  * @example
  * // Custom minimum box width
  * <Grid columns={3} minBoxWidth={400}>
- *   <BrowserBox ... />
+ *   <CodeBox ... />
  *   <CodeBox ... />
  *   <CodeBox ... />
  * </Grid>
@@ -62,7 +62,7 @@ export interface GridProps {
  * @example
  * // One row of 350px boxes, scrolled sideways on any screen
  * <Grid boxWidth={350}>
- *   <Preview ... />
+ *   <CodeBox ... />
  *   <CodeBox ... />
  *   <CodeBox ... />
  *   <CodeBox ... />

@@ -1,5 +1,5 @@
 import type { Flow } from '@walkeros/core';
-import { createEvent, getEvent } from '@walkeros/core';
+import { getEvent } from '@walkeros/core';
 
 /**
  * LinkedIn Conversions API step examples.
@@ -90,8 +90,7 @@ export const lead: Flow.StepExample = {
   title: 'Lead',
   description:
     'A form submission is posted to LinkedIn as a conversion with the SHA-256 hashed email as the user identifier.',
-  in: createEvent({
-    name: 'form submit',
+  in: getEvent('form submit', {
     id: 'ev-1700000901000',
     timestamp: 1700000901000,
     user: { email: 'user@example.com' },

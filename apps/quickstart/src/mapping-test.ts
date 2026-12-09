@@ -13,7 +13,7 @@ import type { Destination, WalkerOS } from '@walkeros/core';
  * is left untouched, so the captured `data` below reads `context.data`.
  *
  * Source-level `config.mapping` normalizes a raw event before it reaches the
- * collector: it renames `user login` to the canonical `user authenticated`
+ * collector: it renames a raw `user signin` to the standard `user login`
  * (an entity-action name, with a space) and uses `policy` to add a normalized
  * field to the event data. Source mapping applies only when an event enters
  * through the source, so the event is pushed via the source instance
@@ -134,8 +134,8 @@ export async function testMapping(): Promise<MappingTestResult> {
           // Source-level mapping normalizes the raw event before the collector.
           mapping: {
             user: {
-              login: {
-                name: 'user authenticated', // Rename to a canonical name
+              signin: {
+                name: 'user login', // Rename to the standard name
                 policy: {
                   // Reshape event data in place (source `data` maps are not
                   // forwarded; `policy` writes into the event that flows on).
@@ -164,8 +164,9 @@ export async function testMapping(): Promise<MappingTestResult> {
   // Push through the source instance so source-level mapping applies.
   const customSource = Source.getSource(collector, 'custom');
   await customSource.push({
-    name: 'user login',
-    data: { id: 'user-456', loginMethod: 'google' },
+    name: 'user signin',
+    data: { loginMethod: 'google' },
+    user: { id: 'user-456' },
   });
 
   return { destination, source };

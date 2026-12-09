@@ -4,8 +4,8 @@ import type {
   StandardEventName,
   WalkerOS,
 } from '@walkeros/core';
-import type { Rule, Settings } from '../types';
-import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
+import { createEvent, getEvent, isObject } from '@walkeros/core';
 
 // Build-time version define, sent as ts_v on every hit.
 declare const __VERSION__: string;
@@ -29,13 +29,6 @@ declare const __VERSION__: string;
  * Functions in mappings are published as source code, so they must not use
  * imported helpers.
  */
-export type StepExample = Flow.StepExample & {
-  in: WalkerOS.Event;
-  mapping?: Rule;
-  /** Destination settings merged over the url and appId. */
-  settings?: Partial<Settings>;
-};
-
 const ENDPOINT = 'https://your_account_name.piwik.pro/ppms.php';
 const OPTIONS = { timeout: 5000 };
 const GOAL_ID = '6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c';
@@ -104,7 +97,7 @@ const currencyCode: WalkerOSMapping.ValueConfig = {
   map: { currencyCode: { key: 'data.currency', value: 'EUR' } },
 };
 
-export const pageView: StepExample = {
+export const pageView: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view',
   description:
     'A page view becomes a trackPageView hit with the page title as action_name and the page, client and visitor context.',
@@ -121,7 +114,7 @@ export const pageView: StepExample = {
   ],
 };
 
-export const ecommerceProductDetailView: StepExample = {
+export const ecommerceProductDetailView: Flow.StepExample<Partial<Settings>> = {
   title: 'Product detail view',
   description:
     'A product view maps to ecommerceProductDetailView with the product and its currency, sent as ec_products and cur.',
@@ -146,7 +139,7 @@ export const ecommerceProductDetailView: StepExample = {
   ],
 };
 
-export const ecommerceAddToCart: StepExample = {
+export const ecommerceAddToCart: Flow.StepExample<Partial<Settings>> = {
   title: 'Add to cart',
   description:
     'A product add maps to ecommerceAddToCart with the added product and its currency.',
@@ -171,7 +164,7 @@ export const ecommerceAddToCart: StepExample = {
   ],
 };
 
-export const ecommerceOrder: StepExample = {
+export const ecommerceOrder: Flow.StepExample<Partial<Settings>> = {
   title: 'Ecommerce order',
   description:
     'A completed order maps to ecommerceOrder with its products, order id, grand total, tax, shipping and currency.',
@@ -219,7 +212,7 @@ export const ecommerceOrder: StepExample = {
   ],
 };
 
-export const pageViewWithGoal: StepExample = {
+export const pageViewWithGoal: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Page view with goal',
   description:
@@ -243,7 +236,7 @@ export const pageViewWithGoal: StepExample = {
   ],
 };
 
-export const customEvent: StepExample = {
+export const customEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Custom event',
   description:
@@ -269,7 +262,7 @@ export const customEvent: StepExample = {
   ],
 };
 
-export const eventWithGoalValue: StepExample = {
+export const eventWithGoalValue: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Event with goal value',
   description:
@@ -297,7 +290,7 @@ export const eventWithGoalValue: StepExample = {
   ],
 };
 
-export const customDimensions: StepExample = {
+export const customDimensions: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Custom dimensions',
   description:
@@ -327,7 +320,7 @@ export const customDimensions: StepExample = {
   ],
 };
 
-export const siteSearch: StepExample = {
+export const siteSearch: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Site search',
   description:
@@ -355,7 +348,7 @@ export const siteSearch: StepExample = {
   ],
 };
 
-export const trackLink: StepExample = {
+export const trackLink: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Download link',
   description:
@@ -383,7 +376,7 @@ export const trackLink: StepExample = {
   ],
 };
 
-export const ping: StepExample = {
+export const ping: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Ping',
   description:
@@ -402,7 +395,7 @@ export const ping: StepExample = {
   ],
 };
 
-export const ecommerceRemoveFromCart: StepExample = {
+export const ecommerceRemoveFromCart: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Remove from cart',
   description:
@@ -436,7 +429,7 @@ export const ecommerceRemoveFromCart: StepExample = {
   ],
 };
 
-export const ecommerceCartUpdate: StepExample = {
+export const ecommerceCartUpdate: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Cart update',
   description:
@@ -478,7 +471,7 @@ export const ecommerceCartUpdate: StepExample = {
   ],
 };
 
-export const anonymous: StepExample = {
+export const anonymous: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Anonymous hit',
   description:
@@ -499,7 +492,7 @@ export const anonymous: StepExample = {
   ],
 };
 
-export const unmappedEvent: StepExample = {
+export const unmappedEvent: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Unmapped event',
   description:
@@ -509,7 +502,7 @@ export const unmappedEvent: StepExample = {
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
 
-export const silentRule: StepExample = {
+export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Silent rule',
   description:
@@ -519,7 +512,7 @@ export const silentRule: StepExample = {
   out: [],
 };
 
-export const missingUrl: StepExample = {
+export const missingUrl: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Event without a page url',
   description:
@@ -534,13 +527,16 @@ export const missingUrl: StepExample = {
  * cannot build the request, so the push fails with missing-input instead of
  * counting as delivered.
  */
-function withoutInput(target: StepExample): StepExample {
-  const { name } = target.in;
+function withoutInput(
+  target: Flow.StepExample<Partial<Settings>>,
+): Flow.StepExample<Partial<Settings>> {
+  const input = isObject(target.in) ? target.in : {};
+  const name = String(input.name);
   return {
     title: `${target.title ?? name} without input`,
     description: `A ${name} event without the data its rule reads cannot become a Tracking API request: the push fails with missing-input instead of counting as delivered.`,
     public: false,
-    in: { ...target.in, data: {}, user: {}, globals: {}, context: {} },
+    in: { ...input, data: {}, user: {}, globals: {}, context: {} },
     mapping: target.mapping,
     out: [],
     outcome: { status: 'failed', code: 'missing-input', retryable: false },

@@ -41,6 +41,12 @@ describe('amplitude conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'groupAssignmentWithProperties' },
+        { item: 1, example: 'orderCompleteMultiProduct' },
+        { item: 1, example: 'subscriptionRenewRevenue' },
+        { item: 1, example: 'userLoginIdentify' },
+      ],
     });
   });
 });

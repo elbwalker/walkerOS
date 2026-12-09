@@ -297,7 +297,8 @@ npm test                 # Contract, language, personas, consent, boot and compo
 
 ## Deploy
 
-The demo pages ship with the website; they have no deploy of their own:
+The demo pages ship with the website, and the website's deploy also puts them on
+`tagging.walkeros.io`:
 
 - `website/turbo.json` makes the website `build` depend on this package's
   `build`.
@@ -305,7 +306,9 @@ The demo pages ship with the website; they have no deploy of their own:
   `docusaurus build`. It copies this package's `dist/` (the pages, their assets
   and the favicon) into `website/build/demos/`, never over the Demos page at
   `demos/index.html`, and fails the build when the demo build is missing.
-- `website.yml` also runs on changes under `apps/demos/storybook/`.
+- `website.yml` also runs on changes under `apps/demos/storybook/`. On `main` it
+  uploads the same `dist/` with this package's root `index.html` to
+  `tagging.walkeros.io`.
 
 This Storybook deploys through `storybook.yml` to `storybook.walkeros.io`.
 
@@ -314,9 +317,11 @@ to `https://tagging.walkeros.io`. Its server flow answers cross-origin requests
 only from the origins it allows, so without it every event sent from the demo
 pages after Accept is blocked.
 
-The static tagging demo at `tagging.walkeros.io` stays: it is the app's preview
-sandbox (`DEMO_SITE_URL`). Never add `www.walkeros.io` to the app's preview
-allowlist: the "Tagging demo" bundle accepts any project's preview code.
+`tagging.walkeros.io` is the app's preview sandbox (`DEMO_SITE_URL`). The app
+opens its root with `?elbPreview=<grant>`; the root `index.html` forwards to
+`shop/` keeping the query, so the grant reaches the shop's walker.js. Never add
+`www.walkeros.io` to the app's preview allowlist: the "Tagging demo" bundle
+accepts any project's preview code.
 
 ## Learn More
 

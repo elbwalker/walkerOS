@@ -319,29 +319,29 @@ event data comes from the rule's `settings.data`.
 
 <CodeSnippet
   code={`await elb({
-  name: 'video play',
+  name: 'video start',
   data: {
     id: 'video-123',
-    playbackId: 'playback-1',
+    session: 'playback-1',
     title: 'Product Demo',
-    currentTime: 0,
+    position: 0,
     duration: 120,
   },
 });
 
 await elb({
   name: 'video progress',
-  data: { id: 'video-123', playbackId: 'playback-1', percentProgress: 25 },
+  data: { id: 'video-123', session: 'playback-1', percent: 25 },
 });
 
 await elb({
   name: 'video pause',
-  data: { id: 'video-123', playbackId: 'playback-1', currentTime: 45 },
+  data: { id: 'video-123', session: 'playback-1', position: 45 },
 });
 
 await elb({
-  name: 'video end',
-  data: { id: 'video-123', playbackId: 'playback-1', duration: 120 },
+  name: 'video complete',
+  data: { id: 'video-123', session: 'playback-1', duration: 120 },
 });`}
   language="typescript"
 />
@@ -352,7 +352,7 @@ Configure media event mappings with the `MEDIA_SCHEMAS` constants. Give every
 media rule the `SESSION` entity with one `mediaSessionId` per playback:
 Snowplow's media data model groups the events of a playback by this ID, and the
 destination attaches only the entities a rule lists. Every event of the playback
-must carry the ID (`playbackId` in the events above): an event without it is
+must carry the ID (`session` in the events above): an event without it is
 still sent, with an empty `SESSION` entity that fails Snowplow's schema
 validation. The `MEDIA_PLAYER` entity (`media_player` 1-0-0) requires
 `currentTime`, `duration`, `ended`, `loop`, `muted`, `paused`, `playbackRate`
@@ -363,17 +363,17 @@ and `volume`:
 
 {
   video: {
-    play: {
+    start: {
       name: 'play',
       settings: {
         snowplow: { actionSchema: MEDIA_SCHEMAS.PLAY },
         context: [{
           schema: MEDIA_SCHEMAS.SESSION,
-          data: { mediaSessionId: 'data.playbackId' },
+          data: { mediaSessionId: 'data.session' },
         }, {
           schema: MEDIA_SCHEMAS.MEDIA_PLAYER,
           data: {
-            currentTime: 'data.currentTime',
+            currentTime: 'data.position',
             duration: 'data.duration',
             ended: { value: false },
             loop: { value: false },
@@ -389,10 +389,10 @@ and `volume`:
       name: 'percent_progress',
       settings: {
         snowplow: { actionSchema: MEDIA_SCHEMAS.PERCENT_PROGRESS },
-        data: { map: { percentProgress: 'data.percentProgress' } },
+        data: { map: { percentProgress: 'data.percent' } },
         context: [{
           schema: MEDIA_SCHEMAS.SESSION,
-          data: { mediaSessionId: 'data.playbackId' },
+          data: { mediaSessionId: 'data.session' },
         }],
       },
     },
@@ -402,17 +402,17 @@ and `volume`:
         snowplow: { actionSchema: MEDIA_SCHEMAS.PAUSE },
         context: [{
           schema: MEDIA_SCHEMAS.SESSION,
-          data: { mediaSessionId: 'data.playbackId' },
+          data: { mediaSessionId: 'data.session' },
         }],
       },
     },
-    end: {
+    complete: {
       name: 'end',
       settings: {
         snowplow: { actionSchema: MEDIA_SCHEMAS.END },
         context: [{
           schema: MEDIA_SCHEMAS.SESSION,
-          data: { mediaSessionId: 'data.playbackId' },
+          data: { mediaSessionId: 'data.session' },
         }],
       },
     },
@@ -437,7 +437,7 @@ belong to the playback, so their rules carry the same `SESSION` entity:
         snowplow: { actionSchema: MEDIA_SCHEMAS.AD_BREAK_START },
         context: [{
           schema: MEDIA_SCHEMAS.SESSION,
-          data: { mediaSessionId: 'data.playbackId' },
+          data: { mediaSessionId: 'data.session' },
         }, {
           schema: MEDIA_SCHEMAS.AD_BREAK,
           data: {
@@ -454,7 +454,7 @@ belong to the playback, so their rules carry the same `SESSION` entity:
         snowplow: { actionSchema: MEDIA_SCHEMAS.AD_START },
         context: [{
           schema: MEDIA_SCHEMAS.SESSION,
-          data: { mediaSessionId: 'data.playbackId' },
+          data: { mediaSessionId: 'data.session' },
         }, {
           schema: MEDIA_SCHEMAS.AD,
           data: {

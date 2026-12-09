@@ -4,10 +4,10 @@ jest.mock('@optimizely/optimizely-sdk', () => ({
 
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
+import { isObject } from '@walkeros/core';
 import { examples } from '../dev';
-import type { OptimizelyStepExample } from '../examples/step';
 import type { Env, OptimizelyUserContext, Settings } from '../types';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -64,7 +64,7 @@ describe('optimizely destination -- step examples', () => {
   });
 
   // Non-public examples (silent, failures) run in the conformance test.
-  it.each<[string, OptimizelyStepExample]>(
+  it.each(
     Object.entries(examples.step).filter(
       ([, example]) => example.public !== false,
     ),
@@ -73,23 +73,28 @@ describe('optimizely destination -- step examples', () => {
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
-    const baseSettings: Partial<Settings> & { sdkKey: string } = {
+    const baseSettings: Partial<Settings> = {
       sdkKey: 'test-sdk-key',
       userId: 'user.id',
-      ...(example.settings || {}),
     };
 
     if (example.command === 'consent') {
+      const { settings, config } = applyExample(example, baseSettings, {
+        consent: { analytics: true },
+      });
       await elb('walker destination', {
         code: { ...dest, env },
-        config: {
-          consent: { analytics: true },
-          settings: baseSettings,
-        },
+        config: { ...config, settings },
       });
-      // Load the gated destination under a prior grant first when the example
-      // declares one, so a revoke acts on an already-granted destination.
-      if (example.before) await elb('walker consent', example.before);
+      // A revoke acts on a granted destination: its revoked keys are granted
+      // first.
+      const input = isObject(example.in) ? example.in : {};
+      const grant = Object.fromEntries(
+        Object.entries(input)
+          .filter(([, value]) => value === false)
+          .map(([key]) => [key, true]),
+      );
+      if (Object.keys(grant).length) await elb('walker consent', grant);
       await elb('walker consent', example.in as WalkerOS.Consent);
     } else {
       const event = example.in as WalkerOS.Event;
@@ -98,12 +103,12 @@ describe('optimizely destination -- step examples', () => {
         ? { [event.entity]: { [event.action]: mapping } }
         : undefined;
 
+      const { settings, config } = applyExample(example, baseSettings, {
+        mapping: mappingConfig,
+      });
       await elb('walker destination', {
         code: { ...dest, env },
-        config: {
-          settings: baseSettings,
-          mapping: mappingConfig,
-        },
+        config: { ...config, settings },
       });
       await elb(event);
     }

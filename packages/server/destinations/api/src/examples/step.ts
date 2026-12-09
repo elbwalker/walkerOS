@@ -19,7 +19,7 @@ export const fullEvent: Flow.StepExample = {
     'A page view is POSTed to the configured endpoint with the event data serialized as the JSON body.',
   in: getEvent('page view', {
     timestamp: 1700000800000,
-    data: { title: 'Docs', url: 'https://example.com/docs' },
+    data: { id: '/docs', title: 'Docs' },
     source: { type: 'express', platform: 'server' },
   }),
   mapping: {
@@ -30,8 +30,8 @@ export const fullEvent: Flow.StepExample = {
       'sendServer',
       URL,
       JSON.stringify({
+        id: '/docs',
         title: 'Docs',
-        url: 'https://example.com/docs',
       }),
       { headers: undefined, method: undefined, timeout: undefined },
     ],
@@ -45,7 +45,7 @@ export const customHeaders: Flow.StepExample = {
   in: createEvent({
     name: 'form submit',
     timestamp: 1700000801000,
-    data: { type: 'contact', email: 'user@example.com' },
+    data: { id: 'contact-form', name: 'contact' },
     source: { type: 'express', platform: 'server' },
   }),
   mapping: {
@@ -56,8 +56,8 @@ export const customHeaders: Flow.StepExample = {
       'sendServer',
       URL,
       JSON.stringify({
-        type: 'contact',
-        email: 'user@example.com',
+        id: 'contact-form',
+        name: 'contact',
       }),
       {
         headers: { 'X-API-Key': 'YOUR_API_KEY' },

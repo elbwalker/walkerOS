@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { RJSFSchema } from '@rjsf/utils';
+import { Icon } from '../../design/components/atoms/Icon';
 
 export interface PropertyTableProps {
   schema: RJSFSchema;
@@ -332,19 +333,7 @@ function PropertyModal({ property, isOpen, onClose }: PropertyModalProps) {
             onClick={onClose}
             aria-label="Close"
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+            <Icon name="close" size={20} />
           </button>
         </div>
         <div className="elb-property-table__modal-body">
@@ -533,24 +522,7 @@ export function PropertyTable({
                         aria-expanded={!isCollapsed}
                         aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${leafName}`}
                       >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          style={{
-                            transform: isCollapsed
-                              ? 'rotate(-90deg)'
-                              : 'rotate(0deg)',
-                            transition: 'transform var(--motion) var(--ease)',
-                          }}
-                        >
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
+                        <Icon name="chevron" size={12} />
                       </button>
                     )}
                     <code className="elb-property-table__property-name">
@@ -601,20 +573,7 @@ export function PropertyTable({
                       onClick={() => openModal(property)}
                       aria-label={`More info about ${property.name}`}
                     >
-                      <svg
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="16" x2="12" y2="12" />
-                        <line x1="12" y1="8" x2="12.01" y2="8" />
-                      </svg>
+                      <Icon name="info" size={20} />
                     </button>
                   </td>
                 </tr>

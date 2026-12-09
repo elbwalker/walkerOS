@@ -9,7 +9,7 @@ export const validPostRequest = {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
     name: 'page view',
-    data: { title: 'Home' },
+    data: { id: '/', title: 'Home' },
   }),
 };
 
@@ -19,7 +19,7 @@ export const batchPostRequest = {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
     batch: [
-      { name: 'page view', data: { title: 'Home' } },
+      { name: 'page view', data: { id: '/', title: 'Home' } },
       { name: 'button click', data: { id: 'cta' } },
     ],
   }),
@@ -27,7 +27,7 @@ export const batchPostRequest = {
 
 export const pixelGetRequest = {
   method: 'GET',
-  url: 'https://example.com/collect?event=page%20view&data[title]=Home&user[id]=user123',
+  url: 'https://example.com/collect?event=page%20view&data[id]=/&data[title]=Home&user[id]=user123',
 };
 
 export const healthCheckRequest = {

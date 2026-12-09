@@ -42,23 +42,13 @@ await startFlow({
 ### V2 vs V3 support
 
 The source supports both Usercentrics V2 (`window.UC_UI`) and V3
-(`window.__ucCmp`) APIs. With the default `apiVersion: 'auto'`, detection runs
-at init:
+(`window.__ucCmp`, the current script) APIs. With the default
+`apiVersion: 'auto'`, V3 is used when `window.__ucCmp` is present, V2 when only
+`window.UC_UI` is, and while neither has loaded the source listens for both.
 
-- If the CMP is already initialized, consent is read statically through the
-  official getters (V2 `UC_UI.getServicesBaseInfo()`, V3
-  `__ucCmp.getConsentDetails()`).
-- If no CMP is present yet, the source listens for `UC_UI_INITIALIZED` and reads
-  the current state once the CMP signals it is ready, so late-loading CMPs are
-  still caught.
-- When both APIs are available, V3 is preferred.
-
-Set `apiVersion: 'v2'` or `'v3'` to force a specific integration.
-
-`v3EventName` replaces `UC_UI_CMP_EVENT` for the V3 adapter; it does not add a
-second event. The source processes only events on that name whose
-`detail.type` is `ACCEPT_ALL`, `DENY_ALL` or `SAVE`, so leave it at its
-default.
+Set `apiVersion: 'v2'` or `'v3'` to force a specific integration. On a page that
+runs the V3 script, `apiVersion: 'v2'` cannot read consent and logs an ERROR
+naming `apiVersion: 'auto'` as the fix.
 
 ### Custom mapping example
 
@@ -102,18 +92,25 @@ the example above.
 The source uses Usercentrics' official integration surface across both API
 versions:
 
-1. **Already initialized**: if the CMP loaded before the source, consent is read
-   statically through the official getters (V2 `UC_UI.getServicesBaseInfo()`, V3
-   `__ucCmp.getConsentDetails()`).
+1. **V3 decisions and stored choices**: the source listens for `UC_CONSENT`,
+   which Usercentrics sends whenever it applies a consent state, when the CMP
+   initializes and after every decision, with the committed state as its
+   detail.
 
-2. **CMP loads after the source**: the source listens for `UC_UI_INITIALIZED`
-   and reads the current consent state once the CMP is ready.
+2. **V3 CMP loaded first**: if the CMP initialized before the source, the source
+   reads the stored state once through `__ucCmp.getConsentDetails()`. The flow
+   start never waits on the CMP.
 
-3. **User decisions**: the source listens for `UC_UI_CMP_EVENT` (consent actions
-   `ACCEPT_ALL`, `DENY_ALL`, and `SAVE`) and republishes the updated state.
+3. **V2**: the source reads `UC_UI.getServicesBaseInfo()` at init, on
+   `UC_UI_INITIALIZED`, and on `UC_UI_CMP_EVENT` decisions (`ACCEPT_ALL`,
+   `DENY_ALL`, `SAVE`).
 
 4. **Category mapping**: maps categories via `categoryMap` and calls
-   `elb('walker consent', state)` with the mapped consent state.
+   `elb('walker consent', state)` with the mapped consent state. Categories are
+   the only keys the source publishes.
+
+On V3, a failed or malformed consent read logs `consent read failed` at
+ERROR.
 
 ### Explicit consent
 
@@ -128,9 +125,9 @@ with `config.consent` never send their events (see
 
 ### Timing considerations
 
-A returning visitor's prior choice is applied on page load, either from the
-static getter read (CMP already initialized) or on `UC_UI_INITIALIZED` (CMP loads
-later). First-visit defaults stay suppressed under the default
+A returning visitor's prior choice is applied on page load: on V3 from the
+`UC_CONSENT` the CMP sends at its init, or from the one-time read when the CMP
+initialized first; on V2 from the static read or on `UC_UI_INITIALIZED`. First-visit defaults stay suppressed under the default
 `explicitOnly: true`. Set `explicitOnly: false` to publish any snapshot,
 including implicit defaults.
 

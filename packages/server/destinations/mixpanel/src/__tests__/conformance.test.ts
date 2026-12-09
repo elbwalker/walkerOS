@@ -20,6 +20,17 @@ describe('mixpanel conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'aliasBeforeTrack' },
+        { item: 1, example: 'allPeopleOperations' },
+        { item: 1, example: 'companyGroupProfile' },
+        { item: 1, example: 'defaultEventForwarding' },
+        { item: 1, example: 'historicalImport' },
+        { item: 1, example: 'perEventIdentify' },
+        { item: 1, example: 'trackWithGroup' },
+        { item: 1, example: 'trackWithInclude' },
+        { item: 1, example: 'userLoginPeopleSet' },
+      ],
     });
   });
 });

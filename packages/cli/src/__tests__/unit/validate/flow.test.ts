@@ -1,8 +1,23 @@
 // walkerOS/packages/cli/src/commands/validate/validators/__tests__/flow.test.ts
 
-import { describe, it, expect } from '@jest/globals';
+import { afterEach, beforeEach, describe, it, expect } from '@jest/globals';
+import { validate } from '../../../commands/validate/index.js';
 import { validateFlow } from '../../../commands/validate/validators/flow.js';
 import { VALIDATE_CODES } from '../../../commands/validate/types.js';
+import type * as StepPackages from '../../../core/step-packages.js';
+import { stepPackageResolver } from '../../../core/step-packages.js';
+
+// The real resolver, wrapped so a test can read what validate resolved.
+jest.mock('../../../core/step-packages.js', () => {
+  const actual = jest.requireActual<typeof StepPackages>(
+    '../../../core/step-packages.js',
+  );
+  return {
+    ...actual,
+    stepPackageResolver: jest.fn(actual.stepPackageResolver),
+  };
+});
+const mockResolver = jest.mocked(stepPackageResolver);
 
 describe('validateFlow', () => {
   it('passes valid flow configuration', () => {
@@ -1680,5 +1695,123 @@ describe('served flows (flow:served)', () => {
         code: 'GATED_BY_ERRORS',
       }),
     );
+  });
+});
+
+describe('package settings check (flow:package-settings)', () => {
+  beforeEach(() => {
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(null, { status: 404 }));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('resolves step packages once per flow, sharing each step config with that flow and leaving it unchanged', async () => {
+    const pkg = '@walkeros/web-destination-api';
+    const step = (i: number) => ({
+      package: `${pkg}@1.0.0`,
+      config: { settings: { url: `https://example.com/${i}` } },
+    });
+    await validate('flow', {
+      version: 4,
+      flows: {
+        default: {
+          config: { platform: 'web', bundle: { packages: { [pkg]: {} } } },
+          destinations: { d0: step(0), d1: step(1), d2: step(2) },
+        },
+      },
+    });
+
+    expect(mockResolver).toHaveBeenCalledTimes(1);
+    const [[flow]] = mockResolver.mock.calls;
+    const [call] = mockResolver.mock.results;
+    if (call?.type !== 'return') throw new Error('No resolver returned');
+    const { normalizedFlow } = call.value('destination', 'd1');
+    expect(call.value('destination', 'd0').normalizedFlow).toBe(normalizedFlow);
+    expect(normalizedFlow.destinations?.d1?.config).toBe(
+      flow.destinations?.d1?.config,
+    );
+    expect(flow.destinations?.d1?.package).toBe(`${pkg}@1.0.0`);
+    expect(flow.config?.bundle?.packages).toEqual({ [pkg]: {} });
+  });
+
+  const api = '@walkeros/web-destination-api';
+  const longVersion = '1'.repeat(1000);
+  const refusedVersion = `could not be loaded: Invalid version (1000 characters) for ${api}`;
+  it.each<[string, Record<string, { version: string }>, string, string[]]>([
+    [
+      'an inline version',
+      {},
+      `${api}@${longVersion}`,
+      [
+        `Schema for ${api}@${longVersion} ${refusedVersion}`,
+        `Schema for ${api} ${refusedVersion}`,
+        `Schema for ${api} ${refusedVersion}`,
+      ],
+    ],
+    [
+      'a config.bundle.packages pin',
+      { [api]: { version: longVersion } },
+      api,
+      [
+        `Schema for ${api} ${refusedVersion}`,
+        `Schema for ${api} ${refusedVersion}`,
+        `Schema for ${api} ${refusedVersion}`,
+      ],
+    ],
+  ])(
+    'names %s over 100 characters by its length in every step it reaches',
+    async (_case, packages, first, reasons) => {
+      const result = await validate('flow', {
+        version: 4,
+        flows: {
+          default: {
+            config: { platform: 'web', bundle: { packages } },
+            destinations: {
+              d0: { package: first },
+              d1: { package: api },
+              d2: { package: api },
+            },
+          },
+        },
+      });
+
+      expect(
+        (result.details.skipped ?? [])
+          .filter((skip) => skip.check === 'flow:package-settings')
+          .map((skip) => skip.reason),
+      ).toEqual(reasons);
+    },
+  );
+
+  it('names a refused package name over 214 characters by its length in every step it reaches', async () => {
+    const long = 'a'.repeat(1000);
+    const result = await validate('flow', {
+      version: 4,
+      flows: {
+        default: {
+          config: { platform: 'web' },
+          destinations: {
+            d0: { package: long },
+            d1: { package: '@walkeros/web-destination-api' },
+            d2: { package: '@walkeros/web-destination-api' },
+          },
+        },
+      },
+    });
+
+    const reason =
+      'could not be loaded: Invalid package name (1000 characters)';
+    expect(
+      (result.details.skipped ?? [])
+        .filter((skip) => skip.check === 'flow:package-settings')
+        .map((skip) => skip.reason),
+    ).toEqual([
+      `Schema for ${long} ${reason}`,
+      `Schema for @walkeros/web-destination-api ${reason}`,
+      `Schema for @walkeros/web-destination-api ${reason}`,
+    ]);
   });
 });

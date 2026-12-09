@@ -65,12 +65,12 @@ export const pageView: Flow.StepExample = {
       'sendWeb',
       URL,
       JSON.stringify({
-        domain: 'www.example.com',
+        id: '/docs/',
         title: 'walkerOS documentation',
         referrer: 'https://www.walkeros.io/',
+        domain: 'www.example.com',
         search: '?foo=bar',
         hash: '#hash',
-        id: '/docs/',
       }),
       {
         headers: { traceparent: traceparent(pageViewEvent) },

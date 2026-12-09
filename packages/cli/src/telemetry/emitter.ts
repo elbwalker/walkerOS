@@ -30,8 +30,9 @@ export interface Emitter {
 /**
  * Build the walkerOS telemetry emitter.
  *
- * Consent, debug, and first-run-notice are resolved up-front. When telemetry
- * is not enabled the returned `send` is a no-op that never initializes the
+ * Consent, debug, and first-run-notice are resolved up-front, and `send`
+ * reads the stored choice again before each event. When telemetry is not
+ * enabled the returned `send` is a no-op that never initializes the
  * collector, never writes a config file, and never touches the network.
  *
  * In debug mode we synthesize the event shape that the collector would emit
@@ -47,6 +48,9 @@ export interface Emitter {
  * centralizing the resolution in the one place that actually runs the flow.
  */
 export async function createEmitter(opts: EmitterOptions): Promise<Emitter> {
+  // The MCP talks over stdio and prints nothing; only the CLI shows the notice.
+  if (opts.source.type === 'cli') maybePrintFirstRunNotice();
+
   if (!isTelemetryEnabled()) {
     return {
       async send() {
@@ -81,10 +85,6 @@ export async function createEmitter(opts: EmitterOptions): Promise<Emitter> {
       },
     };
   }
-
-  // First-run notice is purely informational; suppress in debug mode so the
-  // debug output stream stays predictable for tooling.
-  if (!debug) maybePrintFirstRunNotice();
 
   const environment = getEnvironment();
 
@@ -132,6 +132,10 @@ export async function createEmitter(opts: EmitterOptions): Promise<Emitter> {
 
   return {
     async send(name, data, timingMs = 0, sourceOverride) {
+      // Read the choice again: a long-running MCP server stops at once after
+      // `walkeros telemetry disable`, and never sends under a deleted id.
+      if (!isTelemetryEnabled() || getInstallationId() !== device) return;
+
       const partialEvent: WalkerOS.DeepPartialEvent = {
         name,
         data,
@@ -170,7 +174,7 @@ export async function createEmitter(opts: EmitterOptions): Promise<Emitter> {
         const elb = await ensureElb();
         await withTimeout(elb(partialEvent), SEND_TIMEOUT_MS);
       } catch {
-        /* swallow: telemetry must never break the host process */
+        // A failed send stays silent by design: telemetry never breaks a command.
       }
     },
   };

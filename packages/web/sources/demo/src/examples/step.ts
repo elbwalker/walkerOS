@@ -6,14 +6,14 @@ export const pageView: Flow.StepExample = {
     'A simple event object is pushed through the demo source as a walker elb call for learning purposes.',
   in: {
     name: 'page view',
-    data: { title: 'Home' },
+    data: { id: '/', title: 'Home' },
   },
   out: [
     [
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],

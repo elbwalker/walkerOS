@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>walkerOS demos</title>
+    <!-- The root of tagging.walkeros.io. The app's Preview opens it as
+         ?elbPreview=<grant>; forwarding keeps the query, so the grant reaches
+         the shop's walker.js. Not a Vite input: dist never gets an index.html,
+         which would replace the website's Demos page. -->
+    <script>
+      location.replace('shop/' + location.search + location.hash);
+    </script>
+  </head>
+  <body>
+    <p><a href="shop/">Shop</a> · <a href="media/">Media</a></p>
+  </body>
+</html>

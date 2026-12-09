@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Header } from './header';
-import { ButtonGroup } from './button-group';
+import { CopyButton } from './copy-button';
 
 /**
  * Header - Header component for boxes and panels
@@ -20,12 +20,10 @@ export const Default: Story = {
   args: {
     label: 'Configuration',
     children: (
-      <ButtonGroup
-        buttons={[
-          { label: 'Copy', value: 'copy' },
-          { label: 'Reset', value: 'reset' },
-        ]}
-        onButtonClick={() => {}}
+      <CopyButton
+        className="elb-explorer-btn"
+        text='{ "name": "page view" }'
+        label="Copy to clipboard"
       />
     ),
   },

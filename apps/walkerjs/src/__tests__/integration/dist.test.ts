@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { gzipSync } from 'zlib';
+import { isString, type Flow } from '@walkeros/core';
 
 // Reads the built files: `npm run test:integration` runs after the build of
 // this package and of core.
@@ -68,4 +69,25 @@ it.each(builds)('%s carries the production target only', (_name, code) => {
 
 it('dist/walker.js names no localhost anywhere', () => {
   expect(walkerjs.toString('utf8')).not.toMatch(/localhost/);
+});
+
+// Contracts serve tests and tools; a page never needs them, so the browser
+// file carries none. Read from core's build, the code walker.js bundles.
+it('dist/walker.js carries no default contract', () => {
+  const { defaultContracts }: { defaultContracts: Flow.Contract } = require(
+    join(root, 'packages/core/dist/index.js'),
+  );
+  const texts = Object.values(defaultContracts).flatMap((rule) =>
+    Object.values(rule.events ?? {}).flatMap((actions) =>
+      Object.values(actions).flatMap(({ title, description }) => [
+        title,
+        description,
+      ]),
+    ),
+  );
+  expect(texts.length).toBeGreaterThan(0);
+  const code = walkerjs.toString('utf8');
+  for (const text of texts)
+    if (isString(text)) expect(code).not.toContain(text);
+  expect(code).not.toMatch(/"?extend"?:"default"/);
 });

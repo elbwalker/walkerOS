@@ -169,7 +169,7 @@ export const purchaseWithMatchKeys: Flow.StepExample = {
     name: 'order complete',
     id: 'ev-1773892800',
     timestamp: 1773892800000,
-    data: { id: 'order_12345', total: 25.99, currency: 'USD' },
+    data: { id: 'order_12345', value: 25.99, currency: 'USD' },
     nested: [
       {
         entity: 'product',
@@ -206,7 +206,7 @@ export const purchaseWithMatchKeys: Flow.StepExample = {
         country: 'user.country',
         city: 'user.city',
         postal_code: 'user.zip',
-        amount: 'data.total',
+        amount: ['data.total', 'data.value'],
         currency: 'data.currency',
         contents: {
           loop: [
@@ -262,21 +262,17 @@ export const purchaseWithMatchKeys: Flow.StepExample = {
 export const lead: Flow.StepExample = {
   title: 'Lead',
   description:
-    'A demo request form is sent as lead_created with the hashed email and phone.',
-  in: createEvent({
-    name: 'form submit',
+    'A demo lead submit is sent as lead_created with the hashed email and phone.',
+  in: getEvent('lead submit', {
     id: 'ev-1700000901',
     timestamp: 1700000901000,
-    data: {
-      type: 'demo',
-      email: 'user@example.com',
-      phone: '+1 (415) 555-2671',
-    },
+    data: { type: 'demo' },
+    user: { email: 'user@example.com', phone: '+1 (415) 555-2671' },
     source: { ...SERVER, url: 'https://shop.example.com/demo' },
   }),
   mapping: {
     name: 'lead_created',
-    data: { map: { email: 'data.email', phone: 'data.phone' } },
+    data: { map: { email: 'user.email', phone: 'user.phone' } },
   },
   out: [
     request({
@@ -298,14 +294,13 @@ export const registration: Flow.StepExample = {
   title: 'Registration',
   description:
     'A sign-up is sent as registration_completed with the hashed user id as external id and the hashed names.',
-  in: createEvent({
-    name: 'user register',
+  in: getEvent('user signup', {
     id: 'ev-1700000902',
     timestamp: 1700000902000,
-    data: {
+    user: {
       id: 'customer_123',
-      first_name: 'Mary Jane',
-      last_name: "O'Connor",
+      firstName: 'Mary Jane',
+      lastName: "O'Connor",
     },
     source: { ...SERVER, url: 'https://shop.example.com/signup' },
   }),
@@ -313,9 +308,9 @@ export const registration: Flow.StepExample = {
     name: 'registration_completed',
     data: {
       map: {
-        external_id: 'data.id',
-        first_name: 'data.first_name',
-        last_name: 'data.last_name',
+        external_id: 'user.id',
+        first_name: 'user.firstName',
+        last_name: 'user.lastName',
       },
     },
   },
@@ -340,19 +335,19 @@ export const subscription: Flow.StepExample = {
   title: 'Subscription',
   description:
     'A paid subscription is sent as subscription_created with its plan and amount.',
-  in: createEvent({
-    name: 'subscription start',
+  in: getEvent('subscription start', {
     id: 'ev-1700000903',
     timestamp: 1700000903000,
-    data: { plan: 'business_yearly', price: 990, currency: 'USD' },
+    data: { id: 'sub_9f21', value: 990, currency: 'USD', interval: 'year' },
+    nested: [{ entity: 'plan', data: { id: 'business_yearly' } }],
     source: { ...SERVER, url: 'https://shop.example.com/billing' },
   }),
   mapping: {
     name: 'subscription_created',
     data: {
       map: {
-        plan_id: 'data.plan',
-        amount: 'data.price',
+        plan_id: 'nested.0.data.id',
+        amount: 'data.value',
         currency: 'data.currency',
       },
     },
@@ -413,7 +408,7 @@ export const custom: Flow.StepExample = {
   description:
     'A rule name that is not a standard type is sent as a custom event with that name.',
   in: createEvent({
-    name: 'demo booked',
+    name: 'meeting book',
     id: 'ev-1700000904',
     timestamp: 1700000904000,
     data: {},
@@ -470,8 +465,7 @@ export const webEventWithoutUrl: Flow.StepExample = {
   public: false,
   description:
     'A web event (action_source web, the default) without a source URL fails with missing-input and nothing is sent.',
-  in: createEvent({
-    name: 'form submit',
+  in: getEvent('form submit', {
     id: 'ev-1700000907',
     timestamp: 1700000907000,
     source: SERVER,
@@ -486,7 +480,7 @@ export const invalidCustomName: Flow.StepExample = {
   description:
     'A custom event name with other characters than letters, digits, _ and - fails with missing-input and nothing is sent.',
   in: createEvent({
-    name: 'demo booked',
+    name: 'meeting book',
     id: 'ev-1700000908',
     timestamp: 1700000908000,
     source: { ...SERVER, url: 'https://shop.example.com/demo/booked' },
@@ -501,7 +495,7 @@ export const unknownCurrency: Flow.StepExample = {
   description:
     'An amount whose currency is not an ISO 4217 code cannot be sent in minor units: the push fails with missing-input and nothing is sent.',
   in: getEvent('order complete', {
-    data: { total: 25.99, currency: 'EURO' },
+    data: { value: 25.99, currency: 'EURO' },
     ...relayed('https://shop.example.com/thanks'),
   }),
   mapping: orderComplete,

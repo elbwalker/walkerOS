@@ -69,7 +69,7 @@ describe('first frames, on the server and in the first client frame', () => {
         container.querySelectorAll('.elb-viz-table__row--event'),
         (row) => row.textContent,
       ),
-    ).toEqual([`1article open${json}`, `2article impression${json}`]);
+    ).toEqual([`1promotion click${json}`, `2promotion visible${json}`]);
     expect(
       container.querySelector('.elb-viz-tagging__card--tagged'),
     ).not.toBeNull();

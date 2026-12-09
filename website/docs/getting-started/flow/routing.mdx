@@ -110,7 +110,7 @@ A condition reads the value at `key`, a dot path into `{ ingest, event }`, and
 compares it with `value`, which is always a string:
 
 ```json
-{ "key": "event.data.total", "operator": "gt", "value": "100" }
+{ "key": "event.data.value", "operator": "gt", "value": "100" }
 ```
 
 | Operator | Passes when the value at `key` |
@@ -271,7 +271,7 @@ Drop product impressions everywhere:
 ```json
 "collector": {
   "next": [
-    { "match": { "key": "event.name", "operator": "eq", "value": "product impression" }, "stop": true },
+    { "match": { "key": "event.name", "operator": "eq", "value": "product visible" }, "stop": true },
     "session"
   ]
 }

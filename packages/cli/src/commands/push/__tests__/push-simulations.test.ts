@@ -185,6 +185,10 @@ describe('push --json stdout', () => {
     jest.restoreAllMocks();
   });
 
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
   function captureStdout(): string[] {
     const stdout: string[] = [];
     jest.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -195,23 +199,18 @@ describe('push --json stdout', () => {
       stdout.push(args.map(String).join(' '));
     });
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    jest.spyOn(process, 'exit').mockImplementation(() => {
-      throw new Error('exit');
-    });
     return stdout;
   }
 
   it('carries only the JSON result, logs go to stderr', async () => {
     const stdout = captureStdout();
 
-    await expect(
-      pushCommand({
-        config: configPath,
-        event,
-        json: true,
-        simulate: ['destination.loud'],
-      }),
-    ).rejects.toThrow('exit');
+    await pushCommand({
+      config: configPath,
+      event,
+      json: true,
+      simulate: ['destination.loud'],
+    });
 
     const parsed: unknown = JSON.parse(stdout.join(''));
     expect(parsed).toMatchObject({
@@ -223,9 +222,7 @@ describe('push --json stdout', () => {
   it('carries only the JSON result for a real push', async () => {
     const stdout = captureStdout();
 
-    await expect(
-      pushCommand({ config: configPath, event, json: true }),
-    ).rejects.toThrow('exit');
+    await pushCommand({ config: configPath, event, json: true });
 
     const parsed: unknown = JSON.parse(stdout.join(''));
     expect(parsed).toMatchObject({ elbResult: expect.anything() });

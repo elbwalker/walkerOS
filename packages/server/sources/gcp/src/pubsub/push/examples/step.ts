@@ -11,7 +11,7 @@ import type { Flow } from '@walkeros/core';
 
 const eventPayload = {
   name: 'page view',
-  data: { title: 'Documentation', url: 'https://example.com/docs' },
+  data: { id: '/docs', title: 'Documentation' },
 };
 
 const orderPayload = {

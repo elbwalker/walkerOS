@@ -56,7 +56,7 @@ nothing, and both still print `success: true`.
 | `auth`        | Check who the credential belongs to and where it comes from                                      | ✅    |
 | `api`         | Call the walkerOS app API, or list its operations                                                | ⚠️    |
 | `diagnostics` | Show the CLI version, the app URL, and whether the app answers                                   | ✅    |
-| `telemetry`   | Show, enable or disable anonymous usage telemetry                                                | ✅    |
+| `telemetry`   | Show, enable or disable usage telemetry                                                          | ✅    |
 
 For detailed command reference, see
 [commands-reference.md](commands-reference.md).
@@ -929,13 +929,15 @@ its minimum version. No PII.
 
 ## Telemetry
 
-The CLI supports anonymous usage telemetry (installation id, command name,
-outcome, duration, environment) to help improve the tool. Telemetry is **off by
-default** and requires explicit opt-in. No persistent identifier is written
-before consent.
+The CLI supports usage telemetry (installation id, command name, outcome,
+duration, environment), sent to elbwalker GmbH and kept 365 days, to help
+improve the tool. Telemetry is **off by default** and requires explicit opt-in.
+No persistent identifier is written before consent.
 
-- **Opt in:** `walkeros telemetry enable`.
-- **Opt out:** `walkeros telemetry disable`.
+- **Opt in:** `walkeros telemetry enable` (prints what is sent and how to
+  withdraw).
+- **Opt out:** `walkeros telemetry disable` (deletes the installation id; a
+  running MCP server stops sending at once).
 - **Current state:** `walkeros telemetry status`.
 - **Forced off (override):** set `DO_NOT_TRACK=1` or
   `WALKEROS_TELEMETRY_DISABLED=1`.

@@ -56,7 +56,7 @@ function ga4Event(
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
-    'A standard GA4 page_view hit decoded to a walkerOS page view with id, title, and referrer.',
+    'A standard GA4 page_view hit decoded to a walkerOS page view with the path of dl as id, domain, title, and referrer.',
   in: {
     url:
       'https://www.google-analytics.com/g/collect' +
@@ -75,7 +75,8 @@ export const pageView: Flow.StepExample = {
         entity: 'page',
         action: 'view',
         data: {
-          id: 'https://shop.example.com/products/sku-123',
+          id: '/products/sku-123',
+          domain: 'shop.example.com',
           title: 'Trail Runner Pro',
           referrer: 'https://shop.example.com/',
         },
@@ -102,7 +103,7 @@ export const purchase: Flow.StepExample = {
       SID +
       '&en=purchase' +
       '&ep.transaction_id=T-9001' +
-      '&ep.currency=EUR' +
+      '&cu=EUR' +
       '&epn.value=149.97' +
       '&epn.tax=23.97' +
       '&epn.shipping=4.95' +
@@ -137,7 +138,7 @@ export const viewItem: Flow.StepExample = {
       'https://www.google-analytics.com/g/collect' +
       '?v=2&tid=G-EXAMPLE&_p=p1&_s=3&cid=cid-1&sid=' +
       SID +
-      '&en=view_item&ep.currency=EUR&epn.value=129.99',
+      '&en=view_item&cu=EUR&epn.value=129.99',
   },
   out: [
     [
@@ -161,7 +162,7 @@ export const addToCart: Flow.StepExample = {
       'https://www.google-analytics.com/g/collect' +
       '?v=2&tid=G-EXAMPLE&_p=p1&_s=4&cid=cid-1&sid=' +
       SID +
-      '&en=add_to_cart&ep.currency=EUR&epn.value=129.99',
+      '&en=add_to_cart&cu=EUR&epn.value=129.99',
   },
   out: [
     [
@@ -179,21 +180,21 @@ export const addToCart: Flow.StepExample = {
 export const beginCheckout: Flow.StepExample = {
   title: 'Begin checkout',
   description:
-    'A GA4 begin_checkout hit decoded to a walkerOS order start event with currency, value, and coupon.',
+    'A GA4 begin_checkout hit decoded to a walkerOS checkout start event with currency, value, and coupon.',
   in: {
     url:
       'https://www.google-analytics.com/g/collect' +
       '?v=2&tid=G-EXAMPLE&_p=p1&_s=5&cid=cid-1&sid=' +
       SID +
       '&en=begin_checkout' +
-      '&ep.currency=EUR&epn.value=149.97&ep.coupon=WELCOME10',
+      '&cu=EUR&epn.value=149.97&ep.coupon=WELCOME10',
   },
   out: [
     [
       'return',
       ga4Event('5', '04a3521d6259b559', {
-        name: 'order start',
-        entity: 'order',
+        name: 'checkout start',
+        entity: 'checkout',
         action: 'start',
         data: {
           currency: 'EUR',
@@ -208,7 +209,7 @@ export const beginCheckout: Flow.StepExample = {
 export const scroll: Flow.StepExample = {
   title: 'Scroll',
   description:
-    'A GA4 scroll hit decoded to a walkerOS page scroll event with the percent_scrolled value.',
+    'A GA4 scroll hit (sent when the visitor reaches 90 percent of the page) decoded to a walkerOS page read event with the percent_scrolled value.',
   in: {
     url:
       'https://www.google-analytics.com/g/collect' +
@@ -220,9 +221,9 @@ export const scroll: Flow.StepExample = {
     [
       'return',
       ga4Event('6', 'f4211610dcdb861a', {
-        name: 'page scroll',
+        name: 'page read',
         entity: 'page',
-        action: 'scroll',
+        action: 'read',
         data: { percent: 90 },
       }),
     ],
@@ -256,7 +257,7 @@ export const search: Flow.StepExample = {
 export const login: Flow.StepExample = {
   title: 'Login',
   description:
-    'A GA4 login hit decoded to a walkerOS session login event with the auth method.',
+    'A GA4 login hit decoded to a walkerOS user login event with the auth method.',
   in: {
     url:
       'https://www.google-analytics.com/g/collect' +
@@ -268,8 +269,8 @@ export const login: Flow.StepExample = {
     [
       'return',
       ga4Event('8', 'e6aa65225205bcf4', {
-        name: 'session login',
-        entity: 'session',
+        name: 'user login',
+        entity: 'user',
         action: 'login',
         data: { method: 'google' },
       }),
@@ -320,7 +321,7 @@ export const consentDenied: Flow.StepExample = {
         name: 'page view',
         entity: 'page',
         action: 'view',
-        data: { id: 'https://x', title: 'X' },
+        data: { id: '/', domain: 'x', title: 'X' },
         source: {
           type: 'ga4',
           url: 'https://x',
@@ -350,15 +351,16 @@ export const userEngagementIgnored: Flow.StepExample = {
 export const batchPost: Flow.StepExample = {
   title: 'Batched POST (fan-out)',
   description:
-    'A single POST request carrying two newline-separated events fans out into two walkerOS events, each with its own id.',
+    'A single POST request carrying two newline-separated events fans out into two walkerOS events, each with its own id. The currency both share travels once, as cu in the query.',
   in: {
     url:
       'https://www.google-analytics.com/g/collect' +
       '?v=2&tid=G-EXAMPLE&_p=p1&_s=12&cid=cid-1&sid=' +
-      SID,
+      SID +
+      '&cu=EUR',
     body: [
-      'en=add_to_cart&ep.currency=EUR&epn.value=19.99',
-      'en=add_to_cart&ep.currency=EUR&epn.value=29.99',
+      'en=add_to_cart&epn.value=19.99',
+      'en=add_to_cart&epn.value=29.99',
     ].join('\n'),
   },
   out: [

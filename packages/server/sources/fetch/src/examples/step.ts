@@ -10,7 +10,7 @@ export const postEvent: Flow.StepExample = {
     url: 'http://localhost/collect',
     body: {
       name: 'page view',
-      data: { title: 'Docs', url: 'https://example.com/docs' },
+      data: { id: '/docs', title: 'Docs' },
     },
   },
   out: [
@@ -18,7 +18,7 @@ export const postEvent: Flow.StepExample = {
       'elb',
       {
         name: 'page view',
-        data: { title: 'Docs', url: 'https://example.com/docs' },
+        data: { id: '/docs', title: 'Docs' },
       },
     ],
   ],
@@ -34,13 +34,13 @@ export const batchRequest: Flow.StepExample = {
     url: 'http://localhost/collect',
     body: {
       batch: [
-        { name: 'page view', data: { title: 'Home' } },
+        { name: 'page view', data: { id: '/', title: 'Home' } },
         { name: 'button click', data: { id: 'cta' } },
       ],
     },
   },
   out: [
-    ['elb', { name: 'page view', data: { title: 'Home' } }],
+    ['elb', { name: 'page view', data: { id: '/', title: 'Home' } }],
     ['elb', { name: 'button click', data: { id: 'cta' } }],
   ],
 };
@@ -52,14 +52,14 @@ export const pixelGet: Flow.StepExample = {
   trigger: { type: 'GET' },
   in: {
     method: 'GET',
-    url: 'http://localhost/collect?name=page+view&data%5Btitle%5D=Home',
+    url: 'http://localhost/collect?name=page+view&data%5Bid%5D=%2F&data%5Btitle%5D=Home',
   },
   out: [
     [
       'elb',
       {
         name: 'page view',
-        data: { title: 'Home' },
+        data: { id: '/', title: 'Home' },
       },
     ],
   ],

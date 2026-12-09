@@ -26,8 +26,8 @@ describe.each(
     ).toEqual([
       {
         name: open.name,
-        entity: 'article',
-        action: 'open',
+        entity: 'promotion',
+        action: 'click',
         data: open.data,
         trigger: 'click',
       },

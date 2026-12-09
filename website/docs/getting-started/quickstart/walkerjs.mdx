@@ -64,7 +64,7 @@ A click pushes `product add` with
   attributes and pushes. A restyle does not break it, because the tracking sits
   on the element, not on its CSS classes.
 - **One structure for every event.** Every name is an entity and an action
-  (`product add`, `newsletter signup`), and every push has the same keys, so
+  (`product add`, `newsletter subscribe`), and every push has the same keys, so
   `data.price` means the same in every product event.
 - **Events without tagging.** A `page view` on every page load and on every
   route change in single-page apps, and a `session start` when a visit arrives.
@@ -177,7 +177,7 @@ this stub to your page's `<head>`, before your own code:
 
 <CodeSnippet
   code={`player.on('play', function () {
-  elb({ name: 'video play', data: { title: 'Product tour' } });
+  elb({ name: 'video start', data: { id: 'tour', title: 'Product tour' } });
 });`}
   language="javascript"
 />

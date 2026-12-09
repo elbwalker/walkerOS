@@ -1,4 +1,4 @@
-import { ToggleButton } from '@walkeros/explorer';
+import { ToggleButton } from '@walkeros/explorer/design/components';
 import { Icon } from '../../atoms/Icon';
 import type { Language } from '../../language';
 import { createTrackingProps } from '../../tagger';

@@ -17,7 +17,7 @@ import { startFlow } from '@walkeros/collector';
  *
  * @example
  * const { trigger } = await createTrigger(config);
- * await trigger()({ name: 'page view', data: { title: 'Home' } });
+ * await trigger()({ name: 'page view', data: { id: '/', title: 'Home' } });
  */
 const createTrigger: Trigger.CreateFn<WalkerOS.DeepPartialEvent, void> = async (
   config: Collector.InitConfig,

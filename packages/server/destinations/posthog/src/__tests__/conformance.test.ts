@@ -31,6 +31,15 @@ describe('posthog conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
+      pending: [
+        { item: 1, example: 'captureWithGroupContext' },
+        { item: 1, example: 'captureWithInclude' },
+        { item: 1, example: 'consentGrant' },
+        { item: 1, example: 'consentRevoke' },
+        { item: 1, example: 'defaultCapture' },
+        { item: 1, example: 'groupIdentifyWithProperties' },
+        { item: 1, example: 'identifyWithSetAndSetOnce' },
+      ],
     });
   });
 });

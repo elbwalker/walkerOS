@@ -4,6 +4,7 @@ export { ClickIdEntrySchema } from './schemas';
 export { mergeConfigSchema, resolveBaseSchema } from './merge-config-schema';
 
 export { formatOut } from './examples/formatOut';
+export { applyExample } from './examples/applyExample';
 export { toSerializable } from './toSerializable';
 export { composeQuickstart } from './quickstart';
 export { MINIMAL_EXAMPLE_FILE, packageMetaOf, STEP_TYPES } from './packageMeta';

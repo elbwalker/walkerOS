@@ -49,7 +49,7 @@ npx walkeros --version`}
 | `auth` | Authentication and identity | Check who the credential belongs to, or print a token for curl |
 | `api` | Send an authenticated request to the walkerOS app API, or list its operations | Manage projects, flows and deployments from scripts and CI |
 | `diagnostics` | Show the CLI version, the app URL and whether the app answers | See which app you are on and whether it is reachable |
-| `telemetry` | Show, enable or disable anonymous usage telemetry | See [Telemetry](/docs/apps/telemetry) |
+| `telemetry` | Show, enable or disable usage telemetry | See [Telemetry](/docs/apps/telemetry) |
 
 ## Configuration types
 
@@ -2176,7 +2176,7 @@ When the app cannot be reached, the health line reads `health unreachable (fetch
 
 ## Minimum client version
 
-The CLI sends three headers on every API request to the walkerOS app (its anonymous usage telemetry is sent without them):
+The CLI sends three headers on every API request to the walkerOS app (its usage telemetry is sent without them):
 
 - `User-Agent`: `walkeros-cli/<version>`
 - `X-WalkerOS-Client`: `cli`

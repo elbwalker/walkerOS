@@ -203,8 +203,8 @@ describe('EventsTable', () => {
         rows={[
           {
             key: '0-open',
-            name: 'article open',
-            data: { category: 'Tech', title: 'Return of the Bug' },
+            name: 'promotion click',
+            data: { id: 'bug', category: 'Tech', name: 'Return of the Bug' },
             age: 1000,
           },
         ]}
@@ -212,7 +212,11 @@ describe('EventsTable', () => {
     );
     const row = container.querySelector('.elb-viz-table__row--event');
     expect(row?.querySelector('.elb-viz-table__json')?.textContent).toBe(
-      JSON.stringify({ category: 'Tech', title: 'Return of the Bug' }),
+      JSON.stringify({
+        id: 'bug',
+        category: 'Tech',
+        name: 'Return of the Bug',
+      }),
     );
     expect(row?.getAttribute('style')).toContain('--elb-viz-row-opacity: 1');
     expect(

@@ -81,10 +81,11 @@ export const add_to_cart: Mapping.Rule = {
     map: {
       id: 'items.0.item_id',
       name: 'items.0.item_name',
-      price: 'value',
+      price: 'items.0.price',
       currency: 'currency',
-      color: 'items.0.item_variant',
+      variant: 'items.0.item_variant',
       quantity: 'items.0.quantity',
+      value: 'value',
     },
   },
 };
@@ -115,8 +116,8 @@ export const config_event: Mapping.Rule = {
   name: 'page view',
   data: {
     map: {
+      id: 'page_path',
       title: 'page_title',
-      url: 'page_location',
     },
   },
 };

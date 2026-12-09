@@ -27,7 +27,7 @@ export default defineConfig([
       '@walkeros/web-source-browser',
       '@walkeros/web-destination-gtag',
     ],
-    noExternal: ['clsx', 'tailwind-merge', '@iconify/react'],
+    noExternal: ['@iconify/react'],
     // Explorer ships React client components, so the bundle is marked with a
     // top-of-file "use client" directive (see esbuildOptions banner below).
     // Terser's compress pass drops any directive prologue it doesn't recognise

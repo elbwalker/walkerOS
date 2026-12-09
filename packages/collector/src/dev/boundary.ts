@@ -222,9 +222,13 @@ export interface EnvCall {
   settled: boolean;
 }
 
-/** How the SDK boundary answers a call: pass it on, reject it or delay it. */
+/**
+ * How the SDK boundary answers a call: pass it on, answer it with a value in
+ * the mock's place, reject it or delay it.
+ */
 export type EnvAnswer =
   | { kind: 'pass' }
+  | { kind: 'resolve'; value: unknown }
   | { kind: 'reject'; error: Error }
   | { kind: 'hang' }
   | { kind: 'late' };
@@ -248,9 +252,22 @@ function isCallable(value: unknown): value is Callable {
 }
 
 /**
+ * A value in the shape the mock answered: `{ data }` where the mock answers
+ * `{ data }` (`sendServer`), else the value itself.
+ */
+function inShapeOf(original: unknown, value: unknown): unknown {
+  return isObject(original) &&
+    Object.keys(original).length === 1 &&
+    'data' in original
+    ? { data: value }
+    : value;
+}
+
+/**
  * A view of an examples env whose declared `simulation` paths are the SDK
  * boundary: each call on one is recorded and answered as `answer` says (the
- * original mock runs, rejects, never settles or settles one macrotask late).
+ * original mock runs, its answer replaced by a value or not, rejects, never
+ * settles or settles one macrotask late).
  * After a function, a path continues on its result or constructed instance,
  * as `recordEnv` reads it.
  */
@@ -306,13 +323,20 @@ export function answerEnv(
       if (reply.kind === 'hang') return new Promise(() => undefined);
       if (reply.kind === 'late')
         return macrotask().then(() => settle(Reflect.apply(fn, this, args)));
+      // The mock still runs, so the call stays sync or async as it is.
       const result: unknown = Reflect.apply(fn, this, args);
+      const answered = (original: unknown) =>
+        settle(
+          reply.kind === 'resolve'
+            ? inShapeOf(original, reply.value)
+            : original,
+        );
       if (isThenable(result))
-        return Promise.resolve(result).then(settle, (error: unknown) => {
+        return Promise.resolve(result).then(answered, (error: unknown) => {
           call.settled = true;
           throw error;
         });
-      return settle(result);
+      return answered(result);
     };
 
   const view = (value: unknown, next: Tracked[]): unknown => {

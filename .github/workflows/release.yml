@@ -610,6 +610,10 @@ jobs:
       # reused by the report uploads and the gate below.
       - name: Images - scan
         if: env.NEW_IMAGES != ''
+        env:
+          # Nothing about our scans leaves the runner: no usage telemetry, no update check.
+          TRIVY_DISABLE_TELEMETRY: 'true'
+          TRIVY_SKIP_VERSION_CHECK: 'true'
         run: |
           set -euo pipefail
           mkdir -p scan

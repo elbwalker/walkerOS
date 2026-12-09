@@ -62,6 +62,7 @@ export interface GA4HitParams {
   dma_cps?: string;
   npa?: string;
   p?: string; // platform: web, mob, srv
+  cu?: string; // currency shared by every event of the request
   [other: string]: string | undefined;
 }
 
@@ -74,7 +75,7 @@ export interface GA4Event {
    * raw `epn.value` → `params.epn.value`
    * raw `up.role` → `params.up.role`
    * raw `upn.score` → `params.upn.score`
-   * Standalone keys: `_et`, `_c` stay flat.
+   * Standalone keys: `_et`, `_c`, `cu` stay flat.
    */
   params: GA4EventParams;
   /** Parsed items from pr1, pr2, ..., prN. Empty array if none. */
@@ -94,6 +95,8 @@ export interface GA4EventParams {
   _et?: number;
   /** Is-conversion flag. */
   _c?: string;
+  /** Currency of this event, when it differs from the hit's `cu`. */
+  cu?: string;
 }
 
 /** Parsed product item from one pr<N> param. */

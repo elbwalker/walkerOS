@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 import type {
   Collector,
   Destination,
@@ -13,7 +14,7 @@ import { createEvent, getEvent, isObject, StepError } from '@walkeros/core';
 import { startFlow } from '../../flow';
 import { runExamples } from '../runExamples';
 import { fixtures } from './fixtures';
-import { good } from './fixture-package/src';
+import { answerReading, good, sendServerReading } from './fixture-package/src';
 import { envReading } from './fixture-package/src/transformer';
 
 const URL = 'https://127.0.0.1:9/e';
@@ -306,6 +307,209 @@ describe('runExamples', () => {
     });
   });
 
+  describe("an example's own settings and config", () => {
+    const event = { name: 'page view', user: { id: 'user-1' } };
+    const other = 'https://127.0.0.1:9/other';
+
+    it.each<[string, Flow.StepExample]>([
+      [
+        'its settings over the run’s',
+        {
+          in: event,
+          settings: { url: other },
+          out: [
+            ['fetch', other, { method: 'POST', body: '{"name":"page view"}' }],
+          ],
+        },
+      ],
+      [
+        'its config over the run’s',
+        {
+          in: event,
+          config: { mapping: { page: { view: { name: 'pv' } } } },
+          out: fetchOut('pv'),
+        },
+      ],
+    ])('runs the example with %s', async (_, example) => {
+      await expect(
+        runExamples('destination', good, { own: example }, { settings }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('runs code in its config as published', async () => {
+      await expect(
+        runExamples(
+          'destination',
+          good,
+          {
+            own: {
+              in: event,
+              config: {
+                mapping: {
+                  page: {
+                    view: { condition: (value: unknown) => isPageView(value) },
+                  },
+                },
+              },
+              out: fetchOut('page view'),
+            },
+          },
+          { settings },
+        ),
+      ).rejects.toThrow(
+        'example own: published code fails: isPageView is not defined',
+      );
+    });
+
+    it('reports an init example whose destination never initializes', async () => {
+      await expect(
+        runExamples(
+          'destination',
+          good,
+          { init: { config: { require: ['user'] }, out: [] } },
+          { settings },
+        ),
+      ).rejects.toThrow('example init: the destination did not initialize');
+    });
+  });
+
+  describe('a 2xx respond body at the SDK boundary', () => {
+    const refused: Flow.StepExample = {
+      public: false,
+      in: { name: 'page view' },
+      respond: { status: 200, body: { errors: ['invalid key'] } },
+      out: [['sdk.send', 'page view']],
+      outcome: { status: 'failed', code: 'transport', retryable: false },
+    };
+    const sdkEnv = {
+      push: { sdk: { send: () => Promise.resolve({}) } },
+      simulation: ['sdk.send'],
+    };
+
+    it.each<[string, () => Promise<void>]>([
+      [
+        'answers in place of the SDK call',
+        () =>
+          runExamples(
+            'destination',
+            answerReading,
+            { refused },
+            { env: sdkEnv },
+          ),
+      ],
+      [
+        'answers as { data: body } where the call answers { data }',
+        () =>
+          runExamples(
+            'destination',
+            sendServerReading,
+            {
+              refused: {
+                ...refused,
+                out: [['sendServer', URL, '{"name":"page view"}']],
+              },
+            },
+            {
+              settings,
+              env: {
+                push: { sendServer: () => Promise.resolve({ data: {} }) },
+                simulation: ['sendServer'],
+              },
+            },
+          ),
+      ],
+      [
+        "leaves the mock's own answer without a body",
+        () =>
+          runExamples(
+            'destination',
+            answerReading,
+            {
+              delivered: {
+                public: false,
+                in: { name: 'page view' },
+                respond: { status: 200 },
+                out: [['sdk.send', 'page view']],
+              },
+            },
+            { env: sdkEnv },
+          ),
+      ],
+    ])('%s', async (_, run) => {
+      await expect(run()).resolves.toBeUndefined();
+    });
+  });
+
+  describe('compares an out in its published JSON form', () => {
+    const callback = () => undefined;
+
+    it.each<[string, unknown[], unknown[], boolean]>([
+      [
+        'a Date as its ISO string',
+        [new Date(0)],
+        ['1970-01-01T00:00:00.000Z'],
+        true,
+      ],
+      [
+        'an object without its function values',
+        ['pageview', { props: { a: 1 }, callback }],
+        ['pageview', { props: { a: 1 } }],
+        true,
+      ],
+      [
+        'an array without its trailing function',
+        ['pageview', { props: { a: 1 } }, callback],
+        ['pageview', { props: { a: 1 } }],
+        true,
+      ],
+      [
+        'a Date against another instant',
+        [new Date(0)],
+        ['1970-01-01T00:00:00.001Z'],
+        false,
+      ],
+      [
+        'a Buffer through its toJSON, against equal bytes',
+        [Buffer.from('walkerOS')],
+        [Buffer.from('walkerOS')],
+        true,
+      ],
+      [
+        'a Buffer against other bytes',
+        [Buffer.from('walkerOS')],
+        [Buffer.from('walkerOs')],
+        false,
+      ],
+    ])('%s', async (_, recorded, out, equal) => {
+      const calling: Destination.Instance<
+        Destination.Types<
+          unknown,
+          unknown,
+          { plausible: (...args: unknown[]) => void }
+        >
+      > = {
+        type: 'calling',
+        config: {},
+        push: (event, { env }) => {
+          env.plausible(...recorded);
+        },
+      };
+      const run = runExamples(
+        'destination',
+        calling,
+        { call: { in: { name: 'page view' }, out: [['plausible', ...out]] } },
+        {
+          env: {
+            push: { plausible: () => undefined },
+            simulation: ['call:plausible'],
+          },
+        },
+      );
+      if (equal) await expect(run).resolves.toBeUndefined();
+      else await expect(run).rejects.toThrow(/example call: out differs/);
+    });
+  });
+
   describe('transformer', () => {
     type Types = Transformer.Types<{ drop?: boolean }>;
     const dropping: Transformer.Init<Types> = ({ config }) => ({
@@ -437,6 +641,31 @@ describe('runExamples', () => {
             },
           },
           { createTrigger },
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("starts the source with the example's own settings over the run's", async () => {
+      const labelling: Source.Init<
+        Source.Types<{ label?: string }, unknown, Push>
+      > = async ({ config, env }) => ({
+        type: 'labelling',
+        config,
+        push: (content) =>
+          env.push({ ...content, data: { label: config.settings?.label } }),
+      });
+      await expect(
+        runExamples(
+          'source',
+          labelling,
+          {
+            labelled: {
+              in: { name: 'page view' },
+              settings: { label: 'own' },
+              out: [['elb', { name: 'page view', data: { label: 'own' } }]],
+            },
+          },
+          { createTrigger, settings: { label: 'run' } },
         ),
       ).resolves.toBeUndefined();
     });
