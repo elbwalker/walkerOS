@@ -44,8 +44,10 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
 }
 
 describe('publytics destination -- step examples', () => {
+  // Event examples only: init runs below, and command examples (consent)
+  // need the collector setup runExamples gives them in conformance.test.ts
   const stepEntries = Object.entries(examples.step).filter(
-    ([name]) => name !== 'init',
+    ([name, example]) => name !== 'init' && !('command' in example),
   );
 
   it('init', async () => {

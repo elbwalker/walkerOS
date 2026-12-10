@@ -1,6 +1,6 @@
 import type { Config, Destination, Env } from './types';
 import { isObject, StepError, stepCall } from '@walkeros/core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { getEnv, loadVendor, VENDOR_SCRIPT_MARKER } from '@walkeros/web-core';
 
 // Types
 export * as DestinationPublytics from './types';
@@ -21,6 +21,15 @@ export const destinationPublytics: Destination = {
       throw new StepError('Publytics with loadScript needs settings domain', {
         code: 'config',
       });
+
+    // The page runs one Publytics script: a second destination for other
+    // sites would reuse it and send to the first destination's sites
+    const loaded = config.loadScript ? loadedDomain(env) : undefined;
+    if (loaded !== undefined && siteIds(loaded) !== siteIds(settings.domain))
+      throw new StepError(
+        `Publytics script already loaded for ${loaded}: list every site ID in one destination's settings domain, separated by commas`,
+        { code: 'config' },
+      );
 
     vendor(config, settings.domain, env);
 
@@ -57,6 +66,33 @@ export const destinationPublytics: Destination = {
     }
   },
 };
+
+/**
+ * The data-domain of the Publytics script `loadVendor` already injected into
+ * the page, or undefined without one.
+ */
+function loadedDomain(env?: Env): string | undefined {
+  const script = Array.from(
+    getEnv<Env>(env).document.querySelectorAll<HTMLScriptElement>(
+      `script[${VENDOR_SCRIPT_MARKER}]`,
+    ),
+  ).find(
+    (script) =>
+      script.getAttribute(VENDOR_SCRIPT_MARKER) !== null &&
+      script.getAttribute('src') === SCRIPT_SRC,
+  );
+  return script ? (script.getAttribute('data-domain') ?? '') : undefined;
+}
+
+/** The site IDs of a domain setting, in a stable order for comparison. */
+function siteIds(domain: string | undefined): string {
+  return (domain ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .sort()
+    .join(',');
+}
 
 /**
  * The script `loadVendor` injects with `loadScript`. publytics replays its own

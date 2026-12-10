@@ -3,6 +3,7 @@ import type { DestinationPublytics } from '.';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { startFlow } from '@walkeros/collector';
 import { createLogger, getEvent, mockEnv } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { examples } from './dev';
 
 describe('destination publytics', () => {
@@ -103,6 +104,39 @@ describe('destination publytics', () => {
     ).rejects.toMatchObject({
       code: 'config',
       message: 'Publytics with loadScript needs settings domain',
+    });
+  });
+  // The page runs one Publytics script, so several sites share one destination
+  describe('one Publytics script per page', () => {
+    const page = (): DestinationPublytics.Env => ({
+      window: {},
+      document: mockScriptDocument(),
+    });
+    const init = async (domain: string, env: DestinationPublytics.Env) => {
+      const { collector } = await startFlow();
+      return destination.init?.({
+        id: 'publytics',
+        config: { loadScript: true, settings: { domain } },
+        env,
+        logger: createLogger(),
+        collector,
+      });
+    };
+
+    test('a second destination for other sites throws a config error', async () => {
+      const env = page();
+      await init('example.com/AbC123', env);
+      await expect(
+        Promise.resolve().then(() => init('other.com/XyZ789', env)),
+      ).rejects.toMatchObject({ code: 'config' });
+    });
+
+    test('a second destination for the same sites reuses the script', async () => {
+      const env = page();
+      await init('a.com/AAA111,b.com/BBB222', env);
+      await expect(
+        Promise.resolve().then(() => init('b.com/BBB222, a.com/AAA111', env)),
+      ).resolves.toBeDefined();
     });
   });
 });

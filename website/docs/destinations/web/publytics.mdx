@@ -30,7 +30,9 @@ function and sends each event as `publytics(name, data)`, a `page view` as
 
 The site ID is the `data-domain` value of the tracking code Publytics shows when
 you register a site, like `example.com/AbC123`. To send every event to several
-sites, list their site IDs separated by commas.
+sites, list their site IDs separated by commas. A page runs one Publytics
+script, so use one destination for all of them: with `loadScript`, a second
+Publytics destination for other sites fails with a `config` error.
 
 <WhereThisFits
   pre={<>Publytics is a <strong>web destination</strong> in the walkerOS flow:</>}
