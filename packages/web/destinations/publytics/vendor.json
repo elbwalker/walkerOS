@@ -1,0 +1,58 @@
+{
+  "facts": [
+    {
+      "id": "tracking-script",
+      "claim": "The tracking script is https://api.publytics.net/js/script.manual.min.js, unversioned, and takes the site ID in its data-domain attribute.",
+      "source": {
+        "url": "https://publytics.net/documentation/register-and-tag-a-website",
+        "read": "2026-12-10",
+        "quote": "<script defer data-domain=\"example.com/EXMPL1\" src=\"https://api.publytics.net/js/script.manual.min.js\"></script>"
+      }
+    },
+    {
+      "id": "pageview-event",
+      "claim": "Events go through the publytics queue function, and a page view is the event named pageview.",
+      "source": {
+        "url": "https://publytics.net/documentation/register-and-tag-a-website",
+        "read": "2026-12-10",
+        "quote": "window.publytics = window.publytics || function() { (window.publytics.q = window.publytics.q || []).push(arguments) }; publytics('pageview');"
+      }
+    },
+    {
+      "id": "custom-events",
+      "claim": "Any other event name is a custom event, with or without props.",
+      "source": {
+        "url": "https://publytics.net/documentation/how-to-track-custom-events",
+        "read": "2026-12-10",
+        "quote": "publytics('event_name', { props: { dimension1: 'dimension1', dimension2: 'dimension2', } } )"
+      }
+    },
+    {
+      "id": "custom-dimensions",
+      "claim": "Custom dimensions go under props, on page views and custom events alike, and their names use letters, digits and underscores only.",
+      "source": {
+        "url": "https://publytics.net/documentation/how-to-track-custom-dimensions",
+        "read": "2026-12-10",
+        "quote": "Only alphanumeric and underscore characters are allowed in the dimension name."
+      }
+    },
+    {
+      "id": "several-sites",
+      "claim": "data-domain takes several site IDs separated by commas, and every event goes to each of them.",
+      "source": {
+        "url": "https://publytics.net/documentation/how-to-use-multiple-tracking-script",
+        "read": "2026-12-10",
+        "quote": "insert it with as a comma separated list in the \"data-domain\" attribute of the script (e.g.: data-domain=\"trackingcode1,trackingcode2,trackingcode3\")"
+      }
+    },
+    {
+      "id": "props-limits",
+      "claim": "Props must be scalar values, up to 100 per event, each value under 2,000 characters; the Publytics team stated this, and the public documentation does not.",
+      "source": {
+        "url": "https://github.com/elbwalker/walkerOS/blob/db50cac3fcc7a289a43dbbffa95ec4d73488af62/packages/web/destinations/publytics/VENDOR.md",
+        "read": "2026-12-10",
+        "quote": "One event per call; props must be scalar, up to 100 per event, values under 2000 characters (Publytics ingestion, confirmed by the Publytics team)"
+      }
+    }
+  ]
+}

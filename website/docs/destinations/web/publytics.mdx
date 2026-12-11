@@ -1,0 +1,79 @@
+---
+title: Publytics
+description: Cookieless, GDPR-friendly web analytics for publishers
+path: /docs/destinations/web/publytics
+sidebar_position: 4
+package: '@walkeros/web-destination-publytics'
+---
+
+import data from '@walkeros/web-destination-publytics/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# Publytics
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/publytics"
+  npm="@walkeros/web-destination-publytics"
+/>
+
+[Publytics](https://publytics.net/) is cookieless, GDPR-friendly web analytics
+for publishers, with data hosted in Europe. With `loadScript: true` the
+destination loads the Publytics manual script (`script.manual.min.js`) for your
+site ID in `domain`; without a `domain` it fails with a `config` error, because
+Publytics counts each event for that site. It installs the `publytics` queue
+function and sends each event as `publytics(name, data)`, a `page view` as
+`pageview`.
+
+The site ID is the `data-domain` value of the tracking code Publytics shows when
+you register a site, like `example.com/AbC123`. To send every event to several
+sites, list their site IDs separated by commas, as Publytics'
+[multiple sites guide](https://publytics.net/documentation/how-to-use-multiple-tracking-script)
+shows. With `loadScript`, put them in `domain`. A page runs one Publytics
+script, so use one destination for all of them: a second destination with
+`loadScript` and other site IDs fails with a `config` error. walkerOS can only
+check scripts it loaded itself, not one you added to the page.
+
+Without `loadScript`, the destination does not read `domain`: the Publytics
+script you add to the page decides the sites, so list the site IDs, separated
+by commas, in that script's `data-domain` attribute.
+
+<WhereThisFits
+  pre={<>Publytics is a <strong>web destination</strong> in the walkerOS flow:</>}
+  flowMap={{
+    destinations: { default: { label: 'Destination', text: 'Publytics', highlight: true } },
+  }}
+/>
+
+## Installation
+
+<Quickstart data={data} />
+
+Publytics sets no cookies, so you may not need consent to measure visits. The
+quickstart gates it on the `analytics` consent key anyway: the script loads and
+events are sent only once `analytics` is granted, and a revocation stops
+sending. Use the key your consent setup grants, or remove `consent` from
+`config` to send without it (see
+[gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
+
+Publytics counts a page view only for an event named `pageview`, so the
+destination sends every walkerOS `page view` as `pageview`, with no mapping
+needed. A `page view` rule with its own `name` sends that name instead.
+
+<Configuration type="destination" data={data} />
+
+## Page views, custom events and custom dimensions
+
+Apart from page views, every event is a custom event named after the rule's
+`name`, or the walkerOS event name. Custom dimensions go under
+`props`, on page views and custom events alike, as the examples above show.
+Publytics keeps only props with scalar values (strings, numbers, booleans) whose
+names use letters, digits and underscores, up to 100 per event with values under
+2,000 characters. The destination sends what your mapping sets; the limits are
+Publytics'.
+
+Without `loadScript`, the calls wait in the `publytics` queue until a Publytics
+script on your page processes them.
