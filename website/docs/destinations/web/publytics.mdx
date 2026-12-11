@@ -52,9 +52,11 @@ by commas, in that script's `data-domain` attribute.
 
 <Quickstart data={data} />
 
-The quickstart gates Publytics on the `analytics` consent key: the script loads
-and events are sent only once `analytics` is granted, and a revocation stops
-sending. Use the key your consent setup grants (see
+Publytics sets no cookies, so you may not need consent to measure visits. The
+quickstart gates it on the `analytics` consent key anyway: the script loads and
+events are sent only once `analytics` is granted, and a revocation stops
+sending. Use the key your consent setup grants, or remove `consent` from
+`config` to send without it (see
 [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
 
 Publytics counts a page view only for an event named `pageview`, so the

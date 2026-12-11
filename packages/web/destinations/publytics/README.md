@@ -49,7 +49,8 @@ npm install @walkeros/web-destination-publytics
 
 This quick start gates Publytics on the `analytics` consent key: the script
 loads and events are sent only once `analytics` is granted, and a revocation
-stops sending. Use the key your consent setup grants, see the docs.
+stops sending. Publytics sets no cookies, so you may not need consent; to send
+without it, remove `consent` from `config`, see the docs.
 
 ## Documentation
 
