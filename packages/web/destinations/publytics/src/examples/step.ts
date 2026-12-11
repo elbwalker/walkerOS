@@ -125,8 +125,8 @@ export const silentRule: Flow.StepExample = {
 export const consentRevoke: Flow.StepExample = {
   public: false,
   description:
-    'For a destination with config.consent { marketing: true }, revoking marketing makes no vendor call: Publytics has no consent mode, the collector stops sending.',
+    'For a destination with config.consent { analytics: true }, revoking analytics makes no vendor call: Publytics has no consent mode, the collector stops sending.',
   command: 'consent',
-  in: { marketing: false },
+  in: { analytics: false },
   out: [],
 };

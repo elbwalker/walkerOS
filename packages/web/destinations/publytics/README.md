@@ -35,6 +35,7 @@ npm install @walkeros/web-destination-publytics
           "package": "@walkeros/web-destination-publytics",
           "config": {
             "loadScript": true,
+            "consent": { "analytics": true },
             "settings": {
               "domain": "example.com/AbC123"
             }
@@ -46,10 +47,9 @@ npm install @walkeros/web-destination-publytics
 }
 ```
 
-This quick start sets no consent, so the Publytics script loads and receives
-every event straight away, and a revocation changes nothing. Publytics sets no
-cookies; to gate it on consent anyway, add `consent: { analytics: true }` to
-`config`, see the docs.
+This quick start gates Publytics on the `analytics` consent key: the script
+loads and events are sent only once `analytics` is granted, and a revocation
+stops sending. Use the key your consent setup grants, see the docs.
 
 ## Documentation
 

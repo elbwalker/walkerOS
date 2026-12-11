@@ -54,9 +54,10 @@ export const destinationPublytics: Destination = {
 
     // A silent rule sends no Publytics event
     if (!rule?.silent) {
-      // A page view is sent as the pageview Publytics counts. A rule name is
-      // already applied to event.name, so a renamed page view passes through
-      const name = event.name === 'page view' ? 'pageview' : event.name;
+      // A rule name (already applied to event.name) passes through, and a
+      // page view defaults to the pageview Publytics counts
+      const name =
+        !rule?.name && event.name === 'page view' ? 'pageview' : event.name;
       const params = isObject(data) ? data : {};
       await stepCall(
         () => publytics(name, params),

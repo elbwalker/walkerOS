@@ -31,7 +31,9 @@ describe('publytics conformance', () => {
   it('records the calls each example names', async () => {
     await runExamples('destination', destinationPublytics, events, {
       settings: examples.minimal.settings,
-      config: examples.minimal.config,
+      // Without the minimal example's consent gate: the example events carry no
+      // analytics consent; conformance above runs minimal with its gate granted
+      config: { loadScript: true },
       env,
       page,
     });

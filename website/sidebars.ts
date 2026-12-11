@@ -368,11 +368,6 @@ const sidebars: SidebarsConfig = {
                   className: 'sidebar-badge-web',
                 },
                 {
-                  type: 'doc',
-                  id: 'destinations/web/publytics',
-                  className: 'sidebar-badge-web',
-                },
-                {
                   type: 'category',
                   label: 'PostHog',
                   items: [
@@ -387,6 +382,11 @@ const sidebars: SidebarsConfig = {
                       className: 'sidebar-badge-server',
                     },
                   ],
+                },
+                {
+                  type: 'doc',
+                  id: 'destinations/web/publytics',
+                  className: 'sidebar-badge-web',
                 },
                 {
                   type: 'doc',
