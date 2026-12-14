@@ -1,0 +1,42 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "Matomo 6.0.0 is the stable release since 2026-11-23; the 5.x line's last stable is 5.14.3 (2026-11-16).",
+      "source": {
+        "url": "https://api.github.com/repos/matomo-org/matomo/releases",
+        "read": "2026-11-27",
+        "quote": "\"published_at\":\"2026-11-23T09:49:11Z\",\"tag_name\":\"6.0.0\""
+      },
+      "recheck": "2027-02-27"
+    },
+    {
+      "id": "answers-queued",
+      "claim": "With QueuedTracking active the tracker queues requests; the reference names its switch, not its answer.",
+      "source": {
+        "url": "https://developer.matomo.org/api-reference/tracking-api",
+        "read": "2026-11-27",
+        "quote": "When set to 0 (zero), the queued tracking handler won't be used and instead the tracking request will be executed directly."
+      }
+    },
+    {
+      "id": "limits-spam-prevention",
+      "claim": "Matomo 6.0.0 builds Tracking Spam Prevention in, enabled by default; a new install blocks cloud provider IP ranges and the default provider list, and server-side tracking needs its IPs allow-listed first.",
+      "source": {
+        "url": "https://matomo.org/changelog/matomo-6-0-0/",
+        "read": "2026-11-27",
+        "quote": "Spam and bot filtering , previously available as a separate plugin, is now part of Matomo and enabled by default."
+      }
+    },
+    {
+      "id": "consent-signal",
+      "claim": "The Tracking API takes no consent state yet: 6.0.0 only adds a consent column in preparation.",
+      "source": {
+        "url": "https://matomo.org/changelog/matomo-6-0-0/",
+        "read": "2026-11-27",
+        "quote": "This release adds a consent column to the log_visit table in preparation for consent tracking."
+      },
+      "recheck": "2027-02-27"
+    }
+  ]
+}

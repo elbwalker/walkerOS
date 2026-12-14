@@ -1,6 +1,8 @@
 export * as schemas from './schemas';
 export { z, zodToSchema, type JSONSchema } from './schemas';
-export { ClickIdEntrySchema } from './schemas';
+export { ClickIdEntrySchema, VendorSchemas } from './schemas';
+export { VENDOR_FACTS_FILE } from './schemas/vendor';
+export type { VendorFact, VendorFacts } from './schemas/vendor';
 export { mergeConfigSchema, resolveBaseSchema } from './merge-config-schema';
 
 export { formatOut } from './examples/formatOut';

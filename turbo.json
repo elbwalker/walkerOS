@@ -74,7 +74,8 @@
         "src/**/__fixtures__/**",
         "jest.config.*",
         "tsconfig*.json",
-        "package.json"
+        "package.json",
+        "vendor.json"
       ],
       "outputs": [],
       "outputLogs": "errors-only"

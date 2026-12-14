@@ -1,0 +1,68 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "v2 is the only Events API version the docs offer; no deprecation or sunset is published, and the JSON reference was last updated on 2026-11-19.",
+      "source": {
+        "url": "https://docs.mparticle.com/developers/apis/json-reference/",
+        "read": "2026-11-20",
+        "quote": "Last Updated: November 19, 2026"
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "body-enum-custom-event-type",
+      "claim": "The JSON reference allows ten custom_event_type values, attribution and media among them; the JSON schema lists nine without attribution and the OpenAPI file eight without either.",
+      "source": {
+        "url": "https://docs.mparticle.com/developers/apis/json-reference/",
+        "read": "2026-11-20",
+        "quote": "attribution Attribution events are set"
+      }
+    },
+    {
+      "id": "identity-links-other",
+      "claim": "An identifier that is not in the identity priority does not resolve a profile: the user is then handled as anonymous by the strategy. The default hierarchy does not list Other.",
+      "source": {
+        "url": "https://docs.mparticle.com/guides/customer-360/idsync/components/",
+        "read": "2026-11-20",
+        "quote": "IDSync fails to resolve the identity and the user is treated anonymously according to the identity strategy"
+      }
+    },
+    {
+      "id": "identity-creates-person",
+      "claim": "A batch whose identities match no profile creates one or does nothing, as the identity strategy says; the default strategy, profile conversion, creates a new user when no device ID or cookie matches.",
+      "source": {
+        "url": "https://docs.mparticle.com/guides/customer-360/idsync/identify-users/",
+        "read": "2026-11-20",
+        "quote": "If no existing profiles match the supplied identifiers (according to your identity priority), then mParticle will either create a new user profile to use, or it will do nothing."
+      }
+    },
+    {
+      "id": "answers-2xx",
+      "claim": "An accepted batch answers 202 Accepted; the /events section of the same page says 200 Accepted. 202 only means accepted: a duplicate source_request_id, data older than 30 days and new event names over the limit are dropped after it.",
+      "source": {
+        "url": "https://docs.mparticle.com/developers/apis/http/",
+        "read": "2026-11-20",
+        "quote": "202 Accepted The POST was accepted."
+      }
+    },
+    {
+      "id": "answers-wrong-region",
+      "claim": "No page says what a pod host answers for an organization on another pod: the localization page says API requests are routed to the right region by the authorization token, and in the same page lists the Events API among the features that need the pod host.",
+      "source": {
+        "url": "https://docs.mparticle.com/developers/guides/data-localization/",
+        "read": "2026-11-20",
+        "quote": "For all API endpoints, mParticle routes the request to the appropriate region based on the authorization token."
+      }
+    },
+    {
+      "id": "test-mode-records",
+      "claim": "Development data is stored: it builds profiles, marked DEV next to the MPID.",
+      "source": {
+        "url": "https://docs.mparticle.com/guides/customer-360/profiles/user-profiles/",
+        "read": "2026-11-20",
+        "quote": "You will also see a PROD or DEV icon next to the MPID that indicates the environment the data was ingested through."
+      }
+    }
+  ]
+}

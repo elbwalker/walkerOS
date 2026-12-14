@@ -1,0 +1,86 @@
+{
+  "facts": [
+    {
+      "id": "version-used-storage-write",
+      "claim": "Google recommends the Storage Write API (gRPC) for new projects; its package is google.cloud.bigquery.storage.v1, and the default stream takes appends without creating a stream.",
+      "source": {
+        "url": "https://docs.cloud.google.com/bigquery/docs/write-api-grpc",
+        "read": "2026-12-03",
+        "quote": "For new projects, we recommend using the Storage Write API (gRPC) instead of the Storage Write API (REST)."
+      }
+    },
+    {
+      "id": "version-current-sdk",
+      "claim": "The Node managedwriter of @google-cloud/bigquery-storage marks itself experimental and subject to change or removal without notice.",
+      "source": {
+        "url": "https://registry.npmjs.org/@google-cloud/bigquery-storage/-/bigquery-storage-5.1.1.tgz#package/build/src/managedwriter/index.js",
+        "read": "2026-12-03",
+        "quote": "It is EXPERIMENTAL and subject to change or removal without notice."
+      },
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "auth-storage-write",
+      "claim": "Appending through the Storage Write API needs bigquery.tables.updateData, held by bigquery.dataEditor among others.",
+      "source": {
+        "url": "https://docs.cloud.google.com/bigquery/docs/write-api-grpc",
+        "read": "2026-12-03",
+        "quote": "To use the Storage Write API (gRPC), you must have bigquery.tables.updateData permissions."
+      }
+    },
+    {
+      "id": "dedup-key-default-stream",
+      "claim": "The default stream is at-least-once: exactly-once needs an application-created committed stream with offsets, and a retried append without an offset can appear twice.",
+      "source": {
+        "url": "https://docs.cloud.google.com/bigquery/docs/write-api-grpc",
+        "read": "2026-12-03",
+        "quote": "The default stream supports at-least-once semantics."
+      }
+    },
+    {
+      "id": "limits-payload-appendrows",
+      "claim": "An AppendRows request is at most 20 MB.",
+      "source": {
+        "url": "https://docs.cloud.google.com/bigquery/quotas",
+        "read": "2026-12-03",
+        "quote": "The maximum request size is 20 MB."
+      }
+    },
+    {
+      "id": "version-used-publish",
+      "claim": "Pub/Sub publishes through v1 topics.publish.",
+      "source": {
+        "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/publish",
+        "read": "2026-12-03",
+        "quote": "POST https://pubsub.googleapis.com/v1/{topic}:publish"
+      }
+    },
+    {
+      "id": "limits-payload-publish",
+      "claim": "A message's data is at most 10 MB, a publish request 10 MB and 1000 messages, with at most 100 attributes of 256-byte keys and 1024-byte values.",
+      "source": {
+        "url": "https://docs.cloud.google.com/pubsub/quotas",
+        "read": "2026-12-03",
+        "quote": "Message size (the data field): 10MB"
+      }
+    },
+    {
+      "id": "dedup-key-publish",
+      "claim": "The message id is assigned by the server; the publisher sets no dedup key, and publish retries can duplicate a message.",
+      "source": {
+        "url": "https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/PubsubMessage",
+        "read": "2026-12-03",
+        "quote": "ID of this message, assigned by the server when the message is published."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Pub/Sub's test path is the local emulator; BigQuery's Storage Write API has no test mode.",
+      "source": {
+        "url": "https://docs.cloud.google.com/pubsub/docs/emulator",
+        "read": "2026-12-03",
+        "quote": "To develop and test your application locally, you can use the Pub/Sub emulator, which provides local emulation of the production Pub/Sub service."
+      }
+    }
+  ]
+}

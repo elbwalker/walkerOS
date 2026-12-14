@@ -165,15 +165,14 @@ See [using-step-examples](../walkeros-using-step-examples/SKILL.md).
 A test whose expected request, response or hash was written from the same notes
 as the code proves only that the two agree. Where a step talks to a vendor (a
 destination's request, a source's webhook payload), its expected values come
-from the vendor's own published examples, recorded with their source in the
-package's `VENDOR.md` (see
-[create-destination, 1.5](../walkeros-create-destination/SKILL.md#15-pin-the-vendors-api-to-its-own-reference)):
+from the vendor's own published examples, recorded with their source (see
+[Vendor facts](../walkeros-using-step-examples/SKILL.md#vendor-facts)):
 
 - Pin the vendor's example request or payload in the step example, verbatim.
 - Pin the vendor's example hashes, never a hash computed with the code under
   test.
-- Where the vendor publishes no example, say so in `VENDOR.md`; the test-mode
-  check before release is then the only proof.
+- Where the vendor publishes no example, say so with the vendor facts; the
+  test-mode check before release is then the only proof.
 
 ### Rule 4: Test First, Watch It Fail
 

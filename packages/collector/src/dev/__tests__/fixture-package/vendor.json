@@ -1,0 +1,23 @@
+{
+  "facts": [
+    {
+      "id": "api-version",
+      "claim": "The vendor API is at version 2.",
+      "source": {
+        "url": "https://vendor.example/changelog",
+        "read": "2026-12-10",
+        "quote": "The current version is 2."
+      },
+      "recheck": "2027-06-10"
+    },
+    {
+      "id": "batch-limit",
+      "claim": "A batch holds up to 100 events.",
+      "source": {
+        "url": "https://vendor.example/limits",
+        "read": "2026-12-10",
+        "quote": "Send at most 100 events per request."
+      }
+    }
+  ]
+}

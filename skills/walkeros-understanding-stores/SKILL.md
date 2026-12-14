@@ -489,6 +489,42 @@ See [walkeros-create-destination](../walkeros-create-destination/SKILL.md),
 and the `walkeros setup` CLI documentation for the authoring template and
 operator workflow.
 
+## Writing a store package
+
+A store package follows the dev exports and setup sections above and the setup
+contract in [create-source](../walkeros-create-source/SKILL.md) (Adding setup),
+with these rules.
+
+**Vendor facts.** Record each fact as
+[Vendor facts](../walkeros-using-step-examples/SKILL.md#vendor-facts) says. A
+store relies on:
+
+| Fact           | What to record                                                                                                                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version        | The API version and endpoints used, the current one, deprecation dates                                                                                                       |
+| Auth           | Each credential path the store takes (a key, a service account, the platform's metadata token) and the scope or permission each call needs, per platform where it is granted |
+| Answers        | Every status each call can answer: which means a missing object or key, which a missing bucket or spreadsheet, which access denied                                           |
+| Limits         | Object and value sizes, key length and characters, rates and quotas                                                                                                          |
+| Providers      | For a protocol several providers serve, each provider's endpoint and region rule, from its own page                                                                          |
+| Vendor samples | The vendor's documented responses, verbatim, as the env's answers                                                                                                            |
+
+**Answers.**
+
+- `undefined` is the miss only where the vendor documents one: a missing object
+  or key, never a missing bucket or spreadsheet. A 403 is access denied, never
+  missing.
+- A failed read, a refused write and a refused key throw a `StepError`.
+- A bucket or spreadsheet check that could not run says so once at WARN, with
+  the permission it needs; only a 2xx answer is cached.
+- `setup` reads the vendor's answer and reports what happened (created, existed,
+  refused).
+
+**Credentials.** Only an absent credential means the platform's default
+credentials. A given value the store cannot use fails `init` with a `config`
+`StepError` that names the slot, never its content. A token from a metadata
+server carries the instance's scopes, which a request can only narrow, so the
+docs page names the scope each platform must grant.
+
 ## Related Skills
 
 - [walkeros-understanding-flow](../walkeros-understanding-flow/SKILL.md) -

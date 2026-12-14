@@ -1,0 +1,33 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "Google names v1 as the current JSON API release; no deprecation or sunset of v1 appears on the overview or the reference pages read.",
+      "source": {
+        "url": "https://docs.cloud.google.com/storage/docs/json_api?hl=en",
+        "read": "2026-12-04",
+        "quote": "The current release of the JSON API is v1 ."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "sunset",
+      "claim": "No published sunset for JSON API v1 on the pages read; the request endpoints page says the URLs are subject to change.",
+      "source": {
+        "url": "https://docs.cloud.google.com/storage/docs/request-endpoints?hl=en",
+        "read": "2026-12-04",
+        "quote": "The Cloud Storage URLs described on this page are subject to change."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "answers-405",
+      "claim": "An HTTP verb the endpoint does not support answers 405 methodNotAllowed.",
+      "source": {
+        "url": "https://docs.cloud.google.com/storage/docs/json_api/v1/status-codes?hl=en",
+        "read": "2026-12-04",
+        "quote": "The HTTP verb is not supported by the URL endpoint used in the request."
+      }
+    }
+  ]
+}

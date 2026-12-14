@@ -1,0 +1,124 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Plausible's legacy manual build, served unversioned from plausible.io/js (tracker version 37 inside), is what Plausible calls the old script since its October 2025 update.",
+      "source": {
+        "url": "https://plausible.io/js/script.manual.js",
+        "read": "2026-11-27",
+        "quote": "window.plausible.v=37"
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "version-current",
+      "claim": "The current script is one snippet per site configured through plausible.init; manual page views are autoCapturePageviews false, and the npm tracker runs the same code.",
+      "source": {
+        "url": "https://plausible.io/docs/script-update-guide",
+        "read": "2026-11-27",
+        "quote": "Each site now has its own snippet."
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "sunset",
+      "claim": "Plausible publishes no end date for the old script and still points users who need several dashboards per snippet to it.",
+      "source": {
+        "url": "https://plausible.io/docs/script-update-guide",
+        "read": "2026-11-27",
+        "quote": "Continue using the old script if you need this functionality."
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "dedup-key",
+      "claim": "Plausible takes no event id and deduplicates nothing: each pageview call counts.",
+      "source": {
+        "url": "https://plausible.io/docs/script-extensions",
+        "read": "2026-11-27",
+        "quote": "Every script call with 'pageview' results in a separate pageview being counted even if called on the same page"
+      }
+    },
+    {
+      "id": "event-names-goals",
+      "claim": "A custom event is stored but shows in the dashboard only once a goal of exactly that name exists.",
+      "source": {
+        "url": "https://plausible.io/docs/custom-event-goals",
+        "read": "2026-11-27",
+        "quote": "When you send custom events to Plausible, they won't show up in your dashboard automatically. You'll have to configure the goal for the conversion numbers to show up."
+      }
+    },
+    {
+      "id": "event-names-billing",
+      "claim": "Custom events count towards the billable monthly pageviews.",
+      "source": {
+        "url": "https://plausible.io/docs/custom-event-goals",
+        "read": "2026-11-27",
+        "quote": "If you use the custom events feature, then these count towards your billable monthly pageviews."
+      }
+    },
+    {
+      "id": "consent-none",
+      "claim": "Plausible sets no cookies and stores nothing on the device, says there is nothing to consent to, and lets operators run it outside the banner.",
+      "source": {
+        "url": "https://plausible.io/docs/consent-management-platforms",
+        "read": "2026-11-27",
+        "quote": "Plausible doesn't use cookies, doesn't store anything on your visitors' devices and doesn't collect personal data. That means there's nothing for your visitors to consent to, and Plausible can run outside your cookie banner."
+      }
+    },
+    {
+      "id": "sdk-behaviour-request",
+      "claim": "Each request carries the page URL, the referrer, the event name with props or revenue, and scroll depth and engagement time; the browser adds IP and user agent.",
+      "source": {
+        "url": "https://plausible.io/data-policy",
+        "read": "2026-11-27",
+        "quote": "Scroll depth and engagement time, measured while the page is open"
+      }
+    },
+    {
+      "id": "sdk-behaviour-engagement",
+      "claim": "After each page view the script sends its own engagement events (scroll depth, time, the last page view's URL and props) on tab switches, blur and focus, without any call; an opt-out takes effect from the next page load.",
+      "source": {
+        "url": "https://plausible.io/docs/metrics-definitions",
+        "read": "2026-11-27",
+        "quote": "our script sends an engagement event each time a visitor navigates to a new page or switches tabs."
+      }
+    },
+    {
+      "id": "consent-opt-out",
+      "claim": "Plausible's only opt-out is a plausible_ignore flag in the visitor's localStorage, which the script checks per call.",
+      "source": {
+        "url": "https://plausible.io/docs/excluding-localstorage",
+        "read": "2026-11-27",
+        "quote": "While the flag is set, the Plausible script doesn't send any pageviews or events from that browser."
+      }
+    },
+    {
+      "id": "answers-2xx",
+      "claim": "The event endpoint answers 202 even for a dropped event; only an x-plausible-dropped header says so, and a site domain not added to the account is a common cause.",
+      "source": {
+        "url": "https://plausible.io/docs/events-api",
+        "read": "2026-11-27",
+        "quote": "The API always returns HTTP 202 Accepted, even when an event is dropped."
+      }
+    },
+    {
+      "id": "sdk-behaviour-logs",
+      "claim": "The legacy script always logs each ignored event with console.warn; only the new script has a logging option.",
+      "source": {
+        "url": "https://plausible.io/js/script.manual.js",
+        "read": "2026-11-27",
+        "quote": "a.logging=!0"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Plausible has no test mode: the script ignores localhost, its installation check sends test traffic it does not record, and every other event is real.",
+      "source": {
+        "url": "https://plausible.io/docs/troubleshoot-integration",
+        "read": "2026-11-27",
+        "quote": "This test traffic won't be recorded in your dashboard."
+      }
+    }
+  ]
+}

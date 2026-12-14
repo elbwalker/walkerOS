@@ -1,0 +1,70 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The latest release is 6.7.1 (2026-11-19); between 6.4.0 and 6.7.1 the browser build changed holdouts, start-failure handling and the datafile cache key, and it skips the localStorage event store where localStorage is unavailable.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/optimizely/javascript-sdk/master/CHANGELOG.md",
+        "read": "2026-12-03",
+        "quote": "## [6.7.1] - November 19, 2026"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "No deprecation of v6 is announced; the docs serve v6 as the current JavaScript SDK and keep the pages for 5.3.5 and earlier apart.",
+      "source": {
+        "url": "https://web.archive.org/web/20260617194345/https://docs.developers.optimizely.com/feature-experimentation/docs/javascript-sdk",
+        "read": "2026-12-03",
+        "quote": "This documentation is for JavaScript SDK versions 6.0.0+."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "identity-clear-visitor-id",
+      "claim": "The user id leaves as visitor_id in clear, attribute values as given; Optimizely processes user ids exactly as provided and asks the implementer to anonymize PII such as email addresses and to send no unnecessary PII.",
+      "source": {
+        "url": "https://registry.npmjs.org/@optimizely/optimizely-sdk/-/optimizely-sdk-6.7.1.tgz#package/dist/index.browser.es.min.js.map#.build/event_processor/event_builder/log_event.js",
+        "read": "2026-12-03",
+        "quote": "visitor_id: data.user.id,"
+      }
+    },
+    {
+      "id": "sdk-behaviour-event-store",
+      "claim": "With createBatchEventProcessor's defaults the browser SDK writes every event to localStorage under optly_event: before it sends it, removes it after a 2xx, keeps a failed one for up to 10 days (at most 500, or twice batchSize), and resends stored events at every start and every 20 s.",
+      "source": {
+        "url": "https://registry.npmjs.org/@optimizely/optimizely-sdk/-/optimizely-sdk-6.7.1.tgz#package/dist/index.browser.es.min.js.map#.build/event_processor/event_processor_factory.browser.js",
+        "read": "2026-12-03",
+        "quote": "store: new LocalStorageCache(),"
+      }
+    },
+    {
+      "id": "sdk-behaviour-time",
+      "claim": "trackEvent takes no time: the SDK stamps each conversion with the moment of the call.",
+      "source": {
+        "url": "https://registry.npmjs.org/@optimizely/optimizely-sdk/-/optimizely-sdk-6.7.1.tgz#package/dist/index.browser.es.min.js.map#.build/event_processor/event_builder/user_event.js",
+        "read": "2026-12-03",
+        "quote": "timestamp: fns.currentTimestamp(),"
+      }
+    },
+    {
+      "id": "dedup-key",
+      "claim": "None of the pages read says whether Optimizely deduplicates two conversions with the same uuid, which the event store's resend can produce after a lost answer.",
+      "source": {
+        "url": "https://web.archive.org/web/20260614104410/https://docs.developers.optimizely.com/feature-experimentation/docs/track-event-for-the-javascript-sdk",
+        "read": "2026-12-03",
+        "quote": "You should make only one trackEvent call per conversion (user action), even if many rules measure the conversion."
+      },
+      "recheck": "2027-03-03"
+    },
+    {
+      "id": "sdk-instance",
+      "claim": "Each createInstance builds its own client and processor, but every default event store on the page reads and resends all optly_event: entries in localStorage, whichever client stored them.",
+      "source": {
+        "url": "https://registry.npmjs.org/@optimizely/optimizely-sdk/-/optimizely-sdk-6.7.1.tgz#package/dist/index.browser.es.min.js.map#.build/event_processor/event_store.js",
+        "read": "2026-12-03",
+        "quote": "export const EVENT_STORE_PREFIX = 'optly_event:';"
+      }
+    }
+  ]
+}

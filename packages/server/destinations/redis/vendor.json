@@ -1,0 +1,77 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "ioredis 5.11.0 and 5.11.1 ship the same default options; they differ only in protocol-relative URL parsing and a type alias.",
+      "source": {
+        "url": "https://registry.npmjs.org/ioredis/-/ioredis-5.11.1.tgz#package/built/redis/RedisOptions.js",
+        "read": "2026-12-03",
+        "quote": "maxRetriesPerRequest: 20,"
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "The current ioredis release is 6.1.1; the range ^5.10.0 stays on the 5.x line, which still gets releases (5.11.1).",
+      "source": {
+        "url": "https://registry.npmjs.org/ioredis/latest",
+        "read": "2026-12-03",
+        "quote": "\"version\":\"6.1.1\""
+      },
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "answers-key-created",
+      "claim": "XADD creates the stream when the key does not exist; only NOMKSTREAM turns that off.",
+      "source": {
+        "url": "https://redis.io/docs/latest/commands/xadd/",
+        "read": "2026-12-03",
+        "quote": "If the key does not exist, XADD will create a new key with the given stream value as a side effect of running this command."
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "A bulk string (each field and value) is limited to 512 MB by default.",
+      "source": {
+        "url": "https://redis.io/docs/latest/develop/reference/protocol-spec/",
+        "read": "2026-12-03",
+        "quote": "The string can be of any size, but by default, Redis limits it to 512 MB (see the proto-max-bulk-len configuration directive)."
+      }
+    },
+    {
+      "id": "limits-memory",
+      "claim": "maxmemory is unlimited by default on 64-bit systems; under the noeviction policy a write past the limit answers an error.",
+      "source": {
+        "url": "https://redis.io/docs/latest/develop/reference/eviction/",
+        "read": "2026-12-03",
+        "quote": "Set maxmemory to zero to specify that you don't want to limit the memory for the dataset. This is the default behavior for 64-bit systems"
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "Redis keeps idempotent IDs for IDMP-DURATION seconds (default 100) and at most IDMP-MAXSIZE per producer (default 100), set per stream with XCFGSET.",
+      "source": {
+        "url": "https://redis.io/docs/latest/develop/data-types/streams/idempotency/",
+        "read": "2026-12-03",
+        "quote": "IDMP-DURATION : How long (in seconds) to retain iids (1-86400 seconds, the default is 100)."
+      }
+    },
+    {
+      "id": "answers-replication",
+      "claim": "XADD is replicated asynchronously; after a failover an acknowledged entry can be missing.",
+      "source": {
+        "url": "https://redis.io/docs/latest/develop/data-types/streams/",
+        "read": "2026-12-03",
+        "quote": "By default the asynchronous replication will not guarantee that XADD commands or consumer groups state changes are replicated: after a failover something can be missing depending on the ability of replicas to receive the data from the master."
+      }
+    },
+    {
+      "id": "sdk-switch-command-timeout",
+      "claim": "commandTimeout (unset by default) only rejects the command's promise; the command stays queued and can still be sent.",
+      "source": {
+        "url": "https://registry.npmjs.org/ioredis/-/ioredis-5.11.1.tgz#package/built/Command.js",
+        "read": "2026-12-03",
+        "quote": "this.reject(new Error(\"Command timed out\"));"
+      }
+    }
+  ]
+}

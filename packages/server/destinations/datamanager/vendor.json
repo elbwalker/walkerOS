@@ -1,0 +1,105 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The REST reference lists v1 as the only version of the service.",
+      "source": {
+        "url": "https://developers.google.com/data-manager/api/reference/rest",
+        "read": "2026-11-20",
+        "quote": "A Discovery Document and a service endpoint are available for developers building their own client libraries."
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "sunset",
+      "claim": "No deprecation or sunset of v1 appears on the pages read; the release notes page answered 404 to a plain download (see unread).",
+      "source": {
+        "url": "https://developers.google.com/data-manager/api/reference/rest",
+        "read": "2026-11-20",
+        "quote": "The v1.events resource supports ingesting events."
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "dedup-window",
+      "claim": "No deduplication window is published; deduplication holds within one conversion action only, and an unmatched transactionId creates a new conversion.",
+      "source": {
+        "url": "https://support.google.com/google-ads/answer/16542291",
+        "read": "2026-11-20",
+        "quote": "Google Ads only removes duplicate data within a single conversion action (between the tag and the additional data source), not across two different conversion actions."
+      }
+    },
+    {
+      "id": "test-mode-records",
+      "claim": "A validateOnly request ingests nothing, and its status and diagnostics cannot be retrieved.",
+      "source": {
+        "url": "https://developers.google.com/data-manager/api/devguides/diagnostics",
+        "read": "2026-11-20",
+        "quote": "Note: You can only check status and retrieve diagnostics for requests that succeed and don't have validate_only set to true ."
+      }
+    },
+    {
+      "id": "trial-period",
+      "claim": "Multi-source conversions from the Data Manager API do not reach bidding for a 14-day trial.",
+      "source": {
+        "url": "https://developers.google.com/data-manager/api/devguides/events/google-ads/online",
+        "read": "2026-11-20",
+        "quote": "Multi-source conversion data from the Data Manager API won't flow to your conversion bidding for a 14-day trial period."
+      }
+    },
+    {
+      "id": "sdk-method-gtag-conversion",
+      "claim": "Catalog only, no verdict: a Google Ads conversion from the tag is gtag('event', 'conversion', { send_to, currency, ... }).",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/reference",
+        "read": "2026-11-20",
+        "quote": "gtag ( 'event' , 'conversion' , { 'currency' : 'GBP' , 'send_to' : '<TARGET_ID1>' });"
+      }
+    },
+    {
+      "id": "sdk-method-gtag-set-user-data",
+      "claim": "Catalog only: enhanced conversions pass email, phone_number (E.164, 11 to 15 digits with +) and address fields, or their sha256_ forms, with gtag('set', 'user_data', ...).",
+      "source": {
+        "url": "https://support.google.com/google-ads/answer/13262500",
+        "read": "2026-11-20",
+        "quote": "gtag('set', 'user_data', {"
+      }
+    },
+    {
+      "id": "sdk-method-gtag-event",
+      "claim": "Catalog only: a Google Analytics event from the tag is gtag('event', '<event_name>', params).",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/ga4/events",
+        "read": "2026-11-20",
+        "quote": "gtag ( 'event' , '<event_name>' , {"
+      }
+    },
+    {
+      "id": "sdk-method-gtag-get",
+      "claim": "Catalog only: gtag('get', target, 'client_id', callback) reads the client ID a server event to a Google Analytics web stream must carry.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/reference",
+        "read": "2026-11-20",
+        "quote": "gtag ( 'get' , '<target>' , '<field_name>' , callback )"
+      }
+    },
+    {
+      "id": "sdk-method-gtag-config",
+      "claim": "Catalog only: gtag('config') is deprecated, existing setups keep working.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/reference",
+        "read": "2026-11-20",
+        "quote": "Note: The gtag('config') command is deprecated."
+      }
+    },
+    {
+      "id": "consent-gtag-ad-user-data",
+      "claim": "Catalog only: in Consent Mode ad_user_data sets consent for sending advertising user data to Google, ad_personalization for personalized advertising.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/guides/consent",
+        "read": "2026-11-20",
+        "quote": "Sets consent for sending user data related to advertising to Google."
+      }
+    }
+  ]
+}

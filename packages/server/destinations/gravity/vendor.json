@@ -1,0 +1,87 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The CAPI page is Gravity's one integration contract for this API, and the changelog shows no CAPI request change; only an unreleased Node helper wraps the same call.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "This page gives the manual integration contract."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "No sunset for the endpoint; only the ?api_key= query parameter is deprecated in favour of a header.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "query parameter is deprecated. Existing integrations keep working, but don't use it for new ones"
+      }
+    },
+    {
+      "id": "auth-scope",
+      "claim": "The account has one API key with no scopes, shared by the Dashboard API, CAPI and MMP postbacks; only owners and admins see it.",
+      "source": {
+        "url": "https://docs.trygravity.com/api-reference/advertiser/overview.md",
+        "read": "2026-12-03",
+        "quote": "The key has no scopes. Anyone with it can read your data, create and change campaigns, and activate spend."
+      }
+    },
+    {
+      "id": "identity-pixel-script-keys",
+      "claim": "Gravity's pixel puts more keys into getCAPIData().user_data than the CAPI page lists: fbc and fbp from Meta's cookies and, with a TCF grant, ga_client_id with its consent fields; absent click parameters are null.",
+      "source": {
+        "url": "https://code.trygravity.com/gr-pix.js",
+        "read": "2026-12-03",
+        "quote": "if(attribution._fbc)data.user_data.fbc=attribution._fbc;if(attribution._fbp)data.user_data.fbp=attribution._fbp;addGaClientId(data.user_data,false);return data;"
+      },
+      "recheck": "2027-03-03"
+    },
+    {
+      "id": "normalization-fn",
+      "claim": "Gravity normalizes a plaintext first name itself but states no rule for a sender who hashes it.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "Before you hash, trim and lowercase emails, and keep only the digits of phone numbers."
+      }
+    },
+    {
+      "id": "normalization-ln",
+      "claim": "As for fn: no stated rule for a last name hashed by the sender.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "Before you hash, trim and lowercase emails, and keep only the digits of phone numbers."
+      }
+    },
+    {
+      "id": "identity-links-em",
+      "claim": "Gravity matches and attributes events by email, customer id, phone and visitor id.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "The score measures how many of the signals that Gravity uses for matching and attribution your events carry."
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "Gravity publishes no byte limit for a request; the only size rule is 1 to 1,000 events.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "Send 1 to 1,000 events in one request."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "No time window refuses old events; the quality score rates how many events arrive within an hour.",
+      "source": {
+        "url": "https://docs.trygravity.com/advertisers/server-conversions.md",
+        "read": "2026-12-03",
+        "quote": "The time of the action. Send Unix seconds, Unix milliseconds, or ISO 8601."
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "facts": [
+    {
+      "id": "auth",
+      "claim": "The tracking code sends hits to ppms.php with the site id only and no credential; the combined Web API OpenAPI declares OAuth2 client credentials for every path, the tracking endpoint included.",
+      "source": {
+        "url": "https://help.piwik.pro/support/getting-started/no-piwik-pro-tag-manager-install-a-tracking-code/",
+        "read": "2026-11-20",
+        "quote": "_paq.push(&#91;\"setSiteId\", \"XXX-XXX-XXX-XXX-XXX\"]);"
+      }
+    },
+    {
+      "id": "limits-session",
+      "claim": "A session holds at most 5000 events by default; past a limit the session is ended and every further event that would fit into it is excluded.",
+      "source": {
+        "url": "https://help.piwik.pro/support/questions/how-is-a-session-counted-in-piwik-pro/",
+        "read": "2026-11-20",
+        "quote": "No. of events in a session. Default value: 5000."
+      }
+    },
+    {
+      "id": "answers-wrong-key",
+      "claim": "A hit whose idsite is not one of the account's apps does not appear in reports, and the endpoint's only success answer is the asynchronous 202; the answer to a wrong idsite is not stated.",
+      "source": {
+        "url": "https://developers.piwik.pro/reference/get_ppms-php.md",
+        "read": "2026-11-20",
+        "quote": "Requests should contain `idsite` parameter with actual UUID of one of your apps, otherwise they won't appear in reports."
+      }
+    }
+  ]
+}

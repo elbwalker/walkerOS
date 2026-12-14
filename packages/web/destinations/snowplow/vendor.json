@@ -1,0 +1,85 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The current major is v4 (sp.js 4.10.3); jsDelivr carries the v2, v3 and v4 trackers.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/sources/web-trackers/tracker-setup/hosting-the-javascript-tracker/third-party-cdn-hosting/",
+        "read": "2026-11-27",
+        "quote": "Snowplow JavaScript Tracker v2, v3 and v4 assets are available via the jsDelivr CDN ."
+      }
+    },
+    {
+      "id": "endpoint-events",
+      "claim": "Events go by POST to <collector>/com.snowplowanalytics.snowplow/tp2 by default; one paragraph of the sending page says GET is the default, while the configuration table, the same page's POST paragraph and the script say post.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/sources/web-trackers/tracker-setup/initialization-options/",
+        "read": "2026-11-27",
+        "quote": "postPath Custom collector POST path. /com.snowplowanalytics.snowplow/tp2 string"
+      }
+    },
+    {
+      "id": "identity-links-user-id",
+      "claim": "Snowplow's data models stitch sessions to one person by atomic.user_id, take the latest user_id per cookie id, and ask to reset cookies on logout so people sharing a device stay apart.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/modeling-your-data/modeling-your-data-with-dbt/package-features/identity-stitching/",
+        "read": "2026-11-27",
+        "quote": "The custom defined id to be used for stitching is recommended to be the atomic.user_id field that is used for tracking logged in users."
+      }
+    },
+    {
+      "id": "cookies-identifiers",
+      "claim": "The tracker keeps domain_userid in the _sp_id cookie for two years; the collector's sp cookie becomes network_userid.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/sources/web-trackers/cookies-and-local-storage/",
+        "read": "2026-11-27",
+        "quote": "_sp_id 2 years or cookieLifetime set on tracker initialization Stores user information"
+      }
+    },
+    {
+      "id": "answers-invalid-event",
+      "claim": "The collector writes what it receives to a sink; schema validation comes later, and events that fail it are not written to the atomic events table.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/api-reference/stream-collector/",
+        "read": "2026-11-27",
+        "quote": "It serializes them, and then writes them to a sink."
+      }
+    },
+    {
+      "id": "sdk-calls-report",
+      "claim": "sp.js runs a queued command and logs a console error when it throws, or a console warning when the method does not exist; nothing returns to the caller.",
+      "source": {
+        "url": "https://cdn.jsdelivr.net/npm/@snowplow/javascript-tracker@latest/dist/sp.js",
+        "read": "2026-11-27",
+        "quote": "if(i[e])try{i[e].apply(null,n)}catch(n){w.error(e+\" failed\",n)}else w.warn(e+\" is not an available function\")"
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "The tracker splits POST requests above 40000 bytes, the collector takes at most 1 MB per request, and schema fields carry their own maximum lengths (consentVersion 16 characters).",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/sources/web-trackers/configuring-how-events-sent/",
+        "read": "2026-11-27",
+        "quote": "the Tracker limits POST requests to 40000 bytes"
+      }
+    },
+    {
+      "id": "dedup-key",
+      "claim": "The tracker sets each event's event_id; Snowplow's loaders treat events with the same event_id and fingerprint as natural duplicates.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/api-reference/loaders-storage-targets/snowplow-rdb-loader/transforming-enriched-data/deduplication/",
+        "read": "2026-11-27",
+        "quote": "are events which share the same event ID ( event_id ) and the same event payload ( event_fingerprint )"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Snowplow has no test flag: test events go to Snowplow Micro, a local pipeline on port 9090 with its UI at /micro/ui.",
+      "source": {
+        "url": "https://docs.snowplow.io/docs/sources/web-trackers/testing-debugging/",
+        "read": "2026-11-27",
+        "quote": "A lightweight Snowplow pipeline ideal for sending test events into."
+      }
+    }
+  ]
+}

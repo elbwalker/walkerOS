@@ -1,0 +1,140 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Heap files the classic snippet's script URL under Classic SDKs, and the library behind it is heap.js 4.23.12, the last entry of the classic changelog (2026-04-20).",
+      "source": {
+        "url": "https://developers.heap.io/docs/install-heapjs",
+        "read": "2026-12-03",
+        "quote": "r.src=\"https://cdn.heapanalytics.com/js/heap-\"+e+\".js\""
+      }
+    },
+    {
+      "id": "sunset",
+      "claim": "Heap names no end date for the classic SDK: it keeps it with critical bug fixes and security updates only.",
+      "source": {
+        "url": "https://developers.heap.io/docs/install-heapjs",
+        "read": "2026-12-03",
+        "quote": "Heap will continue to support this Classic SDK with critical bug fixes and security updates."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sdk-loader-object-accepted",
+      "claim": "The classic library keeps whatever window.heap holds, reads heap.appid and heap.config from it, and on a page where heap.loaded is not set replaces window.heap with its SDK object (loaded true, track, identify, addUserProperties, addEventProperties, clearEventProperties, resetIdentity, ...); it replays the old object only by its length, so a plain object replays nothing.",
+      "source": {
+        "url": "https://web.archive.org/web/20261022100025id_/https://cdn.heapanalytics.com/js/heap-1004506558.js",
+        "read": "2026-12-03",
+        "quote": "window.heap||(window.heap=[])"
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "A classic request carries at most 4000 characters (the library cuts at 3900, a value at 1024, target text at 64); addEventProperties above 4096 characters in total is dropped silently.",
+      "source": {
+        "url": "https://developers.heap.io/docs/install-heapjs",
+        "read": "2026-12-03",
+        "quote": "Event size : The maximum request size for web is 4000 characters."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "The client API takes no event time: the classic library stamps each message with the time of the call.",
+      "source": {
+        "url": "https://web.archive.org/web/20261022100025id_/https://cdn.heapanalytics.com/js/heap-1004506558.js",
+        "read": "2026-12-03",
+        "quote": "return{id:(0,i.generateId)(),k:(0,u.encodePrimitiveKeysAndValuesAsArrayOfStrings)(n({},e)),t:t,ts:(new Date).getTime()}"
+      }
+    },
+    {
+      "id": "identity-links-identity",
+      "claim": "Heap builds the profile by identity: identify ties the anonymous history to the identity, and the same identity on another device merges that device's sessions into the same Heap user.",
+      "source": {
+        "url": "https://developers.heap.io/docs/using-identify",
+        "read": "2026-12-03",
+        "quote": "When a user is identified, their past sessions and event activity from when they were anonymous are now tied to that identity."
+      }
+    },
+    {
+      "id": "sdk-method-identify-hashed",
+      "claim": "heap.js 5 added heap.identifyHashed in 5.2.1; no Heap page documents its input or what Heap does with it.",
+      "source": {
+        "url": "https://developers.heap.io/docs/heapjs-5-changelog",
+        "read": "2026-12-03",
+        "quote": "[5.2.1] - 2024-10-23"
+      }
+    },
+    {
+      "id": "sdk-switch-autocapture",
+      "claim": "Heap autocaptures page views, clicks, changes (the fact of a change, not the value), form submissions and sessions on every page with the SDK, with target text, the element hierarchy, the URL and its query; the classic library adds its click, change and submit listeners at load and documents no client switch for them (heap.js 5 has disableInteractionEvents and disablePageviewAutocapture, which keeps load page views). Account-level Capture Controls default to capture.",
+      "source": {
+        "url": "https://help.heap.io/hc/en-us/articles/37271985221137-Autocaptured-Data",
+        "read": "2026-12-03",
+        "quote": "By default, Heap autocaptures the following types of events:"
+      }
+    },
+    {
+      "id": "sdk-switch-session-replay",
+      "claim": "Where the Heap account has session replay, its script loads as soon as Heap initializes, records the page with input fields masked by default, and falls under the site's analytics consent; the classic SDK documents no client switch for it (heap.js 5 has disableSessionReplay).",
+      "source": {
+        "url": "https://help.heap.io/hc/en-us/articles/37271921780497-Does-session-replay-load-at-the-same-time-as-Heap",
+        "read": "2026-12-03",
+        "quote": "Session replay requires additional JavaScript that is loaded immediately when Heap is initialized."
+      }
+    },
+    {
+      "id": "endpoint-events",
+      "claim": "The classic SDK sends GET image requests to its trackingServer (https://heapanalytics.com by default) and batches autocaptured events every 2 seconds; heap.js 5 sends POST requests to c.us.heap-api.com or c.eu.heap-api.com.",
+      "source": {
+        "url": "https://web.archive.org/web/20261022100025id_/https://cdn.heapanalytics.com/js/heap-1004506558.js",
+        "read": "2026-12-03",
+        "quote": "else if(e&&window.heap.loaded){var o=r+'?'+t+'&'+e+'&st='+(new Date).gt()+Ye()+et(),a=new Image(1,1);"
+      }
+    },
+    {
+      "id": "endpoint-eu",
+      "claim": "Heap documents its EU data residency only for heap.js 5: the SDK from cdn.eu.heap-api.com, events to c.eu.heap-api.com, the config from cdn.us.heap-api.com; the classic install page lists only heapanalytics.com hosts.",
+      "source": {
+        "url": "https://developers.heap.io/docs/web",
+        "read": "2026-12-03",
+        "quote": "The configuration is loaded from https://cdn.us.heap-api.com and the SDK from https://cdn.eu.heap-api.com ."
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "Heap's client calls answer nothing: track returns no value and the classic library catches its own input errors and reports them to its telemetry, not to the caller.",
+      "source": {
+        "url": "https://web.archive.org/web/20261022100025id_/https://cdn.heapanalytics.com/js/heap-1004506558.js",
+        "read": "2026-12-03",
+        "quote": "try{s=(0,t._receiveTrackState)(r,n,i)}catch(e){return void o(e.message,e)}"
+      }
+    },
+    {
+      "id": "dedup-key",
+      "claim": "Heap documents no event id for client-side track; the classic library gives each message its own random id.",
+      "source": {
+        "url": "https://web.archive.org/web/20261022100025id_/https://cdn.heapanalytics.com/js/heap-1004506558.js",
+        "read": "2026-12-03",
+        "quote": "return{id:(0,i.generateId)(),k:(0,u.encodePrimitiveKeysAndValuesAsArrayOfStrings)(n({},e)),t:t,ts:(new Date).getTime()}"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Heap has no test flag: an account starts with a Production and a Development environment, each with its own app id, and Heap recommends sending to Development first.",
+      "source": {
+        "url": "https://help.heap.io/hc/en-us/articles/37272000610705-Before-Installing-Key-Considerations",
+        "read": "2026-12-03",
+        "quote": "As an initial test to validate that your data is being sent properly, we highly recommend initially sending your data to your Development environment as a test."
+      }
+    },
+    {
+      "id": "query-auth-tokens-redacted",
+      "claim": "The classic library removes id_token, access_token, refresh_token and auth_token from the query strings and hashes it captures; other query parameters leave as captured.",
+      "source": {
+        "url": "https://developers.heap.io/docs/heapjs-changelog",
+        "read": "2026-12-03",
+        "quote": "We now automatically redact id_token , access_token , refresh_token , and auth_token from captured query strings and hashes."
+      }
+    }
+  ]
+}

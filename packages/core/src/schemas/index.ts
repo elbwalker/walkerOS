@@ -46,6 +46,7 @@ import * as SourceSchemas from './source';
 import * as TransformerSchemas from './transformer';
 import * as StoreSchemas from './store';
 import * as FlowSchemas from './flow';
+import * as VendorSchemas from './vendor';
 import * as UtilitySchemas from './utilities';
 
 export {
@@ -58,6 +59,7 @@ export {
   StoreSchemas,
   FlowSchemas,
   UtilitySchemas,
+  VendorSchemas,
 };
 
 // Cache schemas (used by flow schemas for caching)

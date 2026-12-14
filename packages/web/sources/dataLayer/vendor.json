@@ -1,0 +1,74 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The format read is the gtag command queue on window.dataLayer as the gtag.js reference of 2026-11-06 names it (config, get, set, event, consent) with consent mode v2's types and states, plus Tag Manager's object pushes with an event key.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/reference?hl=en",
+        "read": "2026-12-04",
+        "quote": "The `gtag()` API manages data sending and configuration through commands like `config`, `get`, `set`, `event`, and `consent`."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "version-current",
+      "claim": "Consent mode v2 (November 2023) is the current consent mode: it added ad_user_data and ad_personalization to ad_storage and analytics_storage.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/guides/consent?hl=en&consentmode=advanced",
+        "read": "2026-12-04",
+        "quote": "Important : Consent mode was updated in November, 2023 and now contains two additional parameters. If you already use consent mode, upgrade to consent mode v2 ."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "sunset",
+      "claim": "Google marks gtag('config') deprecated and drops it from the default snippet, while existing config commands keep working; no end date is published.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/reference?hl=en",
+        "read": "2026-12-04",
+        "quote": "Note: The gtag('config') command is deprecated. Use the Google Tag Manager UI to configure tag settings and destinations, or use gtag('set') for setting in-page parameters."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "format-gtag-arguments-only",
+      "claim": "gtag.js treats a push as a gtag command only when it is an arguments object; a plain array whose first item is a string is a data-model method call (the name split on dots), not a command.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "function Mb(a){return!!a&&(Object.prototype.toString.call(a)===\"[object Arguments]\"||Object.prototype.hasOwnProperty.call(a,\"callee\"))}"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "global-gtag-push-chain",
+      "claim": "When gtag.js binds the data layer it keeps the array's current push and calls it from its own wrapper, then reads every entry already queued.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "var e=c.push,f=this;c.push=function(){"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "limits-datalayer-length",
+      "claim": "gtag.js shifts the oldest entries off window.dataLayer once it holds more than a configured count (1000 in the build read, at least 100).",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "q=Math.max(100,Xf(1,300));if(this.length>q)for(Q(4),d.pruned=!0;this.length>q;)this.shift();"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "consent-gtm-template-api",
+      "claim": "In Tag Manager, Google tells consent templates to use setDefaultConsentState and updateConsentState, not the gtag consent command.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/tag-manager/templates/consent-apis?hl=en",
+        "read": "2026-12-04",
+        "quote": "Don't create templates that use the gtag consent command. Instead, use the Tag Manager API updateConsentState ."
+      },
+      "recheck": "2027-06-04"
+    }
+  ]
+}

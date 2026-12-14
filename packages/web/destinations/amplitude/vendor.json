@@ -1,0 +1,40 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The Unified SDK bundles Browser SDK 2 with Session Replay, Feature Experiment and Guides and Surveys.",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/browser/browser-sdk-2/get-started",
+        "read": "2026-11-20",
+        "quote": "Browser SDK 2 is the analytics-only package. If you also need Session Replay, Feature Experiment, or Guides and Surveys, install the Browser Unified SDK ( @amplitude/unified ) instead."
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "Amplitude documents Browser SDK 2.49.3 and unified 1.2.1 (npm latest 1.2.4, session replay plugin 1.37.1).",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/browser/browser-sdk-2/get-started",
+        "read": "2026-11-20",
+        "quote": "npm v 2.49.3"
+      }
+    },
+    {
+      "id": "sdk-switch-remote-config",
+      "claim": "Remote configuration is fetched at init by default since 2.16.1, and its values override local ones per feature.",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/browser/browser-sdk-2/reference",
+        "read": "2026-11-20",
+        "quote": "remoteConfig.fetchRemoteConfig boolean true Fetches autocapture and custom enrichment settings from your project during init() . Remote values override local values per feature."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "No test mode: Amplitude says to confirm a first event in User Lookup with live event updates.",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/browser/browser-sdk-2/get-started",
+        "read": "2026-11-20",
+        "quote": "Open the Activity tab and turn on Live event updates ."
+      }
+    }
+  ]
+}

@@ -606,6 +606,10 @@ This file contains your package's JSON Schemas and examples, so MCP tools and th
 
 Packages can export a `hints` record from `src/dev.ts` with short notes that schemas and examples do not cover, such as authentication methods, storage behavior, or troubleshooting tips. Hints are serialized into `walkerOS.json` and surfaced via MCP tools. See the `walkeros-create-destination` skill for details.
 
+### Optional: Vendor facts
+
+A package may keep a `vendor.json` in its folder for the vendor facts its step examples, settings schema and code cannot carry, such as a current API version, a vendor limit or a sunset date. Each entry has `id`, `claim`, `source` (`url`, `read` and `quote`: the vendor's page, the day you read it and a short verbatim quote from it) and an optional `recheck` date, nothing else. The conformance test checks the file against the schema in `@walkeros/core/dev`. The file is read on GitHub and is not published to npm. See [Vendor facts](https://github.com/elbwalker/walkerOS/blob/main/skills/walkeros-using-step-examples/SKILL.md#vendor-facts) in the step examples skill.
+
 ## Publishing checklist
 
 - [ ] `walkerOS` field in package.json

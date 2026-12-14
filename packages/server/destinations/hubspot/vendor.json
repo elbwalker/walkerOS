@@ -1,0 +1,122 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The current SDK is 14.1.3; 14.0.0 (2026-06-30) raised the minimum Node.js to 22 and replaced node-fetch with native fetch. HubSpot's current REST version is the date-based 2026-09, whose send path is /events/2026-09/send with the same request schema as v3.",
+      "source": {
+        "url": "https://registry.npmjs.org/@hubspot%2Fapi-client",
+        "read": "2026-11-20",
+        "quote": "\"latest\":\"14.1.3\""
+      }
+    },
+    {
+      "id": "sunset",
+      "claim": "HubSpot moved to date-based API versions on 2026-03-30 and keeps every semantic-version API (v3 included) supported at its old URL, with no retirement date; a new version comes every March and September.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/developer-tooling/platform/versioning.md",
+        "read": "2026-11-20",
+        "quote": "All legacy APIs using semantic versions (e.g., v4, v3, v2, and v1) are still supported and available at their previous URLs."
+      },
+      "recheck": "2027-03-30"
+    },
+    {
+      "id": "account-tier",
+      "claim": "Sending custom events needs a paid tier, and HubSpot's pages disagree on which: the OpenAPI file and the scopes page say Enterprise, the guide's product accordion says Professional.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/legacy/events/send-event-data/send-event-occurrence.md",
+        "read": "2026-11-20",
+        "quote": "marketing: ENTERPRISE"
+      }
+    },
+    {
+      "id": "identity-creates-person",
+      "claim": "HubSpot documents no contact creation for /events/v3/send: its email field only 'associates' the event with a CRM record. The older v1 Events HTTP API and the tracking code do create a contact for an unknown email.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/legacy/events/send-event-data/send-event-occurrence.md",
+        "read": "2026-11-20",
+        "quote": "The visitor's email address. Used for associating the event data with a CRM record."
+      }
+    },
+    {
+      "id": "identity-merge",
+      "claim": "HubSpot deduplicates contacts by email; merging two contacts moves both timelines (custom event occurrences included) to the remaining record and keeps the second email as a secondary address.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/records/deduplication-of-records",
+        "read": "2026-11-20",
+        "quote": "HubSpot automatically deduplicates contacts using email addresses, and companies using domain names."
+      }
+    },
+    {
+      "id": "message-trigger",
+      "claim": "A custom event can enroll records in a workflow (an event enrollment trigger or a 'Delay until event happens' action), and an objectless event exists only to trigger workflows; a workflow can send messages.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/create-custom-events",
+        "read": "2026-11-20",
+        "quote": "In a workflow, you can delay based on custom event occurrences using a Delay until event happens action or an event enrollment trigger."
+      }
+    },
+    {
+      "id": "consent-legal-basis",
+      "claim": "The send API has no consent field; HubSpot keeps consent as the contact's legal basis for processing and subscriptions, set by import, bulk edit or manual creation.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/privacy-and-consent/how-do-i-turn-on-gdpr-functionality-in-my-hubspot-account",
+        "read": "2026-11-20",
+        "quote": "You can add communication consent and legal basis for processing to contacts through a record import , bulk edit , or manual contact creation."
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "The uuid window is one year.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/legacy/events/send-event-data/send-event-occurrence.md",
+        "read": "2026-11-20",
+        "quote": "When multiple events have the same ID within a year, the first will be accepted and all others will be rejected."
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "The send endpoint allows 1250 requests a second, while the general limit for a privately distributed app is 100 (Free, Starter) or 190 (Professional, Enterprise) requests per 10 seconds; over a limit HubSpot answers 429 to every call.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/legacy/events/send-event-data/guide.md",
+        "read": "2026-11-20",
+        "quote": "endpoint supports up to 1250 requests per second."
+      }
+    },
+    {
+      "id": "answers-2xx",
+      "claim": "Both send endpoints answer 204 No Content; HubSpot's knowledge base lists events that 'failed to sync' (mismatched data types, schema violations, properties never defined) in its Event Management Monitor tab, so a 204 does not promise the occurrence was stored as sent.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/legacy/events/send-event-data/send-event-occurrence.md",
+        "read": "2026-11-20",
+        "quote": "'204': description: No content"
+      }
+    },
+    {
+      "id": "answers-wrong-region",
+      "claim": "The API has one host, api.hubapi.com; the token selects the account, so there is no region to get wrong on this API (only the older v1 tracking API has an EU host).",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/legacy/events/send-event-data/send-event-occurrence.md",
+        "read": "2026-11-20",
+        "quote": "servers: - url: https://api.hubapi.com"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "The send API has no test flag; HubSpot offers developer test accounts (up to 10, with a 90-day trial of enterprise features) that keep test data apart from real data.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/getting-started/account-types.md",
+        "read": "2026-11-20",
+        "quote": "You can create up to 10 test accounts to test apps and integrations without affecting any real HubSpot data."
+      }
+    },
+    {
+      "id": "sdk-instance",
+      "claim": "Each new Client sets the SDK's process-wide decorator list (retry and limiter) from its own config, and API classes pick that list up when they are first built.",
+      "source": {
+        "url": "https://registry.npmjs.org/@hubspot/api-client/-/api-client-13.5.0.tgz#package/lib/src/client.js",
+        "read": "2026-11-20",
+        "quote": "ApiDecoratorService_1.default.getInstance().setDecorators(this.getDecorators());"
+      }
+    }
+  ]
+}

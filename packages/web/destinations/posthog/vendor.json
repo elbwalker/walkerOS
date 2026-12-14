@@ -1,0 +1,40 @@
+{
+  "facts": [
+    {
+      "id": "consent-ip",
+      "claim": "The browser's IP reaches PostHog with every request; whether it is kept is a project setting, the SDK's ip option has no effect, and $geoip_disable skips GeoIP per event.",
+      "source": {
+        "url": "https://registry.npmjs.org/posthog-js/-/posthog-js-1.453.0.tgz#package/lib/src/posthog-core.js",
+        "read": "2026-11-20",
+        "quote": "The `ip` config option has NO EFFECT AT ALL and has been deprecated."
+      }
+    },
+    {
+      "id": "answers-blocked",
+      "claim": "A Content-Security-Policy that blocks PostHog makes capture and identify silently never send.",
+      "source": {
+        "url": "https://posthog.com/docs/libraries/js.md",
+        "read": "2026-11-20",
+        "quote": "Failing to do so causes silent failures where `capture` and `identify` calls never send"
+      }
+    },
+    {
+      "id": "consent-load-advice",
+      "claim": "PostHog advises loading the SDK always, opted out by default, and calling opt_in and opt_out from the CMP, rather than loading it only after consent.",
+      "source": {
+        "url": "https://posthog.com/docs/privacy/data-collection.md",
+        "read": "2026-11-20",
+        "quote": "A common mistake is wrapping the PostHog snippet (or `<script>` tag) so that it only runs after consent is given."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "PostHog has no test mode: test traffic is captured with real users and filtered from insights by the project's internal and test user filter.",
+      "source": {
+        "url": "https://posthog.com/docs/data/test-accounts.md",
+        "read": "2026-11-20",
+        "quote": "Developers on localhost, staff accounts, contractors, and QA runs all get captured alongside real users."
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The Node SDK sends to the HTTP V2 API, which replaces the deprecated HTTP API.",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/node/node-js-sdk",
+        "read": "2026-11-20",
+        "quote": "This SDK uses the HTTP V2 API and follows the same constraints for events."
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "version-current",
+      "claim": "Amplitude's Node SDK page shows 1.5.84 (npm latest 1.5.85 on 2026-11-20, which depends on analytics-core 2.62.2).",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/node/node-js-sdk",
+        "read": "2026-11-20",
+        "quote": "npm v 1.5.84"
+      }
+    },
+    {
+      "id": "identity-default-device",
+      "claim": "The Node SDK page says a device id is included by default, while the SDK's context plugin adds time, insert_id and plan, never a device_id.",
+      "source": {
+        "url": "https://amplitude.com/docs/sdks/analytics/node/node-js-sdk",
+        "read": "2026-11-20",
+        "quote": "Make sure that all events logged in the SDK have the event_type field and at least one of deviceId (included by default) or userId"
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "The window is 7 days.",
+      "source": {
+        "url": "https://amplitude.com/docs/apis/analytics/http-api-batching-retries",
+        "read": "2026-11-20",
+        "quote": "Amplitude ignores an event that repeats an insert_id from the past 7 days, so a retry doesn't create duplicates."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Amplitude documents no test or validate-only mode for HTTP V2; it points to its debugging tools after sending.",
+      "source": {
+        "url": "https://amplitude.com/docs/apis/analytics/http-api-quickstart",
+        "read": "2026-11-20",
+        "quote": "After you send data to Amplitude, use one of the debugging tools to check your instrumentation and validate events."
+      }
+    }
+  ]
+}

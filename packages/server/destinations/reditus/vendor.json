@@ -1,0 +1,68 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "Tracking V2 is the current conversion API (V1 is titled deprecating, use V2); the v1 Payments API carries no deprecation mark, unlike the v1 subscription endpoints.",
+      "source": {
+        "url": "https://docs.getreditus.com/affiliate-program-api/v1/tracking/conversion.md",
+        "read": "2026-12-03",
+        "quote": "Track Conversion (Deprecating) - Use V2 Instead"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "V1 tracking is marked deprecating with no date; no sunset is published for V2 tracking or v1 payments.",
+      "source": {
+        "url": "https://docs.getreditus.com/llms.txt",
+        "read": "2026-12-03",
+        "quote": "Track Conversion (Deprecating) - Use V2 Instead"
+      }
+    },
+    {
+      "id": "endpoint-refunds",
+      "claim": "A refund is its own POST /v1/refunds naming the payment by the idempotency_key it was created with, and it rejects the payment's whole commission.",
+      "source": {
+        "url": "https://docs.getreditus.com/affiliate-program-api/v1/refunds/create.md",
+        "read": "2026-12-03",
+        "quote": "Marks a commission as rejected based on a refunded payment. Requires a valid `payment_id`."
+      }
+    },
+    {
+      "id": "endpoint-method-conflict",
+      "claim": "The API introduction says PUT creates and POST updates, while every endpoint spec creates with POST.",
+      "source": {
+        "url": "https://docs.getreditus.com/affiliate-program-api/introduction.md",
+        "read": "2026-12-03",
+        "quote": "PUT : To create resource"
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "Every endpoint is limited to 100 requests every 5 minutes (both program APIs); what a limited request answers is not documented, and there is no batch endpoint for either call.",
+      "source": {
+        "url": "https://docs.getreditus.com/affiliate-program-api/rate-limits.md",
+        "read": "2026-12-03",
+        "quote": "All endpoints are subject to a rate limit of **100 requests** every **5 minutes**."
+      }
+    },
+    {
+      "id": "test-mode-records",
+      "claim": "Staging records everything as production does, in its own account, for the full flow from sign-up to payment.",
+      "source": {
+        "url": "https://getreditus.com/help/reditus-api",
+        "read": "2026-12-03",
+        "quote": "Test the full flow, from signup to payment, before you go to production."
+      }
+    },
+    {
+      "id": "consent-none",
+      "claim": "Neither request takes a consent field; Reditus says its own script needs no cookie consent since it builds no visitor profiles, a claim about its cookie, not about a server-sent email.",
+      "source": {
+        "url": "https://docs.getreditus.com/affiliate-program/tracking-script/introduction.md",
+        "read": "2026-12-03",
+        "quote": "Do not place the tracking script behind a cookie consent banner. Since we don’t build visitor profiles, no cookie consent is required."
+      }
+    }
+  ]
+}

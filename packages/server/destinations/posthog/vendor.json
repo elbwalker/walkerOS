@@ -1,0 +1,41 @@
+{
+  "facts": [
+    {
+      "id": "sunset",
+      "claim": "PostHog keeps the legacy capture endpoints with no retirement date yet, and gives 5.x security fixes for at least one year after 6.0.0 (so until 2027-11-17 at least).",
+      "source": {
+        "url": "https://posthog.com/docs/api/capture.md",
+        "read": "2026-11-20",
+        "quote": "still work and stay supported. We plan to retire them in the future and will announce a date well in advance."
+      },
+      "recheck": "2027-11-17"
+    },
+    {
+      "id": "sdk-switch-capture-mode",
+      "claim": "posthog-node 5.x sends events to the legacy /batch/ route unless the POSTHOG_CAPTURE_MODE environment variable selects v1; there is no client option for it.",
+      "source": {
+        "url": "https://registry.npmjs.org/posthog-node/-/posthog-node-5.74.0.tgz#package/src/capture-v1/config.ts",
+        "read": "2026-11-20",
+        "quote": "The default is `v0`, so"
+      }
+    },
+    {
+      "id": "answers-2xx",
+      "claim": "Legacy capture answers 200 for events it does not ingest (no name, no or empty distinct_id); on capture v1 a well-formed token that matches no project also gets 200 with nothing stored; the SDK treats any 2xx as delivered without reading the body.",
+      "source": {
+        "url": "https://posthog.com/docs/api/capture.md",
+        "read": "2026-11-20",
+        "quote": "These three cases above cause the event to not be ingested, but you still receive a `200: OK` response from PostHog."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "PostHog has no test mode: test traffic is captured with real users and only filtered out of insights by the project's internal and test user filter.",
+      "source": {
+        "url": "https://posthog.com/docs/data/test-accounts.md",
+        "read": "2026-11-20",
+        "quote": "Developers on localhost, staff accounts, contractors, and QA runs all get captured alongside real users."
+      }
+    }
+  ]
+}

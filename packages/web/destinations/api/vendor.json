@@ -1,0 +1,22 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "fetch, keepalive and the request rules are the Fetch Living Standard's; sendBeacon is the Beacon spec's.",
+      "source": {
+        "url": "https://fetch.spec.whatwg.org/",
+        "read": "2026-11-27",
+        "quote": "Living Standard — Last Updated 20 November 2026"
+      }
+    },
+    {
+      "id": "cors-preflight",
+      "claim": "A cross-origin request with a Content-Type other than form, multipart or text/plain, or with a custom header, needs a CORS preflight the server must allow.",
+      "source": {
+        "url": "https://fetch.spec.whatwg.org/",
+        "read": "2026-11-27",
+        "quote": "If mimeType ’s essence is not \" application/x-www-form-urlencoded \", \" multipart/form-data \", or \" text/plain \", then return false."
+      }
+    }
+  ]
+}

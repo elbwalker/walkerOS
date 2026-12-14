@@ -1,0 +1,60 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "There is no npm SDK: googletagmanager.com serves gtag.js per tag id, unversioned, and the snippet loads it with the id in the script URL.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/guides/consent?hl=en&consentmode=advanced",
+        "read": "2026-11-27",
+        "quote": "<script async src=\"//www.googletagmanager.com/gtag/js?id= TAG_ID \">"
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "Google's current install snippet loads gtm.js?id=<tag id> and calls only gtag('js'); configuration moved to the Tag Manager UI.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/install?hl=en",
+        "read": "2026-11-27",
+        "quote": "The gtag('config') command is deprecated and no longer included in default installation snippets."
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "sunset",
+      "claim": "gtag('config') is deprecated, with no end date: existing setups keep working and need no retagging.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/reference?hl=en",
+        "read": "2026-11-27",
+        "quote": "If you are using gtag.js today and use gtag('config') commands, you do not need to retag your website. Your setup will continue working as it does today."
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "sdk-method-js",
+      "claim": "In gtag.js the js command records that js ran and queues a gtm.js event carrying gtm.start; config and event commands run without it and only note its absence.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-11-27",
+        "quote": "gE.js=function(a,b){var c;if(a.length===2&&a[1].getTime){PD.H=!0;"
+      }
+    },
+    {
+      "id": "endpoint-server-container-url",
+      "claim": "server_container_url is a config key gtag.js knows; the page that documents it renders its gtag.js tab only in a browser.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-11-27",
+        "quote": "[52,\"bS\",\"server_container_url\"]"
+      }
+    },
+    {
+      "id": "sdk-switch-allow-enhanced-conversions",
+      "claim": "allow_enhanced_conversions is a config key gtag.js knows; the current setup page turns enhanced conversions on in the Ads UI and asks only for set user_data.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=AW-123456789",
+        "read": "2026-11-27",
+        "quote": "[52,\"v\",\"allow_enhanced_conversions\"]"
+      }
+    }
+  ]
+}

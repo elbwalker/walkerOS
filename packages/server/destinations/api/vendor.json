@@ -1,0 +1,22 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Node's global fetch is a browser-compatible fetch built on undici.",
+      "source": {
+        "url": "https://nodejs.org/api/globals.html",
+        "read": "2026-11-27",
+        "quote": "A browser-compatible implementation of the fetch() function."
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "fetch is no longer experimental from Node v21.0.0.",
+      "source": {
+        "url": "https://nodejs.org/api/globals.html",
+        "read": "2026-11-27",
+        "quote": "v21.0.0 No longer experimental."
+      }
+    }
+  ]
+}

@@ -11,4 +11,11 @@ export default [
       'no-restricted-globals': ['error', ...browserGlobals, ...nodeGlobals],
     },
   },
+  {
+    // The kit's one read of a package file: its vendor.json.
+    files: ['src/dev/vendorFacts.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: ['jsdom'] }],
+    },
+  },
 ];

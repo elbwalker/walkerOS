@@ -1,0 +1,31 @@
+{
+  "facts": [
+    {
+      "id": "sdk-unversioned-core-js",
+      "claim": "The tag has no versioned SDK: the base code loads https://s.pinimg.com/ct/core.js, which loads a hashed main library (main.140d4362.js on 2026-11-20); the snippet's queue carries version 3.0.",
+      "source": {
+        "url": "https://developers.pinterest.com/docs/track-conversions/pinterest-tag/",
+        "read": "2026-11-20",
+        "quote": "n.queue=[],n.version=\"3.0\";"
+      }
+    },
+    {
+      "id": "set-and-load-share-partner-data",
+      "claim": "In the shipped tag, set and load hand their data object to the same partner-data function, so em given with set reaches the following calls as with load (read, not run).",
+      "source": {
+        "url": "https://s.pinimg.com/ct/lib/main.140d4362.js",
+        "read": "2026-11-20",
+        "quote": "L.set=function(t){at(k(t,1)[0])}"
+      }
+    },
+    {
+      "id": "automatic-enhanced-match-default-on",
+      "claim": "Automatic enhanced match is on by default for new tags; it hashes form-field data in the browser, sends it, and stores the hashes in _pin_aem_ls or _pin_aem for one year.",
+      "source": {
+        "url": "https://help.pinterest.com/en/business/article/automatic-enhanced-match",
+        "read": "2026-11-20",
+        "quote": "If you’re a new advertiser in the process of installing the Pinterest tag for the first time, automatic enhanced match and all customer information details will be enabled by default."
+      }
+    }
+  ]
+}

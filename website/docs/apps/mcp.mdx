@@ -694,10 +694,12 @@ file to the local `flow_simulate`.
 Needs the hosted server and a walkerOS account. The local loop (create,
 validate, simulate) needs neither.
 
-> "Deploy my checkout flow and wait for it to finish."
+> "Deploy my checkout flow."
 
-The assistant finds the flow among your saved flows, deploys it through the
-hosted server, and reports when the deployment is live or has failed.
+The assistant finds the flow among your saved flows and deploys it through the
+hosted server. The release waits until a person confirms it in walkerOS: the
+assistant gives you the link to confirm it at, and once it is confirmed it
+reads the release again and reports whether it is live or has failed.
 
 ### Preview a flow on a live site
 

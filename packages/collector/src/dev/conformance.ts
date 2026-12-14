@@ -49,9 +49,10 @@ import {
   STEP_ID,
   timersAreFake,
 } from './runExamples';
+import { vendorFactsProblem } from './vendorFacts';
 
 /**
- * The conformance kit: the checks of the step contract (items 1 to 12), run
+ * The conformance kit: the checks of the step contract (items 1 to 13), run
  * on a real collector with the boundary under the kit's control.
  * Each package declares one profile; the profile, not the package, decides
  * which checks run, so no package skips a check of its own.
@@ -1969,6 +1970,7 @@ export async function conformance(...given: ConformanceArgs): Promise<void> {
       item !== 9 || (args[0] === 'destination' && Boolean(args[1].pushBatch)),
   );
   if (args[0] === 'destination') items.push(11, 12);
+  items.push(13);
 
   const pending = options.pending ?? [];
   const seen = new Set<(typeof pending)[number]>();
@@ -2045,6 +2047,7 @@ async function check(
   item: number,
   ctx: Context,
 ): Promise<Problem> {
+  if (item === 13) return vendorFactsProblem(ctx.options.root);
   const problem = await kindCheck(args, item, ctx);
   if (item !== 1) return problem;
   const problems = await publishedProblems(

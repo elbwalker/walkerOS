@@ -1,0 +1,94 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The pixel has no versioned SDK: the base code loads events.js, a loader that selects a hashed main library (static/main.MTUyMzg1YjAxMA.js on 2026-11-27).",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1739585702922241",
+        "read": "2026-11-27",
+        "quote": "var i=\"https://analytics.tiktok.com/i18n/pixel/events.js\";"
+      }
+    },
+    {
+      "id": "sdk-loader-global",
+      "claim": "events.js starts by writing to window[window[\"TiktokAnalyticsObject\"]] and registers a pixel only for the sdkid in its URL: without one its pixelCode is empty.",
+      "source": {
+        "url": "https://analytics.tiktok.com/i18n/pixel/events.js",
+        "read": "2026-11-27",
+        "quote": "window[window[\"TiktokAnalyticsObject\"]]._env = {\"env\":\"external\",\"key\":\"\"};"
+      }
+    },
+    {
+      "id": "normalization-em",
+      "claim": "An email is trimmed and lowercased before SHA-256; the library trims every identify value and lowercases a raw email before hashing it.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1739585700402178",
+        "read": "2026-11-27",
+        "quote": "Trim any leading and trailing spaces, and lowercase all characters before hashing."
+      }
+    },
+    {
+      "id": "identity-clear-external-id",
+      "claim": "external_id goes unhashed or SHA-256, trimmed; the library's identify hashing leaves it as given.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1739585700402178",
+        "read": "2026-11-27",
+        "quote": "Trim any leading and trailing spaces before hashing and ensure you are consistent with the External ID used."
+      }
+    },
+    {
+      "id": "sdk-method-identify",
+      "claim": "ttq.identify goes before the event code; the library merges each call into the pixel's user info.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1739585700402178",
+        "read": "2026-11-27",
+        "quote": "Use `ttq.identify` as the start of the Advanced Matching code before the event code e.g. `ttq.track`."
+      }
+    },
+    {
+      "id": "sdk-method-disable-cookie",
+      "claim": "No TikTok page read documents enableCookie or disableCookie beyond the base code's methods list; in the library disableCookie sets a cookie flag to 0, expires _ttp and requests TikTok's disable_cookie endpoint, and enableCookie turns first-party cookies on and sets _ttp.",
+      "source": {
+        "url": "https://analytics.tiktok.com/i18n/pixel/static/main.MTUyMzg1YjAxMA.js",
+        "read": "2026-11-27",
+        "quote": "n.disableCookie=function(){eT(i,\"0\",this.cookieExpireOption),eT(a,\"\",Object.assign(this.cookieExpireOption,{expires:-1}))"
+      }
+    },
+    {
+      "id": "consent-report-gate",
+      "claim": "The library's report gate reads only the consent mode: under revoke only the revoke report leaves, under hold reports are cached; the cookie state stops no report.",
+      "source": {
+        "url": "https://analytics.tiktok.com/i18n/pixel/static/main.MTUyMzg1YjAxMA.js",
+        "read": "2026-11-27",
+        "quote": "o===un.REVOKE?(null==(n=null==e?void 0:e.auto_collected_properties)?void 0:n.page_trigger)===\"RevokeConsent\":o!==un.HOLD||(this.consentService.cacheReportTask(t,e,r),!1)"
+      }
+    },
+    {
+      "id": "consent-first-party-cookie-setting",
+      "claim": "First-party cookies are on by default and the advertiser can turn them off in the pixel settings; the library applies that setting when a pixel mounts.",
+      "source": {
+        "url": "https://ads.tiktok.com/help/article/using-cookies-with-tiktok-pixel?lang=en",
+        "read": "2026-11-27",
+        "quote": "They are enabled by default with the TikTok Pixel but can be disabled in your pixel settings."
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "The global ttq.track returns nothing and the API wrapper swallows errors into TikTok's own monitor, so a caller sees no answer; a pixel id TikTok does not know gets only a console warning; event_id comes from the third argument and the event time is the send time.",
+      "source": {
+        "url": "https://analytics.tiktok.com/i18n/pixel/static/main.MTUyMzg1YjAxMA.js",
+        "read": "2026-11-27",
+        "quote": "catch(t){return D(c3.API_ERROR,t,{extJSON:{api:e}}),{}}"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Pixel events are tested in Events Manager's Test Events tab after scanning its QR code; debug logs show in the console with the pixel_debug cookie. The pixel takes no test code.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1739585702922241",
+        "read": "2026-11-27",
+        "quote": "After scanning the QR code (pixel) or sending the test_event payload (Events API), you can verify events are configured and triggered as expected on your website."
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -98,6 +99,35 @@ describe('conformance kit', () => {
     await expect(
       conformance('destination', good, { profile: 'http', ...fixtures }),
     ).resolves.toBeUndefined();
+  });
+
+  it('item 13 reports a vendor.json with an extra key', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'kit-vendor-'));
+    symlinkSync(path.join(fixtures.root, 'src'), path.join(root, 'src'));
+    copyFileSync(
+      path.join(fixtures.root, 'package.json'),
+      path.join(root, 'package.json'),
+    );
+    copyFileSync(
+      path.join(fixtures.root, 'vendor.json'),
+      path.join(root, 'vendor.json'),
+    );
+    const facts = JSON.parse(
+      readFileSync(path.join(root, 'vendor.json'), 'utf8'),
+    );
+    facts.facts[0].note = 'internal';
+    writeFileSync(path.join(root, 'vendor.json'), JSON.stringify(facts));
+    const error = await conformance('destination', good, {
+      profile: 'http',
+      ...fixtures,
+      root,
+    }).catch((caught: unknown) => caught);
+    rmSync(root, { recursive: true, force: true });
+    expect(error).toBeInstanceOf(ConformanceError);
+    expect(error).toMatchObject({
+      items: [13],
+      message: expect.stringContaining('"note"'),
+    });
   });
 
   it('fails item 1 for an example whose published code needs its module, naming the example', async () => {

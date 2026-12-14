@@ -1,0 +1,22 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Node's createWriteStream with flag 'a' appends and creates a missing file, and mkdir with recursive does not fail on an existing folder.",
+      "source": {
+        "url": "https://nodejs.org/api/fs.html",
+        "read": "2026-12-03",
+        "quote": "'a' : Open file for appending. The file is created if it does not exist."
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "The current createWriteStream page adds a flush option (v21.0.0, v20.10.0) and keeps flags, mode, autoClose and emitClose with their defaults.",
+      "source": {
+        "url": "https://nodejs.org/api/fs.html",
+        "read": "2026-12-03",
+        "quote": "v21.0.0, v20.10.0 The flush option is now supported."
+      }
+    }
+  ]
+}

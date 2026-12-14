@@ -1,0 +1,104 @@
+{
+  "facts": [
+    {
+      "id": "sunset",
+      "claim": "No sunset is set for 12; X deprecates a version six months after announcing the next, serves two versions at once, and flags a deprecated one with an x-api-warn header.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/fundamentals/versioning.md",
+        "read": "2026-11-20",
+        "quote": "2. Deprecations for existing versions whenever a new version is announced is 6 months"
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "auth-pixel-token",
+      "claim": "X's official GTM template authenticates with an Events Manager access token in an X-Pixel-Token header; X documents that token for the template only, not for custom code.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/gtm-server-side.md",
+        "read": "2026-11-20",
+        "quote": "The tag sends `X-Pixel-Token` with the Events Manager access token. Custom code integrations still use the [Web conversions](https://docs.x.com/x-ads-api/measurement/web-conversions.md) authentication flow."
+      }
+    },
+    {
+      "id": "body-list-identifiers",
+      "claim": "identifiers is a list of objects: X's API example puts twclid, hashed_email and hashed_phone_number in one object each and ip_address with user_agent in one shared object; X's GTM template puts every key in a single object.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions.md",
+        "read": "2026-11-20",
+        "quote": "\"ip_address\":\"1.0.0.0\", \"user_agent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36\""
+      }
+    },
+    {
+      "id": "identity-clear-twpid",
+      "claim": "X's GTM template also sends the Pixel cookie _twpid as a twpid identifier; X's API page does not list it.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/gtm-server-side.md",
+        "read": "2026-11-20",
+        "quote": "| **Pixel cookie (`_twpid`)** | First-party `_twpid` cookie (usually set by the X Pixel) | None |"
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "No dedup window is documented: the web page's 'Testing Events and Deduplication' section holds only the heading 'Test'.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions",
+        "read": "2026-11-20",
+        "quote": "Testing Events and Deduplication Test Mobile Conversions Previous"
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "The Conversions endpoint allows 60,000 events per ad account per 15 minutes.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions",
+        "read": "2026-11-20",
+        "quote": "The rate limit will be 60,000 events per account, per 15 minute interval."
+      }
+    },
+    {
+      "id": "limits-batch",
+      "claim": "conversions is a list, and no maximum per request is documented on X's current pages.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions.md",
+        "read": "2026-11-20",
+        "quote": "\"conversions\":["
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "No window for how old a conversion_time may be is documented on X's current pages.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions.md",
+        "read": "2026-11-20",
+        "quote": "\"conversion_time\":\"2022-02-18T01:14:00.603Z\","
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "X documents no test mode for web conversions; the sandbox host exists, but its page lists only campaign workflow endpoints.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions",
+        "read": "2026-11-20",
+        "quote": "Testing Events and Deduplication Test Mobile Conversions Previous"
+      }
+    },
+    {
+      "id": "test-mode-records",
+      "claim": "X's own test steps send a real conversion and look for it in Events Manager, so a test event is recorded like any other.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/gtm-server-side.md",
+        "read": "2026-11-20",
+        "quote": "confirm the test conversion appears on the event (allow a short delay)."
+      }
+    },
+    {
+      "id": "example-hash-em",
+      "claim": "X's email example names test@x.com, but its digest d360d510... is sha256('test@twitter.com') (node -e); sha256('test@x.com') is 5806dc6b....",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/web-conversions",
+        "read": "2026-11-20",
+        "quote": "For example, for an email address test@x.com , it should be sent to us in a hashed format: d360d510a224510f373931ce2d6215a799f5a9c1cef221b0149b6b6b50cced62."
+      }
+    }
+  ]
+}

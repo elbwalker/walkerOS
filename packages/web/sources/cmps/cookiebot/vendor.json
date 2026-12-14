@@ -1,0 +1,33 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The SDK is the window.Cookiebot object uc.js constructs; it carries no API version, and the script Cookiebot served on 2026-12-04 is uc.js 2.149.0 of 2026-12-03.",
+      "source": {
+        "url": "https://www.cookiebot.com/en/developer/",
+        "read": "2026-12-04",
+        "quote": "The Cookiebot CMP script loads and constructs a client-side JavaScript object named 'Cookiebot' which exposes the following public properties, methods, events and callback functions."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "version-current",
+      "claim": "The developer page is the current SDK reference (modified 2026-03-12); it names no API version and marks none of the members the source uses deprecated, and no sunset is published.",
+      "source": {
+        "url": "https://www.cookiebot.com/en/developer/",
+        "read": "2026-12-04",
+        "quote": "On this page you will find our SDK documentation to build custom implementations of banner and cookie controls."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "format-decline-cookie-zero",
+      "claim": "uc.js reads a CookieConsent value of '0' as declined with method 'implied'; which value a decline leaves is the consent log's answer, which no page documents.",
+      "source": {
+        "url": "https://consent.cookiebot.com/uc.js",
+        "read": "2026-12-04",
+        "quote": "\"0\"===c?(this.declined=!0,this.consent.preferences=!1,this.consent.statistics=!1,this.consent.marketing=!1,this.consent.method=\"implied\""
+      }
+    }
+  ]
+}

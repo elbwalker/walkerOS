@@ -1,0 +1,58 @@
+{
+  "facts": [
+    {
+      "id": "auth",
+      "claim": "Basic auth with the source write key: the curl examples send it as the username with an empty password, while the Postman note on the same page says the reverse.",
+      "source": {
+        "url": "https://www.rudderstack.com/docs/api/http-api/",
+        "read": "2026-11-20",
+        "quote": "RudderStack uses Basic Authentication for authenticating all HTTP requests."
+      }
+    },
+    {
+      "id": "identity-links-anonymous-id",
+      "claim": "RudderStack pages disagree on what anonymousId is: the common fields call it the same as the device ID, the identify page allows a session ID, and the alias page says server-side SDKs set the session ID as anonymousId.",
+      "source": {
+        "url": "https://www.rudderstack.com/docs/event-spec/standard-events/common-fields/",
+        "read": "2026-11-20",
+        "quote": "Pseudo-identifier for the user in cases where userId is absent. This is the same as the device ID."
+      }
+    },
+    {
+      "id": "event-type-page",
+      "claim": "page takes name, category and properties; the event spec marks name optional, the Node SDK page and the HTTP API mark it required, and the SDK does not check it.",
+      "source": {
+        "url": "https://www.rudderstack.com/docs/event-spec/standard-events/page/",
+        "read": "2026-11-20",
+        "quote": "name String Optional The name of the page."
+      }
+    },
+    {
+      "id": "event-type-screen",
+      "claim": "screen takes name and properties; the event spec marks name optional, the Node SDK page marks it required, and the SDK does not check it.",
+      "source": {
+        "url": "https://www.rudderstack.com/docs/event-spec/standard-events/screen/",
+        "read": "2026-11-20",
+        "quote": "name String Optional Screen name"
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "RudderStack keeps a messageId for 7 days. RudderStack-specific: the window is stated in days.",
+      "source": {
+        "url": "https://www.rudderstack.com/docs/user-guides/administrators-guide/deduplication/",
+        "read": "2026-11-20",
+        "quote": "deduplication time window is 7 days - this means that it stores a messageId for 7 days."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Event ingestion has no test flag: events sent to a source are processed and routed to its connected destinations; Live Events shows them, and the separate Test API checks a destination with a service access token.",
+      "source": {
+        "url": "https://www.rudderstack.com/docs/monitor/live-events/",
+        "read": "2026-11-20",
+        "quote": "gives you a near real-time view of the events flowing from your sources to the connected destinations."
+      }
+    }
+  ]
+}

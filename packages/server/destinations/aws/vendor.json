@@ -1,0 +1,58 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Firehose's API is the Firehose_20150804 JSON target and SNS's the 2010-03-31 query API.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/firehose/latest/APIReference/API_PutRecordBatch.html",
+        "read": "2026-12-03",
+        "quote": "X-Amz-Target: Firehose_20150804.PutRecordBatch"
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "A fresh install of the range resolves 3.1184.0 (lock 3.1056.0); it speaks the same Firehose_20150804 target and SNS 2010-03-31 API.",
+      "source": {
+        "url": "https://registry.npmjs.org/@aws-sdk/client-firehose/-/client-firehose-3.1184.0.tgz#package/dist-cjs/index.js",
+        "read": "2026-12-03",
+        "quote": "serviceTarget: \"Firehose_20150804\","
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "A Direct PUT stream has a combined PutRecord and PutRecordBatch quota per region (outside the three large regions 100,000 records, 1,000 requests and 1 MiB per second).",
+      "source": {
+        "url": "https://docs.aws.amazon.com/firehose/latest/dev/limits.html",
+        "read": "2026-12-03",
+        "quote": "For other AWS Regions: 100,000 records/second, 1,000 requests/second, and 1 MiB/second."
+      }
+    },
+    {
+      "id": "targets-single-json",
+      "claim": "Snowflake delivery takes only a single JSON item per record, and OpenSearch delivery a record flattened to a single-line JSON object.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/firehose/latest/dev/basic-deliver.html",
+        "read": "2026-12-03",
+        "quote": "Firehose currently supports only single JSON item as record payload"
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "A deduplication id is tracked for a five-minute minimum interval.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/sns/latest/api/API_Publish.html",
+        "read": "2026-12-03",
+        "quote": "within the 5 minute minimum deduplication interval"
+      }
+    },
+    {
+      "id": "auth-sts-lookup",
+      "claim": "STS GetCallerIdentity needs no permission.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html",
+        "read": "2026-12-03",
+        "quote": "No permissions are required to perform this operation."
+      }
+    }
+  ]
+}
