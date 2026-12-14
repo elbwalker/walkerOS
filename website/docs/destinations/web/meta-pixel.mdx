@@ -75,6 +75,14 @@ default while `autoConfig` is unset or `true`. Set `autoConfig: false` in
 
 <StepExample example={data.examples.step.autoConfigOff} />
 
+With automatic configuration on, the pixel adds page metadata to every event.
+Once an event gets too long for a simple request, Meta's script sends it in
+Chrome through a hidden frame to `www.facebook.com`. A page whose Content
+Security Policy does not allow `https://www.facebook.com` in `frame-src` blocks
+that frame, and the event is lost without an error, on the page and in your
+flow. On such a page, set `autoConfig: false`, or add `https://www.facebook.com`
+to `frame-src`.
+
 ## Several pixels on one page
 
 Each destination sends only to its own `pixelId`, so two Meta Pixel
