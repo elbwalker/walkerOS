@@ -13,7 +13,7 @@ This server runs on your machine and works on flow files. Its tools read a file 
 
 What the walkerOS app stores (projects, saved flows, deployments, previews, Observe, frames, release history, secrets, feedback) is served by the hosted walkerOS MCP server at \`https://app.walkeros.io/api/mcp\`. Add it to your MCP client as a remote server; it signs you in with OAuth. Both servers offer \`flow_validate\`, \`flow_examples\`, \`flow_load\`, \`package_search\` and \`package_get\`: use the hosted one for a saved flow and this one for a file.
 
-To simulate, bundle or push a saved flow here, ask the hosted \`flow_manage\` for a config link (\`action: "config_url"\`) and pass that URL as the input of \`flow_load\`, \`flow_simulate\`, \`flow_bundle\` or \`flow_push\`. A link lasts about ten minutes; an expired one fails with its HTTP status.
+To simulate, bundle or push a saved flow here, save its config to a file with the walkerOS CLI, \`walkeros api GET /api/projects/{projectId}/flows/{flowId} | jq .config > flow.json\` (\`--project <id>\` fills \`{projectId}\`; put the flow's id in place of \`{flowId}\`), and pass that file as the input of \`flow_load\`, \`flow_simulate\`, \`flow_bundle\` or \`flow_push\`.
 
 ## Workflow
 

@@ -351,10 +351,11 @@ From an AI assistant the equivalent tool is `flow_simulate`. A few specifics:
 - **Sources are simulatable as a step**, including the `@walkeros/source-demo`
   demo source.
 - **`configPath` is a file path, an http(s) URL or inline JSON.**
-- **A flow saved in the walkerOS app** runs locally through a config link: the
-  hosted walkerOS MCP server's `flow_manage` (`action: "config_url"`) returns a
-  URL that lasts about ten minutes, and `flow_simulate`, `flow_bundle`,
-  `flow_push` and `flow_load` take it as their config input.
+- **A flow saved in the walkerOS app** runs locally from a file: save its config
+  with
+  `walkeros api GET /api/projects/{projectId}/flows/{flowId} | jq .config > flow.json`
+  and pass the file to `flow_simulate`, `flow_bundle`, `flow_push` or
+  `flow_load`.
 
 `flow_load` loads a flow from a local path, URL or inline JSON. In a returned
 config, package names, `platform`, versions and IDs come back literally; every

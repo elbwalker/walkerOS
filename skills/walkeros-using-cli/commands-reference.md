@@ -215,6 +215,12 @@ The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Query parameters ride
 in the path. The answer body is printed on stdout unchanged as it arrives,
 streamed answers included.
 
+A `202` answer waits for a person's confirmation in walkerOS (deleting a project
+or removing a deployment): nothing has changed yet. After the body, one stderr
+line says `walkeros api: waiting for confirmation: <url>` with the body's
+`pending.url`, or `walkeros api: waiting for confirmation` without one. The exit
+code is 0.
+
 ### Options
 
 | Option                  | Description                                                                |

@@ -6,6 +6,7 @@ import {
   appErrorMessage,
   appFetch,
   appRequestUrl,
+  pendingNotice,
 } from '../../core/app-fetch.js';
 import { APP_PATHS } from '../../core/app-paths.js';
 import {
@@ -62,7 +63,7 @@ export const NOT_SIGNED_IN =
   'not signed in: run walkeros login, or set WALKEROS_CREDENTIAL to an automation from Account in the walkerOS app';
 
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
-/** Error bodies are read back for the stderr line; a bigger one is not parsed. */
+/** Error and 202 bodies are read back for the stderr line; a bigger one is not parsed. */
 const ERROR_BODY_LIMIT = 64 * 1024;
 
 class UsageError extends Error {}
@@ -196,14 +197,17 @@ async function prepare(
 }
 
 /**
- * Copy the answer to stdout as it arrives; keep an error body for the stderr
- * line. `quiet` writes no stderr line: the credential's client wrote it.
+ * Copy the answer to stdout as it arrives; keep an error or 202 body for the
+ * stderr line. A 202 is a request waiting for a person's confirmation: it
+ * exits 0 with a line saying so. `quiet` writes no stderr line: the
+ * credential's client wrote it.
  */
 async function relay(
   response: Response,
   io: ApiCommandIO,
   quiet: boolean,
 ): Promise<ApiExit> {
+  const pending = response.status === 202;
   const kept: Uint8Array[] = [];
   let keptBytes = 0;
   try {
@@ -213,7 +217,7 @@ async function relay(
       const { done, value } = await reader.read();
       if (done) break;
       if (!io.stdout.write(value)) await once(io.stdout, 'drain');
-      if (!response.ok && keptBytes < ERROR_BODY_LIMIT) {
+      if ((!response.ok || pending) && keptBytes < ERROR_BODY_LIMIT) {
         kept.push(value);
         keptBytes += value.byteLength;
       }
@@ -225,11 +229,14 @@ async function relay(
     );
     return EXIT.unreachable;
   }
+  const body = (): unknown => parseJson(Buffer.concat(kept).toString('utf-8'));
+  if (pending) {
+    line(io.stderr, pendingNotice(body()) ?? 'waiting for confirmation');
+    return EXIT.ok;
+  }
   if (response.ok) return EXIT.ok;
   if (quiet) return response.status === 401 ? EXIT.auth : EXIT.http;
-  const message = appErrorMessage(
-    parseJson(Buffer.concat(kept).toString('utf-8')),
-  );
+  const message = appErrorMessage(body());
   line(
     io.stderr,
     `HTTP ${response.status} ${response.statusText}`.trimEnd() +

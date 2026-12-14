@@ -1785,6 +1785,7 @@ With `WALKEROS_CREDENTIAL` set, the last line reads `Credential: WALKEROS_CREDEN
 
 - The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
 - The answer body is printed on stdout unchanged as it arrives, streamed answers such as a deployment stream included.
+- A `202` answer is a request that waits for a person's confirmation in walkerOS, such as deleting a project or removing a deployment: nothing has changed yet. After the body, one line on stderr says so, `walkeros api: waiting for confirmation: <url>` with the link from the body's `pending.url`, or `walkeros api: waiting for confirmation` when the body names none. The exit code is `0`.
 - Query parameters ride in the path: `'/api/projects/{projectId}/flows?limit=10'`.
 - `{projectId}` is filled from `--project`, else from `WALKEROS_PROJECT_ID`. Any other `{...}` left in the path is a usage error.
 - `DELETE` needs `--yes`, because a command run through a shell skips an agent host's per-tool approval.

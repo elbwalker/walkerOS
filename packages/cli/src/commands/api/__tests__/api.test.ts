@@ -208,6 +208,48 @@ describe('walkeros api: exit codes by answer', () => {
     expect(err.text().trim()).toMatch(/^walkeros api: HTTP 502/);
   });
 
+  const pendingBody = JSON.stringify({
+    pending: {
+      kind: 'delete-project',
+      id: 'pa_1',
+      url: `${APP}/projects/proj_1/settings`,
+      expiresAt: '2026-12-12T10:00:00.000Z',
+      text: 'Nothing is deleted yet.',
+    },
+  });
+
+  it.each([
+    [
+      'a 202 with pending.url',
+      202,
+      pendingBody,
+      `walkeros api: waiting for confirmation: ${APP}/projects/proj_1/settings\n`,
+    ],
+    [
+      'a 202 that is not JSON',
+      202,
+      'Accepted',
+      'walkeros api: waiting for confirmation\n',
+    ],
+    ['a 200', 200, pendingBody, ''],
+  ])(
+    '%s: exit 0, body on stdout, the pending line on stderr',
+    async (_case, status, body, pendingLine) => {
+      server.use(
+        http.delete(`${APP}/api/x`, () => new HttpResponse(body, { status })),
+      );
+      const { io, out, err } = streams();
+      expect(
+        await runApi(
+          { method: 'DELETE', path: '/api/x', header: [], yes: true },
+          io,
+        ),
+      ).toBe(EXIT.ok);
+      expect(out.text()).toBe(body);
+      expect(err.text()).toBe(pendingLine);
+    },
+  );
+
   it('writes a streamed answer as it arrives, before the stream ends', async () => {
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => {

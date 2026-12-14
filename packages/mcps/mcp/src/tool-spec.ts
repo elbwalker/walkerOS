@@ -1,4 +1,4 @@
-import type { ZodRawShape } from 'zod';
+import type { ZodObject, ZodRawShape } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 export interface ToolAnnotations {
@@ -20,8 +20,8 @@ export interface ToolSpec {
   title: string;
   description: string;
   inputSchema: ZodRawShape;
-  /** Wire-only output shape; absent where a tool answers in several shapes. */
-  outputSchema?: ZodRawShape;
+  /** Wire-only output shape, always with an object root; a loose object where a tool answers in several shapes. */
+  outputSchema?: ZodRawShape | ZodObject;
   annotations: ToolAnnotations;
   handler: (input: unknown) => Promise<CallToolResult>;
 }
