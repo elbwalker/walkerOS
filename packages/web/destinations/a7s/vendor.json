@@ -1,0 +1,85 @@
+{
+  "facts": [
+    {
+      "id": "tracking-script-and-stub",
+      "claim": "The recommended tracking script is https://a7s.ai/js/a7s-privacy.js with data-site, data-url-privacy=\"standard\", and referrerpolicy=\"no-referrer\", paired with the window.a7s queue stub.",
+      "source": {
+        "url": "https://a7s.ai/docs/script",
+        "read": "2026-12-14",
+        "quote": "<script>window.a7s=window.a7s||function(){(a7s.q=a7s.q||[]).push(arguments)}</script>\n<script defer data-site=\"SITE_KEY\" data-url-privacy=\"standard\" referrerpolicy=\"no-referrer\" src=\"https://a7s.ai/js/a7s-privacy.js\"></script>"
+      }
+    },
+    {
+      "id": "auto-pageview",
+      "claim": "The script automatically records a page view on initial load and on History API route changes.",
+      "source": {
+        "url": "https://a7s.ai/docs/script",
+        "read": "2026-12-14",
+        "quote": "It sends a page view when a page loads, and again when the path changes through the browser's History API, as single-page apps do."
+      }
+    },
+    {
+      "id": "first-party-proxy",
+      "claim": "The script can be served from a first-party proxy path with data-api pointing at the proxied event endpoint.",
+      "source": {
+        "url": "https://a7s.ai/docs/script",
+        "read": "2026-12-14",
+        "quote": "<script defer data-site=\"SITE_KEY\" data-api=\"/api/event\" data-url-privacy=\"standard\" referrerpolicy=\"no-referrer\" src=\"/js/a7s-privacy.js\"></script>"
+      }
+    },
+    {
+      "id": "privacy-attributes",
+      "claim": "Privacy scripts support data-url-privacy (standard or strict), data-utm-allowlist, data-referrer (origin or none), data-mask-paths, and data-before-send.",
+      "source": {
+        "url": "https://a7s.ai/docs/privacy-options",
+        "read": "2026-12-14",
+        "quote": "<script defer data-site=\"SITE_KEY\"\n  data-url-privacy=\"standard\"\n  data-utm-allowlist=\"utm_source,utm_campaign\"\n  data-referrer=\"none\"\n  data-mask-paths=\"/orders/:id,/users/:name\"\n  referrerpolicy=\"no-referrer\"\n  src=\"https://a7s.ai/js/a7s-privacy.js\"></script>"
+      }
+    },
+    {
+      "id": "before-send-name",
+      "claim": "data-before-send takes a single global function name on window without parentheses or dots.",
+      "source": {
+        "url": "https://a7s.ai/docs/privacy-options",
+        "read": "2026-12-14",
+        "quote": "Add data-before-send=\"filterA7s\" to the tag. Use a single function name, without parentheses or dots."
+      }
+    },
+    {
+      "id": "visitor-storage-and-cookieless",
+      "claim": "By default the script stores a random a7s_vid in localStorage (no cookies); adding data-cookieless together with the site Cookieless setting stores nothing in the browser.",
+      "source": {
+        "url": "https://a7s.ai/docs/privacy-options",
+        "read": "2026-12-14",
+        "quote": "By default the script keeps one random id in the browser's local storage, under the name a7s_vid, so that a visitor who comes back tomorrow is counted as the same visitor."
+      }
+    },
+    {
+      "id": "custom-events-and-limits",
+      "claim": "Custom events call a7s(name) or a7s(name, props); names are capped at 64 characters, pageview and revenue are reserved, and up to 16 scalar properties (string, number, boolean) are kept with values truncated to 256 characters.",
+      "source": {
+        "url": "https://a7s.ai/docs/custom-events",
+        "read": "2026-12-14",
+        "quote": "An event can carry up to 16 properties. Values may be strings, numbers or booleans; they are sent as text of up to 256 characters, and other values are left out."
+      }
+    },
+    {
+      "id": "revenue-event",
+      "claim": "Browser revenue tracking calls a7s('revenue', { amount, currency, orderId? }) with amount in currency units, a 3-letter ISO 4217 currency code, and an optional orderId.",
+      "source": {
+        "url": "https://a7s.ai/docs/revenue",
+        "read": "2026-12-14",
+        "quote": "a7s('revenue', { amount: 19.99, currency: 'EUR', orderId: 'ord_123' });"
+      }
+    },
+    {
+      "id": "visitor-command",
+      "claim": "a7s('visitor') is a query command that returns the visitor ID rather than recording an analytics event.",
+      "source": {
+        "url": "https://a7s.ai/docs/script",
+        "read": "2026-12-14",
+        "quote": "a7s('visitor');                                                         // this browser's visitor id"
+      }
+    }
+  ]
+}
