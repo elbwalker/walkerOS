@@ -48,11 +48,14 @@ npm install @walkeros/web-destination-a7s
 ```
 
 This quick start gates A7s Analytics on the `analytics` consent key: the script
-loads and events are sent only once `analytics` is granted, and a revocation
-stops sending. A7s Analytics sets no cookies, though by default it stores a
-random `a7s_vid` identifier in `localStorage`; enable `cookieless: true`
-together with the site's Cookieless setting to store nothing in the browser, or
-remove `consent` from `config` where consent is not required.
+loads and walkerOS events are sent only once `analytics` is granted, and a
+revocation stops sending further walkerOS events. Because the destination does
+not unload the script once loaded, automatic page views recorded by the A7s
+script on History API route changes are not stopped by revocation until the page
+reloads. A7s Analytics sets no cookies, though by default it stores a random
+`a7s_vid` identifier in `localStorage`; enable `cookieless: true` together with
+the site's Cookieless setting to store nothing in the browser, or remove
+`consent` from `config` where consent is not required.
 
 Note that `a7s-privacy.js` automatically records page views on initial load and
 History API route changes. If you set `loadScript: true` and want to avoid

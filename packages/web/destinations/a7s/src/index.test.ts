@@ -203,42 +203,169 @@ describe('destination a7s', () => {
     });
   });
 
-  describe('one A7s Analytics script per src on a page', () => {
-    const pageEnv = (): DestinationA7s.Env => ({
-      window: {},
+  describe('one A7s Analytics script per window', () => {
+    const pageEnv = () => ({
+      window: {} as DestinationA7s.Env['window'],
       document: mockScriptDocument(),
     });
     const init = async (
-      siteKey: string,
+      settings: DestinationA7s.Settings,
       env: DestinationA7s.Env,
-      scriptUrl?: string,
     ) => {
       const { collector } = await startFlow();
       return destination.init?.({
         id: 'a7s',
         config: {
           loadScript: true,
-          settings: { siteKey, ...(scriptUrl ? { scriptUrl } : {}) },
+          settings,
         },
         env,
         logger: createLogger(),
         collector,
       });
     };
+    const injectedScripts = (env: ReturnType<typeof pageEnv>) =>
+      env.document.querySelectorAll('script[data-walkeros-vendor]');
 
-    test('a second destination for another siteKey throws a config error', async () => {
+    test('a second destination for another siteKey on the same scriptUrl throws a config error', async () => {
       const env = pageEnv();
-      await init('site_first', env);
+      await init({ siteKey: 'site_first' }, env);
       await expect(
-        Promise.resolve().then(() => init('site_second', env)),
+        Promise.resolve().then(() => init({ siteKey: 'site_second' }, env)),
       ).rejects.toMatchObject({ code: 'config' });
+      expect(injectedScripts(env)).toHaveLength(1);
     });
 
-    test('a second destination for the same siteKey reuses the script', async () => {
+    test('a second destination for another siteKey on a different proxy scriptUrl throws a config error without injecting a second script', async () => {
       const env = pageEnv();
-      await init('site_same', env);
+      await init({ siteKey: 'site_first' }, env);
       await expect(
-        Promise.resolve().then(() => init('site_same', env)),
+        Promise.resolve().then(() =>
+          init(
+            {
+              siteKey: 'site_second',
+              scriptUrl: 'https://example.com/a7s.js',
+            },
+            env,
+          ),
+        ),
+      ).rejects.toMatchObject({ code: 'config' });
+
+      const scripts = injectedScripts(env);
+      expect(scripts).toHaveLength(1);
+      expect(scripts[0]?.getAttribute('src')).toBe(defaultScript);
+      expect(scripts[0]?.getAttribute('data-site')).toBe('site_first');
+    });
+
+    test('a second destination for the same siteKey with identical effective settings reuses the script', async () => {
+      const env = pageEnv();
+      await init({ siteKey: 'site_same' }, env);
+      await expect(
+        Promise.resolve().then(() =>
+          init(
+            {
+              siteKey: 'site_same',
+              urlPrivacy: 'standard',
+              cookieless: false,
+              debug: false,
+            },
+            env,
+          ),
+        ),
+      ).resolves.toBeDefined();
+      expect(injectedScripts(env)).toHaveLength(1);
+    });
+
+    test.each<[string, DestinationA7s.Settings]>([
+      ['cookieless: true', { siteKey: 'site_same', cookieless: true }],
+      ['urlPrivacy: strict', { siteKey: 'site_same', urlPrivacy: 'strict' }],
+      ['beforeSend', { siteKey: 'site_same', beforeSend: 'filterA7s' }],
+      [
+        'different scriptUrl',
+        { siteKey: 'site_same', scriptUrl: '/js/a7s-privacy.js' },
+      ],
+      ['different api', { siteKey: 'site_same', api: '/api/event' }],
+      ['different referrer', { siteKey: 'site_same', referrer: 'none' }],
+      ['different utmAllowlist', { siteKey: 'site_same', utmAllowlist: '' }],
+      [
+        'different maskPaths',
+        { siteKey: 'site_same', maskPaths: '/orders/:id' },
+      ],
+      ['debug: true', { siteKey: 'site_same', debug: true }],
+    ])(
+      'a second destination for the same siteKey with conflicting %s throws a config error without mutating the existing script',
+      async (_label, conflictingSettings) => {
+        const env = pageEnv();
+        await init({ siteKey: 'site_same' }, env);
+        const firstScript = injectedScripts(env)[0];
+
+        await expect(
+          Promise.resolve().then(() => init(conflictingSettings, env)),
+        ).rejects.toMatchObject({ code: 'config' });
+
+        const scripts = injectedScripts(env);
+        expect(scripts).toHaveLength(1);
+        expect(scripts[0]).toBe(firstScript);
+        expect(firstScript?.getAttribute('src')).toBe(defaultScript);
+        expect(firstScript?.getAttribute('data-site')).toBe('site_same');
+        expect(firstScript?.getAttribute('data-url-privacy')).toBe('standard');
+        expect(firstScript?.getAttribute('data-cookieless')).toBeNull();
+        expect(firstScript?.getAttribute('data-api')).toBeNull();
+        expect(firstScript?.getAttribute('data-referrer')).toBeNull();
+        expect(firstScript?.getAttribute('data-utm-allowlist')).toBeNull();
+        expect(firstScript?.getAttribute('data-mask-paths')).toBeNull();
+        expect(firstScript?.getAttribute('data-before-send')).toBeNull();
+        expect(firstScript?.getAttribute('data-debug')).toBeNull();
+      },
+    );
+
+    test('a failed script load does not permanently block retrying with another scriptUrl on the same window', async () => {
+      const env: DestinationA7s.Env = { window: {} };
+      await init(
+        { siteKey: 'site_retry', scriptUrl: 'https://broken.example/a7s.js' },
+        env,
+      );
+
+      const firstScript = document.querySelector<HTMLScriptElement>(
+        'script[data-walkeros-vendor]',
+      );
+      expect(firstScript?.getAttribute('src')).toBe(
+        'https://broken.example/a7s.js',
+      );
+      firstScript?.dispatchEvent(new Event('error'));
+
+      await expect(
+        Promise.resolve().then(() =>
+          init({ siteKey: 'site_retry', scriptUrl: '/js/a7s-privacy.js' }, env),
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    test('detects a pre-existing walkerOS A7s script in document across scriptUrls and settings', async () => {
+      const preSeeded = document.createElement('script');
+      preSeeded.setAttribute('data-walkeros-vendor', '');
+      preSeeded.setAttribute('src', defaultScript);
+      preSeeded.setAttribute('data-site', 'site_preseeded');
+      preSeeded.setAttribute('data-url-privacy', 'standard');
+      preSeeded.setAttribute('referrerpolicy', 'no-referrer');
+      document.head.appendChild(preSeeded);
+
+      const env: DestinationA7s.Env = { window: {} };
+
+      await expect(
+        Promise.resolve().then(() =>
+          init({ siteKey: 'site_other', scriptUrl: '/js/a7s-privacy.js' }, env),
+        ),
+      ).rejects.toMatchObject({ code: 'config' });
+
+      await expect(
+        Promise.resolve().then(() =>
+          init({ siteKey: 'site_preseeded', cookieless: true }, env),
+        ),
+      ).rejects.toMatchObject({ code: 'config' });
+
+      await expect(
+        Promise.resolve().then(() => init({ siteKey: 'site_preseeded' }, env)),
       ).resolves.toBeDefined();
     });
   });

@@ -30,10 +30,11 @@ error.
 
 To route through a first-party proxy on your own domain, set `scriptUrl` (for
 example `/js/a7s-privacy.js`) and `api` (for example `/api/event`). Only one A7s
-Analytics script runs per script URL on a page: a second destination with
-`loadScript: true` using the same script URL for a different `siteKey` fails
-with a `config` error so events are never silently attributed to the wrong site.
-walkerOS checks scripts it injected itself, not tags added directly to the HTML.
+Analytics script runs per page (`window.a7s`): a second destination with
+`loadScript: true` for a different `siteKey` (even with a different `scriptUrl`)
+or with conflicting script settings fails with a `config` error so events are
+never silently attributed to the wrong site or configuration. walkerOS checks
+scripts it injected itself, not tags added directly to the HTML.
 
 Without `loadScript`, the destination skips script injection and queues calls on
 `window.a7s` until an A7s Analytics script tag on your page replays them.
@@ -58,11 +59,14 @@ Without `loadScript`, the destination skips script injection and queues calls on
 A7s Analytics sets no cookies, though by default the script stores a random
 `a7s_vid` identifier in `localStorage` so returning visits and multi-day revenue
 attribution stay connected. The quickstart gates the destination on the
-`analytics` consent key: the script loads and events are sent only once
-`analytics` is granted, and a revocation stops sending. To store nothing in the
-browser at all, set `cookieless: true` together with the site's **Cookieless**
-setting in A7s.ai. Use the consent key your setup grants, or remove `consent`
-from `config` where consent is not required (see
+`analytics` consent key: the script loads and walkerOS events are sent only once
+`analytics` is granted, and a revocation stops sending further walkerOS events.
+Once the script has loaded, the destination does not unload it, so automatic
+page views recorded by the A7s script on History API route changes are not
+stopped by revocation until the page reloads. To store nothing in the browser at
+all, set `cookieless: true` together with the site's **Cookieless** setting in
+A7s.ai. Use the consent key your setup grants, or remove `consent` from `config`
+where consent is not required (see
 [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
 
 <Configuration type="destination" data={data} />
@@ -110,13 +114,16 @@ Mapping an event to `name: "revenue"` sends `a7s('revenue', { amount, currency, 
 
 - `amount` must be a finite, non-negative number in currency units (for example
   `19.99`, not `1999`).
-- `currency` must be a 3-letter ISO 4217 code (normalized to uppercase, such as
-  `EUR` or `USD`).
+- `currency` must match the 3-letter currency code format (ASCII letters,
+  normalized to uppercase, such as `EUR` or `USD`; the destination validates
+  format only and does not check against the full list of assigned ISO 4217
+  codes).
 - `orderId` is optional and recommended for deduplication on thank-you page
   reloads.
 
-If `amount` or `currency` is missing or invalid, the push fails with
-`missing-input`. Note that A7s Analytics also supports zero-code native payment
-connectors and server-side collection (`/api/collect`); once verified
-server-side or connector payments arrive for a site, browser-reported `revenue`
-events are automatically ignored to prevent client-side spoofing.
+If `amount` is missing or invalid, or `currency` does not match the 3-letter
+format, the push fails with `missing-input`. Note that A7s Analytics also
+supports zero-code native payment connectors and server-side collection
+(`/api/collect`); once verified server-side or connector payments arrive for a
+site, browser-reported `revenue` events are automatically ignored to prevent
+client-side spoofing.

@@ -117,7 +117,7 @@ export const silentRule: Flow.StepExample = {
 export const missingInput: Flow.StepExample = {
   public: false,
   description:
-    'A revenue event without a finite non-negative amount and 3-letter ISO 4217 currency fails with missing-input.',
+    'A revenue event without a finite non-negative amount and 3-letter currency code fails with missing-input.',
   in: { name: 'order complete' },
   mapping: {
     name: 'revenue',
@@ -135,13 +135,14 @@ export const missingInput: Flow.StepExample = {
 
 /**
  * A revocation of the consent the destination requires. A7s Analytics has no
- * consent mode, so the collector's consent gate is the only mechanism and no
- * vendor call is made.
+ * consent mode, so the collector stops forwarding walkerOS events without
+ * issuing a vendor consent command; any automatic page views from an already
+ * loaded A7s script are not stopped until the page reloads.
  */
 export const consentRevoke: Flow.StepExample = {
   public: false,
   description:
-    'For a destination with config.consent { analytics: true }, revoking analytics makes no vendor call: A7s Analytics has no consent mode, the collector stops sending.',
+    'For a destination with config.consent { analytics: true }, revoking analytics stops forwarding walkerOS events (no vendor consent call is sent by walkerOS); automatic page views from an already loaded A7s script continue until page reload.',
   command: 'consent',
   in: { analytics: false },
   out: [],
