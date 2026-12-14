@@ -8,6 +8,13 @@ export const SettingsSchema = z
       .describe(
         'Your Mixpanel project token. Find it in your Mixpanel project settings under "Project Settings" and "Access Keys". Passed to mixpanel.init() as the first argument (like a1b2c3d4e5f6789012345678abcdef12).',
       ),
+    instanceName: z
+      .string()
+      .min(1)
+      .describe(
+        'Name of the mixpanel-browser instance this destination runs on. Unset, it runs on the main instance. A page runs one setup per instance, so a second Mixpanel project needs its own instanceName (like project2).',
+      )
+      .optional(),
     api_host: z
       .string()
       .describe(

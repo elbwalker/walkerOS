@@ -110,7 +110,7 @@ The quickstart sets no `config.consent`, so Gravity receives every event, whatev
 
 A live request answers `accepted` for each event, and Gravity stores and attributes the event later. The push counts as delivered, but only Events Manager shows whether the conversion arrived. While you set up a mapping, set `test_event_code` to the code from Events Manager > Set up tracking > CAPI test: Gravity then checks each event at once and does not store it, a valid event answers `test_ok`, and one it rejects fails the push. A made-up code checks the payload too, but only the Events Manager code unlocks the event for Conversions and CPA campaigns.
 
-A response outside the 2xx range, a network error or no answer within 5 seconds fails the push with `transport` (with the HTTP status) or `timeout`, and the event goes to the dead-letter queue. 429 and 5xx are marked retryable, other 4xx not; nothing resends the event by itself. Without `apiKey` the destination does not start: every push answers `failed` with the code `config`. A rule with `silent: true` sends nothing.
+A response outside the 2xx range, a network error or no answer within the destination's `config.timeout` (10 seconds by default) fails the push with `transport` (with the HTTP status) or `timeout`, and the event goes to the dead-letter queue. 429 and 5xx are marked retryable, other 4xx not; nothing resends the event by itself. Without `apiKey` the destination does not start: every push answers `failed` with the code `config`. A rule with `silent: true` sends nothing.
 
 ## Links
 

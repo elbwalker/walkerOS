@@ -117,11 +117,12 @@ const { collector, elb } = await startFlow({
   `headers`
 
 A failed request is reported as a failed push: an error status, a network
-error, a timeout (10 seconds for `fetch`) or a beacon the browser refuses. The
-event counts as failed, reaches the dead-letter queue and the collector logs one
-ERROR line per cause and minute. The failure is `retryable` for a `429`, a
-`5xx`, a network error, a timeout and a refused beacon of up to 64 KiB, and not
-for other `4xx` answers or a larger beacon. Nothing resends a failed event; it
+error, a timeout (for `fetch`, the destination's `config.timeout`, 10 seconds by
+default) or a beacon the browser refuses. The event counts as failed, reaches
+the dead-letter queue and the collector logs one ERROR line per cause and
+minute. The failure is `retryable` for a `429`, a `5xx`, a network error, a
+timeout and a refused beacon of up to 64 KiB, and not for other `4xx` answers
+or a larger beacon. Nothing resends a failed event; it
 stays in the dead-letter queue, which keeps 100 entries by default (`dlqMax`)
 and drops the oldest first.
 

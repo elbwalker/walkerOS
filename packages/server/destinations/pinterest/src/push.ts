@@ -116,6 +116,7 @@ const send: PushFn = async function (
   const sendServerFn = env?.sendServer || sendServer;
   const response = await sendServerFn(endpoint, JSON.stringify(body), {
     headers: { Authorization: `Bearer ${accessToken}` },
+    timeout: config.timeout,
   });
   checkResponse(response.data);
 };

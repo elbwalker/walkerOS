@@ -147,6 +147,7 @@ const send: PushFn = async function (
       Authorization: authHeader,
       'Content-Type': 'application/json',
     },
+    timeout: config.timeout,
   });
 };
 

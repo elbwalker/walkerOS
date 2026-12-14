@@ -12,6 +12,7 @@ import type { PostHogConfig, Properties } from 'posthog-js';
  * PostHog's `PostHogConfig` interface has ~80 fields — extending the SDK type
  * directly keeps IntelliSense complete and prevents drift. The destination adds:
  *  - `apiKey` (required) — first arg to `posthog.init(...)`, NOT an init option
+ *  - `instanceName` — third arg to `posthog.init(...)`, NOT an init option
  *  - `identify` — destination-level identity mapping
  *  - `include` — event sections flattened into `capture()` properties
  *  - `group` — destination-level group association
@@ -25,6 +26,8 @@ import type { PostHogConfig, Properties } from 'posthog-js';
 export interface Settings extends Partial<PostHogConfig> {
   /** PostHog project API key (e.g. "phc_XXX"). First arg to posthog.init(). */
   apiKey: string;
+  /** Named posthog-js instance this destination runs on; unset, the primary one. */
+  instanceName?: string;
   /** Destination-level identity mapping, resolved on first push. */
   identify?: WalkerOSMapping.Value;
   /** Destination-level group association, resolved on first push. */
@@ -42,6 +45,8 @@ export interface RuntimeState {
     type?: string;
     key?: string;
   };
+  /** The named instance init returned, which push and on call. */
+  instance?: PostHogSDK;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -74,7 +79,7 @@ export interface PostHogSDK {
       loaded?: (posthog: PostHogSDK) => void;
     },
     name?: string,
-  ) => PostHogSDK;
+  ) => PostHogSDK | undefined;
   capture: (eventName: string, properties?: Properties) => void;
   identify: (
     distinctId?: string,

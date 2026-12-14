@@ -138,6 +138,62 @@ describe('loadVendor', () => {
     expect(scriptsOf(src)).toHaveLength(1);
   });
 
+  describe('reuse of the marked script for a src', () => {
+    const own = (page: Document, src: string) => {
+      loadVendor(src, get, {
+        attributes: { 'data-domain': 'a.com' },
+        document: page,
+      });
+    };
+    const anotherBundles = (page: Document, src: string) => {
+      const script = page.createElement('script');
+      script.src = src;
+      script.setAttribute(VENDOR_SCRIPT_MARKER, '');
+      script.setAttribute('data-domain', 'a.com');
+      page.head.appendChild(script);
+    };
+    const scriptsIn = (page: Document, src: string) =>
+      Array.from(page.querySelectorAll('script')).filter(
+        (script) => script.getAttribute('src') === src,
+      );
+
+    it.each([
+      ['same attributes', { 'data-domain': 'a.com' }],
+      ['no attributes asked', undefined],
+    ])('%s: reuses the one script', (_, attributes) => {
+      const src = nextSrc();
+      const page = document.implementation.createHTMLDocument('page');
+      own(page, src);
+
+      expect(() =>
+        loadVendor(src, get, { attributes, document: page }),
+      ).not.toThrow();
+      expect(scriptsIn(page, src)).toHaveLength(1);
+    });
+
+    it.each([
+      ['other value', own],
+      ['adopted script', anotherBundles],
+    ])('%s: throws config naming both values', (_, first) => {
+      const src = nextSrc();
+      const page = document.implementation.createHTMLDocument('page');
+      first(page, src);
+
+      expect(() =>
+        loadVendor(src, get, {
+          attributes: { 'data-domain': 'b.com' },
+          document: page,
+        }),
+      ).toThrow(
+        expect.objectContaining({
+          code: 'config',
+          message: `Vendor script ${src} already runs on this page with data-domain="a.com", not "b.com"`,
+        }),
+      );
+      expect(scriptsIn(page, src)).toHaveLength(1);
+    });
+  });
+
   it('resolves with get() after load', async () => {
     const src = nextSrc();
     const ready = loadVendor(src, get).ready();

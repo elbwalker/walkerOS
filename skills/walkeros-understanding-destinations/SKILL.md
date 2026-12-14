@@ -159,6 +159,11 @@ are both counted lost and actually written. Derive the client's per-attempt
 timeout from `config.timeout` minus what the retry delays can take, split across
 the attempts, so the last attempt finishes before the race does.
 
+An HTTP destination passes `timeout: config.timeout` to `sendServer` or
+`sendWeb`; the conformance kit (profile `http`) fails a request that stays open
+past it. The `sdk-env` profile runs on an env mock without that check, so those
+packages bind their client's timeout themselves.
+
 The same bound applies at shutdown, where the whole shutdown has one 8 second
 deadline and each pending batch flush and each destination's `destroy` takes
 what is left of it. A destination whose retries need longer than that loses them

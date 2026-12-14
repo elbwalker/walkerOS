@@ -30,7 +30,7 @@ declare const __VERSION__: string;
  * imported helpers.
  */
 const ENDPOINT = 'https://your_account_name.piwik.pro/ppms.php';
-const OPTIONS = { timeout: 5000 };
+const OPTIONS = {};
 const GOAL_ID = '6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c';
 
 const SOURCE = {

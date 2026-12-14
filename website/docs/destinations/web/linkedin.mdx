@@ -46,6 +46,11 @@ too, and a revocation changes nothing. Add `consent: { marketing: true }` to
 
 <Configuration type="destination" data={data} />
 
+A page runs one LinkedIn partner ID, since every Insight Tag request carries all
+partner IDs of the page: a second LinkedIn destination with another partner ID
+fails its init with a `config` error and the first keeps sending; walkerOS does
+not check a tag the page adds itself.
+
 ## Opt-in conversion model
 
 LinkedIn is an opt-in conversion platform. Every tracked event must

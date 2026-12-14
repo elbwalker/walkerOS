@@ -64,7 +64,7 @@ export const productView: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent',
+      'snowplow.trackSelfDescribingEvent:sp',
       {
         event: {
           schema:
@@ -142,7 +142,7 @@ export const addToCart: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent',
+      'snowplow.trackSelfDescribingEvent:sp',
       {
         event: {
           schema:
@@ -214,7 +214,7 @@ export const transaction: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent',
+      'snowplow.trackSelfDescribingEvent:sp',
       {
         event: {
           schema:
@@ -267,7 +267,7 @@ export const promoView: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent',
+      'snowplow.trackSelfDescribingEvent:sp',
       {
         event: {
           schema:
@@ -298,7 +298,7 @@ export const pageView: Flow.StepExample = {
     'A page view calls Snowplow trackPageView directly instead of a self-describing event.',
   in: getEvent('page view', { timestamp: 1700000404000 }),
   mapping: undefined,
-  out: [['snowplow.trackPageView']],
+  out: [['snowplow.trackPageView:sp']],
 };
 
 export const checkoutStep: Flow.StepExample = {
@@ -322,7 +322,7 @@ export const checkoutStep: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent',
+      'snowplow.trackSelfDescribingEvent:sp',
       {
         event: {
           schema:
@@ -363,7 +363,7 @@ export const structuredEvent: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackStructEvent',
+      'snowplow.trackStructEvent:sp',
       {
         category: 'ecommerce',
         action: 'impression',
@@ -412,7 +412,7 @@ export const contextLoop: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent',
+      'snowplow.trackSelfDescribingEvent:sp',
       {
         event: {
           schema:
@@ -482,5 +482,5 @@ export const consentRevoke: Flow.StepExample = {
     'For a destination with config.consent { marketing: true } and activityTracking, revoking marketing calls disableActivityTracking, so sp.js stops its page pings; a grant enables them again.',
   command: 'consent',
   in: { marketing: false },
-  out: [['window.snowplow', 'disableActivityTracking']],
+  out: [['window.snowplow', 'disableActivityTracking:sp']],
 };

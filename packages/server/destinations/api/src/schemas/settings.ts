@@ -20,7 +20,9 @@ export const SettingsSchema = z
     timeout: z
       .number()
       .positive()
-      .describe('Request timeout in milliseconds (default: 5000)')
+      .describe(
+        "Request timeout in milliseconds (default: the destination's config.timeout; keep it at or under that)",
+      )
       .optional(),
   })
   .strict();

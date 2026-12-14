@@ -23,7 +23,8 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 [Piano Analytics](https://piano.io/product/analytics/) is an enterprise
 analytics and audience platform. The destination configures the official Piano
 `pa` SDK with your site id and collection domain, and forwards events via
-`pa.sendEvent`. With `loadScript: true` it also loads the SDK.
+`pa.sendEvent`, each set to the destination's own site and collection domain.
+With `loadScript: true` it also loads the SDK.
 
 <WhereThisFits
   pre={<>Piano is a <strong>web destination</strong> in the walkerOS flow:</>}
@@ -60,6 +61,17 @@ sends no event.
 If Piano's SDK is already on your page before walkerOS starts, leave
 `loadScript` unset. The destination then configures `pa` before its first
 event; without `pa` on the page, pushes fail with `vendor-not-ready`.
+
+## Several sites on one page
+
+Each event carries its destination's `site` and `collectDomain` through Piano's
+`onBeforeBuild` option of `pa.sendEvent`, so two Piano destinations with
+different sites each send only to their own. The page has one `pa`, and
+`options` apply to all of it: a second Piano destination with other `options`
+fails its init with a `config` error, and the first keeps sending. Events the
+page or the SDK sends through `pa` itself go to the site of the destination that
+configured `pa` first. walkerOS checks only the destinations it runs, not a
+Piano tag the page adds itself.
 
 ## Event names
 

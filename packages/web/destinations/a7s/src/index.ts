@@ -1,6 +1,6 @@
 import type { Config, Destination, Env, Settings } from './types';
 import { isObject, StepError, stepCall } from '@walkeros/core';
-import { getEnv, loadVendor, VENDOR_SCRIPT_MARKER } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 
 // Types
 export * as DestinationA7s from './types';
@@ -16,21 +16,20 @@ export const destinationA7s: Destination = {
     const { window } = getEnv<Env>(env);
     const settings = config.settings || {};
 
-    // The script attributes every event to the site of its data-site
-    if (config.loadScript && !settings.siteKey)
-      throw new StepError(
-        'A7s Analytics with loadScript needs settings siteKey',
-        { code: 'config' },
-      );
+    if (config.loadScript) {
+      // The script attributes every event to the site of its data-site
+      if (!settings.siteKey)
+        throw new StepError(
+          'A7s Analytics with loadScript needs settings siteKey',
+          { code: 'config' },
+        );
 
-    // The page runs one A7s script: a second destination for another site
-    // would reuse it and send to the first destination's site
-    const loaded = config.loadScript ? loadedSiteKey(settings, env) : undefined;
-    if (loaded !== undefined && loaded !== settings.siteKey)
-      throw new StepError(
-        `A7s Analytics script already loaded for site ${loaded}: use one destination per site`,
-        { code: 'config' },
-      );
+      // The page runs one A7s script, which reads its attributes once
+      claimVendorAccount('a7s', settings.siteKey, getEnv(env).document, {
+        src: scriptSrc(settings),
+        ...scriptAttributes(settings),
+      });
+    }
 
     vendor(config, settings, env);
 
@@ -96,23 +95,6 @@ function scriptAttributes(settings: Settings = {}): Record<string, string> {
   if (settings.debug) attributes['data-debug'] = '';
 
   return attributes;
-}
-
-/**
- * The data-site of the A7s script `loadVendor` already injected into the
- * page from the same URL, or undefined without one.
- */
-function loadedSiteKey(settings: Settings, env?: Env): string | undefined {
-  const script = Array.from(
-    getEnv<Env>(env).document.querySelectorAll<HTMLScriptElement>(
-      `script[${VENDOR_SCRIPT_MARKER}]`,
-    ),
-  ).find(
-    (script) =>
-      script.getAttribute(VENDOR_SCRIPT_MARKER) !== null &&
-      script.getAttribute('src') === scriptSrc(settings),
-  );
-  return script ? (script.getAttribute('data-site') ?? '') : undefined;
 }
 
 /**

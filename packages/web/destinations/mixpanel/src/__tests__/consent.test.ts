@@ -1,5 +1,6 @@
 import { startFlow } from '@walkeros/collector';
 import { clone } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationMixpanel } from '..';
 import { examples } from '../dev';
 
@@ -7,6 +8,7 @@ describe('mixpanel destination consent', () => {
   it('follows the whole consent state: an unrelated update keeps tracking on', async () => {
     const calls: string[] = [];
     const env = clone(examples.env.push);
+    env.document = mockScriptDocument();
     const mixpanel = env.mixpanel;
     if (!mixpanel) throw new Error('env.mixpanel missing');
     mixpanel.opt_in_tracking = () => {

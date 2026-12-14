@@ -63,7 +63,16 @@ describe('posthog conformance', () => {
         bootstrap: { distinctID: 'user-1' },
       },
       minimal: examples.minimal,
-      env: { push: examples.env.push, simulation: examples.env.simulation },
+      env: {
+        push: {
+          ...examples.env.push,
+          // Every run inits on a page of its own, so its setups never conflict
+          get document() {
+            return document.implementation.createHTMLDocument();
+          },
+        },
+        simulation: examples.env.simulation,
+      },
       root: path.join(__dirname, '..', '..'),
       passThrough,
       pending: [{ item: 1, example: 'destinationLevelIdentify' }],

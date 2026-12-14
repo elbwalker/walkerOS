@@ -72,9 +72,7 @@ describe('push', () => {
     await setup();
     await collector.push(event('page view'));
 
-    expect(sendServer).toHaveBeenCalledWith(ENDPOINT, expect.any(String), {
-      timeout: 5000,
-    });
+    expect(sendServer).toHaveBeenCalledWith(ENDPOINT, expect.any(String), {});
     const [[request]] = requests();
     expect(request.startsWith('?idsite=site-1&')).toBe(true);
     expect(request).toContain('&rec=1&');

@@ -2,6 +2,8 @@ import type { Elb, Logger, WalkerOS } from '@walkeros/core';
 import type { DestinationMatomo } from '.';
 import { startFlow } from '@walkeros/collector';
 import { createEvent, createMockLogger, getEvent, Level } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationMatomo } from '.';
 import { MappingSchema, SettingsSchema } from './schemas';
 
@@ -54,14 +56,6 @@ async function setup(
   return { elb, paq, logs };
 }
 
-/** The src of every script `loadVendor` added. */
-function vendorScripts(): string[] {
-  return Array.from(
-    document.querySelectorAll('script[data-walkeros-vendor]'),
-    (script) => script.getAttribute('src') ?? '',
-  );
-}
-
 /** The reason the one destination of a push failed with. */
 function failure(result: Elb.PushResult) {
   return Object.values(result.failed ?? {})[0]?.reason;
@@ -73,8 +67,8 @@ async function runInit(config: DestinationMatomo.Config) {
   if (!init) throw new Error('init missing');
 
   const paq: unknown[] = [];
-  const env: DestinationMatomo.Env = { window: { _paq: paq } };
-  const before = vendorScripts();
+  const page = mockScriptDocument();
+  const env: DestinationMatomo.Env = { window: { _paq: paq }, document: page };
   const { collector } = await startFlow();
 
   await init({
@@ -85,10 +79,9 @@ async function runInit(config: DestinationMatomo.Config) {
     collector,
   });
 
-  // loadVendor adds a script once per src and page.
   return {
     paq,
-    scripts: vendorScripts().filter((src) => !before.includes(src)),
+    scripts: page.querySelectorAll('script').map((script) => script.src),
   };
 }
 
@@ -537,6 +530,102 @@ describe('Destination Matomo', () => {
         ['enableLinkTracking'],
         ['enableHeartBeatTimer', 30],
       ]);
+    });
+  });
+
+  describe('one setup per page', () => {
+    const first = `https://analytics.example.com/matomo.php 1`;
+
+    /** A Matomo destination with its own queue, loading matomo.js on `page`. */
+    function onPage(
+      page: DestinationMatomo.Env['document'],
+      paq: unknown[],
+      settings: DestinationMatomo.Settings,
+    ) {
+      return {
+        code: {
+          ...destinationMatomo,
+          env: { window: { _paq: paq }, document: page },
+        },
+        config: { loadScript: true, settings },
+      };
+    }
+
+    async function twoOnOnePage(second: DestinationMatomo.Settings) {
+      const page = mockScriptDocument();
+      const queues: Record<'first' | 'second', unknown[]> = {
+        first: [],
+        second: [],
+      };
+      const { elb } = await startFlow({
+        destinations: {
+          first: onPage(page, queues.first, { siteId, url }),
+          second: onPage(page, queues.second, second),
+        },
+      });
+      return { result: await elb(pageView), queues };
+    }
+
+    test.each<[string, DestinationMatomo.Settings, string]>([
+      [
+        'another site',
+        { siteId: '2', url },
+        `_paq already runs on this page for ${first}, not https://analytics.example.com/matomo.php 2`,
+      ],
+      [
+        'another instance',
+        { siteId, url: 'https://other.example.com/' },
+        `_paq already runs on this page for ${first}, not https://other.example.com/matomo.php 1`,
+      ],
+      [
+        'other tracker options',
+        { siteId, url, disableCookies: true },
+        `_paq already runs on this page for ${first} with other options`,
+      ],
+    ])(
+      'fails a second destination with %s with config, and the first keeps delivering',
+      async (_name, settings, message) => {
+        const { result, queues } = await twoOnOnePage(settings);
+
+        expect(Object.keys(result.done ?? {})).toEqual(['first']);
+        expect(result.failed?.second?.reason).toMatchObject({
+          code: 'config',
+          message,
+        });
+        expect(queues.first).toContainEqual(['trackPageView', title]);
+        expect(queues.second).toEqual([]);
+      },
+    );
+
+    test("fails when another setup already claimed the page's _paq", async () => {
+      const page = mockScriptDocument();
+      claimVendorAccount(
+        '_paq',
+        'other setup',
+        getEnv({ document: page }).document,
+      );
+      const paq: unknown[] = [];
+      const { elb } = await startFlow({
+        destinations: { first: onPage(page, paq, { siteId, url }) },
+      });
+
+      const result = await elb(pageView);
+
+      expect(result.failed?.first?.reason).toMatchObject({
+        code: 'config',
+        message: `_paq already runs on this page for other setup, not ${first}`,
+      });
+      expect(paq).toEqual([]);
+    });
+
+    test('runs a second destination with the same setup', async () => {
+      const { result, queues } = await twoOnOnePage({
+        siteId,
+        url: 'https://analytics.example.com',
+      });
+
+      expect(Object.keys(result.done ?? {})).toEqual(['first', 'second']);
+      expect(queues.second).toContainEqual(['trackPageView', title]);
     });
   });
 

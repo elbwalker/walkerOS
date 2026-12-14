@@ -69,6 +69,26 @@ All other built-in `mixpanel-browser` config options pass through `settings`
 directly (e.g. `api_host`, `persistence`, `cross_subdomain_cookie`,
 `secure_cookie`, `ip`, `property_blacklist`, `loaded` callback, etc.).
 
+## Several projects on one page
+
+Without `instanceName`, the destination runs on the main `mixpanel-browser`
+instance, which keeps the project of its first init. A second Mixpanel
+destination with another `apiKey` or other init options fails its init with a
+`config` error, and the first keeps sending. To send to a second project, give
+its destination an `instanceName` of its own; it then runs on the named
+`mixpanel-browser` instance and sends only to its own project:
+
+```typescript
+settings: {
+  apiKey: 'SECOND_PROJECT_TOKEN',
+  instanceName: 'project2',
+}
+```
+
+Two destinations with the same `instanceName` need the same `apiKey` and init
+options, or the second one fails with a `config` error. walkerOS checks only
+the destinations it runs, not a Mixpanel tag the page adds itself.
+
 ## Related
 
 - [Mixpanel documentation](https://docs.mixpanel.com/)

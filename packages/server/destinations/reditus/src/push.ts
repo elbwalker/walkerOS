@@ -167,6 +167,7 @@ const send: PushFn = async function (
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
+      timeout: config.timeout,
     });
   } catch (error) {
     const accepted = acceptedAnswer(type, error);

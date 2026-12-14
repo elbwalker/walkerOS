@@ -33,7 +33,7 @@ Server-side event delivery to TikTok's Events API for enhanced conversion tracki
 
 ## Failures
 
-TikTok can answer HTTP 200 with a non-zero `code` in the body. That counts as a failed push, not as delivered: the event reaches the dead-letter queue and the collector logs one ERROR line. Rate limits and server errors are retryable; other rejections are not. A response outside the 2xx range, a network error, or no answer within 5 seconds fails the event too: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`. Without `accessToken` or `pixelCode` the destination does not start: every push answers `failed` with the code `config` and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+TikTok can answer HTTP 200 with a non-zero `code` in the body. That counts as a failed push, not as delivered: the event reaches the dead-letter queue and the collector logs one ERROR line. Rate limits and server errors are retryable; other rejections are not. A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event too: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`. Without `accessToken` or `pixelCode` the destination does not start: every push answers `failed` with the code `config` and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
 ## Client IP and user agent
 

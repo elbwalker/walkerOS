@@ -60,30 +60,36 @@ describe('destination a7s', () => {
   test('init with loadScript injects default privacy script and attributes', async () => {
     const siteKey = 'site_walkeros123';
     const a7sMock = jest.fn();
+    const page = mockScriptDocument();
 
     await elb('walker destination', {
-      code: { ...destination, env: { window: { a7s: a7sMock } } },
+      code: {
+        ...destination,
+        env: { window: { a7s: a7sMock }, document: page },
+      },
       config: { loadScript: true, settings: { siteKey } },
     });
 
     await elb(event);
 
-    const injected = document.querySelector<HTMLScriptElement>(
-      'script[data-walkeros-vendor]',
-    );
+    const [injected] = page.querySelectorAll('script');
     expect(injected?.src).toBe(defaultScript);
     expect(injected?.getAttribute('data-site')).toBe(siteKey);
     expect(injected?.getAttribute('data-url-privacy')).toBe('standard');
     expect(injected?.getAttribute('referrerpolicy')).toBe('no-referrer');
-    expect(injected?.hasAttribute('data-cookieless')).toBe(false);
-    expect(injected?.hasAttribute('data-debug')).toBe(false);
+    expect(injected?.getAttribute('data-cookieless')).toBeNull();
+    expect(injected?.getAttribute('data-debug')).toBeNull();
   });
 
   test('init with loadScript injects all optional attributes when configured', async () => {
     const a7sMock = jest.fn();
+    const page = mockScriptDocument();
 
     await elb('walker destination', {
-      code: { ...destination, env: { window: { a7s: a7sMock } } },
+      code: {
+        ...destination,
+        env: { window: { a7s: a7sMock }, document: page },
+      },
       config: {
         loadScript: true,
         settings: {
@@ -103,9 +109,7 @@ describe('destination a7s', () => {
 
     await elb(event);
 
-    const injected = document.querySelector<HTMLScriptElement>(
-      'script[data-walkeros-vendor]',
-    );
+    const [injected] = page.querySelectorAll('script');
     expect(injected?.getAttribute('src')).toBe('/js/a7s-privacy.js');
     expect(injected?.getAttribute('data-site')).toBe('site_full');
     expect(injected?.getAttribute('data-url-privacy')).toBe('strict');
@@ -125,9 +129,13 @@ describe('destination a7s', () => {
 
   test('init preserves empty utmAllowlist and omits data-url-privacy for non-privacy scriptUrl', async () => {
     const a7sMock = jest.fn();
+    const page = mockScriptDocument();
 
     await elb('walker destination', {
-      code: { ...destination, env: { window: { a7s: a7sMock } } },
+      code: {
+        ...destination,
+        env: { window: { a7s: a7sMock }, document: page },
+      },
       config: {
         loadScript: true,
         settings: {
@@ -142,14 +150,12 @@ describe('destination a7s', () => {
 
     await elb(event);
 
-    const injected = document.querySelector<HTMLScriptElement>(
-      'script[data-walkeros-vendor]',
-    );
+    const [injected] = page.querySelectorAll('script');
     expect(injected?.src).toBe('https://a7s.ai/js/a7s.js');
-    expect(injected?.hasAttribute('data-url-privacy')).toBe(false);
+    expect(injected?.getAttribute('data-url-privacy')).toBeNull();
     expect(injected?.getAttribute('data-utm-allowlist')).toBe('');
-    expect(injected?.hasAttribute('data-cookieless')).toBe(false);
-    expect(injected?.hasAttribute('data-debug')).toBe(false);
+    expect(injected?.getAttribute('data-cookieless')).toBeNull();
+    expect(injected?.getAttribute('data-debug')).toBeNull();
   });
 
   test('init without loadScript injects no script', async () => {
@@ -183,33 +189,91 @@ describe('destination a7s', () => {
     });
   });
 
-  describe('one A7s Analytics script per page', () => {
-    const init = async (siteKey: string, env: DestinationA7s.Env) => {
-      const { collector } = await startFlow();
-      return destination.init?.({
-        id: 'a7s',
-        config: { loadScript: true, settings: { siteKey } },
-        env,
-        logger: createLogger(),
-        collector,
+  // A page runs one A7s script, which reads its attributes once
+  describe('one A7s Analytics setup per page', () => {
+    const flow = (
+      page: DestinationA7s.Env,
+      ...setups: DestinationA7s.Settings[]
+    ) =>
+      startFlow({
+        destinations: Object.fromEntries(
+          setups.map((settings, i) => [
+            `a7s${i}`,
+            {
+              code: { ...destinationA7s, env: page },
+              config: { loadScript: true, settings },
+            },
+          ]),
+        ),
       });
-    };
-
-    test('a second destination for another site throws a config error', async () => {
-      const env = { window: {}, document: mockScriptDocument() };
-      await init('site_first', env);
-      await expect(
-        Promise.resolve().then(() => init('site_second', env)),
-      ).rejects.toMatchObject({ code: 'config' });
+    const page = (document = mockScriptDocument()): DestinationA7s.Env => ({
+      window: { a7s: jest.fn() },
+      document,
     });
 
-    test('a second destination for the same site reuses the script', async () => {
-      const env = { window: {}, document: mockScriptDocument() };
-      await init('site_same', env);
-      await init('site_same', env);
-      expect(
-        env.document.querySelectorAll('script[data-walkeros-vendor]'),
-      ).toHaveLength(1);
+    test('a second destination for another site fails init with a config error naming both', async () => {
+      const env = page();
+      const { elb } = await flow(
+        env,
+        { siteKey: 'site_first' },
+        { siteKey: 'site_second' },
+      );
+
+      const result = await elb(event);
+
+      expect(Object.keys(result.done ?? {})).toEqual(['a7s0']);
+      expect(result.failed?.a7s1?.reason).toMatchObject({
+        code: 'config',
+        message:
+          'a7s already runs on this page for site_first, not site_second',
+      });
+      expect(env.window.a7s).toHaveBeenCalledTimes(1);
+    });
+
+    test.each<[string, DestinationA7s.Settings, DestinationA7s.Settings]>([
+      [
+        'a second destination for the same site with another script option',
+        { siteKey: 'site_same' },
+        { siteKey: 'site_same', cookieless: true },
+      ],
+      [
+        'the option set only on the first destination',
+        { siteKey: 'site_same', cookieless: true },
+        { siteKey: 'site_same' },
+      ],
+      [
+        'another scriptUrl for the same site',
+        { siteKey: 'site_same' },
+        { siteKey: 'site_same', scriptUrl: '/js/a7s-privacy.js' },
+      ],
+      [
+        'another scriptUrl for another site',
+        { siteKey: 'site_first' },
+        { siteKey: 'site_second', scriptUrl: '/js/a7s-privacy.js' },
+      ],
+    ])('%s fails init with config', async (_, first, second) => {
+      const doc = mockScriptDocument();
+      const { elb } = await flow(page(doc), first, second);
+
+      const result = await elb(event);
+
+      expect(Object.keys(result.done ?? {})).toEqual(['a7s0']);
+      expect(result.failed?.a7s1?.reason).toMatchObject({ code: 'config' });
+      expect(doc.querySelectorAll('script')).toHaveLength(1);
+    });
+
+    test('a second destination with the same site and options reuses the one script', async () => {
+      const doc = mockScriptDocument();
+      const { elb } = await flow(
+        page(doc),
+        { siteKey: 'site_same' },
+        { siteKey: 'site_same' },
+      );
+
+      const result = await elb(event);
+
+      expect(Object.keys(result.done ?? {}).sort()).toEqual(['a7s0', 'a7s1']);
+      expect(doc.querySelectorAll('script')).toHaveLength(1);
     });
   });
 

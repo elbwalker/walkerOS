@@ -4,7 +4,8 @@ import { createEvent, getEvent } from '@walkeros/core';
 /**
  * Snapchat Conversions API step examples.
  *
- * At push time, the destination calls `env.sendServer(url, body)` where
+ * At push time, the destination calls
+ * `env.sendServer(url, body, { timeout: config.timeout })` where
  * `url` is `${settings.url}${settings.pixelId}/${path}?access_token=${settings.accessToken}`
  * with `path` = `events` (or `events/validate` when `testMode` is set),
  * and `body` is the JSON-stringified `{ data: [snapchatEvent] }` payload.
@@ -108,6 +109,7 @@ export const purchase: Flow.StepExample = {
           },
         ],
       }),
+      {},
     ],
   ],
 };
@@ -195,6 +197,7 @@ export const addToCart: Flow.StepExample = {
           },
         ],
       }),
+      {},
     ],
   ],
 };
@@ -230,6 +233,7 @@ export const pageView: Flow.StepExample = {
           },
         ],
       }),
+      {},
     ],
   ],
 };
@@ -289,6 +293,7 @@ export const lead: Flow.StepExample = {
           },
         ],
       }),
+      {},
     ],
   ],
 };

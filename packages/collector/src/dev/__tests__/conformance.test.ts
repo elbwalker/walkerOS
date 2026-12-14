@@ -35,6 +35,7 @@ import {
   siteScript,
   swallowing,
   swallowingByDefault,
+  unbound,
 } from './fixture-package/src';
 import {
   dropping,
@@ -458,6 +459,26 @@ describe('conformance kit', () => {
         'HTTP 500 writes 2 ERROR lines for transport',
       ),
     });
+  });
+
+  it.each<[string, typeof good, string | undefined]>([
+    [
+      'fails item 2 for a request that ignores config.timeout',
+      unbound,
+      'a timed-out request stays open past config.timeout',
+    ],
+    ['passes item 2 for a request bound to config.timeout', good, undefined],
+  ])('%s', async (_, step, problem) => {
+    const run = conformance('destination', step, {
+      profile: 'http',
+      ...fixtures,
+    });
+    if (problem)
+      await expect(run).rejects.toMatchObject({
+        items: [2],
+        message: `item 2: ${problem}`,
+      });
+    else await expect(run).resolves.toBeUndefined();
   });
 
   describe('a pending list names known problems by item and example', () => {

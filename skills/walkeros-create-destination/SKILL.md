@@ -773,7 +773,15 @@ Use these templates as your starting point:
    `vendor-timeout`. For tests and examples, `mockScriptDocument()` from
    `@walkeros/web-core/dev` provides a document. For a vendor that replays its
    own stub, call `check()` in `push`; for any other, `await ready()`. Pass
-   attributes the tag needs (`data-domain`) through `options.attributes`.
+   attributes the tag needs (`data-domain`) through `options.attributes`; a
+   marked script already on the page with other values fails with `config`. A
+   second account never goes silently to the first: where the vendor has a call
+   scoped to one account (`trackSingle`, `ttq.instance(id)`), use it on every
+   send; where it runs one account per page, call
+   `claimVendorAccount(vendor, account, getEnv(env).document, options)` in
+   `init`, after its own config checks, with every option the vendor reads once
+   as `options`, so another account or other options fail with `config`. The
+   error names the accounts, never an option value.
 10. **Honour `rule.silent`.** A rule with `silent: true` sends no event of its
     own and runs only the side effects it maps (identify, group). Do not
     `return` early for it (`walkeros/no-silent-return` is an error): write

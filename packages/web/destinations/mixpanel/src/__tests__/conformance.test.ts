@@ -61,7 +61,16 @@ describe('mixpanel conformance', () => {
         record_mask_all_inputs: true,
       },
       minimal: examples.minimal,
-      env: { push: examples.env.push, simulation: examples.env.simulation },
+      env: {
+        push: {
+          ...examples.env.push,
+          // Every run inits on a page of its own, so its setups never conflict
+          get document() {
+            return document.implementation.createHTMLDocument();
+          },
+        },
+        simulation: examples.env.simulation,
+      },
       root: path.join(__dirname, '..', '..'),
       passThrough,
       pending: [{ item: 1, example: 'companyUpdateGroupProfile' }],

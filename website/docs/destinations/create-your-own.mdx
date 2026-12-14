@@ -186,7 +186,19 @@ A web destination that loads a vendor script uses `loadVendor` from
 (`getEnv(env).document`, the page's own by default), so a simulation with a
 mock env never touches a real page. It injects the script once per page and
 fails with `vendor-not-loaded`, `vendor-not-ready` or `vendor-timeout`, so a
-blocked script shows as failed pushes instead of lost events.
+blocked script shows as failed pushes instead of lost events. When that script
+already runs on the page with other `attributes` (such as another
+`data-domain`), it fails with `config`.
+
+Two destinations of the same vendor with different accounts on one page never
+send silently to the first account. Where the vendor has a call scoped to one
+account (such as Meta's `trackSingle`), the destination uses it on every send.
+Where the vendor runs one account per page, it calls
+`claimVendorAccount(vendor, account, doc, options)` from `@walkeros/web-core` in
+`init`, after its own config checks, with every option the vendor reads once as
+`options`: the first destination keeps the page, and another account or other
+options fail with `config`. The error names the accounts, never an option
+value.
 
 ### Conformance test
 

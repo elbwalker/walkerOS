@@ -14,6 +14,7 @@ import type { Config as MixpanelConfig } from 'mixpanel-browser';
  * Extends Mixpanel's `Config` so every `mixpanel.init()` option flows through
  * without per-field plumbing. The destination adds walkerOS-specific keys:
  *  - `apiKey` (required) — maps to the first arg of `mixpanel.init()`
+ *  - `instanceName` — third arg to `mixpanel.init()`, NOT an init option
  *  - `identify` — destination-level identity mapping
  *  - `include` — event sections flattened into `track()` properties
  *  - `group` — destination-level group association
@@ -21,6 +22,8 @@ import type { Config as MixpanelConfig } from 'mixpanel-browser';
  */
 export interface Settings extends Partial<MixpanelConfig> {
   apiKey: string;
+  /** Named mixpanel-browser instance this destination runs on; unset, the main one. */
+  instanceName?: string;
   identify?: WalkerOSMapping.Value;
   group?: WalkerOSMapping.Value;
   /** Runtime state — populated by init() and mutated by push(). Not user-facing. */
@@ -32,6 +35,8 @@ export interface RuntimeState {
   lastIdentity?: {
     distinctId?: string;
   };
+  /** The named instance init returned, which push, on and destroy call. */
+  instance?: MixpanelSDK;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -131,7 +136,7 @@ export interface MixpanelSDK {
     token: string,
     config?: Partial<MixpanelConfig>,
     name?: string,
-  ) => void;
+  ) => unknown;
   track: (
     event: string,
     properties?: Record<string, unknown>,

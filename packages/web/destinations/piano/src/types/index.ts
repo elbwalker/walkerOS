@@ -18,10 +18,28 @@ declare global {
  */
 export interface PianoAnalytics {
   setConfigurations(configurations: WalkerOS.AnyObject): void;
-  sendEvent(name: string, data?: WalkerOS.AnyObject): void;
+  sendEvent(
+    name: string,
+    data?: WalkerOS.AnyObject,
+    options?: SendEventOptions,
+  ): void;
   sendEvents(
     events: ReadonlyArray<{ name: string; data?: WalkerOS.AnyObject }>,
   ): void;
+}
+
+/** The configuration one event is built with, a copy of the page's. */
+export interface PianoModel {
+  setConfiguration(key: string, value: unknown): void;
+}
+
+export interface SendEventOptions {
+  /** Runs before the SDK builds the event's request, which `next` sends. */
+  onBeforeBuild?: (
+    pa: PianoAnalytics,
+    model: PianoModel,
+    next: () => void,
+  ) => void;
 }
 
 export interface Settings {

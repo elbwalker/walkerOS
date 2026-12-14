@@ -17,6 +17,15 @@
         "read": "2026-11-20",
         "quote": "If set to anonymous, the visitor's IP address, location information (only the country is known), user ID and device ID are not collected."
       }
+    },
+    {
+      "id": "sdk-paq-shared-with-matomo",
+      "claim": "Piwik PRO and Matomo both use the _paq queue and the window.Piwik global: Piwik PRO's tracker keeps a Piwik object already on the page, Matomo's script sets window.Piwik with window.Matomo, and Piwik PRO's own guide separates the two by moving Piwik PRO to the _ppas queue and ppas.js.",
+      "source": {
+        "url": "https://help.piwik.pro/support/questions/can-i-use-piwik-pro-and-matomo-at-the-same-time/",
+        "read": "2026-12-14",
+        "quote": "Both Piwik PRO and Matomo use the _paq.push() command to send data."
+      }
     }
   ]
 }

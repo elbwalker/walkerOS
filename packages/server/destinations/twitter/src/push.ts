@@ -226,6 +226,7 @@ const send: PushFn = async function (
       Authorization: authHeader.Authorization,
       'Content-Type': 'application/json',
     },
+    timeout: config.timeout,
   });
 };
 

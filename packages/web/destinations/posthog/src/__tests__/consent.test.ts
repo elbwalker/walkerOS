@@ -1,5 +1,6 @@
 import { startFlow } from '@walkeros/collector';
 import { clone } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationPostHog } from '..';
 import { examples } from '../dev';
 
@@ -7,6 +8,7 @@ describe('posthog destination consent', () => {
   it('follows the whole consent state: an unrelated update keeps capturing on', async () => {
     const calls: string[] = [];
     const env = clone(examples.env.push);
+    env.document = mockScriptDocument();
     const posthog = env.posthog;
     if (!posthog) throw new Error('env.posthog missing');
     posthog.opt_in_capturing = () => {

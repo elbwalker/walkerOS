@@ -2,6 +2,7 @@ import type { SendDataValue, SendHeaders, SendResponse } from '@walkeros/core';
 import {
   getHeaders,
   networkErrorMessage,
+  resolveDestinationTimeout,
   StepError,
   transformData,
   tryCatch,
@@ -21,8 +22,8 @@ const NO_BODY_METHODS = ['GET', 'HEAD'];
  * parsed as JSON where it parses) for a 2xx answer and throws a `StepError`
  * otherwise: `transport` with `status` and `body` for any other status or a
  * network error, `timeout` when no answer arrives within `options.timeout`
- * (default 5000 ms), `config` for an invalid URL. The body stays on the error,
- * never in its message.
+ * (default: the destination default, 10 s), `config` for an invalid URL. The
+ * body stays on the error, never in its message.
  */
 export async function sendServer(
   url: string,
@@ -31,7 +32,7 @@ export async function sendServer(
 ): Promise<SendResponse> {
   const headers = getHeaders(options.headers);
   const method = options.method || 'POST';
-  const timeout = options.timeout || 5000;
+  const timeout = resolveDestinationTimeout(options.timeout);
   const body = NO_BODY_METHODS.includes(method.toUpperCase())
     ? undefined
     : transformData(data);

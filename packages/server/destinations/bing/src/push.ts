@@ -152,6 +152,7 @@ const send: PushFn = async function (
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
+    timeout: config.timeout,
   });
 };
 

@@ -60,6 +60,7 @@ export const destinationMeta: Destination = {
   async push(event, { config, rule = {}, data, env }) {
     vendor(config, env).check();
     const fbq = pixel(env);
+    const { pixelId = '' } = config.settings || {};
     const { track, trackCustom } = rule.settings || {};
 
     // page view
@@ -74,7 +75,8 @@ export const destinationMeta: Destination = {
       await stepCall(
         () =>
           fbq(
-            trackCustom ? 'trackCustom' : 'track',
+            trackCustom ? 'trackSingleCustom' : 'trackSingle',
+            pixelId,
             String(eventName),
             isObject(data) ? data : {},
             { eventID: event.id },

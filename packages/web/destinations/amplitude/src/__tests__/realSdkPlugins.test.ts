@@ -6,8 +6,7 @@ import { getEvent, Level } from '@walkeros/core';
 import { destinationAmplitude } from '..';
 
 // The real @amplitude/unified, with the client the destination creates kept
-// and the name of each plugin it adds. A file of its own: the destination
-// keeps one client per page.
+// and the name of each plugin it adds.
 const mockClients: UnifiedClient[] = [];
 const mockAdded: string[] = [];
 jest.mock('@amplitude/unified', () => {

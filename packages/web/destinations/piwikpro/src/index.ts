@@ -7,7 +7,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import type { DimensionValues } from './dimensions';
 import type { MethodName } from './methods';
 import {
@@ -63,7 +63,7 @@ export const destinationPiwikPro: Destination = {
   config: {},
 
   async init({ config, env, collector }) {
-    const { window } = getEnv<Env>(env);
+    const { window, document } = getEnv<Env>(env);
     const { settings = {}, loadScript } = config;
     const { appId, url } = settings;
     const commands: unknown[][] = [];
@@ -80,6 +80,9 @@ export const destinationPiwikPro: Destination = {
         );
 
       const baseUrl = normalizeUrl(url);
+
+      // `_paq` addresses one tracker, so one setup runs per page
+      claimVendorAccount('_paq', `${baseUrl} ${appId}`, document);
 
       // Register the tracker url only with script loading
       commands.push(['setTrackerUrl', baseUrl + 'ppms.php']);

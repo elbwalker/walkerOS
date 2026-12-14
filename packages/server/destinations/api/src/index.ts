@@ -1,5 +1,5 @@
 import type { SendDataValue } from '@walkeros/core';
-import type { Settings, Destination, Env } from './types';
+import type { Config, Settings, Destination, Env } from './types';
 import { isDefined, StepError } from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
 
@@ -10,11 +10,16 @@ async function send(
   body: SendDataValue,
   settings: Settings,
   env: Env | undefined,
+  config: Pick<Config, 'timeout'>,
 ): Promise<void> {
   const { url, headers, method, timeout } = settings;
   const sendServerFn = env?.sendServer || sendServer;
 
-  await sendServerFn(url, body, { headers, method, timeout });
+  await sendServerFn(url, body, {
+    headers,
+    method,
+    timeout: timeout ?? config.timeout,
+  });
 }
 
 function missingUrl(): StepError {
@@ -52,7 +57,7 @@ export const destinationAPI: Destination = {
         eventName: event.name,
       });
 
-      await send(body, { ...settings, url }, env);
+      await send(body, { ...settings, url }, env, config);
     }
   },
 
@@ -80,7 +85,7 @@ export const destinationAPI: Destination = {
         events: items.length,
       });
 
-      await send(JSON.stringify(payload), { ...settings, url }, env);
+      await send(JSON.stringify(payload), { ...settings, url }, env, config);
     }
   },
 };

@@ -24,9 +24,10 @@ The [TikTok Pixel](https://business-api.tiktok.com/portal/docs?id=17395857029222
 forwards browser conversions to TikTok Ads for optimization, audience
 building, and reporting. This destination loads the TikTok Pixel script from
 `analytics.tiktok.com/i18n/pixel/events.js` unless `loadScript` is `false`.
-Events become `ttq.track(name, params, { event_id })`
-calls; identity becomes `ttq.identify({ email, phone_number, external_id })`;
-with `config.consent`, consent toggles `ttq.enableCookie` / `ttq.disableCookie`.
+Events become `ttq.instance(apiKey).track(name, params, { event_id })` calls;
+identity becomes
+`ttq.instance(apiKey).identify({ email, phone_number, external_id })`; with
+`config.consent`, consent toggles `ttq.enableCookie` / `ttq.disableCookie`.
 
 <WhereThisFits
   pre={<>TikTok Pixel is a <strong>web destination</strong> in the walkerOS flow:</>}
@@ -68,7 +69,7 @@ than an object is sent with empty parameters, and its push answers `done`.
 
 TikTok matches conversions back to TikTok users via three optional parameters:
 `email`, `phone_number`, `external_id`. The destination passes the resolved
-values to `ttq.identify()` as they are, unhashed. TikTok states that its Pixel
+values to `identify()` as they are, unhashed. TikTok states that its Pixel
 hashes email addresses and phone numbers with SHA-256
 ([Advanced Matching](https://ads.tiktok.com/help/article/advanced-matching-web));
 the values still reach TikTok's script in the browser in plain form.
@@ -78,7 +79,7 @@ when the resolved value changes.
 `mapping.settings.identify` (per-event) overrides for one push, which is useful
 for signup and checkout flows where the identity becomes available mid-session.
 
-`ttq.identify()` always fires before `ttq.track()` so Advanced Matching
+`identify()` always fires before `track()` so Advanced Matching
 is set for the conversion event.
 
 ## Consent
@@ -107,8 +108,15 @@ gate applies to events, and `ttq.disableCookie()` when none is.
 
 :::note Page views
 The destination calls no `ttq.page()`. A walkerOS `page view` without a rule
-goes out as `ttq.track('page view', ...)`.
+goes out as `ttq.instance(apiKey).track('page view', ...)`.
 :::
+
+## Several pixels on one page
+
+Each destination sends through `ttq.instance(apiKey)`, which reports to its own
+pixel only, so two TikTok Pixel destinations with different `apiKey` values
+each receive only their own events. Calls the page makes itself with
+`ttq.track(...)` still reach every loaded pixel, this destination's too.
 
 ## Related
 

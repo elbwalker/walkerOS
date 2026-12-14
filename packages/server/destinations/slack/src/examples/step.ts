@@ -10,10 +10,10 @@ import type { Settings } from '../types';
  *    Captured as `[callable, args]` with dotted callable names such as
  *    `'slackClient.chat.postMessage'`.
  *
- * 2. Webhook mode - calls `env.sendServer(url, JSON.stringify(body))`.
- *    Captured as `['sendServer', url, bodyAsString]` where `bodyAsString`
- *    is the already-stringified JSON body. Key insertion order in the
- *    source object matters for string equality.
+ * 2. Webhook mode - calls `env.sendServer(url, JSON.stringify(body), options)`.
+ *    Captured as `['sendServer', url, bodyAsString, options]` where
+ *    `bodyAsString` is the already-stringified JSON body. Key insertion order
+ *    in the source object matters for string equality.
  *
  * A single push may emit multiple calls (e.g. a DM opens a conversation
  * then posts to the returned channel id), so every `out` is wrapped as
@@ -286,6 +286,7 @@ export const deployNotification: Flow.StepExample<Partial<Settings>> = {
         unfurl_media: false,
         mrkdwn: true,
       }),
+      {},
     ],
   ],
 };

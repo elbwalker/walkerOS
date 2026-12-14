@@ -68,9 +68,11 @@ describe('destination piano', () => {
     });
     await elb(getEvent('page view'));
 
-    expect(sendEvent).toHaveBeenCalledWith('page.display', {
-      page: 'walkerOS documentation',
-    });
+    expect(sendEvent).toHaveBeenCalledWith(
+      'page.display',
+      { page: 'walkerOS documentation' },
+      { onBeforeBuild: expect.any(Function) },
+    );
   });
 
   test('reports a missing SDK as vendor-not-ready', async () => {

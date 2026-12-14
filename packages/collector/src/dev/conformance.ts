@@ -16,7 +16,8 @@ import {
   packageMetaOf,
 } from '@walkeros/core/dev';
 import { getEvent, isObject, Level, StepError, stepId } from '@walkeros/core';
-import type { EnvAnswer } from './boundary';
+import type { Boundary, EnvAnswer } from './boundary';
+import { macrotask } from './boundary';
 import type {
   ExamplesEnv,
   LogLine,
@@ -540,6 +541,14 @@ interface DestinationRun extends Step {
   scripts: { marked: number; unmarked: number };
   dlq: WalkerOS.Event[];
   status?: Collector.DestinationStatus;
+  /** Requests still open after a timed-out push had RUN_TIMEOUT to abort them. */
+  open: number;
+}
+
+async function stillOpen(boundary: Boundary): Promise<number> {
+  const until = Date.now() + RUN_TIMEOUT;
+  while (boundary.pending() && Date.now() < until) await macrotask();
+  return boundary.pending();
 }
 
 /**
@@ -569,8 +578,11 @@ async function runDestination(
   try {
     if (grant) await session.run({ command: 'consent', data: grant });
     const run = await session.run({ event, ingest });
+    const open =
+      failedCode(run) === 'timeout' ? await stillOpen(session.boundary) : 0;
     return {
       ...run,
+      open,
       sessionLogs: [...session.logs],
       initCalls: session.initCalls(),
       scripts: session.scripts(),
@@ -598,6 +610,7 @@ function reportProblem(label: string, run: DestinationRun): Problem {
   const errors = causeLines(run.sessionLogs, reason.code);
   if (errors !== 1)
     return `${label} writes ${errors} ERROR lines for ${reason.code} instead of the collector's one`;
+  if (run.open) return 'a timed-out request stays open past config.timeout';
   return undefined;
 }
 

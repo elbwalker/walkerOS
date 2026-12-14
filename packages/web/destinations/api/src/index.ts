@@ -1,5 +1,5 @@
 import type { SendDataValue, SendHeaders, WalkerOS } from '@walkeros/core';
-import type { Settings, Destination } from './types';
+import type { Config, Settings, Destination } from './types';
 import { isDefined, StepError } from '@walkeros/core';
 import { sendWeb } from '@walkeros/web-core';
 
@@ -32,9 +32,15 @@ async function send(
   body: SendDataValue,
   settings: Settings,
   sendWebFn: typeof sendWeb,
+  config: Pick<Config, 'timeout'>,
 ): Promise<void> {
   const { url, headers, method, transport = 'fetch' } = settings;
-  await sendWebFn(url, body, { headers, method, transport });
+  await sendWebFn(url, body, {
+    headers,
+    method,
+    transport,
+    timeout: config.timeout,
+  });
 }
 
 /** A transformed body as a batch item: JSON object or array text becomes its value. */
@@ -80,7 +86,12 @@ export const destinationAPI: Destination = {
 
       const headers = withTraceparent(event, settings?.headers);
 
-      await send(body, { ...settings, url, headers }, env.sendWeb || sendWeb);
+      await send(
+        body,
+        { ...settings, url, headers },
+        env.sendWeb || sendWeb,
+        config,
+      );
     }
   },
 
@@ -113,6 +124,7 @@ export const destinationAPI: Destination = {
         JSON.stringify(payload),
         { ...settings, url },
         env.sendWeb || sendWeb,
+        config,
       );
     }
   },

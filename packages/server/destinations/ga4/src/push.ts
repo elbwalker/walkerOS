@@ -102,5 +102,6 @@ const send: PushFn = async function (event, { config, data, env, logger }) {
   const sendServerFn = env?.sendServer || sendServer;
   await sendServerFn(endpoint, JSON.stringify(body), {
     headers: { 'Content-Type': 'application/json' },
+    timeout: config.timeout,
   });
 };

@@ -22,7 +22,7 @@ export const init: Flow.StepExample = {
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
-    'A page view fires a Piano page.display event with the page name and chapter.',
+    "A page view fires a Piano page.display event with the page name and chapter; its options set the destination's site and collection domain on that event.",
   in: getEvent('page view', { timestamp: 1700000200000 }),
   mapping: {
     name: 'page.display',
@@ -41,6 +41,7 @@ export const pageView: Flow.StepExample = {
         page: 'walkerOS documentation',
         page_chapter1: 'docs',
       },
+      {},
     ],
   ],
 };
@@ -69,6 +70,7 @@ export const purchase: Flow.StepExample = {
         revenue: 462,
         currency: 'EUR',
       },
+      {},
     ],
   ],
 };
@@ -95,6 +97,7 @@ export const customEvent: Flow.StepExample = {
         label: 'foo',
         value: 1,
       },
+      {},
     ],
   ],
 };

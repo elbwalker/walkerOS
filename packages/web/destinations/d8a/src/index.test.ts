@@ -29,11 +29,11 @@ jest.mock(
 
 import type { Destination, Mapping, WalkerOS } from '@walkeros/core';
 import type { D8aFn, InstallD8aOptions, InstallD8aResult } from '@d8a-tech/wt';
-import { createMockLogger, isObject } from '@walkeros/core';
+import { createMockLogger, getEvent, isObject } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { applyExample } from '@walkeros/core/dev';
 import { examples } from './dev';
-import { resetConsentState } from './index';
+import { destinationD8a, resetConsentState } from './index';
 import type { Env } from './types';
 
 const INIT_DATE_MS = 1700000000000;
@@ -211,4 +211,46 @@ describe('d8a web destination -- step examples', () => {
       expect(calls.slice(initOut.length)).toEqual(example.out);
     },
   );
+});
+
+describe('d8a web destination -- several properties', () => {
+  it('sends each event of two destinations on one globalName only to their own property', async () => {
+    const calls: CallRecord[] = [];
+    const env: Env = { installD8a: createInstallD8a(calls), window: {} };
+    const destination = (property_id: string) => ({
+      code: { ...destinationD8a, env },
+      config: {
+        settings: {
+          property_id,
+          server_container_url: `https://global.t.d8a.tech/${property_id}/d/c`,
+        },
+      },
+    });
+    const { elb } = await startFlow({
+      destinations: {
+        first: destination('property-1'),
+        second: destination('property-2'),
+      },
+    });
+
+    await elb(getEvent('page view'));
+    await elb(getEvent('product add'));
+
+    expect(calls.filter(([, command]) => command === 'event')).toEqual([
+      ['d8a', 'event', 'page_view', { send_to: 'property-1' }],
+      ['d8a', 'event', 'page_view', { send_to: 'property-2' }],
+      [
+        'd8a',
+        'event',
+        'product_add',
+        expect.objectContaining({ send_to: 'property-1' }),
+      ],
+      [
+        'd8a',
+        'event',
+        'product_add',
+        expect.objectContaining({ send_to: 'property-2' }),
+      ],
+    ]);
+  });
 });

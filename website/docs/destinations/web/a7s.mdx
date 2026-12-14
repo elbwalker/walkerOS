@@ -29,9 +29,10 @@ and sends each event as `a7s(name, data)`, a `page view` as `pageview`.
 To route through a first-party proxy on your own domain, set `scriptUrl` (for
 example `/js/a7s-privacy.js`) and `api` (for example `/api/event`). A page runs
 one A7s Analytics script and one `window.a7s`, so use one A7s Analytics
-destination per page: a second one with `loadScript: true` for another `siteKey`
-from the same `scriptUrl` fails with a `config` error. walkerOS checks the
-scripts it injected itself, not tags added directly to the HTML.
+destination per page: a second one with `loadScript: true` and another
+`siteKey`, other script options or another `scriptUrl` fails with a `config`
+error. walkerOS checks the scripts it injected itself, not tags added directly
+to the HTML.
 
 Without `loadScript`, the destination skips script injection and queues calls on
 `window.a7s` until an A7s Analytics script tag on your page replays them.

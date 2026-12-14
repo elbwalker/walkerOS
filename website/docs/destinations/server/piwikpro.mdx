@@ -63,7 +63,7 @@ Without it, Piwik PRO receives no client IP, user agent or language, and locates
 |---|---|---|
 | `url` | required | Your account URL. Hits go to `<url>ppms.php`. The URL is normalized to one trailing slash. |
 | `appId` | required | The site or app id, as `idsite`. |
-| `timeout` | `5000` | Not sent. The request timeout in milliseconds. |
+| `timeout` | the destination's `config.timeout` (10 seconds by default) | Not sent. The request timeout in milliseconds; keep it at or under `config.timeout`. |
 | `identified` | `true` | Identified or anonymous hits, see [identified and anonymous](#identified-and-anonymous). |
 | `customDimensions` | none | `dimension{id}` on every hit, see [custom dimensions](#custom-dimensions). |
 | `ip` | `["ingest.ip", "event.user.ip"]` | `cip`, the visitor's IP address. Kept on anonymous hits, for country-level location. |

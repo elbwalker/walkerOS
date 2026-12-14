@@ -3,10 +3,11 @@ import { createEvent, getEvent } from '@walkeros/core';
 import type { Config, Settings } from '../types';
 
 /**
- * Default event forwarding - every walkerOS event becomes a ttq.track()
- * call. With no mapping and no destination-level include, the params
- * object is empty. event_id is always passed as the 3rd argument (TikTok
- * dedup between pixel and Events API).
+ * Default event forwarding - every walkerOS event becomes a
+ * ttq.instance(apiKey).track() call. With no mapping and no
+ * destination-level include, the params object is empty. event_id is
+ * always passed as the 3rd argument (TikTok dedup between pixel and Events
+ * API).
  *
  * NOTE: The raw walkerOS event name "product view" (with space) is NOT a
  * TikTok standard event. Without a mapping.name override, TikTok treats
@@ -16,10 +17,16 @@ import type { Config, Settings } from '../types';
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
-    'Without a mapping the walker event name is forwarded to ttq.track with an event_id for TikTok dedup.',
+    'Without a mapping the walker event name is forwarded to ttq.instance(apiKey).track with an event_id for TikTok dedup.',
   in: getEvent('product view', { id: '0123456789abcdef' }),
   out: [
-    ['window.ttq.track', 'product view', {}, { event_id: '0123456789abcdef' }],
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
+    [
+      'window.ttq.instance.track',
+      'product view',
+      {},
+      { event_id: '0123456789abcdef' },
+    ],
   ],
 };
 
@@ -61,8 +68,9 @@ export const productViewContent: Flow.StepExample<Partial<Settings>> = {
     include: [],
   },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.track',
+      'window.ttq.instance.track',
       'ViewContent',
       {
         content_type: 'product',
@@ -94,8 +102,9 @@ export const destinationLevelInclude: Flow.StepExample<
   in: getEvent('product view', { id: '22222222bbbbbbbb' }),
   config: { include: ['data'] },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.track',
+      'window.ttq.instance.track',
       'product view',
       {
         data_id: 'ers',
@@ -127,8 +136,9 @@ export const ruleIncludeReplaces: Flow.StepExample<
     include: ['globals'],
   },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.track',
+      'window.ttq.instance.track',
       'order complete',
       {
         globals_pagegroup: 'shop',
@@ -141,8 +151,8 @@ export const ruleIncludeReplaces: Flow.StepExample<
 /**
  * Destination-level settings.identify fires on the first push (once the
  * state cache is empty). Advanced Matching parameters (email,
- * phone_number, external_id) are passed to ttq.identify() unhashed.
- * Subsequent pushes with unchanged values do NOT re-fire ttq.identify() -
+ * phone_number, external_id) are passed to the pixel's identify() unhashed.
+ * Subsequent pushes with unchanged values do NOT re-fire identify() -
  * runtime state tracks the last-resolved identity.
  *
  * walkerOS's default user fixture has user.id='us3r' and no email/phone,
@@ -151,7 +161,7 @@ export const ruleIncludeReplaces: Flow.StepExample<
 export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Advanced matching',
   description:
-    'With settings.identify mapping email, phone and external id, the first push calls ttq.identify for TikTok advanced matching before the track call.',
+    'With settings.identify mapping email, phone and external id, the first push calls ttq.instance(apiKey).identify for TikTok advanced matching before the track call.',
   in: getEvent('page view', {
     id: '44444444dddddddd',
     user: { id: 'us3r', email: 'user@acme.com', phone: '+14135552671' },
@@ -166,15 +176,22 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.identify',
+      'window.ttq.instance.identify',
       {
         email: 'user@acme.com',
         phone_number: '+14135552671',
         external_id: 'us3r',
       },
     ],
-    ['window.ttq.track', 'page view', {}, { event_id: '44444444dddddddd' }],
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
+    [
+      'window.ttq.instance.track',
+      'page view',
+      {},
+      { event_id: '44444444dddddddd' },
+    ],
   ],
 };
 
@@ -189,7 +206,7 @@ export const userSignupCompleteRegistration: Flow.StepExample<
 > = {
   title: 'Complete registration',
   description:
-    'A user signup fires ttq.identify for advanced matching and then tracks CompleteRegistration.',
+    'A user signup fires ttq.instance(apiKey).identify for advanced matching and then tracks CompleteRegistration.',
   in: getEvent('user signup', {
     id: '55555555eeeeeeee',
     user: {
@@ -217,16 +234,18 @@ export const userSignupCompleteRegistration: Flow.StepExample<
     },
   },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.identify',
+      'window.ttq.instance.identify',
       {
         email: 'new@acme.com',
         phone_number: '+14135551234',
         external_id: 'new-user-123',
       },
     ],
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.track',
+      'window.ttq.instance.track',
       'CompleteRegistration',
       {
         content_type: 'product',
@@ -280,8 +299,9 @@ export const orderCompletePurchase: Flow.StepExample<Partial<Settings>> = {
     include: [],
   },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.track',
+      'window.ttq.instance.track',
       'Purchase',
       {
         content_type: 'product',
@@ -340,8 +360,9 @@ export const searchSubmitSearch: Flow.StepExample<Partial<Settings>> = {
     include: [],
   },
   out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
     [
-      'window.ttq.track',
+      'window.ttq.instance.track',
       'Search',
       {
         query: 'hiking backpack',
@@ -393,7 +414,7 @@ export const consentRevokeDisableCookie: Flow.StepExample<
 /** A silent rule sends no track call. */
 export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,
-  description: 'A rule with silent: true sends no ttq.track call.',
+  description: 'A rule with silent: true sends no track call.',
   in: getEvent('page view', { timestamp: 1700000600000 }),
   mapping: { silent: true },
   out: [],

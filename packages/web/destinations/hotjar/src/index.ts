@@ -6,6 +6,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import Hotjar from '@hotjar/browser';
 import type { HotjarSDK, Destination, Env, Mapping, Settings } from './types';
 
@@ -65,6 +66,11 @@ export const destinationHotjar: Destination = {
     if (settings.nonce !== undefined) opts.nonce = settings.nonce;
 
     const { siteId } = settings;
+    // The page runs one Hotjar site, which reads its version and options once
+    claimVendorAccount('hotjar', String(siteId), getEnv<Env>(env).document, {
+      hotjarVersion,
+      ...opts,
+    });
     await call(
       () =>
         getHotjar(env).init(

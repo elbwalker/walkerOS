@@ -55,7 +55,7 @@ A `Purchase` rule that puts the order into `custom_data`:
 
 If `test_event_code` is set, it is added to the request body.
 
-A response outside the 2xx range, a network error, or no answer within 5 seconds fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line without the response body. The destination does not retry. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`.
+A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line without the response body. The destination does not retry. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`.
 
 ### Customer information hashing
 

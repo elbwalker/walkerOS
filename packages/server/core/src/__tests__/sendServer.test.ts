@@ -1,4 +1,4 @@
-import { StepError } from '@walkeros/core';
+import { DEFAULT_DESTINATION_TIMEOUT_MS, StepError } from '@walkeros/core';
 import { sendServer } from '../sendServer';
 
 describe('sendServer on the global fetch', () => {
@@ -94,6 +94,35 @@ describe('sendServer on the global fetch', () => {
       code: 'timeout',
       retryable: true,
     });
+    jest.useRealTimers();
+  });
+
+  it.each<[string, number | undefined, object]>([
+    ['resolves an answer that arrives after 6 s', 6000, { data: { id: 'e1' } }],
+    [
+      'fails timeout at the destination default when no answer arrives',
+      undefined,
+      {
+        code: 'timeout',
+        message: `Request timed out after ${DEFAULT_DESTINATION_TIMEOUT_MS}ms`,
+      },
+    ],
+  ])('without options.timeout, %s', async (_, answerAt, expected) => {
+    jest.useFakeTimers();
+    jest.spyOn(globalThis, 'fetch').mockReturnValue(
+      new Promise<Response>((resolve) => {
+        if (answerAt)
+          setTimeout(
+            () => resolve(new Response('{"id":"e1"}', { status: 200 })),
+            answerAt,
+          );
+      }),
+    );
+    const settled = sendServer('https://vendor.example/collect', {}).catch(
+      (error: unknown) => error,
+    );
+    await jest.advanceTimersByTimeAsync(DEFAULT_DESTINATION_TIMEOUT_MS);
+    await expect(settled).resolves.toMatchObject(expected);
     jest.useRealTimers();
   });
 

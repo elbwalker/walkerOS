@@ -65,6 +65,15 @@
         "read": "2026-12-03",
         "quote": "export const EVENT_STORE_PREFIX = 'optly_event:';"
       }
+    },
+    {
+      "id": "sdk-behaviour-resend-own-project",
+      "claim": "A resend groups stored events by their own context and builds each request from it, so an event another client resends still goes to the account and project it was made for.",
+      "source": {
+        "url": "https://registry.npmjs.org/@optimizely/optimizely-sdk/-/optimizely-sdk-6.7.1.tgz#package/dist/index.browser.es.min.js.map#.build/event_processor/batch_event_processor.js",
+        "read": "2026-12-14",
+        "quote": "(currentBatch.length > 0 && !areEventContextsEqual(currentBatch[0].event, event.event))"
+      }
     }
   ]
 }

@@ -1,5 +1,5 @@
 import type { DestinationWeb } from '@walkeros/web-core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import {
   getGrantedConsent,
   getMappingValue,
@@ -123,6 +123,9 @@ export const destinationPinterest: Destination = {
         code: 'config',
       });
     const { apiKey } = settings;
+
+    // The page runs one Pinterest tag; load hands it no other option
+    claimVendorAccount('pinterest', apiKey, getEnv(env).document);
 
     const pageview = settings.pageview !== false;
 

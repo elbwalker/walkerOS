@@ -55,6 +55,33 @@
         "read": "2026-11-27",
         "quote": "[52,\"v\",\"allow_enhanced_conversions\"]"
       }
+    },
+    {
+      "id": "sdk-datalayer-one-per-page",
+      "claim": "Tag Manager and gtag.js support one data layer per page, and every container snippet on the page attaches to that one array.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/tag-manager/datalayer?hl=en",
+        "read": "2026-12-14",
+        "quote": "Only one dataLayer object is supported per page."
+      }
+    },
+    {
+      "id": "sdk-method-config-second-tag",
+      "claim": "One gtag.js serves several tag ids: a further tag is added by its own config command after the first, without a second script, and send_to routes an event to one id whatever else is configured.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/configure?hl=en",
+        "read": "2026-12-14",
+        "quote": "To send data to Floodlight (tag ID DC-ZZZZZZ), add another config command after initializing the first Google tag (tag ID GT-XXXXXX):"
+      }
+    },
+    {
+      "id": "endpoint-tag-serving-path",
+      "claim": "A first-party tag serving path is configured per container id, a Tag Manager web container or a Google tag, in the server container's Web Container client.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/tag-manager/server-side/dependency-serving?hl=en&option=sgtm",
+        "read": "2026-12-14",
+        "quote": "Tag serving path: Unique path for serving this container's scripts."
+      }
     }
   ]
 }

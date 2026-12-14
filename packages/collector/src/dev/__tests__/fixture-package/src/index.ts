@@ -18,8 +18,12 @@ function requireUrl(config: Destination.Config<Types>): string {
   return url;
 }
 
-async function post(url: string, body: string): Promise<void> {
-  const res = await send(url, { method: 'POST', body });
+async function post(
+  url: string,
+  body: string,
+  timeout?: number,
+): Promise<void> {
+  const res = await send(url, { method: 'POST', body }, timeout);
   if (!res.ok)
     throw new StepError(`HTTP ${res.status}`, {
       code: 'transport',
@@ -35,6 +39,20 @@ export const good: Destination.Instance<Types> = {
   init: ({ config }) => {
     requireUrl(config);
   },
+  push: async (event, { config, rule }) => {
+    if (rule?.silent) return;
+    await post(
+      requireUrl(config),
+      JSON.stringify({ name: event.name }),
+      config.timeout,
+    );
+  },
+};
+
+/** Ignores config.timeout: its request outlives a timed-out push (item 2). */
+export const unbound: Destination.Instance<Types> = {
+  ...good,
+  type: 'unbound',
   push: async (event, { config, rule }) => {
     if (rule?.silent) return;
     await post(requireUrl(config), JSON.stringify({ name: event.name }));
@@ -65,7 +83,11 @@ export const conditional: Destination.Instance<Types> = {
   push: async (event, { config, rule }) => {
     if (rule?.silent) return;
     if (event.user.id)
-      await post(requireUrl(config), JSON.stringify({ name: event.name }));
+      await post(
+        requireUrl(config),
+        JSON.stringify({ name: event.name }),
+        config.timeout,
+      );
   },
 };
 
@@ -87,10 +109,11 @@ export const echoing: Destination.Instance<Types> = {
   type: 'echoing',
   push: async (event, { config, rule }) => {
     if (rule?.silent) return;
-    const res = await send(requireUrl(config), {
-      method: 'POST',
-      body: JSON.stringify({ name: event.name }),
-    });
+    const res = await send(
+      requireUrl(config),
+      { method: 'POST', body: JSON.stringify({ name: event.name }) },
+      config.timeout,
+    );
     if (!res.ok)
       throw new StepError(`HTTP ${res.status}: ${await res.text()}`, {
         code: 'transport',
@@ -131,9 +154,11 @@ export const batching: Destination.Instance<Types> = {
     const url = requireUrl(config);
     const failed: Destination.BatchFailure[] = [];
     for (const [index, entry] of batch.entries.entries())
-      await post(url, JSON.stringify({ name: entry.event.name })).catch(
-        (error: unknown) => failed.push({ index, error }),
-      );
+      await post(
+        url,
+        JSON.stringify({ name: entry.event.name }),
+        config.timeout,
+      ).catch((error: unknown) => failed.push({ index, error }));
     if (failed.length) return { failed };
   },
 };
@@ -145,9 +170,11 @@ export const swallowing: Destination.Instance<Types> = {
   pushBatch: async (batch, { config }) => {
     const url = requireUrl(config);
     for (const entry of batch.entries)
-      await post(url, JSON.stringify({ name: entry.event.name })).catch(
-        () => undefined,
-      );
+      await post(
+        url,
+        JSON.stringify({ name: entry.event.name }),
+        config.timeout,
+      ).catch(() => undefined);
   },
 };
 
@@ -190,7 +217,11 @@ export const grouping: Destination.Instance<Types> = {
     if (!context.rule?.silent) return good.push(event, context);
     const group = event.data.group ?? event.custom.group;
     if (typeof group === 'string')
-      await post(requireUrl(context.config), JSON.stringify({ group }));
+      await post(
+        requireUrl(context.config),
+        JSON.stringify({ group }),
+        context.config.timeout,
+      );
   },
 };
 
@@ -322,6 +353,7 @@ export const identifying: Destination.Instance<Types> = {
     await post(
       requireUrl(config),
       JSON.stringify({ name: event.name, ...user }),
+      config.timeout,
     );
   },
 };

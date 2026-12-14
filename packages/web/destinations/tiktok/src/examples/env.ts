@@ -8,8 +8,7 @@ function makeMockTTQ(): TTQ {
   return Object.assign(() => {}, {
     load: noop,
     page: noop,
-    track: noop,
-    identify: noop,
+    instance: () => ({ track: noop, identify: noop }),
     enableCookie: noop,
     disableCookie: noop,
     methods: [
@@ -57,8 +56,9 @@ export const push: Env = makeEnv();
 /** Simulation tracking paths for CLI --simulate. */
 export const simulation = [
   'call:window.ttq.load',
-  'call:window.ttq.track',
-  'call:window.ttq.identify',
+  'call:window.ttq.instance',
+  'call:window.ttq.instance.track',
+  'call:window.ttq.instance.identify',
   'call:window.ttq.page',
   'call:window.ttq.enableCookie',
   'call:window.ttq.disableCookie',

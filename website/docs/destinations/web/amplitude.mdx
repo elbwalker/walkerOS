@@ -92,6 +92,32 @@ settings: {
 }
 ```
 
+## Several projects on one page
+
+Each destination starts its own Amplitude client, with its own project,
+identity, queue and plugins. Clients on one Amplitude instance name share its
+connector, which carries identity and plugin events, so an instance name serves
+one project. Without `instanceName`, a destination runs on Amplitude's default
+instance, where a page's own Experiment SDK finds it. A second destination
+without `instanceName` and with another `apiKey` fails its init with a `config`
+error, and the first keeps sending. To send to a second project, give its
+destination an `instanceName` of its own; it then sends only its own events to
+its own project, and its Experiment, Session Replay and Guides & Surveys plugins
+reach only its own client:
+
+```typescript
+settings: {
+  apiKey: 'SECOND_PROJECT_API_KEY',
+  instanceName: 'project2',
+}
+```
+
+Two destinations with the same `instanceName` need the same `apiKey`, or the
+second fails with a `config` error. Session Replay records for one project per
+page, so a second destination with `sessionReplay` for another project, or with
+other `sessionReplay` options, fails with a `config` error. walkerOS checks only
+the destinations it runs, not an Amplitude SDK the page loads itself.
+
 ## Related
 
 - [Amplitude Browser SDK](https://amplitude.com/docs/sdks/analytics/browser/browser-sdk-2)

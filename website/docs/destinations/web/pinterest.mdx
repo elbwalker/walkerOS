@@ -50,6 +50,10 @@ injects it once per page. If your page already has the Pinterest base code, set
 `pintrk('load', tagId)` and, unless `settings.pageview` is `false`,
 `pintrk('page')`.
 
+A page runs one Pinterest tag: a second Pinterest destination with another tag
+ID fails its init with a `config` error and the first keeps sending; walkerOS
+does not check a tag the page adds itself.
+
 <Configuration type="destination" data={data} />
 
 ## Standard event taxonomy

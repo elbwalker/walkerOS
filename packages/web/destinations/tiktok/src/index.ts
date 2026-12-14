@@ -19,13 +19,7 @@ import type {
   TTQ,
 } from './types';
 
-const TTQ_METHODS = [
-  'load',
-  'track',
-  'identify',
-  'enableCookie',
-  'disableCookie',
-];
+const TTQ_METHODS = ['load', 'instance', 'enableCookie', 'disableCookie'];
 
 /** A loaded Pixel (or a test mock), not the queue `setup()` installs. */
 function isTTQ(value: unknown): value is TTQ {
@@ -70,14 +64,15 @@ function vendor(
 
 /**
  * Resolve an identify mapping value and, if any Advanced Matching
- * parameter changed since last push, call ttq.identify() with the full
- * resolved object. Returns the updated lastIdentity snapshot.
+ * parameter changed since last push, call the pixel's identify() with the
+ * full resolved object. Returns the updated lastIdentity snapshot.
  *
  * The destination never partial-updates identity - TikTok treats each
  * ttq.identify() call as a full replacement of Advanced Matching state.
  */
 async function applyIdentify(
   ttq: TTQ,
+  pixelId: string,
   resolved: Record<string, unknown>,
   lastIdentity: NonNullable<RuntimeState['lastIdentity']> = {},
 ): Promise<NonNullable<RuntimeState['lastIdentity']> | undefined> {
@@ -96,12 +91,12 @@ async function applyIdentify(
   }
 
   // No non-empty value resolved: nothing to identify. An identity that is
-  // already current skips ttq.identify() as well.
+  // already current skips identify() as well.
   if (Object.keys(params).length === 0) return undefined;
   if (!changed) return next;
 
   await stepCall(
-    () => ttq.identify(params),
+    () => ttq.instance(pixelId).identify(params),
     'transport',
     'TikTok identify failed',
   );
@@ -171,13 +166,16 @@ export const destinationTikTok: Destination = {
     vendor(config, env).check();
     const ttq = getTTQ(env);
     const settings: Partial<Settings> = config.settings || {};
+    // Sends go through ttq.instance(apiKey): ttq.track and ttq.identify
+    // report to every pixel on the page.
+    const { apiKey = '' } = settings;
     const mappingSettings: Mapping = rule?.settings || {};
 
     const state: RuntimeState = settings._state || {};
 
     // Identity - rule-level override wins over destination-level.
     // Resolved and diffed against runtime state; only changes fire
-    // ttq.identify(). Order: identify BEFORE track so Advanced Matching
+    // identify(). Order: identify BEFORE track so Advanced Matching
     // is set for the conversion event.
     const identifyMapping = mappingSettings.identify ?? settings.identify;
     if (identifyMapping !== undefined) {
@@ -185,7 +183,7 @@ export const destinationTikTok: Destination = {
         collector,
       });
       const identity = isObject(resolved)
-        ? await applyIdentify(ttq, resolved, state.lastIdentity)
+        ? await applyIdentify(ttq, apiKey, resolved, state.lastIdentity)
         : undefined;
       if (identity) state.lastIdentity = identity;
       else skipped(logger, event, 'identify', 'identify');
@@ -198,7 +196,8 @@ export const destinationTikTok: Destination = {
       const params: Record<string, unknown> = isObject(data) ? data : {};
 
       await stepCall(
-        () => ttq.track(eventName, params, { event_id: event.id }),
+        () =>
+          ttq.instance(apiKey).track(eventName, params, { event_id: event.id }),
         'transport',
         'TikTok track failed',
       );

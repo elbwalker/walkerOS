@@ -31,8 +31,13 @@ function spyTtq(env: Env): {
     };
   ttq.load = record('load');
   ttq.page = record('page');
-  ttq.track = record('track');
-  ttq.identify = record('identify');
+  ttq.instance = (pixelId) => {
+    calls.push(['ttq.instance', pixelId]);
+    return {
+      track: (...args) => calls.push(['ttq.instance.track', ...args]),
+      identify: (...args) => calls.push(['ttq.instance.identify', ...args]),
+    };
+  };
   ttq.enableCookie = record('enableCookie');
   ttq.disableCookie = record('disableCookie');
   return { env, collected: () => calls, reset: () => (calls.length = 0) };
@@ -69,7 +74,9 @@ describe('tiktok destination: step examples', () => {
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
-    const baseSettings: Partial<Settings> = { apiKey: 'test-pixel-id' };
+    const baseSettings: Partial<Settings> = {
+      apiKey: 'C4A1B2C3D4E5F6A7B8C9',
+    };
 
     if (example.command === 'consent') {
       const { settings, config } = applyExample(example, baseSettings);

@@ -10,11 +10,13 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import * as amplitudeSDK from '@amplitude/unified';
 import type {
   AmplitudePlugin,
   AmplitudeSDK,
   Destination,
+  Env,
   IdentifyInstance,
   Mapping,
   RevenueInstance,
@@ -27,17 +29,14 @@ export * as DestinationAmplitude from './types';
 
 type RealSDK = AmplitudeSDK<amplitudeSDK.Identify, amplitudeSDK.Revenue>;
 
-let real: RealSDK | undefined;
-
 /**
- * The real SDK: one @amplitude/unified client, as the module's own default
- * client is one per page. Created on first use; its `init` sets up analytics,
+ * A new @amplitude/unified client. Each destination starts its own, with its
+ * own project, identity, queue and plugins. Its `init` sets up analytics,
  * `add` one plugin at a time.
  */
-function realAmplitude(): RealSDK {
-  if (real) return real;
+function createClient(): RealSDK {
   const client = amplitudeSDK.createInstance();
-  real = {
+  return {
     // The unified client forwards three arguments, and with three the
     // analytics SDK reads the second as a user id: the options go third.
     init: (apiKey, options) => client.init(apiKey, undefined, options),
@@ -57,7 +56,16 @@ function realAmplitude(): RealSDK {
     Identify: amplitudeSDK.Identify,
     Revenue: amplitudeSDK.Revenue,
   };
-  return real;
+}
+
+/** The client this destination's init started. */
+function clientOf(settings: unknown): AmplitudeSDK {
+  const state = isObject(settings) ? settings._state : undefined;
+  const client = isObject(state) ? state.client : undefined;
+  if (isAmplitudeSDK(client)) return client;
+  throw new StepError('Amplitude not ready: init started no client', {
+    code: 'not-ready',
+  });
 }
 
 /** The caller-provided mock (tests), if the env carries one. */
@@ -474,46 +482,50 @@ export const destinationAmplitude: Destination = {
         code: 'config',
       });
     const settings: Settings = { ...config.settings, apiKey };
-
     const mock = mockOf(env);
-    if (mock) await start(mock, settings);
-    else
-      await start(realAmplitude(), settings).catch((error: unknown) => {
-        // The SDK answers a second init after a failed one as done without
-        // starting: the next attempt gets a fresh client.
-        real = undefined;
-        throw error;
-      });
+
+    // Clients on one instance name share its connector, so it serves one project
+    claimVendorAccount(
+      'amplitude:' + (settings.instanceName ?? '$default_instance'),
+      apiKey,
+      getEnv<Env>(env).document,
+    );
+
+    // Every Session Replay plugin on a page drives one recorder, for one project
+    if (settings.sessionReplay)
+      claimVendorAccount(
+        'amplitude-session-replay',
+        apiKey,
+        getEnv<Env>(env).document,
+        settings.sessionReplay,
+      );
 
     const _state: RuntimeState = { lastIdentity: {} };
+    if (mock) await start(mock, settings);
+    else {
+      // The SDK answers a second init after a failed one as done without
+      // starting: every attempt gets a fresh client.
+      const client = createClient();
+      await start(client, settings);
+      _state.client = client;
+    }
+
     return { ...config, settings: { ...settings, _state } };
   },
 
   async push(event, { config, rule, env, data, collector, logger }) {
     const settings: Settings = { apiKey: '', ...config.settings };
     const mappingSettings: Mapping = rule?.settings || {};
-    const mock = mockOf(env);
-    await (mock
-      ? pushTo(
-          mock,
-          event,
-          settings,
-          mappingSettings,
-          rule,
-          data,
-          collector,
-          logger,
-        )
-      : pushTo(
-          realAmplitude(),
-          event,
-          settings,
-          mappingSettings,
-          rule,
-          data,
-          collector,
-          logger,
-        ));
+    await pushTo(
+      mockOf(env) ?? clientOf(settings),
+      event,
+      settings,
+      mappingSettings,
+      rule,
+      data,
+      collector,
+      logger,
+    );
   },
 
   // The destination's required consent decides, as it gates the pushes: a
@@ -524,7 +536,7 @@ export const destinationAmplitude: Destination = {
     if (!Object.keys(required).some((key) => key in data)) return;
 
     const granted = getGrantedConsent(required, collector.consent) !== false;
-    const amp = mockOf(env) ?? realAmplitude();
+    const amp = mockOf(env) ?? clientOf(config.settings);
     await stepCall(
       () => amp.setOptOut(!granted),
       'consent-not-applied',

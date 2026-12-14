@@ -174,5 +174,6 @@ const send: PushFn = async function (
       'X-RestLi-Method': 'BATCH_CREATE',
       'Linkedin-Version': apiVersion,
     },
+    timeout: config.timeout,
   });
 };
