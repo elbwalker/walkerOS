@@ -63,6 +63,18 @@ blocked `fbevents.js` fails later events visibly, and a missing `pixelId` is a
 resolves to something other than an object is sent with empty parameters, and
 its push answers `done`.
 
+## Automatic configuration
+
+Meta's automatic configuration lets the pixel send button clicks and page
+metadata, such as Open Graph or Schema.org data, to Meta on its own, without a
+call from your flow. It is on by default, and the destination keeps Meta's
+default while `autoConfig` is unset or `true`. Set `autoConfig: false` in
+`settings` to switch it off: the destination then sends Meta's off switch,
+`fbq('set', 'autoConfig', false, pixelId)`, with its pixel ID before
+`fbq('init', pixelId)`.
+
+<StepExample example={data.examples.step.autoConfigOff} />
+
 ## Several pixels on one page
 
 Each destination sends only to its own `pixelId`, so two Meta Pixel

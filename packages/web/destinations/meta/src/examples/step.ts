@@ -31,6 +31,23 @@ export const init: Flow.StepExample = {
   out: [['window.fbq', 'init', '1234567890']],
 };
 
+export const autoConfigOff: Flow.StepExample = {
+  title: 'Automatic configuration off',
+  description:
+    "With autoConfig false, the destination sends Meta's off switch for automatic configuration with its pixelId before it initializes the pixel.",
+  settings: {
+    pixelId: '1234567890',
+    autoConfig: false,
+  },
+  config: {
+    loadScript: true,
+  },
+  out: [
+    ['window.fbq', 'set', 'autoConfig', false, '1234567890'],
+    ['window.fbq', 'init', '1234567890'],
+  ],
+};
+
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:

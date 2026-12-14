@@ -44,21 +44,6 @@ describe('Destination Meta Pixel', () => {
     expect(initEnv?.window.fbq).toBeDefined();
   });
 
-  test('Init calls', async () => {
-    const destinationWithEnv = {
-      ...destination,
-      env: testEnv,
-    };
-    elb('walker destination', {
-      code: destinationWithEnv,
-      config: { settings: { pixelId } },
-    });
-
-    await elb(event);
-
-    expect(mockFn).toHaveBeenNthCalledWith(1, 'init', pixelId);
-  });
-
   test('init with load script', async () => {
     const destinationWithEnv = {
       ...destination,
@@ -102,6 +87,43 @@ describe('Destination Meta Pixel', () => {
       ['consent', 'revoke'],
     ]);
   });
+
+  const autoConfigs: [boolean | undefined, unknown[][]][] = [
+    [
+      false,
+      [
+        ['set', 'autoConfig', false, pixelId],
+        ['init', pixelId],
+      ],
+    ],
+    [undefined, [['init', pixelId]]],
+    [true, [['init', pixelId]]],
+  ];
+  test.each(autoConfigs)(
+    'autoConfig %p makes these calls before the first track: %j',
+    async (autoConfig, before) => {
+      const calls: unknown[][] = [];
+      const env = clone(examples.env.push);
+      env.window.fbq = (...args: unknown[]) => {
+        calls.push(args);
+      };
+
+      const { elb } = await startFlow({
+        destinations: {
+          meta: {
+            code: { ...destination, env },
+            config: { settings: { pixelId, autoConfig } },
+          },
+        },
+      });
+      await elb(event);
+
+      expect(calls).toEqual([
+        ...before,
+        ['trackSingle', pixelId, event.name, {}, { eventID: event.id }],
+      ]);
+    },
+  );
 
   test('push', async () => {
     const destinationWithEnv = {

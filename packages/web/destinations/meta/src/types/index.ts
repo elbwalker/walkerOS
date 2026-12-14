@@ -9,10 +9,22 @@ declare global {
     _fbq?: facebook.Pixel.Event;
     fbq?: facebook.Pixel.Event;
   }
+
+  namespace facebook.Pixel {
+    interface Event {
+      (
+        command: 'set',
+        key: 'autoConfig',
+        value: boolean,
+        pixelId: string,
+      ): void;
+    }
+  }
 }
 
 export interface Settings {
   pixelId: string;
+  autoConfig?: boolean;
 }
 
 export type InitSettings = Partial<Settings>;

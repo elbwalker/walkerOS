@@ -1,0 +1,13 @@
+{
+  "facts": [
+    {
+      "id": "automatic-configuration-off-value",
+      "claim": "Meta's text passes the off value as the string 'false' and its code snippet as the boolean false; the destination sends the boolean, as the snippet does.",
+      "source": {
+        "url": "https://developers.facebook.com/docs/meta-pixel/advanced",
+        "read": "2026-12-14",
+        "quote": "fbq('set', 'autoConfig', false, 'FB_PIXEL_ID');"
+      }
+    }
+  ]
+}

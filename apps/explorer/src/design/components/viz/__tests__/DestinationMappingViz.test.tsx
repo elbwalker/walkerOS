@@ -46,7 +46,7 @@ describe('DestinationMappingViz', () => {
       container.querySelector('.elb-viz-mapping__event')?.textContent,
     ).toBe(formatElb(MAPPING_EVENTS[2]));
     expect(texts(container, '.elb-viz-mapping__line')).toContain(
-      'amplitude.revenue(new Revenue()',
+      'client.revenue(new Revenue()',
     );
   });
 

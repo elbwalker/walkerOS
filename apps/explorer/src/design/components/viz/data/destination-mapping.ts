@@ -64,13 +64,15 @@ export const MAPPING_CAPTION =
   '50+ destination packages ship with the project. Removing GA4 or adding a new pixel is a block in this file, not a re-instrumentation project across every page.';
 
 const GA4_MEASUREMENT_ID = 'G-XXXXXXXXXX';
+const META_PIXEL_ID = '1234567890';
+const TIKTOK_PIXEL_ID = 'C0D3T1KT0K';
 
 /** Each destination's settings, in its package's own shape. */
 export const DESTINATION_SETTINGS: Readonly<Record<DestinationId, CallObject>> =
   {
     ga4: { ga4: { measurementId: GA4_MEASUREMENT_ID } },
-    meta: { pixelId: '1234567890' },
-    tiktok: { apiKey: 'C0D3T1KT0K' },
+    meta: { pixelId: META_PIXEL_ID },
+    tiktok: { apiKey: TIKTOK_PIXEL_ID },
     amplitude: { apiKey: 'amplitude-api-key' },
   };
 
@@ -133,7 +135,8 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         calls: [
           [
             'fbq',
-            'track',
+            'trackSingle',
+            META_PIXEL_ID,
             'ViewContent',
             {
               value: 420,
@@ -161,7 +164,7 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         },
         calls: [
           [
-            'ttq.track',
+            `ttq.instance('${TIKTOK_PIXEL_ID}').track`,
             'ViewContent',
             {
               content_id: 'ers',
@@ -188,7 +191,7 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         },
         calls: [
           [
-            'amplitude.track',
+            'client.track',
             'Product Viewed',
             { product_id: 'ers', price: 420, currency: 'EUR' },
           ],
@@ -227,7 +230,8 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         calls: [
           [
             'fbq',
-            'track',
+            'trackSingle',
+            META_PIXEL_ID,
             'Lead',
             { value: 2500, currency: 'EUR' },
             { eventID: GENERATED_ID },
@@ -243,7 +247,7 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         },
         calls: [
           [
-            'ttq.track',
+            `ttq.instance('${TIKTOK_PIXEL_ID}').track`,
             'Contact',
             { value: 2500, currency: 'EUR' },
             { event_id: GENERATED_ID },
@@ -265,7 +269,7 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         },
         calls: [
           [
-            'amplitude.track',
+            'client.track',
             'Lead Submitted',
             { lead_type: 'demo', value: 2500, currency: 'EUR' },
           ],
@@ -343,7 +347,8 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         calls: [
           [
             'fbq',
-            'track',
+            'trackSingle',
+            META_PIXEL_ID,
             'Purchase',
             {
               value: 462,
@@ -383,7 +388,7 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         },
         calls: [
           [
-            'ttq.track',
+            `ttq.instance('${TIKTOK_PIXEL_ID}').track`,
             'Purchase',
             {
               order_id: '0rd3r1d',
@@ -420,7 +425,7 @@ export const MAPPING_EVENTS: MappingDemoEvent[] = [
         },
         calls: [
           [
-            'amplitude.revenue',
+            'client.revenue',
             {
               productId: 'ers',
               price: 420,

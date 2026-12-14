@@ -73,10 +73,10 @@ export function formatCall(record: CallRecord): string[] {
   if (at < 0 || params === undefined || !isRecord(params))
     return [`${fn}(${args.map(literal).join(', ')})`];
   const fields = Object.entries(params);
-  if (fn === 'amplitude.revenue') {
-    if (fields.length === 0) return ['amplitude.revenue(new Revenue())'];
+  if (fn === 'client.revenue') {
+    if (fields.length === 0) return ['client.revenue(new Revenue())'];
     return [
-      'amplitude.revenue(new Revenue()',
+      'client.revenue(new Revenue()',
       ...fields.map(
         ([key, value], index) =>
           `  .set${key.charAt(0).toUpperCase()}${key.slice(1)}(${literal(value)})${
@@ -111,7 +111,7 @@ export function formatElb(event: ElbShape): string {
 
 const TOKEN = /"[^"]*"|'[^']*'|\d+(?:\.\d+)?|[A-Za-z_]\w*|\s+|./g;
 const CALLS =
-  /^(?:gtag|fbq|elb|ttq|track|amplitude|revenue|Revenue|set[A-Z]\w*)$/;
+  /^(?:gtag|fbq|elb|ttq|instance|track|client|revenue|Revenue|set[A-Z]\w*)$/;
 
 /** One printed line as coloured tokens; strings equal to `highlight` are marked. */
 export function tokenizeCode(line: string, highlight?: string): CodeToken[] {

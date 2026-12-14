@@ -10,14 +10,16 @@ const claims = new WeakMap<Document, Map<string, Setup>>();
  * another `account` or other `options` (every option the vendor reads once)
  * throw `config`. The error names the accounts, never an option value.
  * Options compare as JSON, which drops functions, so setups that differ
- * only in a function option pass.
+ * only in a function option pass. Without a page (no document given or
+ * global), nothing is shared, so nothing is claimed.
  */
 export function claimVendorAccount(
   vendor: string,
   account: string,
-  doc: Document = document,
+  doc: Document = globalThis.document,
   options?: unknown,
 ): void {
+  if (!doc) return;
   const page = claims.get(doc) ?? new Map<string, Setup>();
   claims.set(doc, page);
   const setup: Setup = { account, options: JSON.stringify(options ?? null) };

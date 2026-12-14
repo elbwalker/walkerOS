@@ -39,7 +39,7 @@ export const destinationMeta: Destination = {
   config: {},
 
   async init({ config, env }) {
-    const { pixelId } = config.settings || {};
+    const { pixelId, autoConfig } = config.settings || {};
     if (!pixelId)
       throw new StepError('Meta Pixel needs settings.pixelId', {
         code: 'config',
@@ -51,7 +51,11 @@ export const destinationMeta: Destination = {
 
     const fbq = pixel(env);
     await stepCall(
-      () => fbq('init', pixelId),
+      () =>
+        Promise.all([
+          autoConfig === false && fbq('set', 'autoConfig', false, pixelId),
+          fbq('init', pixelId),
+        ]),
       'vendor-not-ready',
       'Meta Pixel init call failed',
     );

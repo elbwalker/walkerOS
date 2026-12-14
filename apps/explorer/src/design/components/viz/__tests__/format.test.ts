@@ -63,9 +63,9 @@ describe('formatCall', () => {
 
   it("prints Amplitude revenue as the Revenue object's setters", () => {
     expect(
-      formatCall(['amplitude.revenue', { productId: 'ers', price: 420 }]),
+      formatCall(['client.revenue', { productId: 'ers', price: 420 }]),
     ).toEqual([
-      'amplitude.revenue(new Revenue()',
+      'client.revenue(new Revenue()',
       "  .setProductId('ers')",
       '  .setPrice(420))',
     ]);
