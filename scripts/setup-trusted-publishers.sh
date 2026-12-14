@@ -86,6 +86,7 @@ for pkg in "${packages[@]}"; do
       --file "$WORKFLOW" \
       --repo "$REPO" \
       --env "$ENVIRONMENT" \
+      --allow-publish \
       --yes; then
     ok=$((ok + 1))
   else
