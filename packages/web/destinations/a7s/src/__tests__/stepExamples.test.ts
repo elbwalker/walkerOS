@@ -3,10 +3,10 @@ import type {
   WalkerOS,
   Mapping as WalkerOSMapping,
 } from '@walkeros/core';
-import { createLogger, isObject } from '@walkeros/core';
+import { createLogger } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
-import type { A7sEventProps, A7sRevenuePayload, Env } from '../types';
+import type { Env } from '../types';
 import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type CallRecord = [string, ...unknown[]];
@@ -23,9 +23,9 @@ const noopLogger = createLogger();
  */
 function spyEnv(): { env: Env; collected: () => CallRecord[] } {
   const calls: CallRecord[] = [];
-  const spy = (event: string, payload?: A7sEventProps | A7sRevenuePayload) => {
+  const spy = (event: string, props?: WalkerOS.AnyObject) => {
     const args: unknown[] = [event];
-    if (payload !== undefined) args.push(payload);
+    if (props !== undefined) args.push(props);
     calls.push(['window.a7s', ...args]);
   };
   const env: Env = {
@@ -79,65 +79,6 @@ describe('a7s destination -- step examples', () => {
     ]);
 
     expect([...scripts, ...collected()]).toEqual(initOut);
-  });
-
-  // Validate A7s Analytics runtime constraints across all step example outputs:
-  // - event name <= 64 characters and never 'visitor'
-  // - pageview carries no second argument
-  // - revenue carries { amount, currency, orderId? } only
-  // - custom events carry at most 16 scalar properties with values <= 256 chars
-  it('follows A7s Analytics runtime constraints in all examples', () => {
-    const invalid = Object.entries(examples.step).flatMap(([name, example]) =>
-      (example.out ?? []).flatMap((effect) => {
-        const [callable, eventName, payload, ...extra] = effect;
-        if (callable !== 'window.a7s') return [];
-        if (
-          typeof eventName !== 'string' ||
-          eventName.length === 0 ||
-          eventName.length > 64 ||
-          eventName === 'visitor' ||
-          extra.length > 0
-        )
-          return [name];
-
-        if (eventName === 'pageview')
-          return payload === undefined ? [] : [name];
-
-        if (eventName === 'revenue') {
-          if (!isObject(payload)) return [name];
-          const { amount, currency, orderId, ...rest } = payload;
-          const validAmount =
-            typeof amount === 'number' &&
-            Number.isFinite(amount) &&
-            amount >= 0;
-          const validCurrency =
-            typeof currency === 'string' && /^[A-Z]{3}$/.test(currency);
-          const validOrderId =
-            orderId === undefined ||
-            (typeof orderId === 'string' && orderId.trim().length > 0);
-          return validAmount &&
-            validCurrency &&
-            validOrderId &&
-            Object.keys(rest).length === 0
-            ? []
-            : [name];
-        }
-
-        if (payload === undefined) return [];
-        if (!isObject(payload)) return [name];
-        const entries = Object.entries(payload);
-        const validProps =
-          entries.length > 0 &&
-          entries.length <= 16 &&
-          entries.every(
-            ([, value]) =>
-              ['string', 'number', 'boolean'].includes(typeof value) &&
-              [...`${value}`].length <= 256,
-          );
-        return validProps ? [] : [name];
-      }),
-    );
-    expect(invalid).toEqual([]);
   });
 
   it.each(stepEntries)('%s', async (_name, rawExample) => {

@@ -1,5 +1,6 @@
 import type {
   Mapping as WalkerOSMapping,
+  WalkerOS,
   Destination as CoreDestination,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
@@ -10,19 +11,7 @@ declare global {
   }
 }
 
-export type A7sScalar = string | number | boolean;
-export type A7sEventProps = Record<string, A7sScalar>;
-
-export interface A7sRevenuePayload {
-  amount: number;
-  currency: string;
-  orderId?: string;
-}
-
-export type A7s = (
-  event: string,
-  payload?: A7sEventProps | A7sRevenuePayload,
-) => void;
+export type A7s = (event: string, props?: WalkerOS.AnyObject) => void;
 
 export type UrlPrivacy = 'standard' | 'strict';
 export type ReferrerPolicy = 'origin' | 'none';

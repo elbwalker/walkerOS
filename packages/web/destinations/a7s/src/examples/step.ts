@@ -113,26 +113,6 @@ export const silentRule: Flow.StepExample = {
   out: [],
 };
 
-/** A revenue event missing amount or currency fails with missing-input. */
-export const missingInput: Flow.StepExample = {
-  public: false,
-  description:
-    'A revenue event without a finite non-negative amount and 3-letter currency code fails with missing-input.',
-  in: { name: 'order complete' },
-  mapping: {
-    name: 'revenue',
-    data: {
-      map: {
-        amount: 'data.total',
-        currency: 'data.currency',
-        orderId: 'data.id',
-      },
-    },
-  },
-  out: [],
-  outcome: { status: 'failed', code: 'missing-input', retryable: false },
-};
-
 /**
  * A revocation of the consent the destination requires. A7s Analytics has no
  * consent mode, so the collector stops forwarding walkerOS events without

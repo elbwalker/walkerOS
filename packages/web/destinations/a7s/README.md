@@ -6,8 +6,7 @@
 
 # @walkeros/web-destination-a7s
 
-Lightweight web analytics for human and AI traffic with A7s Analytics (A7s.ai),
-supporting URL privacy filtering, custom events and revenue tracking.
+Hosted web analytics by A7s.ai, with data stored in the United States.
 
 [Documentation](https://www.walkeros.io/docs/destinations/web/a7s) &bull;
 [NPM Package](https://www.npmjs.com/package/@walkeros/web-destination-a7s)
@@ -38,6 +37,9 @@ npm install @walkeros/web-destination-a7s
             "consent": { "analytics": true },
             "settings": {
               "siteKey": "site_example123"
+            },
+            "mapping": {
+              "page": { "view": { "silent": true } }
             }
           }
         }
@@ -59,10 +61,9 @@ identifier in `localStorage`; enable `cookieless: true` together with the site's
 Cookieless setting to store nothing in the browser, or remove `consent` from
 `config` where consent is not required.
 
-Note that `a7s-privacy.js` automatically records page views on initial load and
-History API route changes. If you set `loadScript: true` and want to avoid
-duplicate page views when walkerOS also emits `page view`, map `page.view` with
-`{ "silent": true }` (see the docs).
+The A7s Analytics script records page views itself, on load and on History API
+route changes, so the quick start silences walkerOS `page view` events and each
+page counts once (see the docs).
 
 ## Documentation
 

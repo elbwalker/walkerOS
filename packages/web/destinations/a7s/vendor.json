@@ -10,6 +10,15 @@
       }
     },
     {
+      "id": "one-script-per-page",
+      "claim": "The script runs once per page: it returns early when window.a7s is already a loaded tracker, so a later script and its data attributes are ignored.",
+      "source": {
+        "url": "https://a7s.ai/js/a7s-privacy.js",
+        "read": "2026-12-14",
+        "quote": "if(!Y||j.ready)return;"
+      }
+    },
+    {
       "id": "auto-pageview",
       "claim": "The script automatically records a page view on initial load and on History API route changes.",
       "source": {
@@ -55,6 +64,15 @@
       }
     },
     {
+      "id": "data-location",
+      "claim": "A7s stores all data on servers in the United States.",
+      "source": {
+        "url": "https://a7s.ai/privacy",
+        "read": "2026-12-14",
+        "quote": "All data is stored on servers in the United States."
+      }
+    },
+    {
       "id": "custom-events-and-limits",
       "claim": "Custom events call a7s(name) or a7s(name, props); names are capped at 64 characters, pageview and revenue are reserved, and up to 16 scalar properties (string, number, boolean) are kept with values truncated to 256 characters.",
       "source": {
@@ -70,6 +88,15 @@
         "url": "https://a7s.ai/docs/revenue",
         "read": "2026-12-14",
         "quote": "a7s('revenue', { amount: 19.99, currency: 'EUR', orderId: 'ord_123' });"
+      }
+    },
+    {
+      "id": "browser-revenue-superseded",
+      "claim": "Once verified server-side or payment connector events arrive for a site, A7s ignores browser-reported revenue.",
+      "source": {
+        "url": "https://a7s.ai/docs/revenue",
+        "read": "2026-12-14",
+        "quote": "Once verified server-side or connector payments arrive for a site, browser-reported payments are automatically ignored"
       }
     },
     {
