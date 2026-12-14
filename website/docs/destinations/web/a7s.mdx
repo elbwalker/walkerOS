@@ -63,9 +63,10 @@ still be sent when it loads, even if `analytics` is revoked in the meantime.
 Once the script has loaded, the destination does not unload it, so automatic
 page views recorded by the A7s script on History API route changes are not
 stopped by revocation until the page reloads. To store nothing in the browser at
-all, set `cookieless: true` together with the site's **Cookieless** setting in
-A7s.ai. Use the consent key your setup grants, or remove `consent` from `config`
-where consent is not required (see
+all, turn on the site's **Cookieless** setting in A7s.ai and set
+`cookieless: true`, or, with your own script tag (`loadScript: false`), add
+`data-cookieless` to that tag. Use the consent key your setup grants, or remove
+`consent` from `config` where consent is not required (see
 [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
 
 <Configuration type="destination" data={data} />

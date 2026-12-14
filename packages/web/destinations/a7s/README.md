@@ -57,9 +57,10 @@ before the A7s script finishes loading may still be sent when it loads, even if
 the script once loaded, automatic page views recorded by the A7s script on
 History API route changes are not stopped by revocation until the page reloads.
 A7s Analytics sets no cookies, though by default it stores a random `a7s_vid`
-identifier in `localStorage`; enable `cookieless: true` together with the site's
-Cookieless setting to store nothing in the browser, or remove `consent` from
-`config` where consent is not required.
+identifier in `localStorage`; to store nothing in the browser, turn on the
+site's Cookieless setting and set `cookieless: true` (on your own script tag,
+add `data-cookieless` instead), or remove `consent` from `config` where consent
+is not required.
 
 The A7s Analytics script records page views itself, on load and on History API
 route changes, so the quick start silences walkerOS `page view` events and each
