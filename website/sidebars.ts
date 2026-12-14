@@ -239,6 +239,11 @@ const sidebars: SidebarsConfig = {
               collapsed: true,
               items: [
                 {
+                  type: 'doc',
+                  id: 'destinations/web/a7s',
+                  className: 'sidebar-badge-web',
+                },
+                {
                   type: 'category',
                   label: 'Amplitude',
                   items: [

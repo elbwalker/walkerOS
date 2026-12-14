@@ -1,0 +1,113 @@
+---
+title: A7s Analytics
+description: Hosted web analytics with data stored in the United States
+path: /docs/destinations/web/a7s
+sidebar_position: 1
+package: '@walkeros/web-destination-a7s'
+---
+
+import data from '@walkeros/web-destination-a7s/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# A7s Analytics
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/a7s"
+  npm="@walkeros/web-destination-a7s"
+/>
+
+[A7s Analytics](https://a7s.ai/) is hosted web analytics with data stored in the
+United States. With `loadScript: true` the destination loads the A7s privacy
+script (`https://a7s.ai/js/a7s-privacy.js`) for your site in `siteKey`, with
+`data-url-privacy="standard"` and `referrerpolicy="no-referrer"`; without a
+`siteKey` it fails with a `config` error. It installs the `a7s` queue function
+and sends each event as `a7s(name, data)`, a `page view` as `pageview`.
+
+To route through a first-party proxy on your own domain, set `scriptUrl` (for
+example `/js/a7s-privacy.js`) and `api` (for example `/api/event`). A page runs
+one A7s Analytics script and one `window.a7s`, so use one A7s Analytics
+destination per page: a second one with `loadScript: true` for another `siteKey`
+from the same `scriptUrl` fails with a `config` error. walkerOS checks the
+scripts it injected itself, not tags added directly to the HTML.
+
+Without `loadScript`, the destination skips script injection and queues calls on
+`window.a7s` until an A7s Analytics script tag on your page replays them.
+
+<WhereThisFits
+  pre={
+    <>
+      A7s Analytics is a <strong>web destination</strong> in the walkerOS flow:
+    </>
+  }
+  flowMap={{
+    destinations: {
+      default: { label: 'Destination', text: 'A7s Analytics', highlight: true },
+    },
+  }}
+/>
+
+## Installation
+
+<Quickstart data={data} />
+
+A7s Analytics sets no cookies, but by default its script stores a random
+`a7s_vid` in `localStorage` to recognize returning visitors, and A7s keeps all
+data on servers in the United States. The quickstart gates the destination on
+the `analytics` consent key: the script loads and walkerOS events are sent only
+once `analytics` is granted, and a revocation stops sending further walkerOS
+events. Events queued on `window.a7s` before the A7s script finishes loading may
+still be sent when it loads, even if `analytics` is revoked in the meantime.
+Once the script has loaded, the destination does not unload it, so automatic
+page views recorded by the A7s script on History API route changes are not
+stopped by revocation until the page reloads. To store nothing in the browser at
+all, turn on the site's **Cookieless** setting in A7s.ai and set
+`cookieless: true`, or, with your own script tag (`loadScript: false`), add
+`data-cookieless` to that tag. Use the consent key your setup grants, or remove
+`consent` from `config` where consent is not required (see
+[gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
+
+<Configuration type="destination" data={data} />
+
+## Page views
+
+The A7s Analytics script records a page view itself when it loads and on every
+History API route change, and has no setting to turn that off. The quickstart
+therefore silences walkerOS `page view` events, so each page counts once:
+
+```json
+{
+  "mapping": {
+    "page": {
+      "view": {
+        "silent": true
+      }
+    }
+  }
+}
+```
+
+Without that rule, a walkerOS `page view` is sent as `a7s('pageview')`, which
+A7s Analytics counts as another page view. A `page view` rule with its own
+`name` sends that name as a custom event instead.
+
+## Custom events and revenue
+
+An event calls `a7s(name, data)` with the data its mapping sets, or `a7s(name)`
+without data. walkerOS sends the data as mapped; A7s Analytics keeps up to 16
+properties with string, number or boolean values, sends each as text of up to
+256 characters, leaves other values out and cuts names at 64 characters.
+`pageview` and `revenue` are its own event names, and `a7s('visitor')` reads the
+browser's visitor ID instead of recording an event. Never send personal data
+(names, emails, phone numbers or account IDs) in event names or properties.
+
+To record revenue, map an event to `name: "revenue"` with this data:
+
+- `amount`: the amount paid in currency units (`19.99`, not `1999`)
+- `currency`: the three-letter ISO 4217 code, such as `EUR`
+- `orderId`: optional; a reloaded thank-you page then counts once
+
+Once A7s Analytics receives verified server-side or payment connector events for
+a site, it ignores revenue reported from the browser.
