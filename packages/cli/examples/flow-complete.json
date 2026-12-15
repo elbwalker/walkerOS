@@ -4494,7 +4494,8 @@
                   {
                     "headers": {
                       "Authorization": "Bearer meta-access-token"
-                    }
+                    },
+                    "timeout": 5000
                   }
                 ]
               ]
