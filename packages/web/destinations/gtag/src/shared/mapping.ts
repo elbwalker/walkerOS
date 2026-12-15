@@ -19,20 +19,6 @@ export function normalizeParamName(name: string): string {
   return name.replace(/[^a-zA-Z0-9_]+/g, '_');
 }
 
-/**
- * GA4 accepts event names that its own docs call invalid, spaces included, and
- * live properties report on them. Names are therefore left exactly as
- * configured unless `snakeCase` asks for the styling.
- */
-export function normalizeEventName(
-  eventName: string,
-  snakeCase = true,
-): string {
-  if (!snakeCase) return eventName;
-
-  return eventName.replace(/\s+/g, '_').toLowerCase();
-}
-
 export async function getData(
   event: WalkerOS.Event,
   data: WalkerOS.AnyObject | undefined,

@@ -21,6 +21,12 @@ events).
 Boundaries: server-side decoding in front of a server source, GA4 v2 only, `G-`
 tids only by default. Per-field patching via `extend`/`remove` is supported.
 
+The package also exports the Google helpers that the gtag, d8a and server GA4
+destinations share: `normalizeEventName`, the Consent Mode resolver
+(`resolveConsentMode` with `DEFAULT_CONSENT_MODE_MAPPING`), and
+`toGoogleClientId` and `toGoogleSessionId`. Importing them does not bundle the
+decoder.
+
 ## When to use this skill
 
 - You are wiring `transformer-ga4` into a server flow for the first time

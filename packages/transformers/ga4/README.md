@@ -57,6 +57,14 @@ hits to `/g/collect`, so the source listens there:
 }
 ```
 
+## Google helpers
+
+The package also exports the Google helpers that the gtag, d8a and server GA4
+destinations share: `normalizeEventName`, the Consent Mode resolver
+(`resolveConsentMode` with `DEFAULT_CONSENT_MODE_MAPPING`), and
+`toGoogleClientId` and `toGoogleSessionId`. Importing them does not bundle the
+decoder.
+
 ## Documentation
 
 Full configuration, mapping, and examples live in the docs:

@@ -1,7 +1,6 @@
 export * from './attributes';
 export * from './browser';
 export * from './claimVendorAccount';
-export * from './consentMode';
 export * from './elb';
 export * from './environment';
 export * from './getHashWeb';

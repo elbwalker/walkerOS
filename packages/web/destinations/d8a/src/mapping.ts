@@ -2,15 +2,6 @@ import type { Collector, WalkerOS } from '@walkeros/core';
 import { assign, getMappingValue, isObject } from '@walkeros/core';
 import type { Config, Settings } from './types';
 
-export function normalizeEventName(
-  eventName: string,
-  snakeCase = true,
-): string {
-  if (!snakeCase) return eventName;
-
-  return eventName.replace(/\s+/g, '_').toLowerCase();
-}
-
 export async function getData(
   event: WalkerOS.Event,
   data: WalkerOS.AnyObject | undefined,

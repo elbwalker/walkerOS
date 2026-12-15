@@ -1,4 +1,4 @@
-import { DEFAULT_CONSENT_MODE_MAPPING } from '@walkeros/web-core';
+import { DEFAULT_CONSENT_MODE_MAPPING } from '@walkeros/transformer-ga4';
 import {
   DEFAULT_CONSENT_MAPPING,
   resolveConsentMapping,

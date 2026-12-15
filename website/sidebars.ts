@@ -453,6 +453,11 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'doc',
+                  id: 'destinations/server/ga4',
+                  className: 'sidebar-badge-server',
+                },
+                {
+                  type: 'doc',
                   id: 'destinations/server/gravity',
                   className: 'sidebar-badge-server',
                 },
@@ -581,11 +586,6 @@ const sidebars: SidebarsConfig = {
                 {
                   type: 'doc',
                   id: 'destinations/server/file',
-                  className: 'sidebar-badge-server',
-                },
-                {
-                  type: 'doc',
-                  id: 'destinations/server/ga4',
                   className: 'sidebar-badge-server',
                 },
                 {

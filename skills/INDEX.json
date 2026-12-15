@@ -40,11 +40,11 @@
         "examples/index.ts",
         "examples/minimal.ts",
         "examples/step.ts",
-        "templates/vendor.json",
         "templates/simple/conformance.test.ts",
         "templates/simple/index.test.ts",
         "templates/simple/index.ts",
-        "templates/simple/types.ts"
+        "templates/simple/types.ts",
+        "templates/vendor.json"
       ],
       "related": [
         "walkeros-testing-strategy",

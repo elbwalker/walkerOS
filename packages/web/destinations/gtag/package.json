@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@walkeros/core": "4.10.1",
+    "@walkeros/transformer-ga4": "4.10.1",
     "@walkeros/web-core": "4.10.1"
   },
   "devDependencies": {

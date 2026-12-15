@@ -2,7 +2,7 @@ import type { WalkerOS } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { clone, isObject } from '@walkeros/core';
 import { examples } from '../dev';
-import { expectSimulationResolves } from '@walkeros/core/dev';
+import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 
 type Captured = [callable: string, ...args: unknown[]];
 
@@ -42,7 +42,10 @@ describe('Step Examples', () => {
     await elb('walker destination', {
       code: { ...dest, env: testEnv },
       config: {
-        settings: { measurementId: 'G-TEST123', apiSecret: 's3cr3t' },
+        settings: applyExample(example, {
+          measurementId: 'G-TEST123',
+          apiSecret: 's3cr3t',
+        }).settings,
         mapping: mappingConfig,
       },
     });

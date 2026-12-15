@@ -2,7 +2,8 @@ import type {
   Destination as CoreDestination,
   Mapping as WalkerOSMapping,
 } from '@walkeros/core';
-import type { ConsentMapping, DestinationWeb } from '@walkeros/web-core';
+import type { DestinationWeb } from '@walkeros/web-core';
+import type { ConsentMapping } from '@walkeros/transformer-ga4';
 import type {
   D8aConfigParams,
   D8aEventParams,

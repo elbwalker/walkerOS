@@ -6,9 +6,9 @@
 
 # @walkeros/server-destination-ga4
 
-Server-side events to Google Analytics 4 through the Measurement Protocol:
-conversions and other server events join the visitor's GA4 session when the
-`_ga` client id and session id are mapped.
+Server-side events to Google Analytics 4 through the Measurement Protocol, with
+walkerOS identity by default: client and session IDs converted from
+`user.device` and `user.session`, and `user.id` as the user ID.
 
 [Documentation](https://www.walkeros.io/docs/destinations/server/ga4) &bull;
 [NPM Package](https://www.npmjs.com/package/@walkeros/server-destination-ga4)
@@ -36,7 +36,8 @@ npm install @walkeros/server-destination-ga4
             "settings": {
               "measurementId": "G-XXXXXXXXXX",
               "apiSecret": "$secret.GA4_API_SECRET"
-            }
+            },
+            "consent": { "analytics": true }
           }
         }
       }
@@ -45,8 +46,8 @@ npm install @walkeros/server-destination-ga4
 }
 ```
 
-This quick start sets no consent: add `consent: { analytics: true }` to `config`
-before you go live, see the docs.
+This quick start gates GA4 on the `analytics` consent key; the ad signals follow
+`como`, see the docs.
 
 ## Documentation
 

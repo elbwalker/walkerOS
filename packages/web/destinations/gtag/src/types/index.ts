@@ -2,7 +2,8 @@ import type {
   Mapping as WalkerOSMapping,
   Destination as CoreDestination,
 } from '@walkeros/core';
-import type { ConsentMapping, DestinationWeb } from '@walkeros/web-core';
+import type { DestinationWeb } from '@walkeros/web-core';
+import type { ConsentMapping } from '@walkeros/transformer-ga4';
 
 // Extend Window interface with specific dataLayer typing
 export interface WindowWithDataLayer extends Window {

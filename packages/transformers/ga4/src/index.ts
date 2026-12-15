@@ -1,5 +1,8 @@
 export { transformerGa4 } from './transformer';
 export { defaultMapping } from './defaults';
+export * from './eventName';
+export * from './consentMode';
+export * from './googleIds';
 export type {
   GA4Settings,
   GA4Mapping,

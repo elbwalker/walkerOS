@@ -19,8 +19,8 @@ type MockSendServer = (
  * Mock sendServer function that simulates successful HTTP responses
  */
 const mockSendServer: MockSendServer = async () => {
-  // GA4 answers 2xx with no body, even for an invalid payload
-  return { data: {} };
+  // GA4 answers 2xx with no body; its validation server answers with an empty list for a valid event
+  return { data: { validationMessages: [] } };
 };
 
 /**

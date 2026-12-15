@@ -6,17 +6,6 @@ import type { GA4Mapping } from './types';
 // clients send.
 const currency: Mapping.Value = ['params.ep.currency', 'params.cu', 'hit.cu'];
 
-// The standard product keys of a single-product event, from the first item.
-const firstProduct: Mapping.Map = {
-  id: 'firstItem.id',
-  name: 'firstItem.name',
-  price: 'firstItem.price',
-  quantity: 'firstItem.quantity',
-  category: 'firstItem.category',
-  brand: 'firstItem.brand',
-  variant: 'firstItem.variant',
-};
-
 const video: Mapping.Map = {
   title: 'params.ep.video_title',
   url: 'params.ep.video_url',
@@ -40,6 +29,9 @@ const video: Mapping.Map = {
  *   reference exposed by the mapper), since GA4 encodes them inside item
  *   tilde strings.
  * - Page view reads the parts of `dl` from `url` (see `map.ts`).
+ *
+ * Every rule is a plain literal, with no spread or call, so a bundle that
+ * imports only this package's Google helpers drops the whole mapping.
  */
 export const defaultMapping: GA4Mapping = {
   // --- page ---
@@ -75,7 +67,13 @@ export const defaultMapping: GA4Mapping = {
     name: 'product view',
     data: {
       map: {
-        ...firstProduct,
+        id: 'firstItem.id',
+        name: 'firstItem.name',
+        price: 'firstItem.price',
+        quantity: 'firstItem.quantity',
+        category: 'firstItem.category',
+        brand: 'firstItem.brand',
+        variant: 'firstItem.variant',
         currency,
         value: 'params.epn.value',
       },
@@ -85,7 +83,13 @@ export const defaultMapping: GA4Mapping = {
     name: 'product add',
     data: {
       map: {
-        ...firstProduct,
+        id: 'firstItem.id',
+        name: 'firstItem.name',
+        price: 'firstItem.price',
+        quantity: 'firstItem.quantity',
+        category: 'firstItem.category',
+        brand: 'firstItem.brand',
+        variant: 'firstItem.variant',
         currency,
         value: 'params.epn.value',
       },
@@ -95,7 +99,13 @@ export const defaultMapping: GA4Mapping = {
     name: 'product remove',
     data: {
       map: {
-        ...firstProduct,
+        id: 'firstItem.id',
+        name: 'firstItem.name',
+        price: 'firstItem.price',
+        quantity: 'firstItem.quantity',
+        category: 'firstItem.category',
+        brand: 'firstItem.brand',
+        variant: 'firstItem.variant',
         currency,
         value: 'params.epn.value',
       },
@@ -154,7 +164,13 @@ export const defaultMapping: GA4Mapping = {
     name: 'wishlist add',
     data: {
       map: {
-        ...firstProduct,
+        id: 'firstItem.id',
+        name: 'firstItem.name',
+        price: 'firstItem.price',
+        quantity: 'firstItem.quantity',
+        category: 'firstItem.category',
+        brand: 'firstItem.brand',
+        variant: 'firstItem.variant',
         currency,
         value: 'params.epn.value',
       },
