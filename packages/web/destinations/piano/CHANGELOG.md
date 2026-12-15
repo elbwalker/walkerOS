@@ -1,5 +1,19 @@
 # @walkeros/web-destination-piano
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: Each event now carries its destination's `site` and `collectDomain`,
+  so two Piano destinations on one page send to their own sites. As the page
+  runs one Piano setup, a second destination with other `options` fails with a
+  `config` error.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

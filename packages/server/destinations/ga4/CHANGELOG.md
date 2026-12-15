@@ -1,5 +1,36 @@
 # @walkeros/server-destination-ga4
 
+## 4.11.0
+
+### Minor Changes
+
+- a2a4208: The GA4 Measurement Protocol destination sends client and session IDs
+  converted from `user.device` and `user.session`, and `user.id` as the user ID,
+  by default instead of an ID made up per event, sends engagement time only when
+  mapped, and reads its ad consent signals through a `como` map like the gtag
+  destination, with the same default. It sends to the EU endpoint by default
+  (`region`, replacing `url`), reports Google's validation answer with
+  `validateOnly`, and logs a warning for each GA4 limit an event crosses instead
+  of refusing or changing values. A rule `name` is now sent as written (4.10
+  replaced its spaces with `_`), and the default name is now snake case and
+  lower case, so a flow whose GA4 reports rely on the old event names sees new
+  ones.
+
+### Patch Changes
+
+- edf54f1: HTTP destinations now honour `config.timeout` for their request: a
+  slow vendor answer is waited for as long as the destination's timeout (10
+  seconds by default), where server destinations used to cut it at a fixed 5
+  seconds. `sendServer` defaults to the same 10 seconds, and the conformance kit
+  now fails a destination whose request stays open past its `config.timeout`.
+- Updated dependencies [a2a4208]
+- Updated dependencies [275f454]
+- Updated dependencies [edf54f1]
+- Updated dependencies [a6950ee]
+  - @walkeros/transformer-ga4@4.11.0
+  - @walkeros/server-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

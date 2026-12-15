@@ -1,5 +1,12 @@
 # @walkeros/transformer-demo
 
+## 4.11.0
+
+### Patch Changes
+
+- Updated dependencies [a6950ee]
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

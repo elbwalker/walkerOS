@@ -1,5 +1,21 @@
 # @walkeros/web-destination-snowplow
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: Every command now names the destination's tracker (`trackerName`,
+  `sp` by default), so a tracker the page created under another name no longer
+  receives this destination's events as well. A second destination with the same
+  `trackerName` and another collector or tracker setup fails with a `config`
+  error; for several collectors, use one destination each with its own
+  `trackerName`.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

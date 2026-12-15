@@ -1,5 +1,32 @@
 # @walkeros/server-destination-datamanager
 
+## 4.11.0
+
+### Minor Changes
+
+- 275f454: The Data Manager destination now sends GA4 events with walkerOS
+  identity by default (client and session IDs converted from `user.device` and
+  `user.session`, the user ID from `user.id`), with event parameters, user
+  properties, device and location fields and a default event name; with a Google
+  Analytics entry, `page_location` and `page_referrer` (the full URLs) and the
+  screen size go to Google by default, each under a mapped value. Both ad
+  consent fields go on every event through a `como` map like the gtag
+  destination's, `CONSENT_DENIED` for a key the event does not grant; the
+  settings `consent`, `consentAdUserData` and `consentAdPersonalization` are
+  removed, so set `como` instead. Values past Google's limits, such as a long ID
+  or a lower-case currency, are sent as configured and named on a warning line
+  instead of being cut or changed.
+
+### Patch Changes
+
+- Updated dependencies [a2a4208]
+- Updated dependencies [275f454]
+- Updated dependencies [edf54f1]
+- Updated dependencies [a6950ee]
+  - @walkeros/transformer-ga4@4.11.0
+  - @walkeros/server-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

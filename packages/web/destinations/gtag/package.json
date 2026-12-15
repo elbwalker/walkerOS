@@ -1,7 +1,7 @@
 {
   "name": "@walkeros/web-destination-gtag",
   "description": "Unified Google destination for walkerOS (GA4, Ads, GTM)",
-  "version": "4.10.1",
+  "version": "4.11.0",
   "license": "MIT",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -38,17 +38,17 @@
     "update": "npx npm-check-updates -u && npm update"
   },
   "dependencies": {
-    "@walkeros/core": "4.10.1",
-    "@walkeros/transformer-ga4": "4.10.1",
-    "@walkeros/web-core": "4.10.1"
+    "@walkeros/core": "4.11.0",
+    "@walkeros/transformer-ga4": "4.11.0",
+    "@walkeros/web-core": "4.11.0"
   },
   "devDependencies": {
     "@types/gtag.js": "^0.0.20",
-    "@walkeros/collector": "4.10.1",
-    "@walkeros/web-source-cmp-cookiebot": "4.10.1",
-    "@walkeros/web-source-cmp-cookiefirst": "4.10.1",
-    "@walkeros/web-source-cmp-cookiepro": "4.10.1",
-    "@walkeros/web-source-cmp-usercentrics": "4.10.1"
+    "@walkeros/collector": "4.11.0",
+    "@walkeros/web-source-cmp-cookiebot": "4.11.0",
+    "@walkeros/web-source-cmp-cookiefirst": "4.11.0",
+    "@walkeros/web-source-cmp-cookiepro": "4.11.0",
+    "@walkeros/web-source-cmp-usercentrics": "4.11.0"
   },
   "repository": {
     "url": "git+https://github.com/elbwalker/walkerOS.git",

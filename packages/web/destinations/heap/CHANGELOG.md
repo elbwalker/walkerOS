@@ -1,5 +1,18 @@
 # @walkeros/web-destination-heap
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: With `loadScript`, a second Heap destination with another `appId` or
+  other Heap config now fails with a `config` error instead of sending its
+  events to the first destination's environment.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

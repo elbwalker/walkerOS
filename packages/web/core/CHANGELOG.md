@@ -1,5 +1,28 @@
 # @walkeros/web-core
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: When a script `loadVendor` loaded for one destination already runs on
+  the page with other attributes, a second destination now fails with a `config`
+  error instead of reusing that script for its own account. The new
+  `claimVendorAccount(vendor, account, doc)` lets a destination whose vendor
+  runs one account per page claim it in `init`: the first destination keeps the
+  page, and another account or other once-read options fail with `config`. It
+  takes the once-read options as a fourth argument, and its error names the
+  accounts but never an option value.
+- a2a4208: `@walkeros/transformer-ga4` now exports Google's helpers:
+  `normalizeEventName`, the Consent Mode resolver with its default map, and
+  `toGoogleClientId` and `toGoogleSessionId`, which turn walkerOS device and
+  session IDs into Google's client and session ID formats with one documented
+  hash. Importing them does not bundle the decoder. `@walkeros/web-core` no
+  longer exports `ConsentMapping`, `ConsentModeValue`,
+  `DEFAULT_CONSENT_MODE_MAPPING`, `consentModeParameters` and
+  `resolveConsentMode`: import them from `@walkeros/transformer-ga4`.
+- Updated dependencies [a6950ee]
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

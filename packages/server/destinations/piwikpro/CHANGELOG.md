@@ -1,5 +1,19 @@
 # @walkeros/server-destination-piwikpro
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: HTTP destinations now honour `config.timeout` for their request: a
+  slow vendor answer is waited for as long as the destination's timeout (10
+  seconds by default), where server destinations used to cut it at a fixed 5
+  seconds. `sendServer` defaults to the same 10 seconds, and the conformance kit
+  now fails a destination whose request stays open past its `config.timeout`.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a6950ee]
+  - @walkeros/server-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

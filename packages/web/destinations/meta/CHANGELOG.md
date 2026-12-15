@@ -1,5 +1,22 @@
 # @walkeros/web-destination-meta
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: Each event now goes only to the destination's own pixel, through
+  `trackSingle` or `trackSingleCustom` with `pixelId`. Before, every pixel on
+  the page received it, a pixel the page set up itself included.
+- 6f749a3: New `autoConfig` setting for the Meta Pixel destination: `false`
+  switches off Meta's automatic configuration, so the pixel no longer sends
+  button clicks and page metadata on its own. Unset, the destination keeps
+  Meta's default.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

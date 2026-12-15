@@ -1,5 +1,15 @@
 # @walkeros/storybook-demo
 
+## 4.11.0
+
+### Patch Changes
+
+- Updated dependencies [6f749a3]
+- Updated dependencies [a6950ee]
+  - @walkeros/explorer@4.11.0
+  - @walkeros/core@4.11.0
+  - @walkeros/web-source-browser@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

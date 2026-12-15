@@ -1,5 +1,18 @@
 # @walkeros/web-destination-fullstory
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: A page runs one FullStory org, so a second FullStory destination with
+  another `orgId` or other init options now fails with a `config` error. Before,
+  its events went to the first destination's org.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # @walkeros/web-destination-piwikpro
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: With `loadScript`, a second Piwik PRO destination with another `url`
+  or `appId` now fails with a `config` error, because `_paq` drives one tracker
+  per page. A Matomo destination with `loadScript` beside it fails the same way,
+  as both use `_paq`.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

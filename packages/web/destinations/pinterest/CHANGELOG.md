@@ -1,5 +1,18 @@
 # @walkeros/web-destination-pinterest
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: A page runs one Pinterest tag, so a second Pinterest destination with
+  another `apiKey` (tag ID) now fails with a `config` error. Before, both
+  destinations' events went to the tag loaded last.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

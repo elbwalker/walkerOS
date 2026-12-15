@@ -1,5 +1,41 @@
 # @walkeros/cli
 
+## 4.11.0
+
+### Patch Changes
+
+- 1c05d55: When the app answers `202`, a request that waits for a person's
+  confirmation such as deleting a project, `walkeros api` now prints
+  `waiting for confirmation: <url>` on stderr after the body, so a script or an
+  agent no longer reads it as done; the exit code stays 0. The local MCP server
+  now closes its user-data envelope against a closing tag in any case, and
+  `package_search` and `package_get` declare an object output. To run a saved
+  flow on the local MCP server, save it to a file with
+  `walkeros api GET /api/projects/{projectId}/flows/{flowId}`: the hosted config
+  link is gone.
+- 275f454: The Data Manager destination now sends GA4 events with walkerOS
+  identity by default (client and session IDs converted from `user.device` and
+  `user.session`, the user ID from `user.id`), with event parameters, user
+  properties, device and location fields and a default event name; with a Google
+  Analytics entry, `page_location` and `page_referrer` (the full URLs) and the
+  screen size go to Google by default, each under a mapped value. Both ad
+  consent fields go on every event through a `como` map like the gtag
+  destination's, `CONSENT_DENIED` for a key the event does not grant; the
+  settings `consent`, `consentAdUserData` and `consentAdPersonalization` are
+  removed, so set `como` instead. Values past Google's limits, such as a long ID
+  or a lower-case currency, are sent as configured and named on a warning line
+  instead of being cut or changed.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [edf54f1]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/server-core@4.11.0
+  - @walkeros/collector@4.11.0
+  - @walkeros/server-destination-api@4.11.0
+  - @walkeros/core@4.11.0
+  - @walkeros/transformer-validate@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes
