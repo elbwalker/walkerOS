@@ -3,8 +3,9 @@ import type { Source as WalkerOSSource } from '@walkeros/core';
 
 export type TypesGeneric = WalkerOSSource.TypesGeneric;
 
-export interface Source<T extends TypesGeneric = WalkerOSSource.Types>
-  extends WalkerOSSource.Instance<T> {}
+export interface Source<
+  T extends TypesGeneric = WalkerOSSource.Types,
+> extends WalkerOSSource.Instance<T> {}
 
 export type Config<T extends TypesGeneric = WalkerOSSource.Types> =
   WalkerOSSource.Config<T>;

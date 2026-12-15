@@ -16,7 +16,9 @@ module.exports = {
     try {
       content = fs.readFileSync(typesPath, 'utf-8');
     } catch (error) {
-      console.warn(`Warning: Could not read @walkeros/core types: ${error.message}`);
+      console.warn(
+        `Warning: Could not read @walkeros/core types: ${error.message}`,
+      );
       content = '';
     }
 

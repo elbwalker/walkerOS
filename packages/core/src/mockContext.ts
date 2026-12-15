@@ -28,7 +28,9 @@ export function createMockContext<
 >(
   overrides: Partial<
     Omit<Transformer.Context<T>, 'config' | 'ingest'> & {
-      config?: Transformer.Config<T> | Destination.Config<Destination.TypesGeneric>;
+      config?:
+        | Transformer.Config<T>
+        | Destination.Config<Destination.TypesGeneric>;
       ingest?: Ingest | (Record<string, unknown> & { _meta: Ingest['_meta'] });
       data?: unknown;
       rule?: unknown;
@@ -43,5 +45,6 @@ export function createMockContext<
     id: 'test',
     ingest: createIngest('test'),
     ...overrides,
-  } as Transformer.Context<T> & Destination.PushContext<Destination.TypesGeneric>;
+  } as Transformer.Context<T> &
+    Destination.PushContext<Destination.TypesGeneric>;
 }

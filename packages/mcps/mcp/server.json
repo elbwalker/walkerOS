@@ -3,7 +3,7 @@
   "name": "io.walkeros/flow",
   "title": "walkerOS Flow",
   "description": "Local flow tools: validate, simulate, bundle, push. Remote: projects, saved flows, deployments.",
-  "version": "4.9.0",
+  "version": "4.11.0",
   "websiteUrl": "https://www.walkeros.io/docs/apps/mcp",
   "repository": {
     "url": "https://github.com/elbwalker/walkerOS",
@@ -15,7 +15,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@walkeros/mcp",
-      "version": "4.9.0",
+      "version": "4.11.0",
       "transport": {
         "type": "stdio"
       }

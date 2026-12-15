@@ -6,7 +6,10 @@ import {
 } from '../src/components/snippets/walkerjs-url.ts';
 
 test('major.minor slot', () => {
-  assert.equal(walkerjsUrl('4.7.3'), 'https://static.walkeros.io/v4.7/walker.js');
+  assert.equal(
+    walkerjsUrl('4.7.3'),
+    'https://static.walkeros.io/v4.7/walker.js',
+  );
 });
 
 test('prerelease maps to its line', () => {

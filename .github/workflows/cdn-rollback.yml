@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Exact published @walkeros/walker.js version to put back on its vN.M slot (e.g. 4.7.1)'
+        description:
+          'Exact published @walkeros/walker.js version to put back on its vN.M
+          slot (e.g. 4.7.1)'
         required: true
         type: string
 
@@ -38,7 +40,8 @@ jobs:
           package-manager-cache: false
       - name: Put the version back
         env:
-          BUNNY_STATIC_STORAGE_PASSWORD: ${{ secrets.BUNNY_STATIC_STORAGE_PASSWORD }}
+          BUNNY_STATIC_STORAGE_PASSWORD:
+            ${{ secrets.BUNNY_STATIC_STORAGE_PASSWORD }}
           BUNNY_STATIC_STORAGE_ZONE: ${{ vars.BUNNY_STATIC_STORAGE_ZONE }}
           VERSION: ${{ inputs.version }}
         run: bash scripts/cdn-upload.sh "$VERSION" --rollback

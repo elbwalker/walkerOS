@@ -1,5 +1,11 @@
 import { startFlow } from '..';
-import type { Source, Transformer, WalkerOS, Elb, Ingest } from '@walkeros/core';
+import type {
+  Source,
+  Transformer,
+  WalkerOS,
+  Elb,
+  Ingest,
+} from '@walkeros/core';
 
 describe('Mutable Ingest in push pipeline', () => {
   it('passes mutable Ingest through transformer chain', async () => {

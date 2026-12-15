@@ -10,7 +10,8 @@ const config = {
   moduleNameMapper: {
     // Monaco mocks - MUST be before base mappings
     '^monaco-editor$': '<rootDir>/__mocks__/monaco-editor.cjs',
-    'monaco-editor/esm/vs/.*\\?worker$': '<rootDir>/__mocks__/monaco-worker.cjs',
+    'monaco-editor/esm/vs/.*\\?worker$':
+      '<rootDir>/__mocks__/monaco-worker.cjs',
     // CSS modules
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
     // Virtual module

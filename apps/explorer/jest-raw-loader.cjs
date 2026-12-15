@@ -18,7 +18,9 @@ module.exports = {
       content = fs.readFileSync(actualPath, 'utf-8');
     } catch (error) {
       // If file doesn't exist, return empty string
-      console.warn(`Warning: Could not read file for ?raw import: ${actualPath}`);
+      console.warn(
+        `Warning: Could not read file for ?raw import: ${actualPath}`,
+      );
       content = '';
     }
 

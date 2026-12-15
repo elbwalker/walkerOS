@@ -5,15 +5,21 @@ import { rewriteLink } from './rewrite-links.mjs';
 const BLOB = 'https://github.com/elbwalker/walkerOS/blob/main';
 
 test('external links pass through unchanged', () => {
-  assert.deepEqual(rewriteLink('https://www.walkeros.io', 'walkeros-using-cli'), {
-    href: 'https://www.walkeros.io',
-  });
+  assert.deepEqual(
+    rewriteLink('https://www.walkeros.io', 'walkeros-using-cli'),
+    {
+      href: 'https://www.walkeros.io',
+    },
+  );
   assert.deepEqual(rewriteLink('http://example.com', 'walkeros-using-cli'), {
     href: 'http://example.com',
   });
-  assert.deepEqual(rewriteLink('mailto:hi@elbwalker.com', 'walkeros-using-cli'), {
-    href: 'mailto:hi@elbwalker.com',
-  });
+  assert.deepEqual(
+    rewriteLink('mailto:hi@elbwalker.com', 'walkeros-using-cli'),
+    {
+      href: 'mailto:hi@elbwalker.com',
+    },
+  );
 });
 
 test('pure in-page anchors pass through', () => {
@@ -25,7 +31,10 @@ test('pure in-page anchors pass through', () => {
 
 test('cross-skill link -> /skills/<name>', () => {
   assert.deepEqual(
-    rewriteLink('../walkeros-understanding-flow/SKILL.md', 'walkeros-using-cli'),
+    rewriteLink(
+      '../walkeros-understanding-flow/SKILL.md',
+      'walkeros-using-cli',
+    ),
     { href: '/skills/walkeros-understanding-flow' },
   );
 });
@@ -68,7 +77,10 @@ test('website docs link -> /docs/<path> (extension stripped)', () => {
 
 test('website docs index page -> directory route (no /index)', () => {
   assert.deepEqual(
-    rewriteLink('../../website/docs/stores/index.mdx', 'walkeros-understanding-stores'),
+    rewriteLink(
+      '../../website/docs/stores/index.mdx',
+      'walkeros-understanding-stores',
+    ),
     { href: '/docs/stores/' },
   );
   assert.deepEqual(
@@ -136,7 +148,9 @@ test('./examples and ./templates -> GitHub blob (sibling of SKILL.md)', () => {
   );
   assert.deepEqual(
     rewriteLink('./templates/cmp/index.ts', 'walkeros-create-cmp-source'),
-    { href: `${BLOB}/skills/walkeros-create-cmp-source/templates/cmp/index.ts` },
+    {
+      href: `${BLOB}/skills/walkeros-create-cmp-source/templates/cmp/index.ts`,
+    },
   );
 });
 
@@ -147,10 +161,9 @@ test('bare-sibling file -> GitHub blob (sibling of SKILL.md)', () => {
       href: `${BLOB}/skills/walkeros-understanding-mapping/value-strategies.md`,
     },
   );
-  assert.deepEqual(
-    rewriteLink('commands-reference.md', 'walkeros-using-cli'),
-    { href: `${BLOB}/skills/walkeros-using-cli/commands-reference.md` },
-  );
+  assert.deepEqual(rewriteLink('commands-reference.md', 'walkeros-using-cli'), {
+    href: `${BLOB}/skills/walkeros-using-cli/commands-reference.md`,
+  });
   assert.deepEqual(rewriteLink('examples/', 'walkeros-create-destination'), {
     href: `${BLOB}/skills/walkeros-create-destination/examples`,
   });

@@ -42,13 +42,11 @@ describe('bundle --output URL support', () => {
     });
 
     it('PUTs bundle content to URL on success', async () => {
-      mockFetch = jest
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue({
-          ok: true,
-          status: 200,
-          statusText: 'OK',
-        } as Response);
+      mockFetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+      } as Response);
 
       await uploadBundleToUrl(
         tmpFile,
@@ -62,13 +60,11 @@ describe('bundle --output URL support', () => {
     });
 
     it('includes Content-Length header', async () => {
-      mockFetch = jest
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue({
-          ok: true,
-          status: 200,
-          statusText: 'OK',
-        } as Response);
+      mockFetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+      } as Response);
 
       await uploadBundleToUrl(tmpFile, 'https://s3.example.com/bucket/key');
 
@@ -80,13 +76,11 @@ describe('bundle --output URL support', () => {
     });
 
     it('includes Content-Type header', async () => {
-      mockFetch = jest
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue({
-          ok: true,
-          status: 200,
-          statusText: 'OK',
-        } as Response);
+      mockFetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+      } as Response);
 
       await uploadBundleToUrl(tmpFile, 'https://s3.example.com/bucket/key');
 
@@ -97,13 +91,11 @@ describe('bundle --output URL support', () => {
     });
 
     it('throws on non-2xx response', async () => {
-      mockFetch = jest
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue({
-          ok: false,
-          status: 403,
-          statusText: 'Forbidden',
-        } as Response);
+      mockFetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 403,
+        statusText: 'Forbidden',
+      } as Response);
 
       await expect(
         uploadBundleToUrl(tmpFile, 'https://s3.example.com/bucket/key'),

@@ -1,5 +1,11 @@
 import { startFlow } from '..';
-import type { Source, Transformer, WalkerOS, Elb, Ingest } from '@walkeros/core';
+import type {
+  Source,
+  Transformer,
+  WalkerOS,
+  Elb,
+  Ingest,
+} from '@walkeros/core';
 
 describe('Ingest _meta tracking', () => {
   it('tracks hops and path through transformer chain', async () => {

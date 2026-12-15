@@ -8,7 +8,13 @@
 // instead of a compiler error, and lets every link be rewritten to either an
 // in-site route or a GitHub blob URL (see rewrite-links.mjs).
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'fs';
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+} from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { rewriteLink } from './rewrite-links.mjs';
@@ -179,9 +185,7 @@ function main() {
 
     const meta = byName.get(name);
     const title = humanize(name);
-    const description = meta
-      ? meta.description
-      : `walkerOS skill: ${title}.`;
+    const description = meta ? meta.description : `walkerOS skill: ${title}.`;
 
     const frontmatter = [
       '---',

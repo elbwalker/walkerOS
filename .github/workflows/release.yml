@@ -11,7 +11,10 @@ on:
           - 'pre-release (next)'
           - 'stable release'
       images_only:
-        description: 'Images only: an exact npm version already published (e.g. 4.7.0). Skips versioning, build, test and publish; builds and pushes the Docker images for that version. Leave empty for a normal release.'
+        description:
+          'Images only: an exact npm version already published (e.g. 4.7.0).
+          Skips versioning, build, test and publish; builds and pushes the
+          Docker images for that version. Leave empty for a normal release.'
         required: false
         type: string
         default: ''
@@ -86,7 +89,9 @@ jobs:
   # need a second approval. DOCKERHUB_* are read under npm-publish.
   release:
     needs: gate
-    if: ${{ !cancelled() && (needs.gate.result == 'success' || (inputs.images_only != '' && needs.gate.result == 'skipped')) }}
+    if:
+      ${{ !cancelled() && (needs.gate.result == 'success' || (inputs.images_only
+      != '' && needs.gate.result == 'skipped')) }}
     runs-on: ubuntu-latest
     # Release (bump, one build, optional full suite, publish) plus images
     # (tarball wait, two builds, scans, smoke, push, parity).
@@ -100,7 +105,8 @@ jobs:
       security-events: write
     env:
       # The tag that follows the newest release of this kind.
-      MOVING_TAG: ${{ inputs.release_type == 'stable release' && 'latest' || 'next' }}
+      MOVING_TAG:
+        ${{ inputs.release_type == 'stable release' && 'latest' || 'next' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,9 +212,12 @@ jobs:
           fi
           npx changeset version
           node packages/cli/scripts/sync-example-pins.mjs
+          node scripts/sync-mcp-server-json.mjs
 
       - name: Version packages (pre-release)
-        if: inputs.images_only == '' && inputs.release_type == 'pre-release (next)'
+        if:
+          inputs.images_only == '' && inputs.release_type == 'pre-release
+          (next)'
         run: |
           npx changeset version --snapshot next
           node packages/cli/scripts/sync-example-pins.mjs
@@ -229,7 +238,9 @@ jobs:
       # nothing is rebuilt; the website filter keeps its build out.
       - name: Test, typecheck, lint, integration, e2e (untested SHA only)
         if: inputs.images_only == '' && needs.gate.outputs.tested != 'true'
-        run: npx turbo run test typecheck lint test:integration test:e2e --filter='!@walkeros/website'
+        run:
+          npx turbo run test typecheck lint test:integration test:e2e
+          --filter='!@walkeros/website'
 
       - name: Smoke-test the bumped build
         if: inputs.images_only == ''
@@ -300,6 +311,7 @@ jobs:
           git push
 
       - name: Publish to npm (Trusted Publishing via OIDC)
+        id: npm_publish
         if: inputs.images_only == ''
         run: |
           if [ "${{ inputs.release_type }}" = "pre-release (next)" ]; then
@@ -447,7 +459,8 @@ jobs:
           done
           echo "NEW_IMAGES=${NEW}" >> "$GITHUB_ENV"
 
-      - name: Images - wait for the packages and their walkerOS dependencies on npm
+      - name:
+          Images - wait for the packages and their walkerOS dependencies on npm
         run: |
           set -euo pipefail
           # The builds run `npm install <pkg>@<version>` in a fresh container,
@@ -794,13 +807,61 @@ jobs:
       # run reaches this step.
       - name: Upload walker.js to static.walkeros.io (stable only)
         if: >-
-          (inputs.images_only == '' && inputs.release_type == 'stable release') ||
-          (inputs.images_only != '' && !contains(inputs.images_only, '-'))
+          (inputs.images_only == '' && inputs.release_type == 'stable release')
+          || (inputs.images_only != '' && !contains(inputs.images_only, '-'))
         env:
-          BUNNY_STATIC_STORAGE_PASSWORD: ${{ secrets.BUNNY_STATIC_STORAGE_PASSWORD }}
+          BUNNY_STATIC_STORAGE_PASSWORD:
+            ${{ secrets.BUNNY_STATIC_STORAGE_PASSWORD }}
           BUNNY_STATIC_STORAGE_ZONE: ${{ vars.BUNNY_STATIC_STORAGE_ZONE }}
           # Dispatch text stays in env, never spliced into the script body.
           IMAGES_ONLY: ${{ inputs.images_only }}
         run: |
           VERSION="${IMAGES_ONLY:-$(node -p "require('./apps/walkerjs/package.json').version")}"
           bash scripts/cdn-upload.sh "$VERSION"
+
+      # Every stable release puts its version into the MCP Registry, also when
+      # the walker.js upload failed; a re-dispatch skips what is already there.
+      - name: MCP Registry - install cosign (stable only)
+        if: >-
+          !cancelled() && ( (inputs.images_only == '' && inputs.release_type ==
+          'stable release' && steps.npm_publish.outcome == 'success') ||
+          (inputs.images_only != '' && !contains(inputs.images_only, '-')))
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: MCP Registry - publish io.walkeros/* (stable only)
+        if: >-
+          !cancelled() && ( (inputs.images_only == '' && inputs.release_type ==
+          'stable release' && steps.npm_publish.outcome == 'success') ||
+          (inputs.images_only != '' && !contains(inputs.images_only, '-')))
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.32
+          # mcp-publisher reads the key from MCP_PRIVATE_KEY, so it never sits on a command line.
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MCP_PRIVATE_KEY:-}" ]; then
+            echo "::error::Secret MCP_REGISTRY_PRIVATE_KEY is missing on the npm-publish environment: the MCP Registry keeps the previous version."
+            exit 1
+          fi
+          node scripts/sync-mcp-server-json.mjs --check
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$archive" "$base/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/mcp-publisher" login dns --domain walkeros.io
+          for server in packages/mcps/*/server.json; do
+            read -r name version < <(node -p "const s = require('./$server'); s.name + ' ' + s.version")
+            status="$(curl -s -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0/servers/${name/\//%2F}/versions/${version}")"
+            if [ "$status" = "200" ]; then
+              echo "$name $version is already in the MCP Registry"
+              continue
+            fi
+            (cd "$(dirname "$server")" && "$RUNNER_TEMP/mcp-publisher" publish)
+          done

@@ -3,8 +3,9 @@ import type { Collector, WalkerOS, Source as CoreSource } from '@walkeros/core';
 
 export type TypesGeneric = CoreSource.TypesGeneric;
 
-export interface Source<T extends TypesGeneric = CoreSource.Types>
-  extends CoreSource.Instance<T> {
+export interface Source<
+  T extends TypesGeneric = CoreSource.Types,
+> extends CoreSource.Instance<T> {
   settings?: CoreSource.Settings<T>;
   mapping?: CoreSource.Mapping<T>;
 }

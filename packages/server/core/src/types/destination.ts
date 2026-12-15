@@ -3,8 +3,9 @@ import type { Destination as WalkerOSDestination } from '@walkeros/core';
 
 export type TypesGeneric = WalkerOSDestination.TypesGeneric;
 
-export interface Destination<T extends TypesGeneric = WalkerOSDestination.Types>
-  extends WalkerOSDestination.Instance<T> {}
+export interface Destination<
+  T extends TypesGeneric = WalkerOSDestination.Types,
+> extends WalkerOSDestination.Instance<T> {}
 
 export type Init = WalkerOSDestination.Init;
 

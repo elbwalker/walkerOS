@@ -1,6 +1,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { unified } from 'unified';
@@ -16,7 +22,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRequire } from 'node:module';
 
 const createJiti = createRequire(import.meta.url)('jiti');
-const { escapeMarkdownHeadingIds } = createRequire(import.meta.url)('@docusaurus/utils');
+const { escapeMarkdownHeadingIds } = createRequire(import.meta.url)(
+  '@docusaurus/utils',
+);
 
 // Run with tsx: the plugins and the manifest use extensionless imports.
 const WEBSITE = new URL('..', import.meta.url).pathname;
@@ -93,7 +101,10 @@ function oracle(value, depth = Infinity, indent = '') {
 }
 
 // Docs pipeline, tree level: MDX parse plus directives (Docusaurus admonitions).
-function transform(source, { path = 'docs/fixture.mdx', flowFile = FLOW_FILE } = {}) {
+function transform(
+  source,
+  { path = 'docs/fixture.mdx', flowFile = FLOW_FILE } = {},
+) {
   const processor = unified()
     .use(remarkParse)
     .use(remarkMdx)
@@ -169,7 +180,11 @@ describe('docs transform: node shapes', () => {
     const link = caption.children.find((c) => c.type === 'link');
     assert.equal(link.url, guideChapterUrl(e.chapter));
     assert.equal(mdastText(link), `Guide chapter ${e.chapter}`);
-    assert.ok(link.children.some((c) => c.type === 'inlineCode' && c.value === e.chapter));
+    assert.ok(
+      link.children.some(
+        (c) => c.type === 'inlineCode' && c.value === e.chapter,
+      ),
+    );
     assert.ok(mdastText(caption).startsWith(`${e.note} `));
     assert.equal(findAll(tree, isJsx('FlowSlice')).length, 0);
   });
@@ -190,12 +205,17 @@ describe('docs transform: node shapes', () => {
     const e = entry('step-examples');
     const tree = transform('<FlowSlice feature="step-examples" depth={1} />\n');
     const [code] = findAll(tree, isJsx('CodeView'));
-    assert.equal(attrValue(code.node, 'code'), oracle(resolvePointer(FLOW, e.pointer), 1));
+    assert.equal(
+      attrValue(code.node, 'code'),
+      oracle(resolvePointer(FLOW, e.pointer), 1),
+    );
     assert.match(attrValue(code.node, 'code'), /\{ … \}/);
   });
 
   test('depth={0} is allowed and collapses the root', () => {
-    const tree = transform('<FlowSlice feature="cmp-category-map" depth={0} />\n');
+    const tree = transform(
+      '<FlowSlice feature="cmp-category-map" depth={0} />\n',
+    );
     const [code] = findAll(tree, isJsx('CodeView'));
     assert.equal(attrValue(code.node, 'code'), '{ … }');
   });
@@ -223,8 +243,14 @@ describe('docs transform: node shapes', () => {
         ['inlineCode', e.pointer],
       );
       assert.equal(colon.value, ': ');
-      assert.deepEqual([json.type, json.value], ['inlineCode', JSON.stringify(value)]);
-      assert.equal(findAll(tree, (n) => n.type?.startsWith('mdxJsx')).length, 0);
+      assert.deepEqual(
+        [json.type, json.value],
+        ['inlineCode', JSON.stringify(value)],
+      );
+      assert.equal(
+        findAll(tree, (n) => n.type?.startsWith('mdxJsx')).length,
+        0,
+      );
       const link = paragraph.children.find((c) => c.type === 'link');
       assert.equal(link.url, guideChapterUrl(e.chapter));
       assert.ok(mdastText(paragraph).includes(e.note));
@@ -236,10 +262,16 @@ describe('docs transform: node shapes', () => {
     assert.match(e.pointer, /~1/);
     const tree = transform('<FlowSlice feature="package-version" />\n');
     const [paragraph] = tree.children;
-    assert.equal(paragraph.children[0].value, e.pointer, 'caption keeps the escaped pointer');
+    assert.equal(
+      paragraph.children[0].value,
+      e.pointer,
+      'caption keeps the escaped pointer',
+    );
     assert.equal(
       paragraph.children[2].value,
-      JSON.stringify(FLOW.flows.server.config.bundle.packages['@walkeros/collector'].version),
+      JSON.stringify(
+        FLOW.flows.server.config.bundle.packages['@walkeros/collector'].version,
+      ),
     );
   });
 
@@ -250,9 +282,14 @@ describe('docs transform: node shapes', () => {
     packages['@walkeros~1collector'] = packages['@walkeros/collector'];
     delete packages['@walkeros/collector'];
     const flowFile = flowFileOf('tilde-literal', flow);
-    throwsAt('\n<FlowSlice feature="package-version" />\n', 2, /does not resolve/, {
-      flowFile,
-    });
+    throwsAt(
+      '\n<FlowSlice feature="package-version" />\n',
+      2,
+      /does not resolve/,
+      {
+        flowFile,
+      },
+    );
     assert.ok(e);
   });
 
@@ -273,15 +310,25 @@ describe('docs transform: node shapes', () => {
     assert.equal(estree.body[0].expression.type, 'ObjectExpression');
     assert.deepEqual(JSON.parse(example.value.value), {
       title: expected.title,
-      ...(typeof expected.description === 'string' ? { description: expected.description } : {}),
+      ...(typeof expected.description === 'string'
+        ? { description: expected.description }
+        : {}),
       in: expected.in,
       mapping: expected.mapping,
       out: expected.out,
     });
     const caption = figure.node.children.find((c) => c.name === 'figcaption');
     const text = mdastText(caption);
-    assert.ok(text.startsWith(`${expected.title}: example ${e.example.name} of step ${e.example.step}. `), text);
-    assert.equal(caption.children.find((c) => c.type === 'link').url, guideChapterUrl(e.chapter));
+    assert.ok(
+      text.startsWith(
+        `${expected.title}: example ${e.example.name} of step ${e.example.step}. `,
+      ),
+      text,
+    );
+    assert.equal(
+      caption.children.find((c) => c.type === 'link').url,
+      guideChapterUrl(e.chapter),
+    );
   });
 
   test('FlowExample whose example has no out: key omitted', () => {
@@ -298,12 +345,12 @@ describe('docs transform: node shapes', () => {
   });
 
   test('several tags on one page are all replaced, in order', () => {
-    const tree = transform(
-      readFileSync(join(FIXTURES, 'many.mdx'), 'utf8'),
-    );
+    const tree = transform(readFileSync(join(FIXTURES, 'many.mdx'), 'utf8'));
     assert.equal(findAll(tree, isJsx('FlowSlice')).length, 0);
     assert.equal(findAll(tree, isJsx('FlowExample')).length, 0);
-    const labels = findAll(tree, isJsx('CodeView')).map((c) => attrValue(c.node, 'label'));
+    const labels = findAll(tree, isJsx('CodeView')).map((c) =>
+      attrValue(c.node, 'label'),
+    );
     assert.deepEqual(labels, [
       entry('cmp-category-map').pointer,
       entry('flow-sources').pointer,
@@ -326,55 +373,113 @@ describe('docs transform: node shapes', () => {
 
 describe('docs transform: failures name file and line', () => {
   test('unknown id', () =>
-    throwsAt('# Page\n\n<FlowSlice feature="no-such-feature" />\n', 3, /no-such-feature/));
+    throwsAt(
+      '# Page\n\n<FlowSlice feature="no-such-feature" />\n',
+      3,
+      /no-such-feature/,
+    ));
   test('unknown id in FlowExample', () =>
     throwsAt('\n\n\n<FlowExample feature="nope" />\n', 4, /FlowExample.*nope/));
   test('pointer that does not resolve', () => {
     const flowFile = flowFileOf('empty', { version: 4, flows: {} });
-    throwsAt('<FlowSlice feature="cmp-category-map" />\n', 1, /does not resolve/, { flowFile });
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" />\n',
+      1,
+      /does not resolve/,
+      { flowFile },
+    );
   });
   test('example that does not resolve', () => {
     const flowFile = flowFileOf('empty', { version: 4, flows: {} });
-    throwsAt('text\n\n<FlowExample feature="ga4-purchase" />\n', 3, /not found|does not resolve/, { flowFile });
+    throwsAt(
+      'text\n\n<FlowExample feature="ga4-purchase" />\n',
+      3,
+      /not found|does not resolve/,
+      { flowFile },
+    );
   });
   test('FlowExample on a feature with no example', () =>
-    throwsAt('<FlowExample feature="schema-url" />\n', 1, /schema-url.*no example|no example/));
+    throwsAt(
+      '<FlowExample feature="schema-url" />\n',
+      1,
+      /schema-url.*no example|no example/,
+    ));
   test('missing feature', () => throwsAt('<FlowSlice />\n', 1, /feature/));
   test('single-quoted feature (only double quotes match the drift gate)', () =>
     throwsAt("text\n\n<FlowSlice feature='cmp-category-map' />\n", 3, /quot/));
   test('single-quoted feature on FlowExample', () =>
     throwsAt("<FlowExample feature='ga4-purchase' />\n", 1, /quot/));
-  test('empty feature', () => throwsAt('<FlowSlice feature="" />\n', 1, /feature/));
-  test('boolean feature attribute', () => throwsAt('<FlowSlice feature />\n', 1, /feature/));
+  test('empty feature', () =>
+    throwsAt('<FlowSlice feature="" />\n', 1, /feature/));
+  test('boolean feature attribute', () =>
+    throwsAt('<FlowSlice feature />\n', 1, /feature/));
   test('expression feature', () =>
     throwsAt('<FlowSlice feature={"cmp-category-map"} />\n', 1, /feature/));
   test('string depth', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" depth="1" />\n', 1, /depth/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" depth="1" />\n',
+      1,
+      /depth/,
+    ));
   test('negative depth', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" depth={-1} />\n', 1, /depth/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" depth={-1} />\n',
+      1,
+      /depth/,
+    ));
   test('fractional depth', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" depth={1.5} />\n', 1, /depth/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" depth={1.5} />\n',
+      1,
+      /depth/,
+    ));
   test('identifier depth', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" depth={x} />\n', 1, /depth/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" depth={x} />\n',
+      1,
+      /depth/,
+    ));
   test('depth on FlowExample', () =>
     throwsAt('<FlowExample feature="ga4-purchase" depth={1} />\n', 1, /depth/));
   test('unknown attribute', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" title="x" />\n', 1, /title/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" title="x" />\n',
+      1,
+      /title/,
+    ));
   test('spread attribute', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" {...props} />\n', 1, /spread/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" {...props} />\n',
+      1,
+      /spread/,
+    ));
   test('duplicate feature attribute', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map" feature="flow-sources" />\n', 1, /feature|duplicate/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map" feature="flow-sources" />\n',
+      1,
+      /feature|duplicate/,
+    ));
   test('children', () =>
-    throwsAt('<FlowSlice feature="cmp-category-map">\n  x\n</FlowSlice>\n', 1, /children/));
+    throwsAt(
+      '<FlowSlice feature="cmp-category-map">\n  x\n</FlowSlice>\n',
+      1,
+      /children/,
+    ));
   test('inline usage', () =>
-    throwsAt('Some text\nsee <FlowSlice feature="cmp-category-map" /> here\n', 2, /inline|FlowSlice/));
+    throwsAt(
+      'Some text\nsee <FlowSlice feature="cmp-category-map" /> here\n',
+      2,
+      /inline|FlowSlice/,
+    ));
   test('inline FlowExample', () =>
     throwsAt('A <FlowExample feature="ga4-purchase" /> b\n', 1, /FlowExample/));
   test('missing flowFile option throws at attach', () => {
     assert.throws(() =>
-      unified().use(remarkParse).use(remarkMdx).use(flowSnippets, {}).runSync(
-        unified().use(remarkParse).use(remarkMdx).parse('x'),
-      ),
+      unified()
+        .use(remarkParse)
+        .use(remarkMdx)
+        .use(flowSnippets, {})
+        .runSync(unified().use(remarkParse).use(remarkMdx).parse('x')),
     );
   });
 });
@@ -400,26 +505,41 @@ function CodeView(props) {
 // the prop arrived.
 function StepExample(props) {
   const { example } = props;
-  assert.ok(isRecord(example), 'StepExample.example is an object, not undefined');
+  assert.ok(
+    isRecord(example),
+    'StepExample.example is an object, not undefined',
+  );
   assert.ok('in' in example, 'example.in present');
   return React.createElement(ExplorerStepExample, props);
 }
 
 let lastProps = [];
 async function compileAndRender(source) {
-  const compiled = await compile(new VFile({ path: 'docs/fixture.mdx', value: source }), {
-    outputFormat: 'function-body',
-    remarkPlugins: [remarkGfm, remarkDirective, [flowSnippets, { flowFile: FLOW_FILE }]],
-  });
+  const compiled = await compile(
+    new VFile({ path: 'docs/fixture.mdx', value: source }),
+    {
+      outputFormat: 'function-body',
+      remarkPlugins: [
+        remarkGfm,
+        remarkDirective,
+        [flowSnippets, { flowFile: FLOW_FILE }],
+      ],
+    },
+  );
   const code = String(compiled);
-  const { default: Content } = await run(code, { ...jsxRuntime, baseUrl: import.meta.url });
+  const { default: Content } = await run(code, {
+    ...jsxRuntime,
+    baseUrl: import.meta.url,
+  });
   lastProps = [];
   const Spy = (props) => {
     lastProps.push(props.example);
     return StepExample(props);
   };
   const html = renderToStaticMarkup(
-    React.createElement(Content, { components: { CodeView, StepExample: Spy } }),
+    React.createElement(Content, {
+      components: { CodeView, StepExample: Spy },
+    }),
   );
   return { code, html };
 }
@@ -433,7 +553,10 @@ describe('docs transform: real @mdx-js/mdx compile', () => {
     assert.match(code, /StepExample/);
     assert.match(code, /example: \{/);
     assert.doesNotMatch(code, /FlowSlice|FlowExample/);
-    assert.doesNotMatch(code, /_missingMdxReference\("(FlowSlice|FlowExample)"/);
+    assert.doesNotMatch(
+      code,
+      /_missingMdxReference\("(FlowSlice|FlowExample)"/,
+    );
   });
 
   test('FlowExample example prop arrives defined and equal to the step example', async () => {
@@ -455,7 +578,7 @@ describe('docs transform: real @mdx-js/mdx compile', () => {
       a: null,
       'b"c': 'x\\y</script>${1}`',
       'd-e': [1, -2.5, 0, 1e21, true, false, null, {}, [], ''],
-      '__proto__x': { nested: { deep: ['\u2028', 'ü', '{ … }'] } },
+      __proto__x: { nested: { deep: ['\u2028', 'ü', '{ … }'] } },
     };
     example.in = weird;
     const flowFile = flowFileOf('weird', flow);
@@ -463,10 +586,21 @@ describe('docs transform: real @mdx-js/mdx compile', () => {
       outputFormat: 'function-body',
       remarkPlugins: [[flowSnippets, { flowFile }]],
     });
-    const { default: Content } = await run(String(compiled), { ...jsxRuntime, baseUrl: import.meta.url });
+    const { default: Content } = await run(String(compiled), {
+      ...jsxRuntime,
+      baseUrl: import.meta.url,
+    });
     let seen;
     renderToStaticMarkup(
-      React.createElement(Content, { components: { CodeView, StepExample: (p) => { seen = p.example; return null; } } }),
+      React.createElement(Content, {
+        components: {
+          CodeView,
+          StepExample: (p) => {
+            seen = p.example;
+            return null;
+          },
+        },
+      }),
     );
     assert.deepEqual(seen.in, weird);
   });
@@ -492,7 +626,13 @@ function toMarkdown(bodyHtml) {
       rehypeProcessLinks: false,
       remarkGfm: true,
       beforeDefaultRehypePlugins: [exportDropComments, exportFlowSnippets],
-      remarkPlugins: [normalizeExportLinks, [prependExportContext, { indexUrl: 'https://www.walkeros.io/llms.txt' }]],
+      remarkPlugins: [
+        normalizeExportLinks,
+        [
+          prependExportContext,
+          { indexUrl: 'https://www.walkeros.io/llms.txt' },
+        ],
+      ],
     },
     ['.theme-doc-markdown'],
   ).content;
@@ -503,7 +643,10 @@ describe('export side: convertHtmlToMarkdown with exportFlowSnippets', () => {
     const md = toMarkdown(readFileSync(join(FIXTURES, 'slice.html'), 'utf8'));
     assert.match(md, /`\/flows\/web\/collector\/globals`/);
     assert.match(md, /```json\n\{\n {2}"a": 1\n\}\n```/);
-    assert.match(md, /\[Guide chapter `state-stores`\]\(https:\/\/github\.com\/elbwalker\/walkerOS\/blob\/main\/packages\/cli\/examples\/flow-complete\.md#state-stores/);
+    assert.match(
+      md,
+      /\[Guide chapter `state-stores`\]\(https:\/\/github\.com\/elbwalker\/walkerOS\/blob\/main\/packages\/cli\/examples\/flow-complete\.md#state-stores/,
+    );
     assert.doesNotMatch(md, /Copy to clipboard/);
   });
 
@@ -516,13 +659,22 @@ describe('export side: convertHtmlToMarkdown with exportFlowSnippets', () => {
   });
 
   test('a snippet code block without a language throws', () => {
-    const fixture = readFileSync(join(FIXTURES, 'slice.html'), 'utf8').replace('<code class=language-json>', '<code>');
-    assert.throws(() => toMarkdown(fixture), /export-flow-snippets: .*without a language/);
+    const fixture = readFileSync(join(FIXTURES, 'slice.html'), 'utf8').replace(
+      '<code class=language-json>',
+      '<code>',
+    );
+    assert.throws(
+      () => toMarkdown(fixture),
+      /export-flow-snippets: .*without a language/,
+    );
   });
 
   test('a snippet figure without a code block throws', () => {
     assert.throws(
-      () => toMarkdown('<figure class="flow-slice"><span class="elb-explorer-label">/a</span></figure>'),
+      () =>
+        toMarkdown(
+          '<figure class="flow-slice"><span class="elb-explorer-label">/a</span></figure>',
+        ),
       /export-flow-snippets: figure "\/a" has 0 code blocks/,
     );
   });
@@ -532,26 +684,51 @@ describe('export side: convertHtmlToMarkdown with exportFlowSnippets', () => {
     const md = toMarkdown(html);
     const slice = entry('cmp-category-map');
     const tall = entry('flow-sources');
-    assert.ok(md.includes('`' + slice.pointer + '`'), 'pointer caption as inline code');
-    assert.ok(md.includes('```json\n' + oracle(resolvePointer(FLOW, slice.pointer)) + '\n```'), 'slice json fence with exact code');
-    assert.ok(md.includes('```json\n' + oracle(resolvePointer(FLOW, tall.pointer)) + '\n```'), 'tall slice json fence');
-    assert.ok(md.includes(`[Guide chapter \`${slice.chapter}\`](${guideChapterUrl(slice.chapter)})`), 'guide link');
+    assert.ok(
+      md.includes('`' + slice.pointer + '`'),
+      'pointer caption as inline code',
+    );
+    assert.ok(
+      md.includes(
+        '```json\n' + oracle(resolvePointer(FLOW, slice.pointer)) + '\n```',
+      ),
+      'slice json fence with exact code',
+    );
+    assert.ok(
+      md.includes(
+        '```json\n' + oracle(resolvePointer(FLOW, tall.pointer)) + '\n```',
+      ),
+      'tall slice json fence',
+    );
+    assert.ok(
+      md.includes(
+        `[Guide chapter \`${slice.chapter}\`](${guideChapterUrl(slice.chapter)})`,
+      ),
+      'guide link',
+    );
     // FlowExample: Event, Mapping, Out captions and fences.
     assert.match(md, /`Event`\n\n```json\n/);
     assert.match(md, /`Mapping`\n\n```json\n/);
     assert.match(md, /`Out`\n\n```javascript\n/);
     const purchase = entry('ga4-purchase');
-    assert.ok(md.includes(`example \`${purchase.example.name}\` of step \`${purchase.example.step}\``));
+    assert.ok(
+      md.includes(
+        `example \`${purchase.example.name}\` of step \`${purchase.example.step}\``,
+      ),
+    );
     // Nothing left unfenced: every fence carries a language.
     const fences = md.match(/^```.*$/gm) ?? [];
     const openers = fences.filter((_, i) => i % 2 === 0);
     assert.ok(openers.length >= 7, `fences: ${openers.length}`);
-    for (const opener of openers) assert.notEqual(opener, '```', 'fence without language');
+    for (const opener of openers)
+      assert.notEqual(opener, '```', 'fence without language');
     assert.doesNotMatch(md, /FlowSlice|FlowExample/);
   });
 
   test('end to end: scalar slice exports as one paragraph', async () => {
-    const { html } = await compileAndRender('<FlowSlice feature="package-version" />\n');
+    const { html } = await compileAndRender(
+      '<FlowSlice feature="package-version" />\n',
+    );
     const md = toMarkdown(html);
     const e = entry('package-version');
     assert.ok(md.includes('`' + e.pointer + '`: `'), md);
@@ -580,19 +757,36 @@ describe('real docs', () => {
       const source = readFileSync(path, 'utf8');
       tags += (source.match(/<Flow(Slice|Example)\b/g) ?? []).length;
       // Docusaurus strips front matter before MDX; keep line numbers.
-      const body = source.replace(/^---\n[\s\S]*?\n---\n/, (m) => '\n'.repeat(m.split('\n').length - 1));
+      const body = source.replace(/^---\n[\s\S]*?\n---\n/, (m) =>
+        '\n'.repeat(m.split('\n').length - 1),
+      );
       // Its mdx-loader preprocessor also escapes {#id} heading anchors.
-      const tree = transform(escapeMarkdownHeadingIds(body), { path: relative(WEBSITE, path) });
-      const left = findAll(tree, (n) => isJsx('FlowSlice')(n) || isJsx('FlowExample')(n));
+      const tree = transform(escapeMarkdownHeadingIds(body), {
+        path: relative(WEBSITE, path),
+      });
+      const left = findAll(
+        tree,
+        (n) => isJsx('FlowSlice')(n) || isJsx('FlowExample')(n),
+      );
       assert.equal(left.length, 0, relative(WEBSITE, path));
-      const imports = findAll(tree, (n) => n.type === 'mdxjsEsm' && /Flow(Slice|Example)/.test(n.value));
-      assert.equal(imports.length, 0, `${relative(WEBSITE, path)} still imports a snippet component`);
+      const imports = findAll(
+        tree,
+        (n) => n.type === 'mdxjsEsm' && /Flow(Slice|Example)/.test(n.value),
+      );
+      assert.equal(
+        imports.length,
+        0,
+        `${relative(WEBSITE, path)} still imports a snippet component`,
+      );
     }
     assert.ok(tags >= 95, `tags seen: ${tags}`);
   });
 
   test('MDXComponents drops FlowSlice/FlowExample and keeps CodeView/StepExample', () => {
-    const source = readFileSync(join(WEBSITE, 'src/theme/MDXComponents.js'), 'utf8');
+    const source = readFileSync(
+      join(WEBSITE, 'src/theme/MDXComponents.js'),
+      'utf8',
+    );
     assert.doesNotMatch(source, /FlowSlice|FlowExample/);
     assert.match(source, /\bCodeView,/);
     assert.match(source, /\bStepExample,/);
@@ -601,7 +795,10 @@ describe('real docs', () => {
   test('docusaurus.config wires both plugins', () => {
     const source = readFileSync(join(WEBSITE, 'docusaurus.config.ts'), 'utf8');
     assert.match(source, /beforeDefaultRemarkPlugins:[\s\S]*?flowSnippets/);
-    assert.match(source, /beforeDefaultRehypePlugins:[\s\S]*?exportFlowSnippets/);
+    assert.match(
+      source,
+      /beforeDefaultRehypePlugins:[\s\S]*?exportFlowSnippets/,
+    );
   });
 
   // AK 2026-09-25: an export error must fail the build, not drop the .md.
@@ -615,7 +812,11 @@ describe('real docs', () => {
     // loadFreshModule: jiti with interopDefault). A plain ESM import resolves
     // @docusaurus/logger's CJS default wrongly and every report() call then
     // throws a TypeError, which would pass this test for the wrong reason.
-    const jiti = createJiti(import.meta.url, { cache: true, requireCache: false, interopDefault: true });
+    const jiti = createJiti(import.meta.url, {
+      cache: true,
+      requireCache: false,
+      interopDefault: true,
+    });
     const LIB = `${ROOT}/node_modules/@signalwire/docusaurus-plugin-llms-txt/lib`;
     const { createLogger } = jiti(`${LIB}/logging/index.js`);
     const { ERROR_MESSAGES } = jiti(`${LIB}/constants.js`);
@@ -648,7 +849,9 @@ describe('real docs', () => {
     // Contrast: 'warn' reports instead of throwing. Captured, so the fixture
     // message never reaches the run log looking like a real route failure.
     const warn = t.mock.method(console, 'warn', () => {});
-    assert.doesNotThrow(() => createLogger('llms-txt', 'warn').reportRouteError(message));
+    assert.doesNotThrow(() =>
+      createLogger('llms-txt', 'warn').reportRouteError(message),
+    );
     assert.equal(warn.mock.callCount(), 1);
     assert.ok(String(warn.mock.calls[0].arguments[0]).includes(route));
   });
@@ -668,9 +871,15 @@ describe('real docs', () => {
       );
       const { html } = await compileAndRender(`${tags.join('\n\n')}\n`);
       const md = toMarkdown(html);
-      const openers = (md.match(/^```.*$/gm) ?? []).filter((_, i) => i % 2 === 0);
+      const openers = (md.match(/^```.*$/gm) ?? []).filter(
+        (_, i) => i % 2 === 0,
+      );
       for (const opener of openers)
-        assert.notEqual(opener, '```', `${relative(WEBSITE, path)}: fence without language`);
+        assert.notEqual(
+          opener,
+          '```',
+          `${relative(WEBSITE, path)}: fence without language`,
+        );
     }
   });
 });
@@ -679,34 +888,58 @@ describe('real docs', () => {
 // as a failed test by node:test, so it must surface per test instead.
 async function llms() {
   const mod = await import(`${ROOT}/apps/scripts/validate-llms.ts`);
-  return typeof mod.findFlowSnippetExportIssues === 'function' ? mod : mod.default;
+  return typeof mod.findFlowSnippetExportIssues === 'function'
+    ? mod
+    : mod.default;
 }
 
 describe('validate-llms: snippet pages keep a json export', () => {
   const FENCE = '```json\n{}\n```\n';
   const run = async (mdx, exported) =>
-    (await llms()).findFlowSnippetExportIssues(new Map([['a/page', mdx]]), () => exported, FLOW);
+    (await llms()).findFlowSnippetExportIssues(
+      new Map([['a/page', mdx]]),
+      () => exported,
+      FLOW,
+    );
 
   test('an object slice page with a json fence passes', async () => {
-    assert.deepEqual(await run('<FlowSlice feature="cmp-category-map" />', `x\n${FENCE}`), []);
+    assert.deepEqual(
+      await run('<FlowSlice feature="cmp-category-map" />', `x\n${FENCE}`),
+      [],
+    );
   });
   test('a missing export is reported', async () => {
-    const issues = await run('<FlowSlice feature="cmp-category-map" />', undefined);
+    const issues = await run(
+      '<FlowSlice feature="cmp-category-map" />',
+      undefined,
+    );
     assert.equal(issues.length, 1);
     assert.match(issues[0].message, /no \.md export/);
   });
   test('an export without a json fence is reported', async () => {
-    const issues = await run('<FlowExample feature="ga4-purchase" />', '```\n{}\n```\n');
+    const issues = await run(
+      '<FlowExample feature="ga4-purchase" />',
+      '```\n{}\n```\n',
+    );
     assert.ok(issues.some((i) => /json fence/.test(i.message)));
   });
   test('an unresolved tag left in the export is reported', async () => {
-    const issues = await run('<FlowSlice feature="cmp-category-map" />', `${FENCE}<FlowSlice feature="x" />`);
+    const issues = await run(
+      '<FlowSlice feature="cmp-category-map" />',
+      `${FENCE}<FlowSlice feature="x" />`,
+    );
     assert.ok(issues.some((i) => /unresolved/.test(i.message)));
   });
   test('a page with only scalar slices needs no fence; pages without tags are ignored', async () => {
     const { needsJsonFence } = await llms();
-    assert.equal(needsJsonFence('<FlowSlice feature="cache-ttl" />', FLOW), false);
-    assert.equal(needsJsonFence('<FlowSlice feature="express-paths" />', FLOW), true);
+    assert.equal(
+      needsJsonFence('<FlowSlice feature="cache-ttl" />', FLOW),
+      false,
+    );
+    assert.equal(
+      needsJsonFence('<FlowSlice feature="express-paths" />', FLOW),
+      true,
+    );
     assert.deepEqual(await run('# no snippets', undefined), []);
   });
 });
