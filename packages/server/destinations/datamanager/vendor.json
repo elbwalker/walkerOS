@@ -100,6 +100,42 @@
         "read": "2026-11-20",
         "quote": "Sets consent for sending user data related to advertising to Google."
       }
+    },
+    {
+      "id": "click-conversion-window",
+      "claim": "An imported Google Ads click conversion is refused when its click is less than 6 hours old, and Google keeps a click ID (GCLID) for 90 days.",
+      "source": {
+        "url": "https://support.google.com/google-ads/answer/13321563",
+        "read": "2026-12-15",
+        "quote": "The click associated with the given identifier or iOS URL parameter occurred less than 6 hours ago, retry after 6 hours have passed."
+      }
+    },
+    {
+      "id": "ip-used-by-google",
+      "claim": "In the EEA, the UK and Switzerland, Google uses the IP addresses it receives, through HTTP calls and uploads too, for ads measurement and ads personalization, and recommends naming that use in the consent banner.",
+      "source": {
+        "url": "https://www.google.com/about/company/user-consent-policy-help/",
+        "read": "2026-12-15",
+        "quote": "To support these solutions, Google will use the IP Addresses it receives via customer tags, SDKs, HTTP calls, uploads, or similar means for ads measurement and ads personalization."
+      }
+    },
+    {
+      "id": "endpoint-global",
+      "claim": "Data Manager has one service endpoint, https://datamanager.googleapis.com, and no regional one: Google's list of regional service endpoints does not name it.",
+      "source": {
+        "url": "https://developers.google.com/data-manager/api/reference/rest",
+        "read": "2026-12-15",
+        "quote": "This service has the following service endpoint and all URIs below are relative to this service endpoint:"
+      }
+    },
+    {
+      "id": "user-id-rules",
+      "claim": "A Google Analytics user ID must not contain information a third party could use to identify the user, and is at most 256 characters long.",
+      "source": {
+        "url": "https://support.google.com/analytics/answer/9213390",
+        "read": "2026-12-15",
+        "quote": "Your user ID must not contain information that a third party could use to determine a user's identity."
+      }
     }
   ]
 }

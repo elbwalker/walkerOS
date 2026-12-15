@@ -24,7 +24,7 @@ export const SettingsSchema = z
       ),
   })
   .describe(
-    'GA4 transformer: decodes GA4 Measurement Protocol v2 requests from ctx.ingest into walkerOS events.',
+    'GA4 transformer: decodes GA4 hits sent by gtag.js (/g/collect) from ctx.ingest into walkerOS events.',
   );
 
 export type Settings = z.infer<typeof SettingsSchema>;

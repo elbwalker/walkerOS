@@ -34,7 +34,7 @@ export const GA4SettingsSchema = z.object({
     .string()
     .url()
     .describe(
-      'Full URL to load gtag.js first-party from a tagging server, used verbatim without the measurement ID (like https://example.com/metrics/tag_serving_path/). Needs a tag serving path configured in the server container; falls back to googletagmanager.com if it fails to load',
+      "Full URL to load gtag.js first-party, used verbatim without the measurement ID: a tagging server's tag serving path (like https://example.com/metrics/tag_serving_path/) or Google tag gateway's measurement path (like https://example.com/metrics/); falls back to googletagmanager.com if it fails to load",
     )
     .optional(),
   server_container_url: z
@@ -54,7 +54,7 @@ export const GA4SettingsSchema = z.object({
     .string()
     .url()
     .describe(
-      'Custom transport URL for GA4 (like https://analytics.example.com/mp/collect)',
+      'Custom transport URL for GA4 hits, an origin (like https://collect.example.com); passed to gtag config as written',
     )
     .optional(),
   data: z.any().describe('Custom data mapping configuration').optional(),

@@ -65,6 +65,15 @@ order ID (`data.id`) and ignores every other event. For an order that the Google
 tag also reports, map the order ID the tag sends, so Google can deduplicate the
 two.
 
+## Google Analytics events
+
+With a Google Analytics entry, an event goes out with a snake-case event name,
+the client and session IDs converted from `user.device` and `user.session`, and
+the user ID from `user.id`, each unless you set or map another value. Every
+event carries the ad consent fields from the `como` setting, like the gtag
+destination; see
+[Google Analytics events](https://www.walkeros.io/docs/destinations/server/datamanager#google-analytics-events).
+
 ## Documentation
 
 Full configuration, mapping, and examples live in the docs:

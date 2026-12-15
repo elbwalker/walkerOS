@@ -6,7 +6,7 @@
 
 # @walkeros/transformer-ga4
 
-Decode Google Analytics 4 Measurement Protocol v2 hits into walkerOS events.
+Decodes GA4 hits sent by gtag.js (/g/collect) into walkerOS events.
 
 [Documentation](https://www.walkeros.io/docs/transformers/ga4) &bull;
 [NPM Package](https://www.npmjs.com/package/@walkeros/transformer-ga4) &bull;

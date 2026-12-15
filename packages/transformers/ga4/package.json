@@ -1,6 +1,6 @@
 {
   "name": "@walkeros/transformer-ga4",
-  "description": "Decodes GA4 Measurement Protocol v2 (gtag /g/collect) into walkerOS events",
+  "description": "Decodes GA4 hits sent by gtag.js (/g/collect) into walkerOS events",
   "version": "4.10.1",
   "license": "MIT",
   "sideEffects": false,

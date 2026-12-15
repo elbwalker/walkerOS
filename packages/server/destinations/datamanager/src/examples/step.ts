@@ -1,4 +1,5 @@
 import type { Flow } from '@walkeros/core';
+import type { Destination, Settings } from '../types';
 import { getEvent } from '@walkeros/core';
 
 /**
@@ -21,7 +22,9 @@ import { getEvent } from '@walkeros/core';
  * (insertion order matters for `JSON.stringify` string equality):
  *   eventTimestamp, transactionId?, clientId?, userId?, userData?,
  *   adIdentifiers?, conversionValue?, currency?, cartData?, eventName?,
- *   [eventSource is appended last by push.ts when not already present].
+ *   appInstanceId?, additionalEventParameters?, userProperties?,
+ *   eventLocation?, eventDeviceInfo?, a mapped eventSource?, consent?,
+ *   [eventSource is appended last by push.ts when not mapped].
  *
  * Emails are normalized (whitespace removed, lowercase; gmail.com and
  * googlemail.com addresses drop their dots and their +alias) and hashed
@@ -38,6 +41,13 @@ const DESTINATIONS = [
     productDestinationId: '987654321',
   },
 ];
+const GA4_DESTINATION: Destination = {
+  operatingAccount: {
+    accountId: '123456789',
+    accountType: 'GOOGLE_ANALYTICS_PROPERTY',
+  },
+  productDestinationId: 'G-ABC123',
+};
 const SEND_OPTIONS = {
   headers: { authorization: 'Bearer ya29.c.test_token' },
   timeout: 10000,
@@ -51,6 +61,7 @@ export const purchase: Flow.StepExample = {
     id: 'ev-1700000900000',
     timestamp: 1700000900000,
     data: { id: 'ORD-600', value: 149.99, currency: 'EUR' },
+    consent: { marketing: true },
     user: { id: 'user-abc', email: 'buyer@example.com' },
     source: { type: 'express', platform: 'server' },
   }),
@@ -89,6 +100,10 @@ export const purchase: Flow.StepExample = {
             conversionValue: 149.99,
             currency: 'EUR',
             eventName: 'purchase',
+            consent: {
+              adUserData: 'CONSENT_GRANTED',
+              adPersonalization: 'CONSENT_GRANTED',
+            },
             eventSource: 'WEB',
           },
         ],
@@ -108,6 +123,7 @@ export const lead: Flow.StepExample = {
     id: 'ev-1700000901000',
     timestamp: 1700000901000,
     data: { type: 'demo' },
+    consent: { marketing: true },
     user: { email: 'prospect@example.com' },
     source: { type: 'express', platform: 'server' },
   }),
@@ -144,10 +160,122 @@ export const lead: Flow.StepExample = {
             conversionValue: 10,
             currency: 'USD',
             eventName: 'generate_lead',
+            consent: {
+              adUserData: 'CONSENT_GRANTED',
+              adPersonalization: 'CONSENT_GRANTED',
+            },
             eventSource: 'WEB',
           },
         ],
         destinations: DESTINATIONS,
+        encoding: 'HEX',
+      }),
+      SEND_OPTIONS,
+    ],
+  ],
+};
+
+export const ga4PageView: Flow.StepExample<Partial<Settings>> = {
+  title: 'Page view as a GA4 event',
+  description:
+    'A page view goes to the Google Analytics property with its session, page location, referrer and screen size.',
+  settings: { destinations: [GA4_DESTINATION] },
+  in: getEvent('page view', {
+    id: 'ev-1700000000000',
+    timestamp: 1700000000000,
+    consent: { analytics: true, marketing: true },
+    user: {
+      id: 'user-abc',
+      device: 'k3x9q2m4p7r1s8t0',
+      session: 's1x2y3z4a5b6c7d8',
+      screenSize: '1920x1080',
+    },
+    source: {
+      type: 'express',
+      platform: 'server',
+      url: 'https://www.example.com/shop?utm_source=news',
+      referrer: 'https://www.google.com/',
+    },
+  }),
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        events: [
+          {
+            eventTimestamp: '2023-11-14T22:13:20.000Z',
+            clientId: '669192948.1999348588',
+            userId: 'user-abc',
+            eventName: 'page_view',
+            additionalEventParameters: [
+              { parameterName: 'session_id', value: '625562634846502' },
+              {
+                parameterName: 'page_location',
+                value: 'https://www.example.com/shop?utm_source=news',
+              },
+              {
+                parameterName: 'page_referrer',
+                value: 'https://www.google.com/',
+              },
+            ],
+            eventDeviceInfo: { screenWidth: 1920, screenHeight: 1080 },
+            consent: {
+              adUserData: 'CONSENT_GRANTED',
+              adPersonalization: 'CONSENT_GRANTED',
+            },
+            eventSource: 'WEB',
+          },
+        ],
+        destinations: [GA4_DESTINATION],
+        encoding: 'HEX',
+      }),
+      SEND_OPTIONS,
+    ],
+  ],
+};
+
+export const ga4ProductView: Flow.StepExample<Partial<Settings>> = {
+  title: 'Product view as a GA4 event',
+  description:
+    'A product view goes to the Google Analytics property with its session and two mapped event parameters.',
+  settings: { destinations: [GA4_DESTINATION] },
+  in: getEvent('product view', {
+    id: 'ev-1700000001000',
+    timestamp: 1700000001000,
+    consent: { analytics: true, marketing: true },
+    data: { id: 'SKU-1', name: 'Everyday Ruck Snack' },
+    user: { device: 'k3x9q2m4p7r1s8t0', session: 's1x2y3z4a5b6c7d8' },
+    source: { type: 'express', platform: 'server' },
+  }),
+  mapping: {
+    data: {
+      map: { params: { map: { item_id: 'data.id', item_name: 'data.name' } } },
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        events: [
+          {
+            eventTimestamp: '2023-11-14T22:13:21.000Z',
+            clientId: '669192948.1999348588',
+            eventName: 'product_view',
+            additionalEventParameters: [
+              { parameterName: 'session_id', value: '625562634846502' },
+              { parameterName: 'item_id', value: 'SKU-1' },
+              { parameterName: 'item_name', value: 'Everyday Ruck Snack' },
+            ],
+            consent: {
+              adUserData: 'CONSENT_GRANTED',
+              adPersonalization: 'CONSENT_GRANTED',
+            },
+            eventSource: 'WEB',
+          },
+        ],
+        destinations: [GA4_DESTINATION],
         encoding: 'HEX',
       }),
       SEND_OPTIONS,
@@ -179,6 +307,38 @@ export const orderWithoutTransactionId: Flow.StepExample = {
     entity: 'order',
     action: 'complete',
     timestamp: 1700000991000,
+  },
+  out: [],
+  outcome: { status: 'failed', code: 'missing-input', retryable: false },
+};
+
+export const ga4PageViewWithoutClientId: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A Google Analytics web event without user.device or a mapped clientId cannot be counted: the push fails with missing-input instead of counting as delivered.',
+  settings: { destinations: [GA4_DESTINATION] },
+  in: {
+    name: 'page view',
+    entity: 'page',
+    action: 'view',
+    timestamp: 1700000992000,
+  },
+  out: [],
+  outcome: { status: 'failed', code: 'missing-input', retryable: false },
+};
+
+export const ga4ProductViewWithoutClientId: Flow.StepExample<
+  Partial<Settings>
+> = {
+  public: false,
+  description:
+    'A Google Analytics web event without user.device or a mapped clientId cannot be counted: the push fails with missing-input instead of counting as delivered.',
+  settings: { destinations: [GA4_DESTINATION] },
+  in: {
+    name: 'product view',
+    entity: 'product',
+    action: 'view',
+    timestamp: 1700000993000,
   },
   out: [],
   outcome: { status: 'failed', code: 'missing-input', retryable: false },

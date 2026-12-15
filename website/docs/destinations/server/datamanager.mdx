@@ -44,6 +44,7 @@ On the Google side you need:
   - for Google Analytics, the property ID, and the stream's measurement ID (web) or Firebase App ID (app).
 
 No developer token is needed. A new Google Ads data source starts with a 14-day trial ([online conversions](https://developers.google.com/data-manager/api/devguides/events/google-ads/online)).
+Data Manager has one global endpoint and no EU or regional one: Google's [regional service endpoints](https://docs.cloud.google.com/vpc/docs/regional-service-endpoints) do not list it.
 
 ## Authentication
 
@@ -107,10 +108,10 @@ one ([Google Analytics events](https://developers.google.com/data-manager/api/de
 
 Use one destination step per conversion action or Google Analytics property.
 
-For Google Analytics, map `eventName`, and `clientId` to the client ID your
-Google tag sets. For an app stream, map `appInstanceId` instead and set
-`eventSource: 'APP'`. A Google Analytics event without an `eventName` fails
-with the code `missing-input`.
+A Google Analytics web stream needs no mapping for its event name and client
+ID: [Google Analytics events](#google-analytics-events) lists what the
+destination sends by default. For an app stream, map `appInstanceId` instead and set
+`eventSource: 'APP'`.
 
 ### Guided mapping helpers
 
@@ -121,7 +122,7 @@ mapping. Event mappings always override Settings helpers.
   code={`await startFlow({
   destinations: {
     datamanager: {
-      code: destinationDatamanager,
+      code: destinationDataManager,
       config: {
         credentials: { /* ... */ },
         settings: {
@@ -133,13 +134,12 @@ mapping. Event mappings always override Settings helpers.
             phone: 'user.phone',
           },
           userId: 'user.id',
-          clientId: 'data.clientId',                // the Google tag's client ID
-          appInstanceId: 'user.appInstanceId',      // GA4 app stream (Firebase)
+          clientId: 'data.clientId',                // only beside the Google tag: replaces the user.device default
+          appInstanceId: 'user.appInstanceId',      // app streams only: Google refuses it beside a client ID
           sessionAttributes: 'context.sessionAttributes',
 
-          // Consent mapping
-          consentAdUserData: 'marketing',
-          consentAdPersonalization: 'personalization',
+          // Ad consent per event (true is the default map)
+          como: true,
         },
       },
     },
@@ -149,6 +149,137 @@ mapping. Event mappings always override Settings helpers.
 />
 
 <Configuration type="destination" data={data} />
+
+## Google Analytics events
+
+Give the Google Analytics property a step of its own and gate it with
+`config.consent: { analytics: true }`, or with the key your banner uses for
+analytics. Data Manager has no analytics consent field
+([consent](https://developers.google.com/data-manager/api/reference/rest/v1/Consent)),
+so the step's gate is the only analytics gate.
+
+Without a mapping, the destination sends:
+
+- the event name in snake case (`page view` becomes `page_view`), or a rule `name` or a mapped `eventName` as written. Use a rule `name` to send one of Google's recommended event names ([Google Analytics events](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events/send-events)).
+- `clientId` from `user.device` unless an `appInstanceId` is sent, the `session_id` parameter from `user.session` and `userId` from `user.id`.
+- the `page_location` and `page_referrer` parameters from the event's `source.url` and `source.referrer`.
+- `screenWidth` and `screenHeight` from `user.screenSize` in the form `WIDTHxHEIGHT`.
+
+A step whose entries are all Google Analytics never sends the IP or user agent
+on its own ([Client IP and user agent](#client-ip-and-user-agent)).
+
+Google takes the client ID as two numbers joined by a period and the session
+ID as an integer ([client ID](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)),
+so the destination converts the walkerOS values, the same input always to the
+same ID, and another tool can repeat it: from the SHA-256 hex of the value, the
+client ID is `<int(hex[0:8]) % 2147483647 + 1>.<int(hex[8:16]) % 2147483647 + 1>`
+and the session ID `int(hex[0:13]) + 1`. A set `clientId` or `userId`, `false`
+included, gets no default and is sent as resolved, like another walkerOS user
+value or the Google tag's client ID. A key the step's mapping names in
+`config.data` or a rule's `data` gets no default either, even when it resolves
+to nothing, like a key behind a consent gate the event does not grant. Never set `userId` to `user.email`: the
+user ID must not let a third party identify the person
+([user ID](https://support.google.com/analytics/answer/9213390)). A mapped
+`params.session_id` is sent as resolved too. Google refuses a raw walkerOS
+session ID and warns on a raw walkerOS client ID.
+
+Next to the Google tag, a step with its own client ID counts each visitor
+twice. To count each visitor once, set `clientId` to the client ID the tag
+sets ([Google Analytics events](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events/send-events)).
+
+A rule's `data` maps these keys for Google Analytics:
+
+- `params`: event parameters, each key as written, numbers and booleans in their string form. GA4 measures engagement time from `engagement_time_msec` ([user metrics](https://support.google.com/analytics/answer/12253918)), so map it from an event that carries the engaged time in milliseconds. Value, currency and transaction ID go in `conversionValue`, `currency` and `transactionId` instead ([field mappings](https://developers.google.com/data-manager/api/devguides/events/analytics/measurement-protocol/upgrade/field-mappings)).
+- `userProperties`: `customerType` and `customerValueBucket`, and any other key as an additional user property.
+- `device`: Google's device fields, like `languageCode` or `operatingSystem` ([device info](https://developers.google.com/data-manager/api/reference/rest/v1/DeviceInfo)). A mapped screen size wins over the default.
+
+The `location` setting fills Google's event location fields, each resolved
+against `{ ingest, event }`. For a CDN country header, add
+`country: { key: 'headers.cf-ipcountry' }` to the source's `config.ingest` map
+([ingest metadata](/docs/sources/server/express#ingest-metadata)) and set
+`location: { regionCode: 'ingest.country' }`.
+
+Google refuses a name it reserves, and the whole request with it
+([reserved names](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events/send-events)).
+walker.js sends a `session start` event, which goes out as `session_start`
+without a rule, so ignore it (`session: { start: { ignore: true } }`) or rename
+it with a rule `name`. Google takes `page_view`.
+
+The destination sends what you configure. Where it sees a Google rule broken,
+it names the rule on one line per event, logged at `WARN`, so set the logger
+level to `WARN`, `INFO` or `DEBUG` to see it: an event name over 40
+characters ([event names](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag))
+and a user ID over 256 characters ([user ID](https://support.google.com/analytics/answer/9213390)),
+GA4's limits; a client ID that is neither two numbers nor a `_ga` value; a
+`session_id` that is no integer; `value`, `currency` or `transaction_id` in
+`params` ([field mappings](https://developers.google.com/data-manager/api/devguides/events/analytics/measurement-protocol/upgrade/field-mappings));
+an item without `itemId` or `quantity` ([Google Analytics events](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events/send-events));
+a currency that is not three upper-case letters; a `params` or
+`userProperties` value that is not a string, number or boolean; and device or
+location values of the wrong type.
+
+Google says server events give partial reporting
+([Google Analytics](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events)).
+With these fields GA4 reports:
+
+- events with their parameters, and ecommerce from `transactionId`, `conversionValue`, `currency` and the `cartData` items ([Google Analytics events](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events/send-events));
+- users by client ID, and by `userId` where it is set ([Google Analytics events](https://developers.google.com/data-manager/api/devguides/events/analytics/recommended-custom-events/send-events));
+- sessions, which GA4 counts from unique `session_id` values ([sessions](https://support.google.com/analytics/answer/9191807)), so the [session source](/docs/sources/web/session) decides when a session starts and ends;
+- geography with the `location` setting, and device reports with the screen size and the mapped `device` fields ([field mappings](https://developers.google.com/data-manager/api/devguides/events/analytics/measurement-protocol/upgrade/field-mappings)).
+
+Events this destination sends show in GA4 Realtime, purchases with their value
+among them.
+
+No field Google documents sets New users, First user source, Session source,
+medium and campaign or Default channel group, since `first_visit` and
+`session_start` are reserved ([dimensions and metrics](https://support.google.com/analytics/answer/9143382),
+[(not set) values](https://support.google.com/analytics/answer/13504892)).
+Google signals, consent mode modelling and Google Ads attribution in GA4 need
+Google's tag ([dimensions and metrics](https://support.google.com/analytics/answer/9143382),
+[modelling](https://support.google.com/analytics/answer/11161109),
+[traffic sources](https://support.google.com/analytics/answer/15593651)).
+
+<CodeSnippet
+  code={`await startFlow({
+  destinations: {
+    ga4: {
+      code: destinationDataManager,
+      config: {
+        consent: { analytics: true },
+        settings: {
+          destinations: [
+            {
+              operatingAccount: {
+                accountId: '123456789',
+                accountType: 'GOOGLE_ANALYTICS_PROPERTY',
+              },
+              productDestinationId: 'G-XXXXXXXXXX',
+            },
+          ],
+          location: { regionCode: 'ingest.country' },
+        },
+        mapping: {
+          session: { start: { ignore: true } },
+          order: {
+            complete: {
+              name: 'purchase',
+              data: {
+                map: {
+                  transactionId: 'data.id',
+                  conversionValue: 'data.value',
+                  currency: 'data.currency',
+                  params: { map: { tax: 'data.tax' } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+});`}
+  language="typescript"
+/>
 
 ## What a 2xx answer means {#failures}
 
@@ -177,6 +308,14 @@ Both lines carry key names and Google's codes only, never a value, and a repeat
 within a minute is counted instead of logged again. A rule with `silent: true`
 sends nothing.
 
+For Google Ads, Google refuses an imported click conversion whose click is
+less than 6 hours old, and keeps a click ID for 90 days
+([offline import errors](https://support.google.com/google-ads/answer/13321563)).
+Such a conversion, and one whose ad user data is denied, is answered 2xx and
+refused only in Google's diagnostics: `EXPIRED_CLICK` for an expired click,
+`DENIED_CONSENT` for denied ad user data, and a reason of its own for a click
+that is too recent ([request status](https://developers.google.com/data-manager/api/reference/rest/v1/requestStatus/retrieve)).
+
 ## User data
 
 The destination reads these keys from the mapped data (Settings helpers, then `config.data`, then the rule's `data`):
@@ -185,6 +324,7 @@ The destination reads these keys from the mapped data (Settings helpers, then `c
 - `regionCode` and `postalCode`: sent unhashed, as Google requires.
 - `userId`, `clientId`, `appInstanceId`, `gclid`, `gbraid`, `wbraid` and `sessionAttributes`: sent as mapped.
 - `transactionId`, `conversionValue`, `currency`, `eventName`, `cartData`, `storeId`, `eventSource`, `adUserData`, `adPersonalization`, `ipAddress` and `userAgent`: the event's conversion, consent and device fields, not hashed.
+- `params`, `userProperties`, `device` and `location`: the [Google Analytics](#google-analytics-events) fields, not hashed.
 
 Normalization follows Google's [formatting rules](https://developers.google.com/data-manager/api/devguides/concepts/formatting).
 A phone number is sent only in E.164 (`+491701234567`) or with `00` before its
@@ -194,17 +334,21 @@ is sent lowercased, not hashed again. An address goes only with all four of
 `firstName`, `lastName`, `regionCode` and `postalCode`; an incomplete address is
 not sent.
 
-Any other key, a value of the wrong type and a value Google's rules refuse are
-not sent, and the `not-sent` line names each with its reason.
+A key it does not send, a value of the wrong type for a user data, ID or
+conversion field, and a user data value Google's formatting rules refuse are not
+sent, and the `not-sent` line names each with its reason. A value past a Google
+limit is sent and named on the warning line
+([Google Analytics events](#google-analytics-events)).
 
 ## Quota
 
 Each event is its own request, and Google's quota is 300 requests per minute and
-100,000 per day per Google Cloud project, shared by every flow on it, so send
-conversions and selected events, not a page-view stream; the daily quota resets
-at midnight Pacific Time ([limits](https://developers.google.com/data-manager/api/devguides/limits)).
-A request over the quota fails with the code `transport` and may be
-redelivered; its ERROR line names the quota.
+100,000 per day per Google Cloud project, shared by every flow on it; the daily
+quota resets at midnight Pacific Time ([limits](https://developers.google.com/data-manager/api/devguides/limits)).
+At 8 GA4 events per session, that is about 12,500 sessions a day. For several
+shops, use one Cloud project per shop, and ignore the events GA4 does not need
+with a catch-all `ignore` rule. A request over the quota fails with the code
+`transport` and may be redelivered; its ERROR line names the quota.
 
 ## Client IP and user agent
 
@@ -228,6 +372,11 @@ nothing is not sent. Set either to `false` to turn it off:
   language="typescript"
 />
 
+In the EEA, the UK and Switzerland, Google uses the IP addresses it receives,
+HTTP calls included, for ads measurement and ads personalization
+([EU user consent policy](https://www.google.com/about/company/user-consent-policy-help/)).
+Name that use in the text of your marketing banner, or set `ip: false`.
+
 A Google Analytics-only step sends neither unless `ip` or `userAgent` is set,
 or `ipAddress` or `userAgent` is mapped. A Google Analytics property in a step
 that also has a Google Ads entry receives the IP, so give the property its own
@@ -235,9 +384,9 @@ step to keep the IP off.
 
 ## Consent
 
-**Consent mapping**: a string names a key of the event's consent, a boolean is a static value. The collector hands a destination only the consent states an event grants, so a string sends `CONSENT_GRANTED` when the event grants that key and nothing for it when the event denies it: Google never receives `CONSENT_DENIED` from an event's consent. A static `false` sends `CONSENT_DENIED`. The request-level `settings.consent` fills in for every event that carries no consent of its own, so with `settings.consent` set to `CONSENT_GRANTED`, an event whose consent denies the mapped key is sent as granted.
+Every event carries `adUserData` and `adPersonalization` from the `como` setting, as on the gtag destination ([Google Consent Mode](/docs/guides/consent#google-consent-mode)): unset or `true` maps `marketing` to both, an object maps your own keys (like `{ ads: ['ad_user_data', 'ad_personalization'] }`), and `false` sends none. A field is `CONSENT_GRANTED` only when every key mapped to it is granted, otherwise `CONSENT_DENIED`. A mapped `adUserData` or `adPersonalization` boolean wins. Without a CMP, both are `CONSENT_DENIED` until the collector's consent default is set ([initial consent state](/docs/guides/consent#set-an-initial-consent-state)) or `como` is `false`. With the default map, `marketing` grants `adPersonalization` too, so your marketing banner text must name ads personalization; otherwise give `ad_personalization` its own key in `como`.
 
-The quickstart sets no `config.consent`, so Google receives every event with its user data, whatever consent the event carries, and a denial is not passed on (see **Consent mapping** above). To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+An event without the consent `config.consent` requires is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Simulate
 

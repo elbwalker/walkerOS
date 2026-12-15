@@ -324,7 +324,7 @@
     },
     {
       "name": "walkeros-using-transformer-ga4",
-      "description": "Use when wiring `@walkeros/transformer-ga4` into a server flow, overriding default GA4 event mappings, dropping events, adding custom event keys, or troubleshooting GA4 Measurement Protocol decoding. Covers the `before`-chain wiring contract, configuration recipes, and per-field patching with extend/remove.",
+      "description": "Use when wiring `@walkeros/transformer-ga4` into a server flow, overriding default GA4 event mappings, dropping events, adding custom event keys, or troubleshooting the decoding of GA4 hits from gtag.js (/g/collect). Covers the `before`-chain wiring contract, configuration recipes, and per-field patching with extend/remove.",
       "category": "using",
       "path": "skills/walkeros-using-transformer-ga4/SKILL.md",
       "url": "https://www.walkeros.io/skills/walkeros-using-transformer-ga4",

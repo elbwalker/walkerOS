@@ -5,9 +5,12 @@ import type {
   ServiceAccount,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
+import type { ConsentMapping } from '@walkeros/transformer-ga4';
 import type {
   CART_DATA_KEYS,
   CART_ITEM_KEYS,
+  DEVICE_INFO_KEYS,
+  EVENT_LOCATION_KEYS,
   EVENT_SOURCES,
 } from '../constants';
 
@@ -42,17 +45,27 @@ export interface Settings {
   /** Override API endpoint (for testing) */
   url?: string;
 
-  /** Request-level consent for all events */
-  consent?: Consent;
+  /**
+   * Ad consent per event: true or unset for the default map (marketing to
+   * ad_user_data and ad_personalization), an own map, or false to send none.
+   */
+  como?: boolean | ConsentMapping;
 
   /** Guided helpers: User data mapping (applies to all events) */
   userData?: WalkerOSMapping.Map;
 
-  /** Guided helper: First-party user ID */
-  userId?: WalkerOSMapping.Value;
+  /**
+   * First-party user ID. Default with a Google Analytics entry: user.id.
+   * `false` sends none.
+   */
+  userId?: WalkerOSMapping.Value | false;
 
-  /** Guided helper: GA4 client ID */
-  clientId?: WalkerOSMapping.Value;
+  /**
+   * Google Analytics client ID. Default with a Google Analytics entry,
+   * unless an appInstanceId is sent: user.device in Google's two-number form.
+   * `false` sends none.
+   */
+  clientId?: WalkerOSMapping.Value | false;
 
   /** Guided helper: GA4 app instance ID (Firebase) */
   appInstanceId?: WalkerOSMapping.Value;
@@ -60,11 +73,8 @@ export interface Settings {
   /** Guided helper: Privacy-safe attribution (Google's sessionAttributes) */
   sessionAttributes?: WalkerOSMapping.Value;
 
-  /** Consent mapping: Map consent field to adUserData (string = field name, boolean = static value) */
-  consentAdUserData?: string | boolean;
-
-  /** Consent mapping: Map consent field to adPersonalization (string = field name, boolean = static value) */
-  consentAdPersonalization?: string | boolean;
+  /** Event location fields, each resolved against { ingest, event }. No default */
+  location?: Partial<Record<EventLocationKey, WalkerOSMapping.Value>>;
 
   /**
    * Client IP, sent as eventDeviceInfo.ipAddress. Resolves against
@@ -173,6 +183,10 @@ export type AccountType = 'GOOGLE_ADS' | 'GOOGLE_ANALYTICS_PROPERTY';
 
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
+export type DeviceInfoKey = (typeof DEVICE_INFO_KEYS)[number];
+
+export type EventLocationKey = (typeof EVENT_LOCATION_KEYS)[number];
+
 /**
  * Hash encoding for user identifiers (required for UserData uploads)
  * https://developers.google.com/data-manager/api/reference/rest/v1/Encoding
@@ -204,9 +218,6 @@ export interface IngestEventsRequest {
   /** Array of events to ingest (max 2000) */
   events: Event[];
 
-  /** Request-level consent (overridden by event-level) */
-  consent?: Consent;
-
   /** If true, validate without ingestion */
   validateOnly?: boolean;
 
@@ -219,7 +230,7 @@ export interface IngestEventsRequest {
  * https://developers.google.com/data-manager/api/reference/rest/v1/Event
  */
 export interface Event {
-  /** Transaction ID for deduplication (max 512 chars) */
+  /** Transaction ID for deduplication */
   transactionId?: string;
 
   /** Event timestamp in RFC 3339 format */
@@ -228,7 +239,7 @@ export interface Event {
   /** User data with identifiers (max 10 identifiers) */
   userData?: UserData;
 
-  /** Event-level consent (overrides request-level) */
+  /** Event-level consent */
   consent?: Consent;
 
   /** Attribution identifiers */
@@ -252,7 +263,7 @@ export interface Event {
   /** Event name for GA4 (max 40 chars, required for GA4) */
   eventName?: string;
 
-  /** Google Analytics client ID (max 255 chars) */
+  /** Google Analytics client ID */
   clientId?: string;
 
   /** First-party user ID (max 256 chars) */
@@ -261,15 +272,45 @@ export interface Event {
   /** GA4 app instance ID (Firebase) */
   appInstanceId?: string;
 
+  /** Google Analytics event parameters */
+  additionalEventParameters?: EventParameter[];
+
+  /** User properties */
+  userProperties?: UserProperties;
+
   /** Event location (required for Store Sales / IN_STORE events) */
   eventLocation?: EventLocation;
+}
+
+/**
+ * Google takes a string value: a number or boolean goes in its string form,
+ * another value as resolved.
+ */
+export interface EventParameter {
+  parameterName: string;
+  value: unknown;
+}
+
+/** An additional user property; its value as an event parameter's. */
+export interface UserProperty {
+  propertyName: string;
+  value: unknown;
+}
+
+/** User properties, the two named fields as resolved */
+export interface UserProperties {
+  customerType?: unknown;
+  customerValueBucket?: unknown;
+  additionalUserProperties?: UserProperty[];
 }
 
 /**
  * Event location data
  * https://developers.google.com/data-manager/api/reference/rest/v1/EventLocation
  */
-export interface EventLocation {
+export interface EventLocation extends Partial<
+  Record<EventLocationKey, unknown>
+> {
   /** Required for Store Sales. Identifier of the physical store where the event happened. */
   storeId?: string;
 }
@@ -277,7 +318,7 @@ export interface EventLocation {
 /**
  * Device information
  */
-export interface DeviceInfo {
+export interface DeviceInfo extends Partial<Record<DeviceInfoKey, unknown>> {
   /** User agent string */
   userAgent?: string;
 

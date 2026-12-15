@@ -2,7 +2,6 @@ import { getEvent } from '@walkeros/core';
 import type { Event } from '../types';
 import {
   formatTimestamp,
-  formatConsent,
   formatAdIdentifiers,
   formatUserData,
   formatEvent,
@@ -16,41 +15,6 @@ describe('format utilities', () => {
 
       expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
       expect(new Date(result).getTime()).toBe(timestamp);
-    });
-  });
-
-  describe('formatConsent', () => {
-    test('maps marketing consent to adUserData', () => {
-      const consent = { marketing: true };
-      const result = formatConsent(consent);
-
-      expect(result).toEqual({
-        adUserData: 'CONSENT_GRANTED',
-      });
-    });
-
-    test('maps personalization consent to adPersonalization', () => {
-      const consent = { personalization: false };
-      const result = formatConsent(consent);
-
-      expect(result).toEqual({
-        adPersonalization: 'CONSENT_DENIED',
-      });
-    });
-
-    test('maps both consent types', () => {
-      const consent = { marketing: true, personalization: false };
-      const result = formatConsent(consent);
-
-      expect(result).toEqual({
-        adUserData: 'CONSENT_GRANTED',
-        adPersonalization: 'CONSENT_DENIED',
-      });
-    });
-
-    test('returns undefined for no consent', () => {
-      expect(formatConsent(undefined)).toBeUndefined();
-      expect(formatConsent({})).toBeUndefined();
     });
   });
 
@@ -214,7 +178,7 @@ describe('format utilities', () => {
         eventTimestamp: expect.any(String),
         transactionId: 'TXN-123',
         conversionValue: 99.99,
-        currency: 'USD', // Uppercased
+        currency: 'usd',
       });
     });
 
@@ -266,18 +230,6 @@ describe('format utilities', () => {
       expect(result.eventSource).toBe('WEB');
     });
 
-    test('includes consent when present in event', async () => {
-      const event = getEvent('page view');
-      event.consent = { marketing: true, personalization: false };
-
-      const result = await formatEvent(event);
-
-      expect(result.consent).toEqual({
-        adUserData: 'CONSENT_GRANTED',
-        adPersonalization: 'CONSENT_DENIED',
-      });
-    });
-
     test('includes user data when mapped', async () => {
       const event = getEvent('page view');
       const mappedData = {
@@ -291,28 +243,19 @@ describe('format utilities', () => {
       expect(result.userData?.userIdentifiers).toHaveLength(2);
     });
 
-    test('truncates long transactionId to 512 chars', async () => {
-      const longId = 'A'.repeat(1000);
-      const event = getEvent('page view');
-      const mappedData = { transactionId: longId };
-
-      const result = await formatEvent(event, mappedData);
-
-      expect(result.transactionId?.length).toBe(512);
-    });
-
-    test('truncates long currency to 3 chars', async () => {
+    test('sends a currency of another form as mapped and names it', async () => {
       const event = getEvent('page view');
       const mappedData = { currency: 'TOOLONG' };
+      const warned: string[] = [];
 
-      const result = await formatEvent(event, mappedData);
+      const result = await formatEvent(event, mappedData, [], warned);
 
-      expect(result.currency?.length).toBe(3);
+      expect(result.currency).toBe('TOOLONG');
+      expect(warned).toEqual(['currency (not three upper-case letters)']);
     });
 
     test('includes all fields when fully mapped', async () => {
       const event = getEvent('order complete');
-      event.consent = { marketing: true };
       const mappedData = {
         transactionId: 'ORDER-123',
         userId: 'user-456',
@@ -336,9 +279,6 @@ describe('format utilities', () => {
         currency: 'USD',
         eventName: 'purchase',
         eventSource: 'WEB',
-        consent: {
-          adUserData: 'CONSENT_GRANTED',
-        },
       });
       expect(result.userData).toBeDefined();
       expect(result.adIdentifiers).toEqual({ gclid: 'test-gclid' });
@@ -359,31 +299,17 @@ describe('format utilities', () => {
       });
     });
 
-    test('mapped consent overrides event.consent', async () => {
+    test('a mapped boolean sends its one field', async () => {
       const event = getEvent('order complete');
       event.consent = { marketing: true, personalization: true };
       const mappedData = {
-        adUserData: false, // Override event.consent
+        adUserData: false,
       };
 
       const result = await formatEvent(event, mappedData);
 
       expect(result.consent).toEqual({
         adUserData: 'CONSENT_DENIED',
-      });
-    });
-
-    test('falls back to event.consent when no mapped consent', async () => {
-      const event = getEvent('order complete');
-      event.consent = { marketing: true };
-      const mappedData = {
-        transactionId: 'TXN-123',
-      };
-
-      const result = await formatEvent(event, mappedData);
-
-      expect(result.consent).toEqual({
-        adUserData: 'CONSENT_GRANTED',
       });
     });
   });
