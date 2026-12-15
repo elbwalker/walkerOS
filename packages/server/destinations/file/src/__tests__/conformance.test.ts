@@ -24,7 +24,10 @@ describe('file conformance', () => {
 
   it('conforms', async () => {
     const root = path.join(__dirname, '..', '..');
-    const before = readdirSync(root);
+    // turbo may build this package (dist, .turbo) while its test runs.
+    const listing = () =>
+      readdirSync(root).filter((name) => name !== 'dist' && name !== '.turbo');
+    const before = listing();
     await conformance('destination', destinationFile, {
       profile: 'socket',
       examples: examples.step,
@@ -42,6 +45,6 @@ describe('file conformance', () => {
       ],
     });
     // An example's own relative filename lands in the temp dir, not here.
-    expect(readdirSync(root)).toEqual(before);
+    expect(listing()).toEqual(before);
   });
 });
