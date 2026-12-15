@@ -100,8 +100,8 @@ describe('Server Destination Criteo', () => {
     expect(mockSendServer).toHaveBeenCalled();
     const [url, , options] = mockSendServer.mock.calls[0];
     expect(url).toBe(DEFAULT_URL);
-    // Auth is in-body - no custom options/headers required.
-    expect(options).toBeUndefined();
+    // Auth is in-body - no custom headers required.
+    expect(options?.headers).toBeUndefined();
   });
 
   test('custom url setting overrides default endpoint', async () => {
@@ -285,10 +285,9 @@ describe('Server Destination Criteo', () => {
       createMockContext({ config, env: testEnv, id: 'test-criteo' }),
     );
 
-    // sendServer only called with (url, body) - third arg options is undefined.
     const [, body, options] = mockSendServer.mock.calls[0];
     expect(typeof body).toBe('string');
-    expect(options).toBeUndefined();
+    expect(options?.headers).toBeUndefined();
   });
 
   test('error response throws', async () => {

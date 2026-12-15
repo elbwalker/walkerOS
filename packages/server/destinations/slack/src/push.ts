@@ -2,6 +2,7 @@ import { StepError } from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
 import type {
   Mapping,
+  PartialConfig,
   PushFn,
   Settings,
   SlackBlock,
@@ -44,7 +45,7 @@ const send: PushFn = async function (event, ctx) {
 
   // Webhook mode
   if (settings.webhookUrl) {
-    await pushWebhook(content, settings, settings.webhookUrl, env);
+    await pushWebhook(content, settings, settings.webhookUrl, env, config);
   } else {
     // Web API mode
     await pushWebApi(content, settings, ruleSettings, env);
@@ -56,6 +57,7 @@ async function pushWebhook(
   settings: Settings,
   webhookUrl: string,
   env: { sendServer?: typeof sendServer } | undefined,
+  config: Pick<PartialConfig, 'timeout'>,
 ): Promise<void> {
   const body = {
     ...(message.text ? { text: message.text } : {}),
@@ -66,7 +68,7 @@ async function pushWebhook(
   };
 
   const send = env?.sendServer || sendServer;
-  await send(webhookUrl, JSON.stringify(body));
+  await send(webhookUrl, JSON.stringify(body), { timeout: config.timeout });
 }
 
 async function pushWebApi(

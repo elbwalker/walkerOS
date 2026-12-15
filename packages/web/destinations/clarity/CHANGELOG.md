@@ -1,5 +1,18 @@
 # @walkeros/web-destination-clarity
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: A page runs one Clarity project, so a second Clarity destination with
+  another `apiKey` now fails with a `config` error. Before, its events went to
+  the first destination's project.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

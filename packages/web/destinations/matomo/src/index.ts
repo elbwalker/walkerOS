@@ -9,7 +9,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import { resolveDimensionMap, sequence } from './dimensions';
 
 // Types
@@ -51,11 +51,23 @@ export const destinationMatomo: Destination = {
   config: {},
 
   async init({ config, env }) {
-    const { window } = getEnv<Env>(env);
+    const { window, document } = getEnv<Env>(env);
     const { settings = {}, loadScript } = config;
     const { siteId, url } = settings;
-    const commands: unknown[][] = [];
+    const options: unknown[][] = [];
 
+    // Cookie-free tracking
+    if (settings.disableCookies) options.push(['disableCookies']);
+
+    // Enable link tracking by default
+    if (settings.enableLinkTracking !== false)
+      options.push(['enableLinkTracking']);
+
+    // Heart beat timer for accurate time-on-page
+    if (settings.enableHeartBeatTimer)
+      options.push(['enableHeartBeatTimer', settings.enableHeartBeatTimer]);
+
+    const commands: unknown[][] = [];
     if (loadScript) {
       // Required only to load and address the tracker
       if (!siteId || !url)
@@ -67,21 +79,13 @@ export const destinationMatomo: Destination = {
           { code: 'config' },
         );
 
-      const baseUrl = normalizeUrl(url);
-      commands.push(['setTrackerUrl', baseUrl + 'matomo.php']);
+      // `_paq` addresses one tracker, so one setup runs per page
+      const trackerUrl = normalizeUrl(url) + 'matomo.php';
+      claimVendorAccount('_paq', `${trackerUrl} ${siteId}`, document, options);
+      commands.push(['setTrackerUrl', trackerUrl]);
       commands.push(['setSiteId', siteId]);
     }
-
-    // Cookie-free tracking
-    if (settings.disableCookies) commands.push(['disableCookies']);
-
-    // Enable link tracking by default
-    if (settings.enableLinkTracking !== false)
-      commands.push(['enableLinkTracking']);
-
-    // Heart beat timer for accurate time-on-page
-    if (settings.enableHeartBeatTimer)
-      commands.push(['enableHeartBeatTimer', settings.enableHeartBeatTimer]);
+    commands.push(...options);
 
     // The Matomo command queue
     window._paq = window._paq || [];

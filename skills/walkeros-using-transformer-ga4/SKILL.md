@@ -3,23 +3,29 @@ name: walkeros-using-transformer-ga4
 description:
   Use when wiring `@walkeros/transformer-ga4` into a server flow, overriding
   default GA4 event mappings, dropping events, adding custom event keys, or
-  troubleshooting GA4 Measurement Protocol decoding. Covers the `before`-chain
-  wiring contract, configuration recipes, and per-field patching with
-  extend/remove.
+  troubleshooting the decoding of GA4 hits from gtag.js (/g/collect). Covers the
+  `before`-chain wiring contract, configuration recipes, and per-field patching
+  with extend/remove.
 ---
 
 # Using `@walkeros/transformer-ga4`
 
 ## Overview
 
-`@walkeros/transformer-ga4` decodes Google Analytics 4 Measurement Protocol v2
-hits (`/g/collect`, `/mp/collect`) into walkerOS events. It sits in a server
-source's `before` chain, reads the raw HTTP request via `ctx.ingest`, and
-returns one walkerOS event per GA4 event in the hit (one hit can carry many
-events).
+`@walkeros/transformer-ga4` decodes GA4 hits sent by gtag.js (`/g/collect`) into
+walkerOS events. It sits in a server source's `before` chain, reads the raw HTTP
+request via `ctx.ingest`, and returns one walkerOS event per GA4 event in the
+hit (one hit can carry many events).
 
-Boundaries: server-side decoding in front of a server source, GA4 v2 only, `G-`
-tids only by default. Per-field patching via `extend`/`remove` is supported.
+Boundaries: server-side decoding in front of a server source, GA4 hits of
+protocol version 2 only, `G-` tids only by default. Per-field patching via
+`extend`/`remove` is supported.
+
+The package also exports the Google helpers that the gtag, d8a and server GA4
+destinations share: `normalizeEventName`, the Consent Mode resolver
+(`resolveConsentMode` with `DEFAULT_CONSENT_MODE_MAPPING`), and
+`toGoogleClientId` and `toGoogleSessionId`. Importing them does not bundle the
+decoder.
 
 ## When to use this skill
 
@@ -287,7 +293,7 @@ Mappings reference fields on the decoded `GA4Hit` shape via dotted paths:
 | `params.epn.X` | Event parameter (numeric), e.g. `params.epn.value`        |
 | `params.up.X`  | User property (string)                                    |
 | `params.upn.X` | User property (numeric)                                   |
-| `items[0].X`   | First item in the items array                             |
+| `firstItem.X`  | First item (the decoder exposes it as `firstItem`)        |
 | `items`        | Full items array (mapped to `nested` via item rules)      |
 
 Use `params.ep.X` not `ep.X`. The decoder materializes the prefixed keys under
@@ -333,8 +339,8 @@ Set from the hit, each only when present, value as sent.
 3. Confirm `before: "ga4"` is set on the source, not on a destination.
 4. Check the `tidPattern`: by default `^G-` blocks `AW-` / `DC-` traffic
    silently.
-5. Confirm the request really is Measurement Protocol v2. v1 hits will not
-   decode.
+5. Confirm the request is a GA4 hit of protocol version 2 (`v=2`). Version 1
+   hits do not decode.
 6. A POST body with more non-empty lines than `settings.maxEvents` (default
    `100`) is dropped whole. The client still gets a success response; the only
    trace is one ERROR line with the line count and the cap. Raise the cap if
@@ -357,13 +363,14 @@ content type to `application/json`, restore `text/plain`.
 
 ### `gcs` consent not applied
 
-v1 decodes basic `gcs` (`G1XX` → `marketing` / `analytics` booleans) only.
-Functional/preferences flags and the newer `gcd` parameter are not decoded.
-Override the consent path manually if you need richer mapping.
+The decoder reads only basic `gcs` (`G1XX` → `marketing` / `analytics`
+booleans). Functional/preferences flags and the newer `gcd` parameter are not
+decoded. To change consent, add a transformer after the decoder or a
+`collector.next` step: a GA4 rule cannot set it.
 
 ## Limitations
 
-- **GA4 v2 only.** v1 Measurement Protocol is out of scope.
+- **GA4 hits of protocol version 2 only.** Version 1 hits are out of scope.
 - **`G-` tids only by default.** Override `tidPattern` for Ads/DC.
 - **Basic `gcs` only.** No `gcd`, no functional/preferences flags.
 - **Raw text body required.** Pre-parsed JSON bodies will not decode. Batched

@@ -3,7 +3,11 @@ import type {
   Destination as CoreDestination,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
-import type { Types as AmplitudeTypes } from '@amplitude/unified';
+import type {
+  Identify,
+  Revenue,
+  Types as AmplitudeTypes,
+} from '@amplitude/unified';
 import type { SessionReplayOptions } from '@amplitude/plugin-session-replay-browser';
 import type { ExperimentPluginConfig } from '@amplitude/plugin-experiment-browser';
 import type { InitOptions as EngagementInitOptions } from '@amplitude/engagement-browser';
@@ -42,6 +46,8 @@ export interface RuntimeState {
     device?: string;
     session?: number;
   };
+  /** This destination's own Amplitude client, started by init. */
+  client?: AmplitudeSDK<Identify, Revenue>;
 }
 
 export type InitSettings = Partial<Settings>;

@@ -186,7 +186,19 @@ A web destination that loads a vendor script uses `loadVendor` from
 (`getEnv(env).document`, the page's own by default), so a simulation with a
 mock env never touches a real page. It injects the script once per page and
 fails with `vendor-not-loaded`, `vendor-not-ready` or `vendor-timeout`, so a
-blocked script shows as failed pushes instead of lost events.
+blocked script shows as failed pushes instead of lost events. When that script
+already runs on the page with other `attributes` (such as another
+`data-domain`), it fails with `config`.
+
+Two destinations of the same vendor with different accounts on one page never
+send silently to the first account. Where the vendor has a call scoped to one
+account (such as Meta's `trackSingle`), the destination uses it on every send.
+Where the vendor runs one account per page, it calls
+`claimVendorAccount(vendor, account, doc, options)` from `@walkeros/web-core` in
+`init`, after its own config checks, with every option the vendor reads once as
+`options`: the first destination keeps the page, and another account or other
+options fail with `config`. The error names the accounts, never an option
+value.
 
 ### Conformance test
 
@@ -605,6 +617,10 @@ This file contains your package's JSON Schemas and examples, so MCP tools and th
 ### Optional: Hints
 
 Packages can export a `hints` record from `src/dev.ts` with short notes that schemas and examples do not cover, such as authentication methods, storage behavior, or troubleshooting tips. Hints are serialized into `walkerOS.json` and surfaced via MCP tools. See the `walkeros-create-destination` skill for details.
+
+### Optional: Vendor facts
+
+A package may keep a `vendor.json` in its folder for the vendor facts its step examples, settings schema and code cannot carry, such as a current API version, a vendor limit or a sunset date. Each entry has `id`, `claim`, `source` (`url`, `read` and `quote`: the vendor's page, the day you read it and a short verbatim quote from it) and an optional `recheck` date, nothing else. The conformance test checks the file against the schema in `@walkeros/core/dev`. The file is read on GitHub and is not published to npm. See [Vendor facts](https://github.com/elbwalker/walkerOS/blob/main/skills/walkeros-using-step-examples/SKILL.md#vendor-facts) in the step examples skill.
 
 ## Publishing checklist
 

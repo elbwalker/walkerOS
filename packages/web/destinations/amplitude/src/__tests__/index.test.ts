@@ -1,13 +1,14 @@
 import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
-import { clone, createEvent, getEvent, Level } from '@walkeros/core';
+import { clone, createEvent, getEvent, Level, StepError } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationAmplitude } from '..';
 import { examples } from '../dev';
 import type { Settings } from '../types';
 
 async function initCalls(settings: Settings): Promise<string[]> {
   const calls: string[] = [];
-  const env = clone(examples.env.push);
+  const env = { ...clone(examples.env.push), document: mockScriptDocument() };
   const amplitude = env.amplitude;
   if (!amplitude) throw new Error('env.amplitude missing');
   amplitude.init = () => {
@@ -64,7 +65,10 @@ describe('amplitude destination', () => {
           code: destinationAmplitude,
           config: {
             settings: { apiKey: 'key' },
-            env: clone(examples.env.push),
+            env: {
+              ...clone(examples.env.push),
+              document: mockScriptDocument(),
+            },
             mapping: {
               company: {
                 update: {
@@ -90,5 +94,145 @@ describe('amplitude destination', () => {
         expect.objectContaining({ event: 'company update' }),
       ],
     ]);
+  });
+
+  describe('instance names on one page', () => {
+    /** Destinations amp0, amp1, ... on one page: their init instanceName and sends. */
+    async function onOnePage(...setups: Settings[]) {
+      const page = mockScriptDocument();
+      const names: Array<[string, unknown]> = [];
+      const tracked: string[] = [];
+      const envOf = (id: string) => {
+        const env = { ...clone(examples.env.push), document: page };
+        if (env.amplitude) {
+          env.amplitude.init = (_apiKey, options) => {
+            names.push([id, options?.instanceName]);
+            return { promise: Promise.resolve() };
+          };
+          env.amplitude.track = () => {
+            tracked.push(id);
+          };
+        }
+        return env;
+      };
+      const { elb } = await startFlow({
+        destinations: Object.fromEntries(
+          setups.map((settings, i) => [
+            `amp${i}`,
+            {
+              code: destinationAmplitude,
+              config: { settings, env: envOf(`amp${i}`) },
+            },
+          ]),
+        ),
+      });
+      return { result: await elb(getEvent('page view')), names, tracked };
+    }
+
+    it.each<[string, Settings, unknown]>([
+      [
+        'without instanceName on the default instance',
+        { apiKey: 'first' },
+        undefined,
+      ],
+      [
+        'with instanceName on that one',
+        { apiKey: 'first', instanceName: 'project2' },
+        'project2',
+      ],
+    ])('a destination %s', async (_, settings, name) => {
+      const { names } = await onOnePage(settings);
+
+      expect(names).toEqual([['amp0', name]]);
+    });
+
+    it.each<[string, Settings, Settings, string | undefined]>([
+      [
+        'without instanceName and another apiKey fails with config',
+        { apiKey: 'first' },
+        { apiKey: 'second' },
+        'amplitude:$default_instance already runs on this page for first, not second',
+      ],
+      [
+        'without instanceName and the same apiKey sends too',
+        { apiKey: 'first' },
+        { apiKey: 'first' },
+        undefined,
+      ],
+      [
+        'on the same instanceName with another apiKey fails with config',
+        { apiKey: 'first', instanceName: 'project2' },
+        { apiKey: 'second', instanceName: 'project2' },
+        'amplitude:project2 already runs on this page for first, not second',
+      ],
+      [
+        'on another instanceName sends too',
+        { apiKey: 'first', instanceName: 'project1' },
+        { apiKey: 'second', instanceName: 'project2' },
+        undefined,
+      ],
+    ])('a second destination %s', async (_, first, second, message) => {
+      const { result, tracked } = await onOnePage(first, second);
+
+      expect(result.failed?.amp1?.reason).toEqual(
+        message && expect.objectContaining({ code: 'config', message }),
+      );
+      expect(tracked).toEqual(message ? ['amp0'] : ['amp0', 'amp1']);
+    });
+  });
+
+  describe('Session Replay on one page', () => {
+    const first: Settings = {
+      apiKey: 'first',
+      sessionReplay: { sampleRate: 1 },
+    };
+
+    it.each<[string, Settings, string | undefined]>([
+      [
+        'replay for another project',
+        {
+          apiKey: 'second',
+          instanceName: 'second',
+          sessionReplay: { sampleRate: 1 },
+        },
+        'config',
+      ],
+      [
+        'other replay options',
+        { apiKey: 'first', sessionReplay: { sampleRate: 0.5 } },
+        'config',
+      ],
+      ['the same replay setup', first, undefined],
+      ['no replay', { apiKey: 'second', instanceName: 'second' }, undefined],
+    ])('a second destination with %s', async (_, second, code) => {
+      const page = mockScriptDocument();
+      const tracked: string[] = [];
+      const envOf = (name: string) => {
+        const env = { ...clone(examples.env.push), document: page };
+        if (env.amplitude)
+          env.amplitude.track = () => {
+            tracked.push(name);
+          };
+        return env;
+      };
+      const { elb } = await startFlow({
+        destinations: {
+          first: {
+            code: destinationAmplitude,
+            config: { settings: first, env: envOf('first') },
+          },
+          second: {
+            code: destinationAmplitude,
+            config: { settings: second, env: envOf('second') },
+          },
+        },
+      });
+
+      const result = await elb(getEvent('page view'));
+
+      const error = result.failed?.second?.error;
+      expect(error instanceof StepError ? error.code : undefined).toBe(code);
+      expect(tracked).toEqual(code ? ['first'] : ['first', 'second']);
+    });
   });
 });

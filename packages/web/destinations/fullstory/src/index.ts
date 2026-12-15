@@ -7,8 +7,15 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import { init as fsInit, FullStory } from '@fullstory/browser';
-import type { Destination, FullStorySDK, Mapping, Settings } from './types';
+import type {
+  Destination,
+  Env,
+  FullStorySDK,
+  Mapping,
+  Settings,
+} from './types';
 
 // Types export
 export * as DestinationFullStory from './types';
@@ -136,6 +143,14 @@ export const destinationFullStory: Destination = {
       throw new StepError('FullStory needs settings.orgId', {
         code: 'config',
       });
+
+    // The page runs one FullStory org, which reads its options once on init
+    claimVendorAccount(
+      'fullstory',
+      options.orgId,
+      getEnv<Env>(env).document,
+      options,
+    );
     await stepCall(
       () => getFS(env).init(options),
       'vendor-not-ready',

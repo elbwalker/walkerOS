@@ -50,8 +50,8 @@ export function createPackageSearchToolSpec(): ToolSpec {
     title: SEARCH_TITLE,
     description: SEARCH_DESCRIPTION,
     inputSchema: searchInputSchema,
-    // No outputSchema: browse mode returns {catalog, count}, lookup returns
-    // metadata; the two shapes are incompatible.
+    // Browse mode returns {catalog, count}, lookup returns metadata: only the object root is declared.
+    outputSchema: z.looseObject({}),
     annotations: searchAnnotations,
     handler: (input) => packageSearchHandlerBody(input),
   };
@@ -137,7 +137,8 @@ export function createPackageGetToolSpec(): ToolSpec {
     title: GET_TITLE,
     description: GET_DESCRIPTION,
     inputSchema: getInputSchema,
-    // No outputSchema: removed to avoid SDK -32602 crashes on unexpected field values
+    // Object root only: a stricter schema fails the call on an unexpected field value (SDK -32602).
+    outputSchema: z.looseObject({}),
     annotations: getAnnotations,
     handler: (input) => packageGetHandlerBody(input),
   };

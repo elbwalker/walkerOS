@@ -7,7 +7,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import Clarity from '@microsoft/clarity';
 import type {
   ClarityQueue,
@@ -224,6 +224,9 @@ export const destinationClarity: Destination = {
     const apiKey = config.settings?.apiKey;
     if (!apiKey)
       throw new StepError('Clarity needs settings.apiKey', { code: 'config' });
+
+    // The page runs one Clarity project; init hands the tag no other option
+    claimVendorAccount('clarity', apiKey, getEnv<Env>(env).document);
 
     await stepCall(
       () => getClarity(env, apiKey, config.timeout).init(apiKey),

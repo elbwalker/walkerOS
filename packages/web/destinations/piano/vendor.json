@@ -1,0 +1,77 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The unversioned script at tag.aticdn.net/piano-analytics.js is, on 2026-11-27, the SDK 6.18.1.",
+      "source": {
+        "url": "https://tag.aticdn.net/piano-analytics.js",
+        "read": "2026-11-27",
+        "quote": "version:\"6.18.1\""
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "6.18.1 (CDN file of 2026-11-17) is Piano's latest version; the unversioned file follows each release, and a versioned file js-sdk/piano-analytics-<version>.js pins one.",
+      "source": {
+        "url": "https://developers.piano.io/analytics/data-collection/sdks/javascript/",
+        "read": "2026-11-27",
+        "quote": "Latest version: 6.18.1"
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "dedup-key",
+      "claim": "No page read says Piano drops a second transaction.confirmation with the same transaction_id.",
+      "source": {
+        "url": "https://developers.piano.io/analytics/data-collection/how-to-send-events/sales-insights/",
+        "read": "2026-11-27",
+        "quote": "Mandatory property: product_id and transaction_id"
+      }
+    },
+    {
+      "id": "limits-property-keys",
+      "claim": "Property keys are lowercased by Piano, take a to z, 0 to 9 and _, start with a letter, never with m_ or visit_, and have at most 40 characters.",
+      "source": {
+        "url": "https://developers.piano.io/analytics/data-collection/how-to-send-events/collection-api/",
+        "read": "2026-11-27",
+        "quote": "The property key must follow some rules:"
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "A string value has at most 255 characters, an array at most 20 strings, and a request body at most 500 kB.",
+      "source": {
+        "url": "https://developers.piano.io/analytics/data-collection/how-to-send-events/collection-api/",
+        "read": "2026-11-27",
+        "quote": "string: 255 characters"
+      }
+    },
+    {
+      "id": "answers-errors",
+      "claim": "No page read documents a refusal answer of the collection domain; the SDK reports none to the page: sendEvent returns nothing and the send result reaches no callback.",
+      "source": {
+        "url": "https://tag.aticdn.net/piano-analytics.js",
+        "read": "2026-11-27",
+        "quote": "L.prototype.sendEvent=function(e,t,n){this._queue.push([\"_sendEvent\",[{name:e,data:t}],n])}"
+      }
+    },
+    {
+      "id": "sdk-behaviour-retry",
+      "claim": "The SDK posts with fetch keepalive and, when the answer is not ok or the fetch throws, posts the same body once more without keepalive.",
+      "source": {
+        "url": "https://tag.aticdn.net/piano-analytics.js",
+        "read": "2026-11-27",
+        "quote": "e.v.ok||K(n,r)"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Piano has no test flag; Stream Inspector in the Data Collection Portal shows a site's events live, and they are real data.",
+      "source": {
+        "url": "https://docs.piano.io/en/analytics/stream-inspector",
+        "read": "2026-11-27",
+        "quote": "Stream Inspector is a real-time data auditing tool."
+      }
+    }
+  ]
+}

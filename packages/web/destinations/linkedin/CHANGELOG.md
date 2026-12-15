@@ -1,5 +1,18 @@
 # @walkeros/web-destination-linkedin
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: Every LinkedIn request carries all partner IDs of the page, so a
+  second LinkedIn destination with another `apiKey` (partner ID) now fails with
+  a `config` error instead of sending every request to both accounts.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

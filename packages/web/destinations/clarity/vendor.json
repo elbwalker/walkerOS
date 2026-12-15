@@ -1,0 +1,142 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "1.0.2 (2025-11-27) is the latest @microsoft/clarity; the recording code is not in it but in the script the tag at www.clarity.ms/tag/<id> serves, whose source Microsoft publishes as clarity-js (0.8.77, 2026-11-06).",
+      "source": {
+        "url": "https://registry.npmjs.org/@microsoft/clarity/-/clarity-1.0.2.tgz#package/src/utils.js",
+        "read": "2026-12-03",
+        "quote": "t.src = \"https://www.clarity.ms/tag/\" + i + \"?ref=npm\";"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "The v1 consent API (clarity('consent')) is planned for deprecation; consentv2 is the recommended call.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-consent-api-v1",
+        "read": "2026-12-03",
+        "quote": "This API is currently supported but is planned to be deprecated in a future update."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sdk-behaviour-recording",
+      "claim": "Once loaded the script records on its own, beyond any API call: interactions (click, scroll, mouse move, resize, selection, input), the DOM and its mutations for playback, and page metadata.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-data",
+        "read": "2026-12-03",
+        "quote": "Interaction events : click, scroll, mouse move, window resize, selection, input, and so on."
+      }
+    },
+    {
+      "id": "sdk-switch-masking",
+      "claim": "Masking is a project setting, Balanced by default: numbers and emails are masked, input boxes and drop-downs in every mode, other text is recorded; elements take data-clarity-mask or data-clarity-unmask. No client call sets the mode.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-masking",
+        "read": "2026-12-03",
+        "quote": "By default, the masking mode is set to Balanced."
+      }
+    },
+    {
+      "id": "consent-default",
+      "claim": "Since 2025-10-31 Clarity enforces consent signals for EEA, UK and Swiss visits: Consent Mode is on by default for them, the state stays denied until updated, and without a grant Clarity runs cookieless with one session per page view.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-consent-api-v2",
+        "read": "2026-12-03",
+        "quote": "Starting October 31, 2025, Clarity begins enforcing consent signal requirements for page visits originating from the European Economic Area (EEA), United Kingdom (UK), and Switzerland (CH)."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sdk-method-stop",
+      "claim": "Clarity documents no call that stops recording; its way to leave a page unrecorded is not to load the tag. clarity-js exports a stop() the docs do not name.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/faq",
+        "read": "2026-12-03",
+        "quote": "Remove the Clarity tracking code from the URLs you don't want to be recorded."
+      }
+    },
+    {
+      "id": "consent-delete",
+      "claim": "Clarity offers no deletion of a person's recordings: specific recordings cannot be deleted; recordings are kept 30 days.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/faq",
+        "read": "2026-12-03",
+        "quote": "Currently, you can't delete or download specific recordings."
+      }
+    },
+    {
+      "id": "consent-gpc",
+      "claim": "Clarity honours Global Privacy Control: the script does not start when navigator.globalPrivacyControl is true.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/faq",
+        "read": "2026-12-03",
+        "quote": "In addition, Clarity supports Global Privacy Control ( GPC )."
+      }
+    },
+    {
+      "id": "limits-tags-per-page",
+      "claim": "A page takes at most 128 tags and ignores the rest; the API reference says there is no limit to the number of tags.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/filters/custom-tags",
+        "read": "2026-12-03",
+        "quote": "A single page can have no more than 128 tags. Any other tags are ignored."
+      }
+    },
+    {
+      "id": "sdk-http-boundary",
+      "claim": "The npm loader makes no request of its own; the script posts to /collect on Clarity hosts (www.clarity.ms, [a-z].clarity.ms, c.bing.com per the CSP page).",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup",
+        "read": "2026-12-03",
+        "quote": "See POST requests to https://www.clarity.ms/collect while interacting with your site."
+      }
+    },
+    {
+      "id": "sdk-behaviour-retry",
+      "claim": "The script retries a failed upload once, and sends the last payload by sendBeacon.",
+      "source": {
+        "url": "https://registry.npmjs.org/clarity-js/-/clarity-js-0.8.77.tgz#package/types/data.d.ts",
+        "read": "2026-12-03",
+        "quote": "RetryLimit = 1, // Maximum number of attempts to upload a payload before giving up"
+      }
+    },
+    {
+      "id": "sdk-behaviour-batching",
+      "claim": "The script batches what it records into payloads it uploads on a delay of up to 30 s.",
+      "source": {
+        "url": "https://registry.npmjs.org/clarity-js/-/clarity-js-0.8.77.tgz#package/types/data.d.ts",
+        "read": "2026-12-03",
+        "quote": "MaxUploadDelay = 30 * Time.Second, // Do flush out payload once every 30s,"
+      }
+    },
+    {
+      "id": "sdk-behaviour-time",
+      "claim": "An API event carries no time: it takes the moment the script handles the call.",
+      "source": {
+        "url": "https://registry.npmjs.org/clarity-js/-/clarity-js-0.8.77.tgz#package/src/data/custom.ts",
+        "read": "2026-12-03",
+        "quote": "export function event(a: string, b: string): void {"
+      }
+    },
+    {
+      "id": "sdk-behaviour-logs",
+      "claim": "The script's only console line is the CL001 warning for a second Clarity tag; it prints no personal data.",
+      "source": {
+        "url": "https://registry.npmjs.org/clarity-js/-/clarity-js-0.8.77.tgz#package/src/queue.ts",
+        "read": "2026-12-03",
+        "quote": "return console.warn(\"Error CL001: Multiple Clarity tags detected.\");"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Clarity has no test mode: an installation is checked by POST requests to /collect in the browser and by live users in the dashboard.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup",
+        "read": "2026-12-03",
+        "quote": "See POST requests to https://www.clarity.ms/collect while interacting with your site."
+      }
+    }
+  ]
+}

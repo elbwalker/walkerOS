@@ -184,6 +184,29 @@ ls packages/server/sources/
 # - gcp: Cloud Functions specific
 ```
 
+### 1.5 Pin the vendor's format to its own reference
+
+A source decodes what a vendor sends, so a wrong reading of its format drops or
+invents data, and tests written from the same reading confirm it. Record each
+fact as [Vendor facts](../walkeros-using-step-examples/SKILL.md#vendor-facts)
+says. A source relies on:
+
+| Fact                  | What to record                                                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version               | The format or API version read, the current one, deprecation and sunset dates                                                                                     |
+| Envelopes             | Every wrapping the platform can deliver the payload in, and the setting that picks it (a notification envelope or raw delivery, a wrapped or unwrapped push body) |
+| Fields                | Each field read, its type, whether it is always sent, and what the source does when it is absent                                                                  |
+| Encodings and batches | Base64 or text, JSON or URL-encoded, how a batch is framed                                                                                                        |
+| Delivery              | At least once or exactly once; what the platform does after each answer (ack, nack, a status code, a timeout): retry, dead letter, ordering                       |
+| Message id            | The id the platform keeps across redeliveries                                                                                                                     |
+| Limits                | Body and message size, batch size, timeouts, rates                                                                                                                |
+| Sender proof          | What the platform signs or authorizes and which claims identify the sender                                                                                        |
+| Client origin         | Where the platform reports the client's IP and user agent                                                                                                         |
+| Consent               | The consent signals the input carries and what each value means                                                                                                   |
+| Vendor samples        | The vendor's published sample inputs and answers, copied verbatim; they become the step examples' `in`                                                            |
+
+For an SDK source the same table covers the SDK version and the calls it makes.
+
 ### Gate: Research Complete
 
 - [ ] Official SDK installed and types inspected (or HTTP API documented if no
@@ -192,6 +215,8 @@ ls packages/server/sources/
 - [ ] Init options and call ordering understood
 - [ ] Identity and consent signal delivery documented
 - [ ] Raw event/request structure mapped to walkerOS event fields
+- [ ] The 1.5 table is filled, each fact with a vendor URL, the date read and a
+      quote
 
 ### Checkpoint: Research Review (Optional)
 

@@ -1,13 +1,14 @@
 import type { WalkerOS, Logger } from '@walkeros/core';
 import type { GA4Settings, Parameters, Env } from '../types';
 import { isObject, StepError } from '@walkeros/core';
+import { normalizeEventName } from '@walkeros/transformer-ga4';
 
 /**
  * Reports a parameter the mapping could not name: the parameter is dropped
  * and the event still goes out.
  */
 export type ReportDroppedParam = (message: string, mappingKey: string) => void;
-import { normalizeEventName, normalizeParamName } from '../shared/mapping';
+import { normalizeParamName } from '../shared/mapping';
 import { getEnv } from '@walkeros/web-core';
 
 /**

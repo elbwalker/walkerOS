@@ -59,6 +59,8 @@ Heap's own autocapture (see Consent).
 
 <Configuration type="destination" data={data} />
 
+A page runs one Heap app: a second Heap destination for another app fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself. The check applies with `loadScript: true`; the config options above count as part of the app.
+
 ## Consent
 
 With `config.consent` declared, the collector initializes the destination, and

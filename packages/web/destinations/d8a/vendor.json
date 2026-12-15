@@ -1,0 +1,132 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The latest release, 1.5.4 (built 2026-11-15), is the same tracker as 1.2.1 (built 2026-05-15): the ESM bundles differ only in the version string and the build stamp, and the source map texts only in the formatting of two lines.",
+      "source": {
+        "url": "https://registry.npmjs.org/@d8a-tech/wt/-/wt-1.5.4.tgz#package/dist/index.min.mjs",
+        "read": "2026-11-27",
+        "quote": "/* web-tracker - built 2026-11-15T13:34:16.821Z */"
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "sunset",
+      "claim": "No deprecation is announced; the web tracker page marks the tracker as Beta.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/sources/web-tracker/",
+        "read": "2026-11-27",
+        "quote": "Beta Found a problem? Report it via GitHub Issues"
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "sdk-http-boundary",
+      "claim": "Each hit is a fetch POST with mode no-cors, keepalive and credentials include, every parameter in the URL query string and no body; one hit per event and property.",
+      "source": {
+        "url": "https://registry.npmjs.org/@d8a-tech/wt/-/wt-1.5.4.tgz#package/dist/index.min.mjs.map#src/transport/send.ts",
+        "read": "2026-11-27",
+        "quote": "mode: \"no-cors\","
+      }
+    },
+    {
+      "id": "sdk-behaviour-status",
+      "claim": "With no-cors the answer is opaque and the tracker treats it as success; nothing reaches the caller of d8a(), which only pushes into the queue.",
+      "source": {
+        "url": "https://registry.npmjs.org/@d8a-tech/wt/-/wt-1.5.4.tgz#package/dist/index.min.mjs.map#src/transport/send.ts",
+        "read": "2026-11-27",
+        "quote": "// With `no-cors`, response is often opaque (status 0). Treat as success."
+      }
+    },
+    {
+      "id": "sdk-behaviour-retry",
+      "claim": "The tracker retries a hit once, 200 ms later, on a network error (or on 429 and 5xx where a status is visible), then drops it without a report.",
+      "source": {
+        "url": "https://registry.npmjs.org/@d8a-tech/wt/-/wt-1.5.4.tgz#package/dist/index.min.mjs.map#src/transport/send.ts",
+        "read": "2026-11-27",
+        "quote": "maxRetries = 1,"
+      }
+    },
+    {
+      "id": "answers-errors",
+      "claim": "d8a documents one refusal, a hit over receiver.max_hit_kbytes (128 KB by default, self-hosted), with no status or body; no page documents what the collector answers to an accepted hit or an unknown property.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/config",
+        "read": "2026-11-27",
+        "quote": "Maximum size of a hit in kilobytes. Tracking requests are rejected if they contain a hit, which exceeds this size."
+      }
+    },
+    {
+      "id": "sdk-behaviour-time",
+      "claim": "Neither the tracker nor the protocol carries an event time: d8a's event timestamp is the time the server receives the hit.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/database-schema/ga4-d8a",
+        "read": "2026-11-27",
+        "quote": "This represents the time recorded when the hit is received by the server."
+      }
+    },
+    {
+      "id": "sdk-behaviour-message-id",
+      "claim": "A hit carries no event or message id: the tracker builds it from v, tid, en, its counters, cookies and the event params.",
+      "source": {
+        "url": "https://registry.npmjs.org/@d8a-tech/wt/-/wt-1.5.4.tgz#package/dist/index.min.mjs.map#src/ga4/gtag_mapper.ts",
+        "read": "2026-11-27",
+        "quote": "// Core request identity."
+      }
+    },
+    {
+      "id": "sdk-behaviour-engagement",
+      "claim": "The tracker sends user_engagement on pagehide and when the page is hidden after enough engaged time, with no option to stop it.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/sources/web-tracker/",
+        "read": "2026-11-27",
+        "quote": "The tracker emits user_engagement events to tell the backend whether the user was actually engaged."
+      }
+    },
+    {
+      "id": "sdk-switch-linker",
+      "claim": "The cross-domain linker is set through d8a('set', 'linker', ...) and accepts an incoming _dl only when linker domains are set or accept_incoming is true.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/sources/web-tracker/configuration",
+        "read": "2026-11-27",
+        "quote": "Default: true when linker.domains is non-empty, otherwise false ."
+      }
+    },
+    {
+      "id": "identity-clear-ip",
+      "claim": "d8a stores the IP the hit comes from; masking is a property setting, off by default on self-hosted.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/database-schema/ga4-d8a",
+        "read": "2026-11-27",
+        "quote": "The IP address (IPv4 or IPv6) from which the tracking request originates, used as the source for geolocation data."
+      }
+    },
+    {
+      "id": "limits-items",
+      "claim": "A hit carries up to 200 items; the tracker drops the rest without a report.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/tracking-protocols/ga4-gtag",
+        "read": "2026-11-27",
+        "quote": "Item - product/item data (supports up to 200 items)"
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "A hit (URL, headers, body) over receiver.max_hit_kbytes, 128 KB by default on self-hosted, is rejected; Cloud's limit is not documented.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/config",
+        "read": "2026-11-27",
+        "quote": "Maximum size of a hit in kilobytes. Tracking requests are rejected if they contain a hit, which exceeds this size."
+      }
+    },
+    {
+      "id": "limits-string",
+      "claim": "Every string field is cut to 8,192 characters before the warehouse write, without an error.",
+      "source": {
+        "url": "https://docs.d8a.tech/articles/data-limits",
+        "read": "2026-11-27",
+        "quote": "All string fields in d8a are subject to a hardcoded maximum length of 8,192 characters ."
+      }
+    }
+  ]
+}

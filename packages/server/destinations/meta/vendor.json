@@ -1,0 +1,33 @@
+{
+  "facts": [
+    {
+      "id": "version-latest",
+      "claim": "Meta lists v27.0 (introduced November 4, 2026) as the latest Graph API version.",
+      "source": {
+        "url": "https://developers.facebook.com/documentation/development/graph-api/changelog",
+        "read": "2026-11-20",
+        "quote": "The latest Graph API version is: v27.0"
+      },
+      "recheck": "2027-02-19"
+    },
+    {
+      "id": "version-v22-sunset",
+      "claim": "v22.0 is available until May 20, 2027; after that a call to it is defaulted to the next oldest usable version.",
+      "source": {
+        "url": "https://developers.facebook.com/documentation/development/graph-api/changelog",
+        "read": "2026-11-20",
+        "quote": "January 21, 2025 | May 20, 2027"
+      },
+      "recheck": "2027-02-19"
+    },
+    {
+      "id": "capi-follows-graph-schedule",
+      "claim": "The Conversions API follows the Graph API's two-year version schedule, not the Marketing API's 90-day one (Marketing API v24.0 already expired).",
+      "source": {
+        "url": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api",
+        "read": "2026-11-20",
+        "quote": "Marketing and Graph APIs have different version deprecation schedules. Our release cycle is aligned with the Graph API, so every version is supported for at least two years. This exception is only valid for the Conversions API."
+      }
+    }
+  ]
+}

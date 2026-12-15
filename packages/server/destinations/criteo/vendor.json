@@ -1,0 +1,59 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "s2s_v0 is the only website S2S version Criteo documents; Criteo's 'S2S v2' exists only as a pair of Google Tag Manager templates on another endpoint, and Criteo's developer portal has no website S2S page.",
+      "source": {
+        "url": "https://guides.criteotilt.com/onetag/s2s/",
+        "read": "2026-11-20",
+        "quote": "Criteo Server To Server - Website Events"
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "sunset",
+      "claim": "No deprecation or sunset is published for s2s_v0 on the guide.",
+      "source": {
+        "url": "https://guides.criteotilt.com/onetag/s2s/",
+        "read": "2026-11-20",
+        "quote": "Criteo Server To Server - Website Events"
+      }
+    },
+    {
+      "id": "body-version",
+      "claim": "Every Criteo S2S example sends the body field version as s2s_v1.0.0; the guide does not explain the field. Criteo's sGTM templates send their own tag version under version to their own endpoints.",
+      "source": {
+        "url": "https://guides.criteotilt.com/onetag/s2s/",
+        "read": "2026-11-20",
+        "quote": "\"version\":\"s2s_v1.0.0\""
+      }
+    },
+    {
+      "id": "dedup-key",
+      "claim": "The S2S guide documents no deduplication with OneTag and no deduplication_page_view_id; it presents S2S as the integration for partners who will not run OneTag.",
+      "source": {
+        "url": "https://guides.criteotilt.com/onetag/s2s/",
+        "read": "2026-11-20",
+        "quote": "A Server-to-Server (S2S) integration is the go-to solution for partners that can not or will not integrate the Criteo OneTag JS pixels on their website for technical, legal, or personal reasons."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "Events should reach Criteo within 15 minutes, for click attribution.",
+      "source": {
+        "url": "https://guides.criteotilt.com/onetag/s2s/",
+        "read": "2026-11-20",
+        "quote": "Events sent through S2S should be sent to Criteo in real time or near-real-time (within 15 minutes of the event) as our solutions rely on this time window in order to perform successful click attribution."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "The S2S guide documents no test mode, test endpoint or validation call; every widget call is a live event, answered 200.",
+      "source": {
+        "url": "https://guides.criteotilt.com/onetag/s2s/",
+        "read": "2026-11-20",
+        "quote": "The widget call will always return a 200 response."
+      }
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "1.0.9 (2023-06-08) is the latest release, and Hotjar names @hotjar/browser its only official npm package.",
+      "source": {
+        "url": "https://registry.npmjs.org/@hotjar/browser/-/browser-1.0.9.tgz#package/CHANGELOG.md",
+        "read": "2026-12-03",
+        "quote": "### 1.0.9 (2023-06-08)"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "No end date for the Hotjar tracking code is announced, but Hotjar accounts are moving onto Contentsquare in phases from 26 August: the existing tracking code feeds the new Contentsquare account, Hotjar itself stops collecting after the move, Contentsquare Free needs a new Contentsquare tag while Hotjar Free continues, and Contentsquare on insights.hotjar.com is closed to new customers.",
+      "source": {
+        "url": "https://support.contentsquare.com/api/v2/help_center/en-us/articles/46690997637137.json",
+        "read": "2026-12-03",
+        "quote": "Your existing Hotjar tracking code will be used to collect new data in both Hotjar and Contentsquare during the 30-day transition period."
+      },
+      "recheck": "2027-03-03"
+    },
+    {
+      "id": "identity-links-user-id",
+      "claim": "Hotjar links a visitor's Hotjar ID, and the data collected under it before the login, to the user id once identify sends it.",
+      "source": {
+        "url": "https://web.archive.org/web/20251230165419id_/https://help.hotjar.com/hc/en-us/articles/36820006120721-Identify-API-Reference",
+        "read": "2026-12-03",
+        "quote": "If a User ID is known, the user’s Hotjar ID will be associated with their User ID."
+      }
+    },
+    {
+      "id": "consent-dnt",
+      "claim": "Under Do Not Track Hotjar blocks identify and discards the session's user attributes.",
+      "source": {
+        "url": "https://web.archive.org/web/20250316153820id_/https://help.hotjar.com/hc/en-us/articles/13084088916631-Hotjar-Debug-Mode",
+        "read": "2026-12-03",
+        "quote": "If DNT is enabled, Hotjar will discard all User Attributes for the session."
+      }
+    },
+    {
+      "id": "sdk-behaviour-collects",
+      "claim": "Once loaded the tracking code opens a WebSocket and sends the page's HTML and DOM changes, clicks, mouse movement, scrolling and keystrokes, with the identify and event calls; console errors only when the site turns console tracking on (off by default).",
+      "source": {
+        "url": "https://web.archive.org/web/20250326182519id_/https://help.hotjar.com/hc/en-us/articles/21825186925207-How-do-Recordings-Work-Advanced-Explanation",
+        "read": "2026-12-03",
+        "quote": "As the user interacts with the webpage, the DOM captures various user actions, including clicks, mouse movements, scroll behavior, and keystrokes using the MutationObserver API"
+      }
+    },
+    {
+      "id": "sdk-switch-suppression",
+      "claim": "By default Hotjar suppresses typed input, emails and numbers of 9 or more digits, but records on-page text; text, content and page suppression are site settings at Hotjar or data-hj-suppress attributes in the page, not tag options.",
+      "source": {
+        "url": "https://web.archive.org/web/20250115035749id_/https://help.hotjar.com/hc/en-us/articles/115012439167-How-to-Suppress-Text-Images-Videos-and-User-Input-from-Collected-Data",
+        "read": "2026-12-03",
+        "quote": "By default, Hotjar suppresses user input."
+      }
+    },
+    {
+      "id": "sdk-behaviour-storage",
+      "claim": "The tracking code keeps the visitor's Hotjar user id in the _hjSessionUser_<site_id> cookie for 365 days and the identify attributes in local storage without expiry.",
+      "source": {
+        "url": "https://web.archive.org/web/20260204103233id_/https://help.hotjar.com/hc/en-us/articles/36819973371409-Cookies-Set-by-the-Hotjar-Tracking-Code",
+        "read": "2026-12-03",
+        "quote": "Persists the Hotjar User ID which is unique to that site."
+      }
+    },
+    {
+      "id": "identity-clear-ip",
+      "claim": "Hotjar stores no end-user IP addresses at rest unless one is sent as a user attribute.",
+      "source": {
+        "url": "https://web.archive.org/web/20251227151821id_/https://help.hotjar.com/hc/en-us/articles/36819972898193-Data-Safety-Privacy-Security",
+        "read": "2026-12-03",
+        "quote": "No end-user IP addresses are stored at rest ."
+      }
+    },
+    {
+      "id": "sdk-behaviour-contentsquare",
+      "claim": "After an account moves, Contentsquare sets its own cookies next to Hotjar's, its tag does not inherit the site's consent manager setup, and event-based targeting rules are not carried over nor offered on the Growth plan.",
+      "source": {
+        "url": "https://support.contentsquare.com/api/v2/help_center/en-us/articles/46690997637137.json",
+        "read": "2026-12-03",
+        "quote": "Once the Contentsquare tag is live on your site, you'll have cookies from both the Contentsquare (cs*) and Hotjar (_hj*) cookie families running in parallel during the move period."
+      },
+      "recheck": "2027-03-03"
+    },
+    {
+      "id": "sdk-http-boundary",
+      "claim": "The npm SDK sends nothing itself; the loaded tracking code sends over a WebSocket, and Hotjar reports refused identify calls only in its debug console.",
+      "source": {
+        "url": "https://web.archive.org/web/20250316153820id_/https://help.hotjar.com/hc/en-us/articles/13084088916631-Hotjar-Debug-Mode",
+        "read": "2026-12-03",
+        "quote": "WEBSOCKET: Connecting to Web Socket [wss://wsp4.hotjar.com/api/v2/client/ws]"
+      }
+    }
+  ]
+}

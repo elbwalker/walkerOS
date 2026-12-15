@@ -4,8 +4,10 @@ import { createEvent, getEvent } from '@walkeros/core';
 /**
  * Meta Pixel step examples. The four standard events follow Meta's Pixel
  * reference, run with the settings `{ pixelId: '1234567890' }`. Each out is
- * the call recorded on `window.fbq`; the fourth argument carries the walkerOS
- * event id as `eventID`, so the Conversions API can deduplicate it.
+ * the call recorded on `window.fbq`: `trackSingle` names the pixel, so a
+ * second pixel on the page does not receive the event, and the last argument
+ * carries the walkerOS event id as `eventID`, so the Conversions API can
+ * deduplicate it.
  *
  * Functions in mappings are published as source code, so they must not use
  * imported helpers.
@@ -29,13 +31,37 @@ export const init: Flow.StepExample = {
   out: [['window.fbq', 'init', '1234567890']],
 };
 
+export const autoConfigOff: Flow.StepExample = {
+  title: 'Automatic configuration off',
+  description:
+    "With autoConfig false, the destination sends Meta's off switch for automatic configuration with its pixelId before it initializes the pixel.",
+  settings: {
+    pixelId: '1234567890',
+    autoConfig: false,
+  },
+  config: {
+    loadScript: true,
+  },
+  out: [
+    ['window.fbq', 'set', 'autoConfig', false, '1234567890'],
+    ['window.fbq', 'init', '1234567890'],
+  ],
+};
+
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
     'A page view is sent to Meta Pixel as the PageView standard event, with the event id for deduplication.',
   in: getEvent('page view'),
   out: [
-    ['window.fbq', 'track', 'PageView', {}, { eventID: 'f0cc5f6fec3d8eeb' }],
+    [
+      'window.fbq',
+      'trackSingle',
+      '1234567890',
+      'PageView',
+      {},
+      { eventID: 'f0cc5f6fec3d8eeb' },
+    ],
   ],
 };
 
@@ -67,7 +93,8 @@ export const viewContent: Flow.StepExample = {
   out: [
     [
       'window.fbq',
-      'track',
+      'trackSingle',
+      '1234567890',
       'ViewContent',
       {
         content_type: 'product',
@@ -108,7 +135,8 @@ export const addToCart: Flow.StepExample = {
   out: [
     [
       'window.fbq',
-      'track',
+      'trackSingle',
+      '1234567890',
       'AddToCart',
       {
         content_type: 'product',
@@ -170,7 +198,8 @@ export const purchase: Flow.StepExample = {
   out: [
     [
       'window.fbq',
-      'track',
+      'trackSingle',
+      '1234567890',
       'Purchase',
       {
         content_type: 'product',
@@ -236,7 +265,8 @@ export const initiateCheckout: Flow.StepExample = {
   out: [
     [
       'window.fbq',
-      'track',
+      'trackSingle',
+      '1234567890',
       'InitiateCheckout',
       {
         currency: 'EUR',
@@ -253,7 +283,7 @@ export const customEventWithTrackCustom: Flow.StepExample = {
   public: false,
   title: 'Custom event',
   description:
-    'A video complete event is sent as a Meta Pixel trackCustom call with a custom event name and parameters.',
+    'A video complete event is sent as a Meta Pixel trackSingleCustom call with a custom event name and parameters.',
   in: createEvent({
     name: 'video complete',
     id: '1700000005-gr0up-1',
@@ -271,7 +301,8 @@ export const customEventWithTrackCustom: Flow.StepExample = {
   out: [
     [
       'window.fbq',
-      'trackCustom',
+      'trackSingleCustom',
+      '1234567890',
       'VideoComplete',
       { video_id: 'v1d30', duration: 120 },
       { eventID: '1700000005-gr0up-1' },

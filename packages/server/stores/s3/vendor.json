@@ -1,0 +1,105 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Every request is an Amazon S3 REST call of API version 2006-03-01 (the namespace CreateBucket documents), signed with SigV4.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateBucket.html",
+        "read": "2026-12-04",
+        "quote": "<CreateBucketConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "s3mini 0.9.5 is what the ^0.9.1 range resolves; the registry's latest is 1.0.3, outside the range.",
+      "source": {
+        "url": "https://registry.npmjs.org/s3mini",
+        "read": "2026-12-04",
+        "quote": "\"latest\":\"1.0.3\""
+      },
+      "recheck": "2027-03-04"
+    },
+    {
+      "id": "sunset",
+      "claim": "AWS supports path-style URLs in all Regions and has delayed their deprecation, with no new date.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html",
+        "read": "2026-12-04",
+        "quote": "Currently, Amazon S3 supports both virtual-hosted-style and path-style URL access in all AWS Regions."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "auth-unsigned-payload",
+      "claim": "S3 accepts UNSIGNED-PAYLOAD in the canonical request and as x-amz-content-sha256.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html",
+        "read": "2026-12-04",
+        "quote": "For Amazon S3, include the literal string UNSIGNED-PAYLOAD when constructing a canonical request"
+      }
+    },
+    {
+      "id": "auth-head-bucket-permission",
+      "claim": "HeadBucket needs the s3:ListBucket action, the same action ListObjectsV2 needs.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadBucket.html",
+        "read": "2026-12-04",
+        "quote": "To use this operation, you must have permissions to perform the s3:ListBucket action."
+      }
+    },
+    {
+      "id": "limits-message",
+      "claim": "An object key is at most 1,024 bytes of UTF-8; S3 answers KeyTooLongError (400) beyond.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html",
+        "read": "2026-12-04",
+        "quote": "with a maximum length of 1,024 bytes or approximately 1,024 Latin characters"
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "A single PUT carries at most 5 GB.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/upload-objects.html",
+        "read": "2026-12-04",
+        "quote": "With a single PUT operation, you can upload a single object up to 5 GB in size."
+      }
+    },
+    {
+      "id": "format-delete-versioned",
+      "claim": "In a versioned bucket DeleteObject only adds a delete marker; earlier versions stay.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObject.html",
+        "read": "2026-12-04",
+        "quote": "If bucket versioning is enabled, the operation inserts a delete marker, which becomes the current version of the object."
+      }
+    },
+    {
+      "id": "format-default-encryption",
+      "claim": "AWS encrypts every new object with SSE-S3 by default since 2023-01-05 and new buckets block public access by default.",
+      "source": {
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html",
+        "read": "2026-12-04",
+        "quote": "Starting January 5, 2023, all new object uploads to Amazon S3 are automatically encrypted"
+      }
+    },
+    {
+      "id": "sdk-tested-providers",
+      "claim": "s3mini says it was tested on R2, B2, DigitalOcean Spaces, Ceph, Oracle, Garage and MinIO; its provider tests take a region per provider.",
+      "source": {
+        "url": "https://registry.npmjs.org/s3mini/-/s3mini-0.9.5.tgz#package/README.md",
+        "read": "2026-12-04",
+        "quote": "It has been tested on Cloudflare R2, Backblaze B2, DigitalOcean Spaces, Ceph, Oracle, Garage and MinIO."
+      }
+    },
+    {
+      "id": "provider-minio",
+      "claim": "MinIO accepts path-style requests by default (2025 community docs); the docs host now serves AIStor, a product under the MinIO Software License.",
+      "source": {
+        "url": "https://web.archive.org/web/20250505145612/https://min.io/docs/minio/linux/reference/minio-server/settings/core.html",
+        "read": "2026-12-04",
+        "quote": "Omitting this setting directs MinIO to only accept the default path-style requests."
+      }
+    }
+  ]
+}

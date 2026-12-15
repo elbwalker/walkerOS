@@ -24,10 +24,10 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 tracks visitor activity and conversions for Facebook and Instagram advertising
 campaigns. The destination sends events to the Meta Pixel through its `fbq`
 function. Install the destination; mapping events to Meta's format is
-optional. An event without a rule goes out with `fbq('track', ...)` under its
-walkerOS name, such as `product add`; only `page view` is renamed, to
-`PageView`. With `loadScript: true`, as in the quickstart, walkerOS also loads
-the Pixel script.
+optional. An event without a rule goes out with
+`fbq('trackSingle', pixelId, ...)` under its walkerOS name, such as
+`product add`; only `page view` is renamed, to `PageView`. With
+`loadScript: true`, as in the quickstart, walkerOS also loads the Pixel script.
 
 <WhereThisFits
   pre={<>Meta Pixel is a <strong>web destination</strong> in the walkerOS flow:</>}
@@ -52,7 +52,7 @@ before the grant wait in the queue and are sent then (see
 
 ## Custom events
 
-Set `trackCustom` in a rule's `settings` to send an event that is not one of Meta's standard events. The destination then calls `fbq('trackCustom', name, params, { eventID })` instead of `fbq('track', ...)`; the `eventID` is the walkerOS event ID, which the Conversions API matches, together with the event name, to deduplicate.
+Set `trackCustom` in a rule's `settings` to send an event that is not one of Meta's standard events. The destination then calls `fbq('trackSingleCustom', pixelId, name, params, { eventID })` instead of `fbq('trackSingle', ...)`; the `eventID` is the walkerOS event ID, which the Conversions API matches, together with the event name, to deduplicate.
 
 <StepExample example={data.examples.step.customEventWithTrackCustom} />
 
@@ -62,3 +62,31 @@ blocked `fbevents.js` fails later events visibly, and a missing `pixelId` is a
 `config` error. A rule with `silent: true` sends no event. A rule whose `data`
 resolves to something other than an object is sent with empty parameters, and
 its push answers `done`.
+
+## Automatic configuration
+
+Meta's automatic configuration lets the pixel send button clicks and page
+metadata, such as Open Graph or Schema.org data, to Meta on its own, without a
+call from your flow. It is on by default, and the destination keeps Meta's
+default while `autoConfig` is unset or `true`. Set `autoConfig: false` in
+`settings` to switch it off: the destination then sends Meta's off switch,
+`fbq('set', 'autoConfig', false, pixelId)`, with its pixel ID before
+`fbq('init', pixelId)`.
+
+<StepExample example={data.examples.step.autoConfigOff} />
+
+With automatic configuration on, the pixel adds page metadata to every event.
+Once an event gets too long for a simple request, Meta's script sends it in
+Chrome through a hidden frame to `www.facebook.com`. A page whose Content
+Security Policy does not allow `https://www.facebook.com` in `frame-src` blocks
+that frame, and the event is lost without an error, on the page and in your
+flow. On such a page, set `autoConfig: false`, or add `https://www.facebook.com`
+to `frame-src`.
+
+## Several pixels on one page
+
+Each destination sends only to its own `pixelId`, so two Meta Pixel
+destinations with different pixels each receive only their own events, and a
+pixel the page's own base code initialized receives none of them. Calls the
+page makes itself with `fbq('track', ...)` still reach every initialized pixel,
+this destination's too.

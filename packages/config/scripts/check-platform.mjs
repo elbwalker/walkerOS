@@ -78,6 +78,8 @@ const exemptions = [
     files: ['src/dev/boundary.ts'],
     allow: ['globalThis'],
   },
+  // The kit's one read of a package file: its vendor.json.
+  { pkg: 'packages/collector', files: ['src/dev/vendorFacts.ts'], allow: '*' },
   // walkeros-design-check, a Node bin.
   {
     pkg: 'apps/explorer',

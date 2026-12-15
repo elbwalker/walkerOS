@@ -1,0 +1,78 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The current release is 3.3.0 (2026-11-03, npm latest); the docs site still labels itself v3.2.1 and installs 3.2.1. 3.3.0 adds an exports map and a default export to the ESM build and changes none of the calls or events the source uses.",
+      "source": {
+        "url": "https://github.com/orestbida/cookieconsent/releases",
+        "read": "2026-12-04",
+        "quote": "cookieconsent v3.3.0 Latest"
+      },
+      "recheck": "2027-03-04"
+    },
+    {
+      "id": "sunset",
+      "claim": "No sunset or deprecation of the v3 API on the docs, the release notes or the repository page; v3.3.0 is the latest release.",
+      "source": {
+        "url": "https://github.com/orestbida/cookieconsent/releases",
+        "read": "2026-12-04",
+        "quote": "cookieconsent v3.3.0 Latest"
+      },
+      "recheck": "2027-03-04"
+    },
+    {
+      "id": "format-rejected-categories-before-choice",
+      "claim": "Before a valid consent rejectedCategories is empty, and in opt-out mode acceptedCategories holds the read-only and enabled categories; no docs page states this, the 3.3.0 code does.",
+      "source": {
+        "url": "https://registry.npmjs.org/vanilla-cookieconsent/-/vanilla-cookieconsent-3.3.0.tgz:package/dist/cookieconsent.umd.js",
+        "read": "2026-12-04",
+        "quote": "rejected:e?[]:o.filter(e=>!v(t,e))"
+      }
+    },
+    {
+      "id": "consent-accepted-category-opt-out",
+      "claim": "The vendor contradicts itself on acceptedCategory before a choice: the API reference and the 3.2.1 release say it returns true for enabled categories in opt-out mode, the configuration reference says it returns false until the visitor chooses.",
+      "source": {
+        "url": "https://cookieconsent.orestbida.com/reference/api-reference.html",
+        "read": "2026-12-04",
+        "quote": "In opt-out mode, before the user makes a choice, it returns true for the categories that are enabled by default."
+      }
+    },
+    {
+      "id": "consent-respect-gpc",
+      "claim": "With respectGpc (default false) a Global Privacy Control signal sets no cookie and fires no consent callback until the visitor decides.",
+      "source": {
+        "url": "https://cookieconsent.orestbida.com/reference/configuration-reference.html",
+        "read": "2026-12-04",
+        "quote": "No cookie is set and no consent callback is fired because of the signal alone. Once the user makes a choice, it always takes precedence over the signal."
+      }
+    },
+    {
+      "id": "consent-hide-from-bots",
+      "claim": "hideFromBots (default true) stops the library for bots; the 3.3.0 code treats bot user agents and navigator.webdriver as bots and returns before reading the cookie.",
+      "source": {
+        "url": "https://cookieconsent.orestbida.com/reference/configuration-reference.html",
+        "read": "2026-12-04",
+        "quote": "Stops the plugin's execution when a bot/crawler is detected, to prevent them from indexing the modal's content."
+      }
+    },
+    {
+      "id": "api-on-consent-at-load",
+      "claim": "run() decides validity before it awaits the translation and fires onConsent after it, so validConsent() can be true before cc:onConsent fires at load.",
+      "source": {
+        "url": "https://registry.npmjs.org/vanilla-cookieconsent/-/vanilla-cookieconsent-3.3.0.tgz:package/dist/cookieconsent.umd.js",
+        "read": "2026-12-04",
+        "quote": "i?(Z(),Y(s.le)):n.mode===o&&Z()"
+      }
+    },
+    {
+      "id": "api-reset",
+      "claim": "reset(true) deletes the consent cookie so the visitor is asked again; the 3.3.0 code fires no event on reset.",
+      "source": {
+        "url": "https://cookieconsent.orestbida.com/reference/api-reference.html",
+        "read": "2026-12-04",
+        "quote": "You can pass the argument true to delete the plugin's cookie. The user will be prompted once again to express their consent."
+      }
+    }
+  ]
+}

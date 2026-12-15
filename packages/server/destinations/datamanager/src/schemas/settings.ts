@@ -1,14 +1,26 @@
 import { schemas, z } from '@walkeros/core/dev';
+import { EVENT_LOCATION_KEYS } from '../constants';
 import {
+  ConsentModeSchema,
   DestinationSchema,
   EventSourceSchema,
-  ConsentSchema,
 } from './primitives';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
   z.literal(false),
 ]);
+
+const LocationSchema = z
+  .object(
+    Object.fromEntries(
+      EVENT_LOCATION_KEYS.map((key) => [
+        key,
+        schemas.MappingSchemas.ValueSchema.optional(),
+      ]),
+    ),
+  )
+  .strict();
 
 /**
  * Service account credentials schema
@@ -59,8 +71,8 @@ export const SettingsSchema = z
         'Override API endpoint for testing (like https://datamanager.googleapis.com/v1)',
       )
       .optional(),
-    consent: ConsentSchema.describe(
-      'Request-level consent, sent with every request and applied to each event that carries no consent of its own',
+    como: ConsentModeSchema.describe(
+      "Ad consent per event, as on the gtag destination: true or unset for the default map (marketing to ad_user_data and ad_personalization), an object of walkerOS consent keys to consent mode parameters (like { ads: ['ad_user_data', 'ad_personalization'] }), or false to send none. A field is CONSENT_GRANTED only when every key mapped to it is granted, otherwise CONSENT_DENIED. A mapped adUserData or adPersonalization boolean wins",
     ).optional(),
     userData: z
       .record(z.string(), z.unknown())
@@ -71,13 +83,13 @@ export const SettingsSchema = z
     userId: z
       .any()
       .describe(
-        "Guided helper: First-party user ID for all events (like 'user.id')",
+        'First-party user ID. Default with a Google Analytics entry: user.id. A set value is sent as resolved; false sends none',
       )
       .optional(),
     clientId: z
       .any()
       .describe(
-        'Guided helper: Google Analytics client ID of the web stream, the one your Google tag sets, for all events',
+        "Google Analytics client ID. Default with a Google Analytics entry, unless an appInstanceId is sent: user.device in Google's two-number form (SHA-256, see the docs). A set value, like the Google tag's client ID, is sent as resolved; false sends none",
       )
       .optional(),
     appInstanceId: z
@@ -92,18 +104,9 @@ export const SettingsSchema = z
         "Guided helper: Privacy-safe attribution for all events (like 'context.sessionAttributes')",
       )
       .optional(),
-    consentAdUserData: z
-      .union([z.string(), z.boolean()])
-      .describe(
-        "Consent mapping: Field name from event.consent (like 'marketing') or static boolean value",
-      )
-      .optional(),
-    consentAdPersonalization: z
-      .union([z.string(), z.boolean()])
-      .describe(
-        "Consent mapping: Field name from event.consent (like 'targeting') or static boolean value",
-      )
-      .optional(),
+    location: LocationSchema.describe(
+      "Google's event location fields, each resolved against { ingest, event } (like { regionCode: 'ingest.country' }). No default",
+    ).optional(),
     ip: InputSchema.describe(
       'Client IP, sent as eventDeviceInfo.ipAddress. Resolves against { ingest, event }. Filled by default only when an entry is GOOGLE_ADS, from ["ingest.ip", "event.user.ip"]; a Google Analytics-only step sends none unless this is set or ipAddress is mapped. false switches it off. A mapped ipAddress wins.',
     ).optional(),

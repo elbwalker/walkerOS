@@ -46,6 +46,8 @@ live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-cons
 
 <Configuration type="destination" data={data} />
 
+A page runs one Hotjar site: a second Hotjar destination for another site fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself.
+
 ## Consent
 
 The Hotjar SDK has no consent API. Consent is gated at the walkerOS level via

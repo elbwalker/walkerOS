@@ -1,5 +1,21 @@
 # @walkeros/web-destination-posthog
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: The new `instanceName` setting sends a destination to its own named
+  PostHog instance, so two destinations can report to two projects on one page.
+  A second destination on the same instance with another API key or other
+  options fails with a `config` error instead of sending to the first project. A
+  destination whose named instance PostHog does not return fails with
+  `vendor-not-ready` instead of sending to the primary instance.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

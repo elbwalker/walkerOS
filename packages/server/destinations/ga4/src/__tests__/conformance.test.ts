@@ -1,5 +1,5 @@
 import path from 'path';
-import { conformance } from '@walkeros/collector/dev';
+import { conformance, runExamples } from '@walkeros/collector/dev';
 import { destinationGA4 } from '..';
 import { examples, schemas } from '../dev';
 
@@ -18,5 +18,16 @@ describe('ga4 conformance', () => {
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
     });
+  });
+
+  it('reads a refusal of the validation server', async () => {
+    // The answer comes from the fetch boundary, through the real sendServer.
+    const { validationRefused } = examples.step;
+    await runExamples(
+      'destination',
+      destinationGA4,
+      { validationRefused },
+      { settings: examples.minimal.settings },
+    );
   });
 });

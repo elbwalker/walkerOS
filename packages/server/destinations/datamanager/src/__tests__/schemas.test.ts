@@ -27,6 +27,25 @@ describe('SettingsSchema', () => {
     expect(result.success).toBe(false);
   });
 
+  it.each([
+    ['como false', { como: false }],
+    ['an own como map', { como: { ads: ['ad_user_data'] } }],
+    ['a location', { location: { regionCode: 'ingest.country' } }],
+  ])('the settings schema accepts %s', (_, row) => {
+    const result = SettingsSchema.safeParse({ ...minimal, ...row });
+
+    expect(result.error).toBeUndefined();
+  });
+
+  it('refuses a location key Google has no field for', () => {
+    const result = SettingsSchema.safeParse({
+      ...minimal,
+      location: { street: 'ingest.street' },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
   it.each(['GOOGLE_ADS', 'GOOGLE_ANALYTICS_PROPERTY'])(
     'keeps the account types events go to: %s',
     (accountType) => {

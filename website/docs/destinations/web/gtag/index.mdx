@@ -115,6 +115,10 @@ granted.
 
 gtag.js and a GTM container load through walkerOS, so a blocked script fails later events visibly. An empty GA4 parameter name, or two names that normalize to one, drops that parameter and still sends the event. The first such drop writes an ERROR line naming the mapping key; further drops on this destination within a minute write none. A rule with `silent: true` sends nothing. Settings with a key gtag does not read fail `walkeros validate`.
 
+Several gtag destinations can run on one page: `send_to` sends each event only
+to its own destination's measurement or conversion ID, a `scriptSrc` they share
+loads once, and every GTM container on one data layer reads every push.
+
 ## Next steps
 
 - [**Mapping**](/docs/mapping): transform events for Google's expected format

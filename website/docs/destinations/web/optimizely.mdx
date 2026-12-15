@@ -46,6 +46,10 @@ before you go live (see [gate a destination](/docs/guides/consent#gate-a-destina
 
 <Configuration type="destination" data={data} />
 
+Several Optimizely destinations each run their own client, but the default
+event stores share the browser's localStorage, so one destination may resend an
+event another one stored, still to that event's own project.
+
 ## User ID
 
 Every event needs a user ID, so `settings.userId` is required: without it the

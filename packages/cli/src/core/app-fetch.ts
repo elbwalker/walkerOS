@@ -24,6 +24,18 @@ export function appErrorMessage(body: unknown): string | undefined {
   return parsed.success ? parsed.data.error.message : undefined;
 }
 
+const PendingSchema = z.object({
+  pending: z.object({ url: z.string().min(1) }),
+});
+
+/** The line for a request the app parked until a person confirms it: names `pending.url` when the body carries one. */
+export function pendingNotice(body: unknown): string | undefined {
+  const parsed = PendingSchema.safeParse(body);
+  return parsed.success
+    ? `waiting for confirmation: ${parsed.data.pending.url}`
+    : undefined;
+}
+
 /**
  * Call the walkerOS app. Every request carries the client-context headers
  * (`User-Agent`, `X-WalkerOS-Client`, `X-WalkerOS-Client-Version`); caller

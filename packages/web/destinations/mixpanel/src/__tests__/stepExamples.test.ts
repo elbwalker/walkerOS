@@ -19,6 +19,7 @@ import { destinationMixpanel } from '..';
 import { examples } from '../dev';
 import type { Env, MixpanelGroup, Settings } from '../types';
 import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 
 type CallRecord = [string, ...unknown[]];
 
@@ -125,6 +126,7 @@ describe('mixpanel destination — step examples', () => {
     Object.entries(examples.step),
   )('%s', async (name, example) => {
     const env = clone(examples.env.push) as Env;
+    env.document = mockScriptDocument();
     const { env: spiedEnv, collected } = spyEnv(env);
 
     const dest = jest.requireActual('../').default;
@@ -196,7 +198,13 @@ describe('mixpanel destination — step examples', () => {
       logger: { level: 'DEBUG', handler },
       destinations: {
         mixpanel: {
-          code: { ...destinationMixpanel, env: clone(examples.env.push) },
+          code: {
+            ...destinationMixpanel,
+            env: {
+              ...clone(examples.env.push),
+              document: mockScriptDocument(),
+            },
+          },
           config: {
             settings: { apiKey: 'k' },
             mapping: {

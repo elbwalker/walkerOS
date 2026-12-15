@@ -27,7 +27,9 @@ export const SettingsSchema = z
       .number()
       .int()
       .positive()
-      .describe('Request timeout in milliseconds. Default: 5000')
+      .describe(
+        "Request timeout in milliseconds. Default: the destination's config.timeout; keep it at or under that",
+      )
       .optional(),
     identified: z
       .union([z.boolean(), z.record(z.string(), z.boolean())])

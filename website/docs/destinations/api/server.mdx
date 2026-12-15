@@ -21,7 +21,7 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 />
 
 The server API destination sends events from Node.js to any HTTP(S) endpoint
-using `fetch`. It supports configurable timeouts (default 5000ms), custom transforms, and dependency injection for testing.
+using `fetch`. It supports configurable timeouts (default: the destination's `config.timeout`, 10 seconds unless set; keep `settings.timeout` at or under it), custom transforms, and dependency injection for testing.
 
 <WhereThisFits
   pre={<>Server API is a <strong>server destination</strong> in the walkerOS flow:</>}

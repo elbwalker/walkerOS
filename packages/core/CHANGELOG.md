@@ -1,5 +1,13 @@
 # @walkeros/core
 
+## 4.11.0
+
+### Patch Changes
+
+- a6950ee: Core publishes a strict schema for a package's `vendor.json`, the
+  vendor facts a step relies on with their sources, and the conformance kit
+  checks a package's `vendor.json` against it.
+
 ## 4.10.1
 
 ### Patch Changes

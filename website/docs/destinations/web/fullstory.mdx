@@ -54,6 +54,8 @@ Content Security Policy blocks is not reported: FullStory drops the calls
 without an error, so events count as delivered, the push result stays `ok` and
 no ERROR line is logged.
 
+A page runs one FullStory org: a second FullStory destination for another org fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself.
+
 ## Consent
 
 FullStory supports runtime consent via `start`/`shutdown` (recording on/off) or

@@ -1,6 +1,6 @@
 ---
 title: GA4
-description: 'Decode Google Analytics 4 Measurement Protocol v2 hits into walkerOS events'
+description: 'Decode GA4 hits sent by gtag.js (/g/collect) into walkerOS events'
 sidebar_position: 2
 package: '@walkeros/transformer-ga4'
 ---
@@ -465,7 +465,7 @@ Every decoded event continues through the pipeline as its own push, and a source
 
 - **Replace unless `extend` or `remove` is set.** A user mapping rule without either keyword fully replaces the matching default rule.
 - **Rules use part of the mapping syntax.** Paths, `key`, `value`, `map` and fallback arrays work; `fn`, `loop`, `set` and `condition` have no effect. See [Override a default field](#override-a-default-field).
-- **GA4 v2 only.** Assumes the v2 Measurement Protocol layout (`ep.`, `epn.`, `up.`, `upn.`, `prN`, `gcs`). v1 is out of scope.
+- **GA4 hits only.** Assumes the layout of GA4 hits of protocol version 2 (`ep.`, `epn.`, `up.`, `upn.`, `prN`, `gcs`). Version 1 hits are out of scope.
 - **`G-` tids only by default.** Override `tidPattern` to capture Ads and DC traffic.
 - **Basic `gcs` only.** Maps `G1XX` to `marketing`/`analytics` booleans. Functional/preferences flags and the newer `gcd` parameter are not decoded.
 - **Body must be raw text.** The transformer parses POST bodies as URL-encoded form lines. Pre-parsed JSON bodies will not decode.

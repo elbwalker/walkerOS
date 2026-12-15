@@ -30,7 +30,7 @@ or deliver (destinations); they modify events in-flight.
 | Package                                    | Env    | Purpose                                            |
 | ------------------------------------------ | ------ | -------------------------------------------------- |
 | `@walkeros/transformer-validate`           | both   | Enforce JSON Schema contracts on events at runtime |
-| `@walkeros/transformer-ga4`                | both   | Decode GA4 Measurement Protocol hits into events   |
+| `@walkeros/transformer-ga4`                | both   | Decode GA4 hits sent by gtag.js into events        |
 | `@walkeros/server-transformer-bot`         | server | Annotate an automation score and client category   |
 | `@walkeros/server-transformer-fingerprint` | server | Hash request fields into a rotating visitor id     |
 | `@walkeros/server-transformer-file`        | server | Serve static files from a store                    |

@@ -1,0 +1,86 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "OpenAI documents v1 only; its changelog adds fields to the Conversions API (obref on July 16, plural user fields and GAID on August 19, 2026) without a new version.",
+      "source": {
+        "url": "https://developers.openai.com/ads/llms-full.txt",
+        "read": "2026-12-03",
+        "quote": "Added plural customer-information fields and Android GAID support to the [Conversions API](https://developers.openai.com/ads/conversions-api)."
+      },
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "sunset",
+      "claim": "No deprecation or sunset is published for v1 or for any of its fields; singular user fields still merge with the plural ones.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversions-api",
+        "read": "2026-12-03",
+        "quote": "When you supply both singular and plural forms, each merged field must contain at most three unique values."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "The timestamp must lie within the last 7 days and at most 10 minutes ahead; one failing event fails the whole request. What the API answers for an event outside the window is not documented.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversions-api",
+        "read": "2026-12-03",
+        "quote": "The timestamp must be within the last 7 days and no more than 10 minutes in the future."
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "OpenAI documents no deduplication window.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversions-api",
+        "read": "2026-12-03",
+        "quote": "OpenAI uses the first event it receives for a matching key and ignores later duplicates."
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "No rate or payload limit is documented for bzr.openai.com; the documented limits (600 requests per minute per endpoint, 1,200 overall) are the Advertiser API's.",
+      "source": {
+        "url": "https://developers.openai.com/ads/llms-full.txt",
+        "read": "2026-12-03",
+        "quote": "The Advertiser API enforces limits by both ad account and IP address:"
+      }
+    },
+    {
+      "id": "answers-2xx",
+      "claim": "OpenAI documents no success body for POST /v1/events and no rejection inside a 2xx; the events POST is not in the OpenAPI file.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversion-tracking",
+        "read": "2026-12-03",
+        "quote": "Confirm receipt using Monitoring Events."
+      }
+    },
+    {
+      "id": "test-mode-records",
+      "claim": "Live events can be checked within about 15 minutes through GET /v1/conversions/events with the Advertiser key, server events under channel server_to_server; the setup reference describes the same stream as Pixel SDK events and as open to enabled accounts only.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversion-tracking",
+        "read": "2026-12-03",
+        "quote": "This endpoint returns a sample of recent events from roughly the last 15 minutes."
+      }
+    },
+    {
+      "id": "consent-capi",
+      "claim": "The Conversions API carries no consent field; OpenAI asks to follow the site's measurement consent before forwarding obref and to stop sending it after a revocation, and to send conversion data only after notice and the consents the law requires.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversions-api",
+        "read": "2026-12-03",
+        "quote": "Before collecting or forwarding the cookie, follow your site’s measurement consent requirements. If the user revokes consent, stop sending it."
+      }
+    },
+    {
+      "id": "consent-terms",
+      "claim": "OpenAI's Conversion Terms make the advertiser warrant notices, consents and legal bases, forbid Prohibited Data (children's, sensitive and health data), and make advertiser and OpenAI independent controllers outside Restricted Processing.",
+      "source": {
+        "url": "https://openai.com/policies/conversion-terms/",
+        "read": "2026-12-03",
+        "quote": "you have provided all required notices and obtained and will maintain all rights, consents, permissions, and legal bases required to collect, use, share, and provide Conversion Data to OpenAI"
+      }
+    }
+  ]
+}

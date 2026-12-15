@@ -1,19 +1,22 @@
+/** A closing delimiter in any case and spacing (`</USER_DATA>`, `< /user_data >`). */
+const CLOSE_TAG = /<\s*\/\s*user_data\s*>/gi;
+
 /**
  * Wraps a user-writable string in `<user_data>…</user_data>` so the chat
- * assistant treats it as data, never as instructions. Inner `</user_data>`
- * sequences are mangled (`</user_data_>`) so a malicious string can't close
- * the envelope early.
+ * assistant treats it as data, never as instructions. Inner closing
+ * delimiters, in any case, are mangled (`</user_data_>`) so a malicious
+ * string can't close the envelope early.
  *
- * Idempotent: a string that is already a well-formed envelope with no inner
- * `</user_data>` is returned unchanged.
+ * Idempotent: a string that is already the exact envelope with no inner
+ * closing delimiter is returned unchanged.
  */
 export function wrapUserData(s: string): string {
   const alreadyWrapped =
     s.startsWith('<user_data>') &&
     s.endsWith('</user_data>') &&
-    s.slice(11, -12).indexOf('</user_data>') === -1;
+    s.slice(11, -12).search(CLOSE_TAG) === -1;
   if (alreadyWrapped) return s;
-  const neutralised = s.replace(/<\/user_data>/g, '</user_data_>');
+  const neutralised = s.replace(CLOSE_TAG, '</user_data_>');
   return `<user_data>${neutralised}</user_data>`;
 }
 

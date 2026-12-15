@@ -1,0 +1,34 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "v4 is the current Sheets REST API; v3 was turned down on 2021-08-02, and no deprecation of v4 appears on the pages read.",
+      "source": {
+        "url": "https://developers.google.com/workspace/sheets/api/guides/migration?hl=en",
+        "read": "2026-12-04",
+        "quote": "The Google Sheets API v3 was turned down on August 2, 2021."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "sunset",
+      "claim": "No published sunset for Sheets API v4 on the pages read.",
+      "source": {
+        "url": "https://developers.google.com/workspace/sheets/api/reference/rest?hl=en",
+        "read": "2026-12-04",
+        "quote": "REST Resource: v4.spreadsheets.values"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "limits-cells",
+      "claim": "A Google Sheets spreadsheet holds up to 20 million cells; the 50,000-character cell figure on that page is for cells converted from Excel.",
+      "source": {
+        "url": "https://support.google.com/drive/answer/37603?hl=en",
+        "read": "2026-12-04",
+        "quote": "Up to 20 million cells or 100MB for spreadsheets that are created in or converted to Google Sheets."
+      },
+      "recheck": "2027-06-04"
+    }
+  ]
+}

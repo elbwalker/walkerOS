@@ -2,6 +2,7 @@ import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
 import { createEvent, getEvent, Level } from '@walkeros/core';
 import { destinationClarity } from '..';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import type { ClaritySDK } from '../types';
 
 function recordingClarity(calls: unknown[][]): ClaritySDK {
@@ -28,7 +29,10 @@ describe('clarity destination', () => {
         clarity: {
           code: {
             ...destinationClarity,
-            env: { clarity: recordingClarity(calls) },
+            env: {
+              clarity: recordingClarity(calls),
+              document: mockScriptDocument(),
+            },
           },
           config: {
             consent: { marketing: true },
@@ -57,7 +61,10 @@ describe('clarity destination', () => {
         clarity: {
           code: {
             ...destinationClarity,
-            env: { clarity: recordingClarity(calls) },
+            env: {
+              clarity: recordingClarity(calls),
+              document: mockScriptDocument(),
+            },
           },
           config: {
             consent: { analytics: true, marketing: true },
@@ -113,7 +120,10 @@ describe('clarity destination', () => {
         clarity: {
           code: {
             ...destinationClarity,
-            env: { clarity: recordingClarity(calls) },
+            env: {
+              clarity: recordingClarity(calls),
+              document: mockScriptDocument(),
+            },
           },
           config: {
             settings: { apiKey: 'key' },
@@ -138,5 +148,62 @@ describe('clarity destination', () => {
         expect.objectContaining({ event: 'company update' }),
       ],
     ]);
+  });
+
+  describe('one account per page', () => {
+    const flow = (
+      second: { consent?: Record<string, boolean> } = {},
+      calls: { first: unknown[][]; second: unknown[][] },
+    ) => {
+      const page = mockScriptDocument();
+      return startFlow({
+        destinations: {
+          first: {
+            code: {
+              ...destinationClarity,
+              env: { clarity: recordingClarity(calls.first), document: page },
+            },
+            config: { settings: { apiKey: 'first-project' } },
+          },
+          second: {
+            code: {
+              ...destinationClarity,
+              env: { clarity: recordingClarity(calls.second), document: page },
+            },
+            config: { ...second, settings: { apiKey: 'second-project' } },
+          },
+        },
+      });
+    };
+
+    it('fails the init of a second destination with another project with config and keeps the first delivering', async () => {
+      const calls = { first: [] as unknown[][], second: [] as unknown[][] };
+      const { elb } = await flow({}, calls);
+
+      const result = await elb(getEvent('page view'));
+
+      expect(Object.keys(result.done ?? {})).toEqual(['first']);
+      expect(result.failed?.second?.reason).toMatchObject({
+        code: 'config',
+        message:
+          'clarity already runs on this page for first-project, not second-project',
+      });
+      expect(calls.first).toContainEqual(['event', 'page view']);
+      expect(calls.second).toEqual([]);
+    });
+
+    it('fails a second destination that a later consent grant starts, and the first keeps delivering', async () => {
+      const calls = { first: [] as unknown[][], second: [] as unknown[][] };
+      const { elb } = await flow({ consent: { analytics: true } }, calls);
+      await elb(getEvent('page view'));
+
+      await elb('walker consent', { analytics: true });
+      const result = await elb(getEvent('page view'));
+
+      expect(Object.keys(result.done ?? {})).toEqual(['first']);
+      expect(result.failed?.second?.reason).toMatchObject({ code: 'config' });
+      expect(calls.second).toEqual([]);
+      expect(calls.first.filter(([name]) => name === 'event')).toHaveLength(2);
+    });
   });
 });

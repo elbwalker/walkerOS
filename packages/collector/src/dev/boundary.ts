@@ -97,7 +97,8 @@ function recordedInit(init?: RequestInit): Record<string, unknown> | undefined {
   return recorded;
 }
 
-const macrotask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+export const macrotask = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function abortError(): Error {
   const error = new Error('The operation was aborted.');

@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "api-version",
+      "claim": "One plain sentence: a fact the package relies on that its step examples, settings schema and code cannot carry.",
+      "source": {
+        "url": "https://vendor.example/the-page-you-read",
+        "read": "YYYY-MM-DD",
+        "quote": "A short verbatim quote from that page that states the fact."
+      },
+      "recheck": "YYYY-MM-DD"
+    }
+  ]
+}

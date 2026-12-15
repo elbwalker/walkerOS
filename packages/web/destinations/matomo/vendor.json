@@ -1,0 +1,23 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The tracking code loads matomo.js from the operator's own Matomo, so the tracker is that install's version; 6.0.0 is the current stable.",
+      "source": {
+        "url": "https://developer.matomo.org/guides/tracking-javascript-guide",
+        "read": "2026-11-27",
+        "quote": "g.type='text/javascript'; g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);"
+      },
+      "recheck": "2027-02-27"
+    },
+    {
+      "id": "sdk-method-ecommerce",
+      "claim": "An order's or cart's products need one addEcommerceItem call each before trackEcommerceOrder or trackEcommerceCartUpdate; a product view is setEcommerceView followed by trackPageView.",
+      "source": {
+        "url": "https://developer.matomo.org/api-reference/tracking-javascript",
+        "read": "2026-11-27",
+        "quote": "Add a product into the ecommerce order. Must be called for each product in the order."
+      }
+    }
+  ]
+}

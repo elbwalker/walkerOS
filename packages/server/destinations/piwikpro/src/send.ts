@@ -1,5 +1,5 @@
 import type { Logger } from '@walkeros/core';
-import type { Env, Hit, Settings } from './types';
+import type { Env, Hit, PartialConfig, Settings } from './types';
 import { sendServer } from '@walkeros/server-core';
 
 /** One hit as a Tracking API request string, WHATWG form-encoded. */
@@ -16,13 +16,14 @@ export async function sendHits(
   hits: Hit[],
   settings: Settings,
   env: Env | undefined,
+  config: Pick<PartialConfig, 'timeout'>,
   logger: Logger.Instance,
 ): Promise<void> {
   const url = `${settings.url}ppms.php`;
   const sendServerFn = env?.sendServer || sendServer;
 
   await sendServerFn(url, toBody(hits), {
-    timeout: settings.timeout ?? 5000,
+    timeout: settings.timeout ?? config.timeout,
   });
 
   logger.debug('Piwik PRO request sent', { url, hits: hits.length });

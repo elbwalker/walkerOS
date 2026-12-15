@@ -25,10 +25,14 @@ function oneOfIds(message: string): Destination.Instance<Types> {
     },
     push: async (event, { config, rule }) => {
       if (rule?.silent) return;
-      const res = await send(URL, {
-        method: 'POST',
-        body: JSON.stringify({ id: idOf(config.settings), name: event.name }),
-      });
+      const res = await send(
+        URL,
+        {
+          method: 'POST',
+          body: JSON.stringify({ id: idOf(config.settings), name: event.name }),
+        },
+        config.timeout,
+      );
       if (!res.ok)
         throw new StepError(`HTTP ${res.status}`, {
           code: 'transport',

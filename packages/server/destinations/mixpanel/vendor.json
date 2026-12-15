@@ -1,0 +1,41 @@
+{
+  "facts": [
+    {
+      "id": "sunset",
+      "claim": "Mixpanel's Project Secret is deprecated, newly created projects no longer have one, and it is retired on March 3, 2027.",
+      "source": {
+        "url": "https://docs.mixpanel.com/reference/project-secret.md",
+        "read": "2026-11-20",
+        "quote": "This authentication method has been deprecated and will be fully retired on **March 3, 2027**."
+      },
+      "recheck": "2027-02-03"
+    },
+    {
+      "id": "endpoint-method",
+      "claim": "The reference documents POST with a JSON or form body, and /import with strict and project_id; the locked SDK sends each event as GET with base64 JSON in the data query parameter and sends /import without strict or project_id.",
+      "source": {
+        "url": "https://docs.mixpanel.com/reference/track-event",
+        "read": "2026-11-20",
+        "quote": "curl --request POST"
+      }
+    },
+    {
+      "id": "answers-import",
+      "claim": "/import answers JSON: 200 with code, num_records_imported and status OK; 400 with failed_records for each refused event; 401, 413 and 429 with an error.",
+      "source": {
+        "url": "https://docs.mixpanel.com/reference/import-events",
+        "read": "2026-11-20",
+        "quote": "\"code\" : 200 , \"num_records_imported\" : 2000 , \"status\" : \"OK\""
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "Query-time dedup needs all four keys to match; a backend compaction later needs only the same calendar day and may not run at all.",
+      "source": {
+        "url": "https://docs.mixpanel.com/troubleshooting/errors/duplicate-events.md",
+        "read": "2026-11-20",
+        "quote": "Compaction does not run at a guaranteed or deterministic time."
+      }
+    }
+  ]
+}

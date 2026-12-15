@@ -30,11 +30,12 @@ export type StandardEventNames =
  *
  * apiKey is the TikTok Pixel ID. `identify` resolves to Advanced Matching
  * parameters (email, phone_number, external_id); the destination passes them
- * to ttq.identify() unhashed, and TikTok states that its Pixel hashes email
- * and phone number. Event sections to flatten into prefixed TikTok event
- * parameters go in `config.include` (or a rule's `include`), not here. All
- * other TikTok-native snake_case options (e.g., `auto_config`,
- * `limited_data_use`) are passed through to `ttq.load(apiKey, options)`.
+ * to ttq.instance(apiKey).identify() unhashed, and TikTok states that its
+ * Pixel hashes email and phone number. Event sections to flatten into
+ * prefixed TikTok event parameters go in `config.include` (or a rule's
+ * `include`), not here. All other TikTok-native snake_case options (e.g.,
+ * `auto_config`, `limited_data_use`) are passed through to
+ * `ttq.load(apiKey, options)`.
  */
 export interface Settings {
   /** TikTok Pixel ID, the first argument to ttq.load(...). Required. */
@@ -53,7 +54,7 @@ export interface Settings {
   /**
    * Runtime state, populated by init() and mutated by push(). Not
    * user-facing. Stores last-resolved identity so subsequent pushes with
-   * unchanged values skip redundant ttq.identify() calls.
+   * unchanged values skip redundant identify() calls.
    */
   _state?: RuntimeState;
   /**
@@ -87,7 +88,7 @@ export interface Mapping {
 /**
  * Advanced Matching parameter shape: what settings.identify must resolve to.
  * All fields are optional; if the resolved object has no non-empty values,
- * the destination skips the ttq.identify() call entirely.
+ * the destination skips the identify() call entirely.
  */
 export interface IdentifyParams {
   email?: string;
@@ -104,12 +105,7 @@ export interface TTQ {
   (...args: unknown[]): void;
   load: (pixelId: string, config?: Record<string, unknown>) => void;
   page: () => void;
-  track: (
-    event: string,
-    params?: Record<string, unknown>,
-    options?: { event_id?: string },
-  ) => void;
-  identify: (params: IdentifyParams) => void;
+  instance: (pixelId: string) => TTQInstance;
   enableCookie: () => void;
   disableCookie: () => void;
   /** Queue-based pattern: the snippet sets this; the destination does not read it. */
@@ -118,6 +114,16 @@ export interface TTQ {
   _i?: Record<string, unknown>;
   /** Flag the snippet sets after the real SDK loads. */
   loaded?: boolean;
+}
+
+/** `ttq.instance(pixelId)`: its calls report to that one pixel. */
+export interface TTQInstance {
+  track: (
+    event: string,
+    params?: Record<string, unknown>,
+    options?: { event_id?: string },
+  ) => void;
+  identify: (params: IdentifyParams) => void;
 }
 
 /**
@@ -139,6 +145,7 @@ export type TTQStub = ((...args: unknown[]) => void) & {
   methods: string[];
   _i: Record<string, unknown[]>;
   loaded: boolean;
+  instance: (pixelId: string) => Record<string, (...args: unknown[]) => void>;
 };
 
 declare global {

@@ -7,7 +7,7 @@ import {
   stepCall,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import type {
   Destination,
   HeapConfig,
@@ -110,6 +110,13 @@ export const destinationHeap: Destination = {
         }),
         ...settings.heapConfig,
       };
+      // The page runs one Heap app, which reads its config once on load
+      claimVendorAccount(
+        'heap',
+        settings.appId,
+        getEnv(env).document,
+        heapConfig,
+      );
       const { window } = getEnv();
       if (!window.heap)
         window.heap = { appid: settings.appId, config: heapConfig };

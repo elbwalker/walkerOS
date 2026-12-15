@@ -1,0 +1,104 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "klaviyo-api 22.0.1, published 2026-04-28, sends API revision 2026-04-15 on every request.",
+      "source": {
+        "url": "https://registry.npmjs.org/klaviyo-api",
+        "read": "2026-11-27",
+        "quote": "\"22.0.1\":\"2026-04-28T21:18:36.371Z\""
+      }
+    },
+    {
+      "id": "sunset",
+      "claim": "Each revision is stable for one year, deprecated for the next and retired two years after release, with requests then falling forward to the next oldest revision: 2026-04-15 is deprecated from 2027-04-15 and retired on 2028-04-15.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/docs/api_versioning_and_deprecation_policy.md",
+        "read": "2026-11-27",
+        "quote": "Klaviyo provides developers **2 years** to update their apps and integrations before a revision is retired and access is removed."
+      },
+      "recheck": "2027-04-15"
+    },
+    {
+      "id": "dedup-window",
+      "claim": "Klaviyo states no window for unique_id; the first processed event with a key is kept.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/reference/create_event.md",
+        "read": "2026-11-27",
+        "quote": "If the unique_id is repeated for the same profile and metric, only the first processed event will be recorded."
+      }
+    },
+    {
+      "id": "identity-merge",
+      "claim": "Merge Profiles queues an asynchronous merge of one source profile into a destination profile and deletes the source; nothing merges external-ID profiles automatically.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/reference/merge_profiles.md",
+        "read": "2026-11-27",
+        "quote": "This endpoint queues an asynchronous task which will merge data from the source profile into the destination profile, deleting the source profile in the process."
+      }
+    },
+    {
+      "id": "message-trigger",
+      "claim": "A metric can trigger a flow, so an API event can start an email or SMS; only backfill: true (revision 2026-07-15 on) records an event without triggering flows.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/reference/events.md",
+        "read": "2026-11-27",
+        "quote": "Creating custom events that can be used to trigger flows (e.g., a _Reset Password_ event that triggers an email with a reset password URL)."
+      }
+    },
+    {
+      "id": "consent-email",
+      "claim": "Email consent is SUBSCRIBED, NEVER SUBSCRIBED or UNSUBSCRIBED, set only through the subscription endpoints, never with a profile write; a never-subscribed profile can still be emailed.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/docs/collect_email_and_sms_consent_via_api.md",
+        "read": "2026-11-27",
+        "quote": "A profile can have a consent status of `SUBSCRIBED`, `NEVER SUBSCRIBED`, or `UNSUBSCRIBED`"
+      }
+    },
+    {
+      "id": "consent-sms",
+      "claim": "SMS needs explicit consent; a never-subscribed profile gets no SMS or push.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/docs/collect_email_and_sms_consent_via_api.md",
+        "read": "2026-11-27",
+        "quote": "Implied consent does not apply to SMS subscriptions. Consent must be explicit for SMS."
+      }
+    },
+    {
+      "id": "limits-batch",
+      "claim": "Create Event takes one event; Bulk Create Events takes up to 1,000 events and 5MB at the M tier (10/s, 150/m).",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/reference/bulk_create_events.md",
+        "read": "2026-11-27",
+        "quote": "Accepts up to 1,000 events per request. The maximum allowed payload size is 5MB."
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "5 MB per request, 400 event properties, 100 kB per field, 4000 array items, 11 nesting levels.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/docs/rate_limits_and_error_handling.md",
+        "read": "2026-11-27",
+        "quote": "We enforce a maximum total payload size of 5 MB (decompressed) for all of our new APIs."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "An event time must lie between 1990 and one year ahead; the 2026-04-15 OpenAPI, the revision the SDK sends, still says after 2000.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/docs/rate_limits_and_error_handling.md",
+        "read": "2026-11-27",
+        "quote": "| Timestamp of events | Between 1990 and “now”+1 year |"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Klaviyo has no test flag; a test account is a regular account in production that records everything and counts usage toward its plan.",
+      "source": {
+        "url": "https://developers.klaviyo.com/en/docs/create_a_test_account.md",
+        "read": "2026-11-27",
+        "quote": "A test account is a regular Klaviyo account with a test label. It runs in the same production environment as any other Klaviyo account, and plans and billing work the same way."
+      }
+    }
+  ]
+}

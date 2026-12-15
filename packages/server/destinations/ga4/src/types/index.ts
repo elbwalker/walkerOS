@@ -2,6 +2,7 @@ import type {
   Mapping as WalkerOSMapping,
   Destination as CoreDestination,
 } from '@walkeros/core';
+import type { ConsentMapping } from '@walkeros/transformer-ga4';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
 
 export interface Settings {
@@ -10,10 +11,21 @@ export interface Settings {
   /** Measurement Protocol API secret of that stream */
   apiSecret: string;
   /**
-   * Endpoint without query string.
-   * @default 'https://www.google-analytics.com/mp/collect'
+   * Collection region: `eu` sends to Google's EU endpoint, `global` to its
+   * global one.
+   * @default 'eu'
    */
-  url?: string;
+  region?: 'eu' | 'global';
+  /**
+   * walkerOS consent keys mapped to the ad signals: true or unset for the
+   * default map (marketing to both), an object for your own, false for none.
+   */
+  como?: boolean | ConsentMapping;
+  /**
+   * Send to Google's validation server, which answers with the problems it
+   * finds and records nothing.
+   */
+  validateOnly?: boolean;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -45,7 +57,6 @@ export type Rule = WalkerOSMapping.Rule<Mapping>;
 export type Rules = WalkerOSMapping.Rules<Rule>;
 
 // GA4 Measurement Protocol types
-// https://developers.google.com/analytics/devguides/collection/protocol/ga4
 
 export type ConsentValue = 'GRANTED' | 'DENIED';
 
@@ -55,12 +66,13 @@ export interface MeasurementEvent {
 }
 
 export interface RequestBody {
-  client_id: string;
-  user_id?: string;
-  timestamp_micros?: number;
-  consent: {
-    ad_user_data: ConsentValue;
-    ad_personalization: ConsentValue;
+  client_id: unknown;
+  user_id?: unknown;
+  timestamp_micros: number;
+  consent?: {
+    ad_user_data?: ConsentValue;
+    ad_personalization?: ConsentValue;
   };
   events: MeasurementEvent[];
+  validation_behavior?: 'ENFORCE_RECOMMENDATIONS';
 }

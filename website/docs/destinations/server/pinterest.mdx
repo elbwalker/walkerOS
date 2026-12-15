@@ -33,7 +33,7 @@ Server-side event delivery to Pinterest's Conversions API for enhanced conversio
 
 ## Failures
 
-Pinterest can answer HTTP 200 and report an event as `failed` in the body. That counts as a failed push, not as delivered: the event reaches the dead-letter queue and the collector logs one ERROR line. A response outside the 2xx range, a network error, or no answer within 5 seconds fails the event too: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`. Without `accessToken` or `adAccountId` the destination does not start: every push answers `failed` with the code `config` and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+Pinterest can answer HTTP 200 and report an event as `failed` in the body. That counts as a failed push, not as delivered: the event reaches the dead-letter queue and the collector logs one ERROR line. A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event too: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`. Without `accessToken` or `adAccountId` the destination does not start: every push answers `failed` with the code `config` and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
 ## Client IP and user agent
 

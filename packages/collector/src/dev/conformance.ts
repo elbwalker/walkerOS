@@ -16,7 +16,8 @@ import {
   packageMetaOf,
 } from '@walkeros/core/dev';
 import { getEvent, isObject, Level, StepError, stepId } from '@walkeros/core';
-import type { EnvAnswer } from './boundary';
+import type { Boundary, EnvAnswer } from './boundary';
+import { macrotask } from './boundary';
 import type {
   ExamplesEnv,
   LogLine,
@@ -49,9 +50,10 @@ import {
   STEP_ID,
   timersAreFake,
 } from './runExamples';
+import { vendorFactsProblem } from './vendorFacts';
 
 /**
- * The conformance kit: the checks of the step contract (items 1 to 12), run
+ * The conformance kit: the checks of the step contract (items 1 to 13), run
  * on a real collector with the boundary under the kit's control.
  * Each package declares one profile; the profile, not the package, decides
  * which checks run, so no package skips a check of its own.
@@ -539,6 +541,14 @@ interface DestinationRun extends Step {
   scripts: { marked: number; unmarked: number };
   dlq: WalkerOS.Event[];
   status?: Collector.DestinationStatus;
+  /** Requests still open after a timed-out push had RUN_TIMEOUT to abort them. */
+  open: number;
+}
+
+async function stillOpen(boundary: Boundary): Promise<number> {
+  const until = Date.now() + RUN_TIMEOUT;
+  while (boundary.pending() && Date.now() < until) await macrotask();
+  return boundary.pending();
 }
 
 /**
@@ -568,8 +578,11 @@ async function runDestination(
   try {
     if (grant) await session.run({ command: 'consent', data: grant });
     const run = await session.run({ event, ingest });
+    const open =
+      failedCode(run) === 'timeout' ? await stillOpen(session.boundary) : 0;
     return {
       ...run,
+      open,
       sessionLogs: [...session.logs],
       initCalls: session.initCalls(),
       scripts: session.scripts(),
@@ -597,6 +610,7 @@ function reportProblem(label: string, run: DestinationRun): Problem {
   const errors = causeLines(run.sessionLogs, reason.code);
   if (errors !== 1)
     return `${label} writes ${errors} ERROR lines for ${reason.code} instead of the collector's one`;
+  if (run.open) return 'a timed-out request stays open past config.timeout';
   return undefined;
 }
 
@@ -1969,6 +1983,7 @@ export async function conformance(...given: ConformanceArgs): Promise<void> {
       item !== 9 || (args[0] === 'destination' && Boolean(args[1].pushBatch)),
   );
   if (args[0] === 'destination') items.push(11, 12);
+  items.push(13);
 
   const pending = options.pending ?? [];
   const seen = new Set<(typeof pending)[number]>();
@@ -2045,6 +2060,7 @@ async function check(
   item: number,
   ctx: Context,
 ): Promise<Problem> {
+  if (item === 13) return vendorFactsProblem(ctx.options.root);
   const problem = await kindCheck(args, item, ctx);
   if (item !== 1) return problem;
   const problems = await publishedProblems(

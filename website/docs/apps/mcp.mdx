@@ -405,14 +405,24 @@ one on files and URLs. The hosted server has no access to your files and never
 bundles, simulates or pushes a flow.
 
 **Running a saved flow locally.** To simulate, bundle or push a flow saved in
-the walkerOS app, ask the hosted server's `flow_manage` for a config link
-(`action: "config_url"`). The link lasts about ten minutes. Pass it as the
-config input of the local `flow_load` (`source`) or of `flow_simulate`,
-`flow_bundle` or `flow_push` (`configPath`): the local server reads the config
-from the link, so the config itself never travels through the model. An
-expired link fails with its HTTP status (410), and a link to a flow whose
-config changed since it was made answers 409; ask for a fresh link in both
-cases.
+the walkerOS app, save its config to a file with the
+[walkerOS CLI](/docs/apps/cli#api-command), signed in with `walkeros login`:
+
+```bash
+walkeros api GET /api/projects/{projectId}/flows/{flowId} | jq .config > flow.json
+```
+
+`--project <id>` or `WALKEROS_PROJECT_ID` fills `{projectId}`; put the flow's id
+in place of `{flowId}`. Pass the file as the config input of
+the local `flow_load` (`source`) or of `flow_simulate`, `flow_bundle` or
+`flow_push` (`configPath`). The file is a copy: save it again after the flow
+changes in the app.
+
+**Deletes wait for a person.** Deleting a project or removing a deployment
+through the hosted server only requests it. Nothing is deleted until the person
+who asked confirms it in walkerOS. The answer carries a `pending` object with
+the link to confirm at (`url`) and the time the request expires (`expiresAt`),
+24 hours after it was made.
 
 ## Connect Claude Desktop, claude.ai or Cursor
 
@@ -671,23 +681,25 @@ which destinations received the event.
 
 ### Simulate a saved flow
 
-Needs both servers.
+Needs the local server and the walkerOS CLI, signed in with `walkeros login`.
 
 > "Simulate a page view through my saved checkout flow."
 
-The assistant asks the hosted server for a config link to the saved flow and
-passes it to the local `flow_simulate`, so the config never passes through the
-conversation.
+The assistant saves the flow's config to a file with
+`walkeros api GET /api/projects/{projectId}/flows/{flowId}` and passes that
+file to the local `flow_simulate`.
 
 ### Deploy a flow
 
 Needs the hosted server and a walkerOS account. The local loop (create,
 validate, simulate) needs neither.
 
-> "Deploy my checkout flow and wait for it to finish."
+> "Deploy my checkout flow."
 
-The assistant finds the flow among your saved flows, deploys it through the
-hosted server, and reports when the deployment is live or has failed.
+The assistant finds the flow among your saved flows and deploys it through the
+hosted server. The release waits until a person confirms it in walkerOS: the
+assistant gives you the link to confirm it at, and once it is confirmed it
+reads the release again and reports whether it is live or has failed.
 
 ### Preview a flow on a live site
 

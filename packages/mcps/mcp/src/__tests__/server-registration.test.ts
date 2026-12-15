@@ -71,7 +71,7 @@ describe('server tool registration', () => {
         annotations: tool.annotations,
         fields: Object.keys(tool.inputSchema.properties ?? {}).sort(),
         required: [...(tool.inputSchema.required ?? [])].sort(),
-        hasOutputSchema: tool.outputSchema !== undefined,
+        outputRoot: tool.outputSchema?.type,
       }).toEqual({
         name: spec.name,
         title: spec.title,
@@ -79,7 +79,8 @@ describe('server tool registration', () => {
         annotations: spec.annotations,
         fields: fields.sort(),
         required: required.sort(),
-        hasOutputSchema: spec.outputSchema !== undefined,
+        // Every tool lists an output schema with an object root.
+        outputRoot: 'object',
       });
     }
 

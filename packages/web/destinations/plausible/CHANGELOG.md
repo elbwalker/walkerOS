@@ -1,5 +1,20 @@
 # @walkeros/web-destination-plausible
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: `domain` takes several domains separated by commas (like
+  `example.com,example.org`), so one script reports to several Plausible
+  dashboards. A second Plausible destination with `loadScript` and another
+  domain now fails with a `config` error instead of sending its events to the
+  first destination's site.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

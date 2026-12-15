@@ -60,7 +60,7 @@ console.log('Response body:', response.data);`}
   code={`interface SendServerOptions {
   headers?: Record<string, string>; // Custom HTTP headers
   method?: string; // HTTP method (default: 'POST')
-  timeout?: number; // Request timeout in milliseconds (default: 5000)
+  timeout?: number; // Request timeout in milliseconds (default: the destination default, 10000)
 }`}
   language="typescript"
 />

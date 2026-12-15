@@ -1,0 +1,96 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "Google calls the protocol mature and finalized with no plans for deprecation and recommends the Data Manager API for new server-to-server integrations; the changelog's newest entry is 2026-02-17 although five pages were updated 2026-12-02 (their text matches the 2026-11-18 reading).",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag",
+        "read": "2026-12-03",
+        "quote": "The Measurement Protocol has reached a mature, finalized product state and will remain operational with no plans for deprecation. However, to ensure your technical setups are future-proofed, we recommend building server-to-server event integrations using the Data Manager API"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "No sunset: Google says the protocol remains operational with no plans for deprecation.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4",
+        "read": "2026-12-03",
+        "quote": "will remain operational with no plans for deprecation"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "identity-geo-device",
+      "claim": "Without user_location, ip_override, device or user_agent, Google derives geography and device from tagging events through client_id; device defaults to desktop for web streams when the tag collected none.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag",
+        "read": "2026-12-03",
+        "quote": "If you don't send user_location or ip_override , Google Analytics derives geographic information from tagging events using client_id ."
+      }
+    },
+    {
+      "id": "reports-users",
+      "claim": "Total users counts unique users who triggered any event; New users only those who logged first_visit or first_open; an active user is one with an engaged session or from whom Analytics collects first_visit or engagement_time_msec on a website.",
+      "source": {
+        "url": "https://support.google.com/analytics/answer/12253918?hl=en",
+        "read": "2026-12-03",
+        "quote": "The number of unique users who triggered any event in the specified date range."
+      }
+    },
+    {
+      "id": "reports-sessions",
+      "claim": "Analytics counts sessions by estimating unique session IDs; session_start carries the session's attribution, and a new session_id starts a session without sending session_start.",
+      "source": {
+        "url": "https://support.google.com/analytics/answer/9191807?hl=en",
+        "read": "2026-12-03",
+        "quote": "Analytics calculates the number of sessions that occur on your site or app by estimating the number of unique session IDs."
+      }
+    },
+    {
+      "id": "policy-pii",
+      "claim": "Google's protocol policy forbids uploading data that lets Google personally identify an individual, email addresses named.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/policy",
+        "read": "2026-12-03",
+        "quote": "You must not upload any data that allows Google to personally identify an individual (such as certain names, Social Security Numbers, email addresses, or any similar data)"
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "At most 100 million non-conversion requests per hour per standard property; beyond it Google silently ignores the property's non-conversion requests for the rest of the hour.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag",
+        "read": "2026-12-03",
+        "quote": "You can send at most 100 million non-conversion requests per hour for each property."
+      }
+    },
+    {
+      "id": "answers-wrong-key",
+      "claim": "A wrong, revoked or miscopied api_secret shows only as no events in GA4; the validation server checks neither the secret nor the measurement ID.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/troubleshooting",
+        "read": "2026-12-03",
+        "quote": "In order to help combat spam, you're able to revoke api_secret s. Make sure that the api_secret you are using is still valid."
+      }
+    },
+    {
+      "id": "test-mode-records",
+      "claim": "Events sent to the validation server don't show up in reports; DebugView shows live events that carry debug_mode and a positive engagement_time_msec.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events?client_type=gtag",
+        "read": "2026-12-03",
+        "quote": "Important: Events sent to the validation server don't show up in reports."
+      }
+    },
+    {
+      "id": "use-case-windows",
+      "claim": "Session attribution needs session_id and arrival within 24 hours of the online session's start; User-ID assignment needs session_id and the same business day; ads export works up to 63 days after the latest online event.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/use-cases?client_type=gtag",
+        "read": "2026-12-03",
+        "quote": "Send the request no later than 24 hours after the start of the online session."
+      }
+    }
+  ]
+}

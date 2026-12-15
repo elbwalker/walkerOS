@@ -75,6 +75,26 @@ walkerOS sets three defaults that differ from PostHog's built-ins:
 because walkerOS sources handle event capture. Override them explicitly if you
 want PostHog's autocapture on.
 
+## Several projects on one page
+
+Without `instanceName`, the destination runs on the primary `posthog-js`
+instance, which keeps the project of its first init. A second PostHog
+destination with another `apiKey` or other init options fails its init with a
+`config` error, and the first keeps sending. To send to a second project, give
+its destination an `instanceName` of its own; it then runs on the named
+`posthog-js` instance and sends only to its own project:
+
+```typescript
+settings: {
+  apiKey: 'phc_SECOND_PROJECT_KEY',
+  instanceName: 'project2',
+}
+```
+
+Two destinations with the same `instanceName` need the same `apiKey` and init
+options, or the second one fails with a `config` error. walkerOS checks only
+the destinations it runs, not a PostHog tag the page adds itself.
+
 ## Related
 
 - [PostHog documentation](https://posthog.com/docs)

@@ -2,7 +2,8 @@ import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
 import { createEvent, getEvent, Level } from '@walkeros/core';
 import { destinationFullStory } from '..';
-import type { FullStorySDK } from '../types';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
+import type { FullStorySDK, Settings } from '../types';
 
 function recordingFS(calls: unknown[][]): FullStorySDK {
   const record =
@@ -85,4 +86,55 @@ describe('fullstory destination', () => {
       ],
     ]);
   });
+
+  it.each<[string, Settings, string]>([
+    [
+      'another org',
+      { orgId: 'second-org' },
+      'fullstory already runs on this page for first-org, not second-org',
+    ],
+    [
+      'the same org with another host',
+      { orgId: 'first-org', host: 'eu1.fullstory.com' },
+      'fullstory already runs on this page for first-org with other options',
+    ],
+  ])(
+    'fails the init of a second destination with %s with config and keeps the first delivering',
+    async (_, settings, message) => {
+      const page = mockScriptDocument();
+      const first: unknown[][] = [];
+      const second: unknown[][] = [];
+      const { elb } = await startFlow({
+        destinations: {
+          first: {
+            code: {
+              ...destinationFullStory,
+              env: { fullstory: recordingFS(first), document: page },
+            },
+            config: { settings: { orgId: 'first-org' } },
+          },
+          second: {
+            code: {
+              ...destinationFullStory,
+              env: { fullstory: recordingFS(second), document: page },
+            },
+            config: { settings },
+          },
+        },
+      });
+
+      const result = await elb(getEvent('page view'));
+
+      expect(Object.keys(result.done ?? {})).toEqual(['first']);
+      expect(result.failed?.second?.reason).toMatchObject({
+        code: 'config',
+        message,
+      });
+      expect(first).toContainEqual([
+        'trackEvent',
+        { name: 'page view', properties: {} },
+      ]);
+      expect(second).toEqual([]);
+    },
+  );
 });

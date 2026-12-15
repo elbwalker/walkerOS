@@ -1,0 +1,49 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The guide documents v1 only and names no other version; the page was last updated 2026-10-29.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13",
+        "read": "2026-11-20",
+        "quote": "Include your specific UET tag ID in the URL format /v1/{tagId}/events ."
+      }
+    },
+    {
+      "id": "sunset",
+      "claim": "No deprecation or sunset is published for v1 on the guide as last updated.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13",
+        "read": "2026-11-20",
+        "quote": "Last updated on 2026-10-29"
+      }
+    },
+    {
+      "id": "vendor-ph-example-is-email-digest",
+      "claim": "Microsoft's field table and full payload example show ph as ec81f3ac...0602, which is sha256('john@contoso.com'), the em digest; the hashing section gives c59475d9...390e for +14255551234.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13",
+        "read": "2026-11-20",
+        "quote": "Hashed phone (details in a later section) ec81f3ac7b2b19675bab9d54cf416f9f18cff87c97da5cca82c0f0891bc40602"
+      }
+    },
+    {
+      "id": "limits-errors-shown",
+      "claim": "An error answer lists only the first 10 errors and warnings.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13",
+        "read": "2026-11-20",
+        "quote": "Note that only the first 10 errors and warnings are shown."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "The guide documents no test or validation mode: delivery is confirmed from live answers after launch.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13",
+        "read": "2026-11-20",
+        "quote": "Validate and monitor after launch . Confirm events are accepted, resolve API or payload errors, verify conversion and audience behavior, and monitor integration health over time."
+      }
+    }
+  ]
+}

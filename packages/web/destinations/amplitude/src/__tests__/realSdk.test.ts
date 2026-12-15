@@ -2,7 +2,8 @@ import type { Logger } from '@walkeros/core';
 import type * as Unified from '@amplitude/unified';
 import type { UnifiedClient } from '@amplitude/unified';
 import { startFlow } from '@walkeros/collector';
-import { getEvent, Level } from '@walkeros/core';
+import { getEvent, isArray, isObject, isString, Level } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationAmplitude } from '..';
 
 // The real @amplitude/unified, with the client the destination creates kept.
@@ -22,16 +23,34 @@ jest.mock('@amplitude/unified', () => {
 describe('amplitude destination on the real SDK', () => {
   const fetchBefore = globalThis.fetch;
   const requests: string[] = [];
+  const bodies: string[] = [];
 
   beforeEach(() => {
+    mockClients.length = 0;
+    bodies.length = 0;
     // The SDK's own timers (remote config, flush) run for real; the network
     // is a stub that answers every request with an empty 200.
     jest.useRealTimers();
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = async (input, init) => {
       requests.push(String(input));
+      if (isString(init?.body)) bodies.push(init.body);
       return new Response('{}', { status: 200 });
     };
   });
+
+  /** The event types the uploads carried, per API key. */
+  function sentPerKey(): Record<string, string[]> {
+    const sent: Record<string, string[]> = {};
+    for (const body of bodies) {
+      const upload: unknown = JSON.parse(body);
+      if (!isObject(upload) || !isString(upload.api_key)) continue;
+      const events = isArray(upload.events) ? upload.events : [];
+      for (const event of events)
+        if (isObject(event) && isString(event.event_type))
+          (sent[upload.api_key] ||= []).push(event.event_type);
+    }
+    return sent;
+  }
 
   afterEach(() => {
     globalThis.fetch = fetchBefore;
@@ -45,7 +64,10 @@ describe('amplitude destination on the real SDK', () => {
       destinations: {
         amplitude: {
           code: destinationAmplitude,
-          config: { settings: { apiKey: 'a1b2c3d4e5f6789012345678abcdef12' } },
+          config: {
+            settings: { apiKey: 'a1b2c3d4e5f6789012345678abcdef12' },
+            env: { document: mockScriptDocument() },
+          },
         },
       },
     });
@@ -67,5 +89,101 @@ describe('amplitude destination on the real SDK', () => {
           !url.startsWith('https://api2.amplitude.com/'),
       ),
     ).toEqual([]);
+  });
+
+  it('two destinations with two accounts on two instance names each send only to their own', async () => {
+    const env = { document: mockScriptDocument() };
+    const { elb } = await startFlow({
+      destinations: {
+        a: {
+          code: destinationAmplitude,
+          config: {
+            settings: {
+              apiKey: 'aaaaaaaaaa000000000000000000000a',
+              instanceName: 'a',
+            },
+            mapping: { page: { view: { name: 'a view' } } },
+            env,
+          },
+        },
+        b: {
+          code: destinationAmplitude,
+          config: {
+            settings: {
+              apiKey: 'bbbbbbbbbb000000000000000000000b',
+              instanceName: 'b',
+            },
+            mapping: { page: { view: { name: 'b view' } } },
+            env,
+          },
+        },
+      },
+    });
+
+    expect((await elb(getEvent('page view'))).ok).toBe(true);
+    await Promise.all(mockClients.map((client) => client.flush().promise));
+
+    expect(sentPerKey()).toMatchObject({
+      aaaaaaaaaa000000000000000000000a: ['a view'],
+      bbbbbbbbbb000000000000000000000b: ['b view'],
+    });
+  });
+
+  it('a revocation opts out only the client of the destination it gates', async () => {
+    const env = { document: mockScriptDocument() };
+    const { elb } = await startFlow({
+      destinations: {
+        ungated: {
+          code: destinationAmplitude,
+          config: {
+            settings: { apiKey: 'cccccccccc000000000000000000000c' },
+            env,
+          },
+        },
+        gated: {
+          code: destinationAmplitude,
+          config: {
+            consent: { analytics: true },
+            settings: {
+              apiKey: 'dddddddddd000000000000000000000d',
+              instanceName: 'gated',
+            },
+            env,
+          },
+        },
+      },
+    });
+
+    // The ungated destination starts first, the gated one on the grant.
+    await elb(getEvent('page view'));
+    await elb('walker consent', { analytics: true });
+    await elb(getEvent('page view'));
+    await elb('walker consent', { analytics: false });
+
+    expect(mockClients.map((client) => client.getOptOut())).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('a destination whose init never ran fails its push as not ready', async () => {
+    const { elb } = await startFlow({
+      destinations: {
+        amplitude: {
+          code: destinationAmplitude,
+          config: {
+            init: true,
+            settings: { apiKey: 'eeeeeeeeee000000000000000000000e' },
+          },
+        },
+      },
+    });
+
+    const result = await elb(getEvent('page view'));
+
+    expect(result.failed?.amplitude?.error).toMatchObject({
+      code: 'not-ready',
+    });
+    expect(mockClients).toEqual([]);
   });
 });

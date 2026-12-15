@@ -238,8 +238,9 @@ Enable anonymous tracking for privacy-focused collection or before consent:
 ### Runtime privacy controls
 
 Control tracking modes at runtime using exported utility functions. They call
-the sp.js tracker (`window.snowplow`) and do nothing with `settings.tracker`;
-there, call the browser tracker's own functions of the same name:
+every sp.js tracker on the page (`window.snowplow`) and do nothing with
+`settings.tracker`; there, call the browser tracker's own functions of the same
+name:
 
 <CodeSnippet
   code={`import {
@@ -535,6 +536,28 @@ CONSENT_SCHEMAS.GDPR;`}
 }`}
   language="typescript"
 />
+
+### Several collectors
+
+Each destination sends only to its own Snowplow tracker, the one its
+`trackerName` names (default `sp`). To send to a second collector, add a second
+destination with its own `trackerName`:
+
+<CodeSnippet
+  code={`{
+  collectorUrl: 'https://collector-b.example.com',
+  trackerName: 'secondary',
+}`}
+  language="typescript"
+/>
+
+Snowplow keeps the first tracker of a name and ignores a second one. Two
+destinations with the same `trackerName` therefore need the same `collectorUrl`
+and tracker settings (`appId`, `platform`, `appVersion`, `discoverRootDomain`,
+`cookieSameSite`, `contexts`, `anonymousTracking`); otherwise the second one
+fails with a `config` error. A tracker the page creates itself, with its own
+sp.js tag or `newTracker` call, is not checked: if it is named `sp`, set another
+`trackerName`, or Snowplow ignores the destination's settings.
 
 ### Activity tracking (page pings)
 

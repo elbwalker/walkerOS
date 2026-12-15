@@ -235,6 +235,15 @@ consent update that leaves none of its states granted pushes
 
 ## Several Piwik PRO destinations
 
+A page runs one Piwik PRO setup, as `_paq` drives one tracker: a second Piwik
+PRO destination with `loadScript: true` and another `url` or `appId` fails its
+init with a `config` error, and the first keeps sending. walkerOS checks only
+the destinations it runs, not a container or tag the page adds itself, and setup
+the page pushes onto `_paq` itself applies to walkerOS's events too. Matomo uses
+the same `_paq` queue and `window.Piwik` global: a Matomo destination with
+`loadScript: true` beside it fails its init with a `config` error too, and a
+Matomo tag the page adds itself shares both.
+
 The tracker state the destination manages, link tracking and the identified
 state, belongs to the collector. Two Piwik PRO destinations on one page share
 it: link tracking starts once, after the first hit of either destination. Give

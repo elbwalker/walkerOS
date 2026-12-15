@@ -57,8 +57,6 @@ describe('package_get tool', () => {
 
   it('should register with correct name', () => {
     expect(tool.name).toBe('package_get');
-    // No outputSchema: removed to avoid SDK -32602 crashes on unexpected field values
-    expect(tool.outputSchema).toBeUndefined();
   });
 
   it('should fetch package info', async () => {

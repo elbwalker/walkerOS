@@ -10,8 +10,11 @@ export const destinationGA4: Destination = {
 
   config: {},
 
-  async init({ config: partialConfig }) {
-    return getConfig(partialConfig);
+  async init({ config: partialConfig, logger }) {
+    const config = getConfig(partialConfig);
+    if (config.settings.validateOnly)
+      logger.warn('GA4 validateOnly is on: Google records nothing');
+    return config;
   },
 
   async push(event, context) {

@@ -33,7 +33,7 @@ Server-side event delivery to Reddit's Conversions API v2.0 for enhanced convers
 
 ## Failures
 
-A response outside the 2xx range, a network error, or no answer within 5 seconds fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Reddit answers HTTP 200 with a message that counts the events it processed (in test mode, the events it validated). A message that does not count the event, such as `Successfully processed 0 conversion events.`, fails it the same way, with the code `transport`, not retryable. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Reddit answers HTTP 200 with a message that counts the events it processed (in test mode, the events it validated). A message that does not count the event, such as `Successfully processed 0 conversion events.`, fails it the same way, with the code `transport`, not retryable. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
 ## Client IP and user agent
 

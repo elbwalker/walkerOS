@@ -78,8 +78,12 @@ describe('piano destination — step examples', () => {
       ...effect,
     ]);
 
-    // init (setConfigurations) runs before push (sendEvent); assert both.
-    expect(calls).toEqual([...initOut, ...expected]);
+    // init (setConfigurations) runs before push (sendEvent); assert both, in
+    // the JSON form an out is published in, which drops the onBeforeBuild hook.
+    expect(JSON.parse(JSON.stringify(calls))).toEqual([
+      ...initOut,
+      ...expected,
+    ]);
   });
 });
 

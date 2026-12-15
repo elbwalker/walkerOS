@@ -17,77 +17,82 @@ import { StepError } from '@walkeros/core';
  */
 export function createQueueAdapter(
   snowplow: SnowplowFunction,
+  trackerName: string,
 ): SnowplowAdapter {
+  // Without the suffix sp.js runs the command on every tracker on the page
+  const queue = (method: string, ...args: unknown[]) =>
+    snowplow(`${method}:${trackerName}`, ...args);
+
   return {
     trackPageView(event?: Record<string, unknown>) {
       if (event) {
-        snowplow('trackPageView', event);
+        queue('trackPageView', event);
       } else {
-        snowplow('trackPageView');
+        queue('trackPageView');
       }
     },
     trackSelfDescribingEvent(event: SelfDescribingEvent) {
-      snowplow('trackSelfDescribingEvent', event);
+      queue('trackSelfDescribingEvent', event);
     },
     trackStructEvent(event: Record<string, unknown>) {
-      snowplow('trackStructEvent', event);
+      queue('trackStructEvent', event);
     },
     setUserId(userId?: string | null) {
-      snowplow('setUserId', userId);
+      queue('setUserId', userId);
     },
     enableActivityTracking(config: ActivityTrackingConfiguration) {
-      snowplow('enableActivityTracking', config);
+      queue('enableActivityTracking', config);
     },
     disableActivityTracking() {
-      snowplow('disableActivityTracking');
+      queue('disableActivityTracking');
     },
     addPlugin(config: { plugin: BrowserPlugin } | [string, [string, string]]) {
       if (Array.isArray(config)) {
         // URL-based plugin: [url, [namespace, constructor]]
-        snowplow('addPlugin', config[0], config[1]);
+        queue('addPlugin', config[0], config[1]);
       } else {
         // Code-based plugin: { plugin: BrowserPlugin }
-        snowplow('addPlugin', config);
+        queue('addPlugin', config);
       }
     },
     addGlobalContexts(contexts: unknown[]) {
-      snowplow('addGlobalContexts', contexts);
+      queue('addGlobalContexts', contexts);
     },
     clearUserData(config?: Record<string, unknown>) {
       if (config) {
-        snowplow('clearUserData', config);
+        queue('clearUserData', config);
       } else {
-        snowplow('clearUserData');
+        queue('clearUserData');
       }
     },
     enableAnonymousTracking(config?: Record<string, unknown>) {
       if (config) {
-        snowplow('enableAnonymousTracking', config);
+        queue('enableAnonymousTracking', config);
       } else {
-        snowplow('enableAnonymousTracking');
+        queue('enableAnonymousTracking');
       }
     },
     disableAnonymousTracking(config?: Record<string, unknown>) {
       if (config) {
-        snowplow('disableAnonymousTracking', config);
+        queue('disableAnonymousTracking', config);
       } else {
-        snowplow('disableAnonymousTracking');
+        queue('disableAnonymousTracking');
       }
     },
     trackConsentAllow(params: Record<string, unknown>) {
-      snowplow('trackConsentAllow', params);
+      queue('trackConsentAllow', params);
     },
     trackConsentDeny(params: Record<string, unknown>) {
-      snowplow('trackConsentDeny', params);
+      queue('trackConsentDeny', params);
     },
     trackConsentSelected(params: Record<string, unknown>) {
-      snowplow('trackConsentSelected', params);
+      queue('trackConsentSelected', params);
     },
     setPageType(page: { type: string; language?: string; locale?: string }) {
-      snowplow('setPageType', page);
+      queue('setPageType', page);
     },
     call(method: string, ...args: unknown[]) {
-      snowplow(method, ...args);
+      queue(method, ...args);
     },
   };
 }
@@ -100,29 +105,32 @@ export function createQueueAdapter(
  */
 export function createBrowserTrackerAdapter(
   functions: TrackerFunctions,
+  trackerName: string,
 ): SnowplowAdapter {
+  const trackers = [trackerName];
+
   return {
     trackPageView(event?: Record<string, unknown>) {
       if (functions.trackPageView) {
-        functions.trackPageView(event);
+        functions.trackPageView(event, trackers);
       }
     },
     trackSelfDescribingEvent(event: SelfDescribingEvent) {
-      functions.trackSelfDescribingEvent(event);
+      functions.trackSelfDescribingEvent(event, trackers);
     },
     trackStructEvent(event: Record<string, unknown>) {
       if (functions.trackStructEvent) {
-        functions.trackStructEvent(event);
+        functions.trackStructEvent(event, trackers);
       }
     },
     setUserId(userId?: string | null) {
       if (functions.setUserId) {
-        functions.setUserId(userId);
+        functions.setUserId(userId, trackers);
       }
     },
     enableActivityTracking(config: ActivityTrackingConfiguration) {
       if (functions.enableActivityTracking) {
-        functions.enableActivityTracking(config);
+        functions.enableActivityTracking(config, trackers);
       }
     },
     disableActivityTracking() {
@@ -132,52 +140,52 @@ export function createBrowserTrackerAdapter(
           'Snowplow tracker.disableActivityTracking is missing, so activity pings continue after a revocation',
           { code: 'consent-not-applied' },
         );
-      functions.disableActivityTracking();
+      functions.disableActivityTracking(trackers);
     },
     addPlugin(config: { plugin: BrowserPlugin } | [string, [string, string]]) {
       if (functions.addPlugin && !Array.isArray(config)) {
-        functions.addPlugin(config);
+        functions.addPlugin(config, trackers);
       }
       // URL-based plugins not supported in browser-tracker mode
     },
     addGlobalContexts(contexts: unknown[]) {
       if (functions.addGlobalContexts) {
-        functions.addGlobalContexts(contexts);
+        functions.addGlobalContexts(contexts, trackers);
       }
     },
     clearUserData(config?: Record<string, unknown>) {
       if (functions.clearUserData) {
-        functions.clearUserData(config);
+        functions.clearUserData(config, trackers);
       }
     },
     enableAnonymousTracking(config?: Record<string, unknown>) {
       if (functions.enableAnonymousTracking) {
-        functions.enableAnonymousTracking(config);
+        functions.enableAnonymousTracking(config, trackers);
       }
     },
     disableAnonymousTracking(config?: Record<string, unknown>) {
       if (functions.disableAnonymousTracking) {
-        functions.disableAnonymousTracking(config);
+        functions.disableAnonymousTracking(config, trackers);
       }
     },
     trackConsentAllow(params: Record<string, unknown>) {
       if (functions.trackConsentAllow) {
-        functions.trackConsentAllow(params);
+        functions.trackConsentAllow(params, trackers);
       }
     },
     trackConsentDeny(params: Record<string, unknown>) {
       if (functions.trackConsentDeny) {
-        functions.trackConsentDeny(params);
+        functions.trackConsentDeny(params, trackers);
       }
     },
     trackConsentSelected(params: Record<string, unknown>) {
       if (functions.trackConsentSelected) {
-        functions.trackConsentSelected(params);
+        functions.trackConsentSelected(params, trackers);
       }
     },
     setPageType(page: { type: string; language?: string; locale?: string }) {
       if (functions.setPageType) {
-        functions.setPageType(page);
+        functions.setPageType(page, trackers);
       }
     },
     call(method: string, ...args: unknown[]) {

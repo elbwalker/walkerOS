@@ -7,7 +7,7 @@ import {
   stepCall,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import type { Destination, Lintrk, LintrkTrackData, Mapping } from './types';
 
 // Types export
@@ -129,6 +129,9 @@ export const destinationLinkedIn: Destination = {
     const settings = config.settings;
     if (!settings?.apiKey)
       throw new StepError('LinkedIn needs settings.apiKey', { code: 'config' });
+
+    // The page runs one partner id: every lintrk request carries all of them
+    claimVendorAccount('linkedin', settings.apiKey, getEnv(env).document);
 
     setPartnerGlobals(env, settings.apiKey);
     installLintrkQueue(env);

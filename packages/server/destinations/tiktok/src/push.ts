@@ -112,6 +112,7 @@ const send: PushFn = async function (
       'Access-Token': accessToken,
       'Content-Type': 'application/json',
     },
+    timeout: config.timeout,
   });
   checkResponse(response.data);
 };

@@ -1,0 +1,32 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The SDK this package installs is @clickhouse/client 1.23.1.",
+      "source": {
+        "url": "https://registry.npmjs.org/@clickhouse/client/-/client-1.23.1.tgz#package/package.json",
+        "read": "2026-12-03",
+        "quote": "\"version\": \"1.23.1\","
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "The current @clickhouse/client is 1.25.0; 1.24.1 fixed a socket hang-up that cut a request after an aborted request had shared its socket.",
+      "source": {
+        "url": "https://registry.npmjs.org/@clickhouse/client/latest",
+        "read": "2026-12-03",
+        "quote": "\"version\":\"1.25.0\""
+      },
+      "recheck": "2027-03-01"
+    },
+    {
+      "id": "dedup-window",
+      "claim": "Only a table that keeps a deduplication log deduplicates: ReplicatedMergeTree by default (replicated_deduplication_window 10000), a plain MergeTree only with non_replicated_deduplication_window above its default 0; past the window a retry can insert twice.",
+      "source": {
+        "url": "https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries",
+        "read": "2026-12-03",
+        "quote": "For non-replicated *MergeTree engines, the log is controlled by the non_replicated_deduplication_window setting, which is 0 by default. A plain MergeTree table therefore deduplicates nothing until you set that window to a positive value."
+      }
+    }
+  ]
+}

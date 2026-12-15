@@ -4,7 +4,8 @@ import { getEvent } from '@walkeros/core';
 /**
  * Criteo Events API step examples.
  *
- * At push time, the destination calls `env.sendServer(url, body)` where
+ * At push time, the destination calls
+ * `env.sendServer(url, body, { timeout: config.timeout })` where
  * `url` is the configured Criteo endpoint (default:
  * `https://widget.criteo.com/m/event?version=s2s_v0`) and `body` is the
  * JSON-stringified request payload.
@@ -97,6 +98,7 @@ export const purchase: Flow.StepExample = {
         full_url: 'https://shop.example.com/checkout/complete',
         previous_url: 'https://shop.example.com/cart',
       }),
+      {},
     ],
   ],
 };
@@ -181,6 +183,7 @@ export const addToCart: Flow.StepExample = {
         ],
         full_url: 'https://shop.example.com/products/running-shoes',
       }),
+      {},
     ],
   ],
 };
@@ -255,6 +258,7 @@ export const viewItem: Flow.StepExample = {
         ],
         full_url: 'https://shop.example.com/products/coffee-maker',
       }),
+      {},
     ],
   ],
 };
@@ -293,6 +297,7 @@ export const pageView: Flow.StepExample = {
         ],
         full_url: 'https://example.com/',
       }),
+      {},
     ],
   ],
 };

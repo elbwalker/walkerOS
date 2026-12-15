@@ -127,6 +127,7 @@ const send: PushFn = async function (
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
+    timeout: config.timeout,
   });
 };
 

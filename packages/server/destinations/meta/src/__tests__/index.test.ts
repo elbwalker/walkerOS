@@ -463,4 +463,35 @@ describe('Server Destination Meta', () => {
         '273f9a3cb7d30a28b5e1a1040f4f0becae0bb574fab1f05e5653e78e93d2eb69',
     });
   });
+
+  test('delivers an answer after 12 s within config.timeout 15000', async () => {
+    jest.useFakeTimers();
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        () =>
+          new Promise<Response>((resolve) =>
+            setTimeout(
+              () =>
+                resolve(new Response('{"events_received":1}', { status: 200 })),
+              12000,
+            ),
+          ),
+      );
+    const { collector } = await startFlow({
+      destinations: {
+        meta: {
+          code: destination,
+          config: { timeout: 15000, settings: { accessToken, pixelId } },
+        },
+      },
+    });
+
+    const pushed = collector.push(getEvent('page view'));
+    await jest.advanceTimersByTimeAsync(12000);
+
+    expect((await pushed).done?.meta).toBeDefined();
+    fetch.mockRestore();
+    jest.useRealTimers();
+  });
 });

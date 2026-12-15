@@ -42,7 +42,10 @@ const DESTINATIONS = {
       ...tiktok.env.push,
       window: {
         ttq: Object.assign(() => {}, tiktok.env.push.window.ttq, {
-          track: record('ttq.track'),
+          instance: (pixelId) => ({
+            track: record(`ttq.instance('${pixelId}').track`),
+            identify: record(`ttq.instance('${pixelId}').identify`),
+          }),
         }),
       },
     },
@@ -50,10 +53,11 @@ const DESTINATIONS = {
   amplitude: (record) => ({
     code: destinationAmplitude,
     env: {
+      // The destination's own Amplitude client
       amplitude: {
         ...amplitude.env.push.amplitude,
-        track: record('amplitude.track'),
-        revenue: (revenue) => record('amplitude.revenue')(revenue.toJSON()),
+        track: record('client.track'),
+        revenue: (revenue) => record('client.revenue')(revenue.toJSON()),
       },
     },
   }),

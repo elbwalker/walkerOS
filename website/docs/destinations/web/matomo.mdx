@@ -58,6 +58,19 @@ it has loaded, so events pushed before that count as sent. If the injected
 `loadScript` and no snippet of your own, or a `matomo.js` that neither loads
 nor fails), every event counts as sent and none reaches Matomo.
 
+A page runs one Matomo setup, as `_paq` drives one tracker: a second Matomo
+destination with `loadScript: true` and another `url`, `siteId`,
+`disableCookies`, `enableLinkTracking` or `enableHeartBeatTimer` fails its init
+with a `config` error, and the first keeps sending. walkerOS checks only the
+destinations it runs, not a tag the page adds itself, and setup the page pushes
+onto `_paq` itself applies to walkerOS's events too. Piwik PRO uses the same
+`_paq` queue and `window.Piwik` global: a Piwik PRO destination with
+`loadScript: true` beside it fails its init with a `config` error too, and a
+Piwik PRO tag the page adds itself shares both. Piano Analytics runs the
+commands in `window._paq` as well: Piano names this conflict with Matomo, and
+its `queueVarName` option, read before its script loads, moves Piano to another
+queue.
+
 A destination with `config.consent` tells Matomo when its consent changes:
 once none of its required keys is granted, it sends `forgetConsentGiven`, which
 stops link tracking too, and a grant sends `setConsentGiven`.

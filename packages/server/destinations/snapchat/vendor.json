@@ -1,0 +1,67 @@
+{
+  "facts": [
+    {
+      "id": "v2-deprecated-no-v3-sunset",
+      "claim": "Snap deprecated v2 (/v2/conversion) in early 2025; no sunset or deprecation is published for v3.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/Introduction",
+        "read": "2026-11-20",
+        "quote": "Note: Conversions API V2 will be deprecated in early 2025. Use our Migration Guide to avoid any disruptions."
+      }
+    },
+    {
+      "id": "unhashed-pii-rejected-by-validate",
+      "claim": "The validate endpoint answers 400 INVALID for unhashed PII and for a hashed IP address.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/VerifySetUp",
+        "read": "2026-11-20",
+        "quote": "Unhashed PII | INVALID | 400"
+      }
+    },
+    {
+      "id": "dedup-event-id-pixel",
+      "claim": "Web dedup pairs the Pixel's client_dedup_id with CAPI event_id (same pixel, same event_name); the Pixel mints its own '@-' id unless client_dedup_id is set explicitly.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/Deduplication",
+        "read": "2026-11-20",
+        "quote": "If you don't pass `client_dedup_id` explicitly, the Pixel SDK will auto-generate one client-side (prefixed with `@-`). That auto-generated id is only known to the browser — it cannot match anything your server sends to CAPI. You must set `client_dedup_id` explicitly for cross-channel deduplication to work."
+      }
+    },
+    {
+      "id": "dedup-windows",
+      "claim": "The client_dedup_id/event_id pair dedups within 48 hours; for PURCHASE, the transaction_id/order_id pair within up to 30 days.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/Deduplication",
+        "read": "2026-11-20",
+        "quote": "Cross-channel dedup id (e.g. Pixel SDK `client_dedup_id` ⇄ CAPI `event_id` for web) | 48 hours `transaction_id` ⇄ `order_id` — `PURCHASE` events | up to 30 days"
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "Snap recommends at most 1000 requests per second with a long-lived token; the same page also says the standard 10 req/sec API limit applies; over the limit the API answers 429.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/GetStarted",
+        "read": "2026-11-20",
+        "quote": "If you are using a Long Lived Token, we recommend a 1000 QPS limit for sending us requests."
+      }
+    },
+    {
+      "id": "limits-time-window",
+      "claim": "Snap gives three different age limits for event_time: 7 days, 37 days, and a warning (still processed) past 62 days; future timestamps warn past 10 minutes.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/Parameters",
+        "read": "2026-11-20",
+        "quote": "Please note: The event_time cannot be more than 7 days in the past"
+      }
+    },
+    {
+      "id": "answers-error-codes",
+      "claim": "Snap names validation codes: 003 malformed JSON, 501 missing event_name, 502 missing event_time, 505 no valid user identifier, 516 invalid event name.",
+      "source": {
+        "url": "https://developers.snap.com/marketing-api/Conversions-API/OfflineEvents",
+        "read": "2026-11-20",
+        "quote": "`516` | `INVALID_EVENT_NAME` | Event name is not a valid conversion event"
+      }
+    }
+  ]
+}

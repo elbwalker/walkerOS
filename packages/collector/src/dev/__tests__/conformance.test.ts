@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -34,6 +35,7 @@ import {
   siteScript,
   swallowing,
   swallowingByDefault,
+  unbound,
 } from './fixture-package/src';
 import {
   dropping,
@@ -98,6 +100,35 @@ describe('conformance kit', () => {
     await expect(
       conformance('destination', good, { profile: 'http', ...fixtures }),
     ).resolves.toBeUndefined();
+  });
+
+  it('item 13 reports a vendor.json with an extra key', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'kit-vendor-'));
+    symlinkSync(path.join(fixtures.root, 'src'), path.join(root, 'src'));
+    copyFileSync(
+      path.join(fixtures.root, 'package.json'),
+      path.join(root, 'package.json'),
+    );
+    copyFileSync(
+      path.join(fixtures.root, 'vendor.json'),
+      path.join(root, 'vendor.json'),
+    );
+    const facts = JSON.parse(
+      readFileSync(path.join(root, 'vendor.json'), 'utf8'),
+    );
+    facts.facts[0].note = 'internal';
+    writeFileSync(path.join(root, 'vendor.json'), JSON.stringify(facts));
+    const error = await conformance('destination', good, {
+      profile: 'http',
+      ...fixtures,
+      root,
+    }).catch((caught: unknown) => caught);
+    rmSync(root, { recursive: true, force: true });
+    expect(error).toBeInstanceOf(ConformanceError);
+    expect(error).toMatchObject({
+      items: [13],
+      message: expect.stringContaining('"note"'),
+    });
   });
 
   it('fails item 1 for an example whose published code needs its module, naming the example', async () => {
@@ -428,6 +459,26 @@ describe('conformance kit', () => {
         'HTTP 500 writes 2 ERROR lines for transport',
       ),
     });
+  });
+
+  it.each<[string, typeof good, string | undefined]>([
+    [
+      'fails item 2 for a request that ignores config.timeout',
+      unbound,
+      'a timed-out request stays open past config.timeout',
+    ],
+    ['passes item 2 for a request bound to config.timeout', good, undefined],
+  ])('%s', async (_, step, problem) => {
+    const run = conformance('destination', step, {
+      profile: 'http',
+      ...fixtures,
+    });
+    if (problem)
+      await expect(run).rejects.toMatchObject({
+        items: [2],
+        message: `item 2: ${problem}`,
+      });
+    else await expect(run).resolves.toBeUndefined();
   });
 
   describe('a pending list names known problems by item and example', () => {

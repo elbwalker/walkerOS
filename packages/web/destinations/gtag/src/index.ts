@@ -19,7 +19,8 @@ import {
   stepId,
   StepError,
 } from '@walkeros/core';
-import { getEnv, resolveConsentMode } from '@walkeros/web-core';
+import { getEnv } from '@walkeros/web-core';
+import { resolveConsentMode } from '@walkeros/transformer-ga4';
 
 // Types
 export * as DestinationGtag from './types';

@@ -3,7 +3,10 @@ import type { DestinationPlausible } from '.';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { startFlow } from '@walkeros/collector';
 import { createLogger, getEvent, mockEnv } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
+import { destinationPlausible } from '.';
 import { examples } from './dev';
+import { SettingsSchema } from './schemas';
 
 describe('destination plausible', () => {
   let elb: WalkerOS.Elb;
@@ -104,5 +107,58 @@ describe('destination plausible', () => {
       code: 'config',
       message: 'Plausible with loadScript needs settings domain',
     });
+  });
+
+  // A page runs one Plausible script, which reads its data-domain once
+  describe('one Plausible script per page', () => {
+    const page = (): DestinationPlausible.Env => ({
+      window: { plausible: jest.fn() },
+      document: mockScriptDocument(),
+    });
+    const flow = (env: DestinationPlausible.Env, ...domains: string[]) =>
+      startFlow({
+        destinations: Object.fromEntries(
+          domains.map((domain, i) => [
+            `plausible${i}`,
+            {
+              code: { ...destinationPlausible, env },
+              config: { loadScript: true, settings: { domain } },
+            },
+          ]),
+        ),
+      });
+
+    test('a second destination for another domain fails init with a config error naming both domains', async () => {
+      const env = page();
+      const { elb } = await flow(env, 'a.com', 'b.com');
+
+      const result = await elb(event);
+
+      expect(Object.keys(result.done ?? {})).toEqual(['plausible0']);
+      expect(result.failed?.plausible1?.reason).toMatchObject({
+        code: 'config',
+        message: `Vendor script ${script} already runs on this page with data-domain="a.com", not "b.com"`,
+      });
+      expect(env.window.plausible).toHaveBeenCalledTimes(1);
+    });
+
+    test('a comma-separated domain list loads one script with that data-domain', async () => {
+      const doc = mockScriptDocument();
+      const { elb } = await flow({ ...page(), document: doc }, 'a.com,b.com');
+
+      expect((await elb(event)).ok).toBe(true);
+      const scripts = doc.querySelectorAll('script');
+      expect(scripts).toHaveLength(1);
+      expect(scripts[0].getAttribute('data-domain')).toBe('a.com,b.com');
+    });
+  });
+
+  test.each([
+    ['example.com', true],
+    ['a.com,b.com', true],
+    ['a.com,', false],
+    ['https://a.com', false],
+  ])('settings domain %s is valid: %s', (domain, valid) => {
+    expect(SettingsSchema.safeParse({ domain }).success).toBe(valid);
   });
 });

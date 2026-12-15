@@ -45,7 +45,7 @@ live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-cons
 
 <Configuration type="destination" data={data} />
 
-The Clarity script loads through walkerOS, so a blocked script fails later events visibly. A missing `apiKey` is a `config` error.
+The Clarity script loads through walkerOS, so a blocked script fails later events visibly. A missing `apiKey` is a `config` error. A page runs one Clarity project: a second Clarity destination for another project fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself.
 
 ## Consent translation
 

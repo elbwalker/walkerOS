@@ -1,0 +1,92 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "gtag.js build 6c21 sets v=2 on every GA4 hit it builds, beside tid (the measurement id), gtm and _p; no other protocol version is built in this script.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "e.v=\"2\";e.tid=a.target.destinationId;"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "version-current",
+      "claim": "Google documents no /g/collect format; its consent mode page names the gcs, gcd and dma request parameters and says these fields may change, so no version or sunset is published.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/concepts/consent-mode?hl=en",
+        "read": "2026-12-04",
+        "quote": "These fields may be subject to change as these services evolve."
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "format-transport-post-no-body",
+      "claim": "To Google's host or a transport_url alone, gtag.js sends with fetch as a keepalive POST in no-cors mode and adds a body only when there is one, so a single event goes as a POST with no body.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "var sd={cache:\"no-store\",credentials:\"include\",keepalive:!0,method:\"POST\",mode:\"no-cors\",redirect:\"follow\"};"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "format-transport-post-body",
+      "claim": "A batch, or a single event whose URL would pass 2048 characters, goes as a POST whose body is the event lines; fetch sends a string body as text/plain.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "d&&g>2048&&(f=c.pop(),e=c.join(\"&\"))"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "format-transport-get",
+      "claim": "With server_container_url set (or transport_url with first_party_collection), gtag.js sends through a fetch whose method defaults to GET and turns POST only with a body, so a single event goes as a GET while the page is visible; without fetch it falls back to sendBeacon or an image GET. Google names image pixel, fetch, XHR and a service worker in an iframe from the server container domain as the tag's transport methods.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "Vw=Object.freeze({cache:\"no-store\",credentials:\"include\",method:\"GET\",keepalive:!0,redirect:\"follow\"});"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "format-transport-page-hide",
+      "claim": "When the page is hidden, gtag.js switches the server container path back to the keepalive POST of format-transport-post-no-body, so a single event at page hide is a POST without a body.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "Nh:function(){dj(12,!0);"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "endpoint-server-container-url",
+      "claim": "Google's way to send gtag.js hits to a server is the server_container_url parameter on the config command.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/tag-manager/server-side/send-data?option=gtag&hl=en",
+        "read": "2026-12-04",
+        "quote": "Add a server_container_url parameter to your existing tag."
+      }
+    },
+    {
+      "id": "endpoint-collect-path",
+      "claim": "gtag.js takes server_container_url, else transport_url, adds https:// when no scheme is given, drops one trailing slash and appends /g/collect; on the server container path the request URL is rebuilt from protocol, hostname, path and query, so a port is dropped, and richsstsse is appended to the query.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX",
+        "read": "2026-12-04",
+        "quote": "var b=Vj(ak(a.M),\"/g/collect\");"
+      },
+      "recheck": "2027-06-04"
+    },
+    {
+      "id": "endpoint-mp-collect",
+      "claim": "Google's Measurement Protocol is a different API: an HTTPS POST to /mp/collect with an api_secret query parameter and a JSON body.",
+      "source": {
+        "url": "https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?hl=en",
+        "read": "2026-12-04",
+        "quote": "POST /mp/collect HTTP/1.1"
+      }
+    }
+  ]
+}

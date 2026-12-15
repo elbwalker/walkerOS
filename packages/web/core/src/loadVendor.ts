@@ -70,6 +70,17 @@ function inject(
   available: () => boolean,
 ): Injected {
   const existing = scriptOf(doc, src);
+  // The vendor reads a script's attributes once: reused for other values, it
+  // would send to the account its own attributes name.
+  if (existing)
+    for (const [name, value] of Object.entries(attributes)) {
+      const have = existing.getAttribute(name);
+      if (have !== value)
+        throw new StepError(
+          `Vendor script ${src} already runs on this page with ${name}="${have ?? ''}", not "${value}"`,
+          { code: 'config' },
+        );
+    }
   const known = existing && injected.get(existing);
   if (known) return known;
 
@@ -147,7 +158,8 @@ const timedOut = (timeout: number) =>
  * push's own timeout. Without `src` (the page loads the vendor) nothing is
  * injected and there is no deadline. A `src` with no document to inject
  * into (neither `options.document` nor a global one) throws
- * `vendor-not-ready`.
+ * `vendor-not-ready`; a marked script for `src` already on the page without
+ * one of `attributes` at its value throws `config`.
  */
 export function loadVendor<T>(
   src: string | undefined,

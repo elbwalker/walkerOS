@@ -8,19 +8,10 @@ export const AccountTypeSchema = z.enum([
 
 export const EventSourceSchema = z.enum(EVENT_SOURCES);
 
-export const ConsentStatusSchema = z.enum([
-  'CONSENT_GRANTED',
-  'CONSENT_DENIED',
+export const ConsentModeSchema = z.union([
+  z.boolean(),
+  z.record(z.string(), z.union([z.string(), z.array(z.string())])),
 ]);
-
-export const ConsentSchema = z.object({
-  adUserData: ConsentStatusSchema.describe(
-    'Consent for data collection and use',
-  ).optional(),
-  adPersonalization: ConsentStatusSchema.describe(
-    'Consent for ad personalization',
-  ).optional(),
-});
 
 export const OperatingAccountSchema = z.object({
   accountId: z

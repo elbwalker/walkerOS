@@ -9,6 +9,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import mixpanel from 'mixpanel-browser';
 import type {
   Destination,
@@ -22,13 +23,21 @@ import type {
 export * as DestinationMixpanel from './types';
 
 /**
- * Resolve the Mixpanel SDK: use the caller-provided mock when available
- * (tests), otherwise fall back to the real mixpanel-browser singleton.
+ * Resolve the Mixpanel SDK: the named instance init returned, else the
+ * caller-provided mock when available (tests), otherwise the real
+ * mixpanel-browser singleton.
  * Matches @walkeros/web-destination-clarity and
  * @walkeros/server-destination-gcp (BigQuery).
  */
-function getMixpanel(env: Env | undefined): MixpanelSDK {
+function getMixpanel(env: Env | undefined, settings?: unknown): MixpanelSDK {
+  const state = isObject(settings) ? settings._state : undefined;
+  const instance = isObject(state) ? state.instance : undefined;
+  if (isMixpanelSDK(instance)) return instance;
   return env?.mixpanel ?? (mixpanel as unknown as MixpanelSDK);
+}
+
+function isMixpanelSDK(value: unknown): value is MixpanelSDK {
+  return isObject(value) && typeof value.track === 'function';
 }
 
 /**
@@ -216,6 +225,7 @@ export const destinationMixpanel: Destination = {
     // Mixpanel's Config.
     const {
       apiKey,
+      instanceName,
       identify: _identify,
       group: _group,
       _state: _existingState,
@@ -231,9 +241,18 @@ export const destinationMixpanel: Destination = {
       ...mixpanelConfig,
     };
 
-    // Mixpanel's init() is synchronous (returns void).
-    await stepCall(
-      () => mp.init(apiKey, initConfig),
+    // mixpanel-browser inits an instance once and ignores a later init, so a
+    // second setup on the same instance would send to the first one's project
+    claimVendorAccount(
+      instanceName ? `mixpanel:${instanceName}` : 'mixpanel',
+      apiKey,
+      getEnv(env).document,
+      initConfig,
+    );
+
+    // Mixpanel's init() is synchronous; with a name it returns that instance.
+    const instance = await stepCall(
+      () => mp.init(apiKey, initConfig, instanceName),
       'vendor-not-ready',
       'Mixpanel init failed',
     );
@@ -241,12 +260,21 @@ export const destinationMixpanel: Destination = {
     // Initialize runtime state. push() mutates this in place on subsequent
     // events to skip redundant identify() calls.
     const _state: RuntimeState = { lastIdentity: {} };
+    if (instanceName) {
+      // Without its instance, push would send to the main one's project
+      if (!isMixpanelSDK(instance))
+        throw new StepError(
+          `Mixpanel init returned no instance named ${instanceName}`,
+          { code: 'vendor-not-ready' },
+        );
+      _state.instance = instance;
+    }
     return { ...config, settings: { ...settings, _state } };
   },
 
   async push(event, { config, rule, env, data, collector, logger }) {
-    const mp = getMixpanel(env as Env | undefined);
     const settings = (config.settings || {}) as Settings;
+    const mp = getMixpanel(env as Env | undefined, settings);
     const mappingSettings = rule?.settings || {};
     const state: RuntimeState = settings._state || {};
 
@@ -347,7 +375,7 @@ export const destinationMixpanel: Destination = {
     if (type !== 'consent' || !required || !isObject(data)) return;
     if (!Object.keys(required).some((key) => key in data)) return;
 
-    const mp = getMixpanel(env as Env | undefined);
+    const mp = getMixpanel(env as Env | undefined, config.settings);
     const granted = getGrantedConsent(required, collector.consent) !== false;
     await stepCall(
       () => (granted ? mp.opt_in_tracking() : mp.opt_out_tracking()),
@@ -357,7 +385,7 @@ export const destinationMixpanel: Destination = {
   },
 
   destroy({ config, env }) {
-    const mp = getMixpanel(env as Env | undefined);
+    const mp = getMixpanel(env as Env | undefined, config?.settings);
     // Mixpanel has no public flush API. stop_batch_senders() halts the
     // in-memory batcher; any already-queued events rely on the SDK's
     // internal unload handler (sendBeacon on page hide).

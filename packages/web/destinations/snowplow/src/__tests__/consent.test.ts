@@ -53,17 +53,17 @@ describe('snowplow destination consent', () => {
 
     await elb('walker consent', { marketing: false });
     expect(calls).toEqual([
-      ['disableActivityTracking'],
-      ['disableLinkClickTracking'],
-      ['disableFormTracking'],
+      ['disableActivityTracking:sp'],
+      ['disableLinkClickTracking:sp'],
+      ['disableFormTracking:sp'],
     ]);
 
     calls.length = 0;
     await elb('walker consent', { marketing: true });
     expect(calls).toEqual([
-      ['enableActivityTracking', activityTracking],
-      ['enableLinkClickTracking', linkClicks],
-      ['enableFormTracking', forms],
+      ['enableActivityTracking:sp', activityTracking],
+      ['enableLinkClickTracking:sp', linkClicks],
+      ['enableFormTracking:sp', forms],
     ]);
   });
 

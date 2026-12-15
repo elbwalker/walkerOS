@@ -1,0 +1,51 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "Every v2 endpoint but CAPI is sunset; Reddit keeps supporting CAPI v2 and encourages v3, whose four stable quarters end in Q3 2027 (410 after), with v4 in Preview.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/v3/guides/versioning",
+        "read": "2026-12-03",
+        "quote": "All v2 endpoints except the Conversions API (CAPI) have been sunsetted."
+      },
+      "recheck": "2027-09-01"
+    },
+    {
+      "id": "sunset",
+      "claim": "Reddit publishes no end date for CAPI v2, yet the docs theme marks every v2 page, the CAPI guide and reference included, as having reached end of support.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/v3/guides/versioning",
+        "read": "2026-12-03",
+        "quote": "While support for CAPI v2 will continue"
+      },
+      "recheck": "2027-09-01"
+    },
+    {
+      "id": "dedup-window",
+      "claim": "Events must arrive within two days for deduplication, which runs every hour and only within one action_source channel.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/assets/js/b7e42f60.js",
+        "read": "2026-12-03",
+        "quote": "Events must be sent within two days for proper deduplication."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "Events must be sent within seven days after they occur.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/assets/js/b7e42f60.js",
+        "read": "2026-12-03",
+        "quote": "but events must be sent within seven days after they occur."
+      }
+    },
+    {
+      "id": "answers-2xx-warnings",
+      "claim": "Match keys in an invalid format (a display-name email, a phone with symbols, a zero MAID) are still accepted; only a warning in Events Manager shows it.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/assets/js/b7e42f60.js",
+        "read": "2026-12-03",
+        "quote": "will still be accepted, but a warning will appear in the"
+      }
+    }
+  ]
+}

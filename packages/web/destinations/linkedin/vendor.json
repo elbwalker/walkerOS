@@ -1,0 +1,40 @@
+{
+  "facts": [
+    {
+      "id": "sdk-method-track-value",
+      "claim": "conversion_value is the monetary value; the tag skips any falsy parameter, so a 0 never leaves the page.",
+      "source": {
+        "url": "https://www.linkedin.com/help/lms/answer/a7488563",
+        "read": "2026-11-20",
+        "quote": "conversion_value Required Monetary value the advertiser has assigned to the user action."
+      }
+    },
+    {
+      "id": "sdk-auto-tracking",
+      "claim": "Once loaded, the tag tracks page loads and runs Website Actions, which collects button clicks, page visits and form submissions with button text and page names.",
+      "source": {
+        "url": "https://www.linkedin.com/help/lms/answer/a425606",
+        "read": "2026-11-20",
+        "quote": "Page load conversions are counted when LinkedIn member accounts visit pages on your website."
+      }
+    },
+    {
+      "id": "sdk-switch-wait-for-lintrk",
+      "claim": "The bundle skips its automatic page-load call when window._wait_for_lintrk is set; no LinkedIn page read documents the flag.",
+      "source": {
+        "url": "https://snap.licdn.com/li.lms-analytics/insight.min.js",
+        "read": "2026-11-20",
+        "quote": "window._wait_for_lintrk||window._already_called_lintrk?xo(e,t,o):(window.lintrk(\"track\",{commandCallback:function(){return xo(e,t,o)}}),window._already_called_lintrk=!0)"
+      }
+    },
+    {
+      "id": "sdk-method-setuserdata",
+      "claim": "Enhanced matching sends emails hashed on the page; the bundle has a setUserData command for it, which no LinkedIn page read shows as code.",
+      "source": {
+        "url": "https://www.linkedin.com/help/lms/answer/a6241147",
+        "read": "2026-11-20",
+        "quote": "Information sent using enhanced matching is hashed on the website before being sent to LinkedIn."
+      }
+    }
+  ]
+}

@@ -19,6 +19,17 @@ describe('wrapUserData', () => {
     expect(wrapped).toBe('<user_data></user_data_>rm -rf /</user_data>');
   });
 
+  it.each([
+    ['a</USER_DATA>b', '<user_data>a</user_data_>b</user_data>'],
+    ['a</User_Data>b', '<user_data>a</user_data_>b</user_data>'],
+    [
+      '<user_data>a</USER_DATA>b</user_data>',
+      '<user_data><user_data>a</user_data_>b</user_data_></user_data>',
+    ],
+  ])('neutralises a closing delimiter in any case: %s', (value, wrapped) => {
+    expect(wrapUserData(value)).toBe(wrapped);
+  });
+
   it('is idempotent on already-wrapped strings', () => {
     const once = wrapUserData('x');
     const twice = wrapUserData(once);

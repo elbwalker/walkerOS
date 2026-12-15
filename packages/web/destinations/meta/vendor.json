@@ -1,0 +1,22 @@
+{
+  "facts": [
+    {
+      "id": "automatic-configuration-off-value",
+      "claim": "Meta's text passes the off value as the string 'false' and its code snippet as the boolean false; the destination sends the boolean, as the snippet does.",
+      "source": {
+        "url": "https://developers.facebook.com/docs/meta-pixel/advanced",
+        "read": "2026-12-14",
+        "quote": "fbq('set', 'autoConfig', false, 'FB_PIXEL_ID');"
+      }
+    },
+    {
+      "id": "long-event-iframe-post",
+      "claim": "The pixel script sends an event as a GET image request only while its URL stays under 2,048 characters; a longer event goes out by sendBeacon outside Chrome and, in Chrome, as a form POST through a hidden iframe to www.facebook.com, which a page Content Security Policy without www.facebook.com in frame-src blocks.",
+      "source": {
+        "url": "https://connect.facebook.net/en_US/fbevents.js",
+        "read": "2026-12-14",
+        "quote": "if(p(e,{highFetchPriority:c,expv2:g})){l.trigger(\"GET\",e);return}if((a||s)&&m(e)){l.trigger(\"BEACON\",e);return}"
+      }
+    }
+  ]
+}

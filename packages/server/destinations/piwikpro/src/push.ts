@@ -38,7 +38,8 @@ export const push: PushFn = async function (
   if ('invalid' in result) throw invalid(result.invalid);
 
   // A skip is deliberate (a silent rule with nothing else to send): no request.
-  if ('hits' in result) await sendHits(result.hits, settings, env, logger);
+  if ('hits' in result)
+    await sendHits(result.hits, settings, env, config, logger);
 };
 
 export const pushBatch: PushBatchFn = async function (
@@ -61,7 +62,7 @@ export const pushBatch: PushBatchFn = async function (
     else if ('hits' in result) hits.push(...result.hits);
   });
 
-  if (hits.length) await sendHits(hits, settings, env, logger);
+  if (hits.length) await sendHits(hits, settings, env, config, logger);
 
   return failed.length ? { failed } : undefined;
 };

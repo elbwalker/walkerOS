@@ -1,0 +1,32 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The current SDK is 8.5.0; 8.0.0 (2026-07-14) replaced axios with fetch, needs Node 20 and removed transport options (agent, tls, requestInterceptor, adapter) and reshaped error classes; the ^7 range cannot reach it, and 7.x has had no release since 7.19.0.",
+      "source": {
+        "url": "https://registry.npmjs.org/@slack%2Fweb-api",
+        "read": "2026-11-27",
+        "quote": "\"latest\":\"8.5.0\""
+      },
+      "recheck": "2027-05-27"
+    },
+    {
+      "id": "dedup-key",
+      "claim": "Neither chat.postMessage nor a webhook takes a deduplication key, so a resend posts a second message; Slack warns that an internal_error can follow a partial success, and an app cannot delete a webhook message.",
+      "source": {
+        "url": "https://docs.slack.dev/reference/methods/chat.postMessage/",
+        "read": "2026-11-27",
+        "quote": "It's possible some aspect of the operation succeeded before the error was raised."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Slack has no test flag; a free developer sandbox is a separate Enterprise org whose workspaces keep what an app posts.",
+      "source": {
+        "url": "https://docs.slack.dev/tools/developer-sandboxes/",
+        "read": "2026-11-27",
+        "quote": "A developer sandbox is an Enterprise org environment (a network of two or more Slack workspace instances) that can be used to build against all Slack features safely and securely, without an additional cost."
+      }
+    }
+  ]
+}

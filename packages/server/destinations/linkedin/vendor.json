@@ -1,0 +1,59 @@
+{
+  "facts": [
+    {
+      "id": "sunset",
+      "claim": "Version 202604 is active and sunsets on 2027-04-15; every version has a published sunset, the latest (202611) on 2027-11-16.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/migrations?view=li-lms-2026-11",
+        "read": "2026-11-20",
+        "quote": "Developers using LinkedIn Marketing APIs version 202604 (April 2026) to migrate to the latest versions. April 15, 2027 Active"
+      },
+      "recheck": "2027-03-15"
+    },
+    {
+      "id": "answers-deprecated-version",
+      "claim": "A call with a sunset version header gets an error answer (426); LinkedIn does not fall back to a newer version.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/linkedin/marketing/versioning?view=li-lms-2026-11",
+        "read": "2026-11-20",
+        "quote": "An error response is returned when the version header is deprecated (e.g., 202401)."
+      }
+    },
+    {
+      "id": "identity-hashed-ph",
+      "claim": "From 202611, SHA256_PHONE is the SHA-256 of the E.164 number without its plus sign, digits only.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema?view=li-lms-2026-11",
+        "read": "2026-11-20",
+        "quote": "For example, (650) 555-1212 in the US becomes +16505551212 in E.164 format and 16505551212 before hashing, producing e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176 ."
+      }
+    },
+    {
+      "id": "one-version",
+      "claim": "The body uses only fields the 202604 reference has: conversion, conversionHappenedAt, conversionValue, eventId, userIds with SHA256_EMAIL and LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID, and userInfo with both plain names; later fields are marked by version.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema?view=li-lms-2026-04",
+        "read": "2026-11-20",
+        "quote": "it must contain both firstName and lastName in plain text."
+      }
+    },
+    {
+      "id": "consent-none",
+      "claim": "The conversion event has no consent field; LinkedIn leaves obtaining consent to the advertiser.",
+      "source": {
+        "url": "https://www.linkedin.com/help/lms/answer/a489169",
+        "read": "2026-11-20",
+        "quote": "obtained any necessary permissions or consents from your users before sharing any data with a third-party, including with LinkedIn."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "LinkedIn documents no test mode for conversionEvents; its Payload Builder makes real calls.",
+      "source": {
+        "url": "https://learn.microsoft.com/en-us/linkedin/marketing/conversions/conversions-payload-builder?view=li-lms-2026-11",
+        "read": "2026-11-20",
+        "quote": "Allows developers to make API calls directly from the Payload Builder interface, enabling them to test their payloads in real-time."
+      }
+    }
+  ]
+}

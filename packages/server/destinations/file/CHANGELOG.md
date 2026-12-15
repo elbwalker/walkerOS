@@ -1,5 +1,14 @@
 # @walkeros/server-destination-file
 
+## 4.11.0
+
+### Patch Changes
+
+- Updated dependencies [edf54f1]
+- Updated dependencies [a6950ee]
+  - @walkeros/server-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

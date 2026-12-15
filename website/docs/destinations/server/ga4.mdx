@@ -15,14 +15,14 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 
 <PackageLink env="server" github="packages/server/destinations/ga4" npm="@walkeros/server-destination-ga4" status="beta" />
 
-Server-side events to Google Analytics 4 through the [Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4). Use it for events that happen on a server (a sign-up confirmed by your app, a payment webhook) or that should not depend on the browser; the [gtag web destination](/docs/destinations/web/gtag/ga4) stays the way to send page views and browser events.
+Server-side events to Google Analytics 4 through the [Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4). Use it for events that happen on a server (a sign-up confirmed by your app, a payment webhook) or that should not depend on the browser; the [gtag web destination](/docs/destinations/web/gtag/ga4) stays the way to send page views and browser events. Google calls the Measurement Protocol mature and finalized and recommends its Data Manager API for new server-to-server integrations ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)), so the default route for Google server events in walkerOS is the [Data Manager destination](/docs/destinations/server/datamanager).
 
 <WhereThisFits
   pre={<>GA4 Measurement Protocol is a <strong>server destination</strong> in the walkerOS flow:</>}
   flowMap={{
     destinations: { default: { label: 'Destination', text: 'GA4 MP', highlight: true } },
   }}
-  post={<>Sends one event per request to `/mp/collect` with the measurement id and API secret in the query string, using raw HTTP (no SDK). Nothing personal is sent unless you map it: no email, IP or user agent.</>}
+  post={<>Sends one event per request to `/mp/collect` with the measurement id and API secret in the query string, using raw HTTP (no SDK). By default it sends the client and session IDs converted from `user.device` and `user.session`, and `user.id` as the user ID; no email, IP or user agent unless you map them.</>}
 />
 
 ## Installation
@@ -31,26 +31,30 @@ Server-side events to Google Analytics 4 through the [Measurement Protocol](http
 
 <Configuration type="destination" data={data} />
 
-## Joining the visitor's session
+## Identity {#joining-the-visitors-session}
 
-The Measurement Protocol attributes an event to a visitor and a session only through ids you send. Read them in the browser and carry them to the server event (for example as `globals`):
+GA4 ties an event to a visitor and a session only through the IDs it carries. By default the destination takes them from the walkerOS event; a mapped value replaces the default:
 
-| Mapped `data` | Sent as | Where it comes from |
+| Mapped `data` | Sent as | Default |
 |---|---|---|
-| `client_id` | `client_id` | The `_ga` cookie `GA1.1.<random>.<seconds>`: send `<random>.<seconds>` |
-| `session_id` | `events[0].params.session_id` | The `_ga_<stream>` cookie (digits) |
-| `user_id` | `user_id` | Your own user id (optional) |
-| `params` | `events[0].params` | Event parameters, such as `value` (sent as a number), `currency`, `transaction_id` |
+| `client_id` | `client_id` | Converted from `user.device` |
+| `session_id` | `events[0].params.session_id` | Converted from `user.session`, a number |
+| `user_id` | `user_id` | `user.id`, as it is |
+| `params` | `events[0].params` | Event parameters, as mapped |
 
-With a valid `client_id` and `session_id` the event joins the visitor's session and its traffic source. Without a valid `client_id`, the destination derives a stable one from the walkerOS event id: the event still counts, as a new user, and a retry keeps the same id. `engagement_time_msec: 1` is added so the event counts as engaged.
+The conversion is one documented hash, so another tool can repeat it: take the SHA-256 hex digest of the value; the client ID is `<int(hex[0:8]) % 2147483647 + 1>.<int(hex[8:16]) % 2147483647 + 1>` and the session ID `int(hex[0:13]) + 1`, each slice read as a hexadecimal number. The same walkerOS ID always gives the same Google ID. Events this destination sends with its identity defaults show in GA4 Realtime. An event with neither `user.device` nor a mapped `client_id` fails with `missing-input` and is not sent. Any other mapped key is not sent, and an ERROR line names it.
+
+A mapping may name any value, and the destination sends it as resolved. Google treats an event as valid only when Google's tag already used its client ID, and the ID should match the one the tag generated ([verify](https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=gtag), [reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)): where your site runs the tag, map `client_id` to the tag's own ID, for example the full value of the `_ga` cookie. Keep `user_id` on an ID of your own: Google takes at most 256 UTF-8 characters and nothing a third party could use to identify the person ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag), [policy](https://developers.google.com/analytics/devguides/collection/protocol/ga4/policy)), so never map `user.email`.
+
+An event joins the visitor's session only with a `session_id` and within 24 hours of the session's start, and is assigned to a User-ID only on the same business day ([use cases](https://developers.google.com/analytics/devguides/collection/protocol/ga4/use-cases?client_type=gtag)); an event meant to join the tag's events should arrive within 48 hours of them ([sending events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag)).
+
+`engagement_time_msec` is sent only when you map it in `params`. Without it, Google says the event does not count correctly toward metrics such as average engagement time and engaged sessions, and may not be fully reflected in Realtime user counts ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)). DebugView shows an event only with `debug_mode` and a positive `engagement_time_msec` ([verify](https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=gtag)).
 
 <CodeSnippet
   code={`"mapping": {
   "order": { "complete": {
     "name": "purchase",
     "data": { "map": {
-      "client_id": "globals.ga_client_id",
-      "session_id": "globals.ga_session_id",
       "params": { "map": {
         "value": "data.value",
         "currency": "data.currency",
@@ -64,36 +68,40 @@ With a valid `client_id` and `session_id` the event joins the visitor's session 
 
 ## Event name
 
-The mapped name, with `_` for spaces (`order complete` becomes `order_complete`). GA4 accepts letters, digits and `_`, starting with a letter, up to 40 characters: an invalid name fails with the code `mapping` and nothing is sent. Use GA4's recommended names (`purchase`, `sign_up`, `generate_lead`) for reports and key events to pick them up.
+Without a rule `name`, the destination sends the walkerOS name in snake case and lower case (`order complete` becomes `order_complete`); a rule `name`, such as `purchase`, `sign_up` or `generate_lead`, is sent as written. Google takes event names of at most 40 characters that start with a letter and hold only letters, digits and underscores, and reserves names for its own events, such as `session_start`, `first_visit` and `user_engagement`; `ad_impression`, `in_app_purchase` and `screen_view` are for app streams only ([sending events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag), [reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)).
+
+The destination sends the name as configured, and a warning line names one that breaks these rules. A walker.js `session start` without a rule is sent as `session_start` and named: ignore it with a rule (`session: { start: { ignore: true } }`) or give it a name of your own.
+
+## Limits
+
+Google processes at most 25 parameters per event, parameter names under the event name rule, values of at most 100 characters (500 on Google Analytics 360), a `user_id` of at most 256 characters and a body under 130 kB, and by default ignores a parameter past a limit ([sending events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag), [reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)). Parameter names starting with `_`, `firebase_`, `ga_`, `google_` or `gtag.`, and `firebase_conversion`, are reserved. `currency` is required when `value` is set ([events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events?client_type=gtag)), and an empty `transaction_id` makes GA4 deduplicate every purchase with an empty one ([deduplication](https://support.google.com/analytics/answer/12313109?hl=en)).
+
+The destination sends what you configured and names each limit an event crosses on one warning line, by key, never by value. `validateOnly` shows Google's own answer.
 
 ## Consent
 
-`consent.ad_user_data` and `consent.ad_personalization` are `GRANTED` only when the event carries `marketing` consent, else `DENIED`. Gate the destination itself on measurement consent: add `consent: { analytics: true }` to `config`, next to `settings` (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent)).
+The ad signals `consent.ad_user_data` and `consent.ad_personalization` follow walkerOS consent through `como`, as on the gtag destination ([Google Consent Mode](/docs/guides/consent#google-consent-mode)): unset or `true` maps `marketing` to both, an object maps your own keys (`{ "ads": ["ad_user_data", "ad_personalization"] }`), and `false` sends no `consent`. A signal is `GRANTED` only when every key mapped to it is granted, otherwise `DENIED`. Without a CMP both are `DENIED` until you set the collector's [initial consent state](/docs/guides/consent#set-an-initial-consent-state), or set `como: false`, which leaves Google to use the consent of the visitor's tag interactions ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)).
+
+The Measurement Protocol has no analytics consent field ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)), so the step's `config.consent` is the only analytics gate. For events that wait for consent, see [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server).
 
 ## Timestamps
 
-`timestamp_micros` is the event time when the event is less than 71 hours old; GA4 refuses older ones, so an older event (a late retry) is sent without it and GA4 uses the reception time.
+Every event sends `timestamp_micros`, the walkerOS event time. Google records an event older than 72 hours as 72 hours old ([sending events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag)), and a warning line names it.
 
-## Testing
+## Validate before going live {#testing}
 
-GA4 answers 2xx even to an invalid payload. While setting up, point `url` to the validation server, which answers with the problems it finds and records nothing:
+The collection endpoint answers 2xx once it receives a request, also for data it does not process ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)). While setting up, set `validateOnly`: the destination sends each event to Google's validation server with `validation_behavior: 'ENFORCE_RECOMMENDATIONS'`, and a refusal fails the push with `validation`, naming each code and field. The validation server checks neither the API secret nor the measurement ID, and nothing sent to it shows up in reports ([validating events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events?client_type=gtag), [troubleshooting](https://developers.google.com/analytics/devguides/collection/protocol/ga4/troubleshooting)). Turn it off to go live.
 
 <CodeSnippet
   code={`"settings": {
   "measurementId": "G-XXXXXXXXXX",
   "apiSecret": "$secret.GA4_API_SECRET",
-  "url": "https://www.google-analytics.com/debug/mp/collect"
+  "validateOnly": true
 }`}
   language="json"
 />
 
-For collection in the EU, use `https://region1.google-analytics.com/mp/collect`.
-
-## Failures
-
-- A response outside the 2xx range, a network error or no answer within 5 seconds fails with `transport` (with the HTTP status) or `timeout`, and the event goes to the dead-letter queue. 429 and 5xx are marked retryable, other 4xx not; nothing resends the event by itself.
-- Without `measurementId` or `apiSecret`, or with a measurement id that is not `G-...`, the destination does not start: every push answers `failed` with the code `config`.
-- A rule with `silent: true` sends nothing.
+`region` picks the endpoint: `eu`, the default, sends to the endpoint Google offers for data collected in the EU, and `global` to its global one ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)).
 
 ## Links
 

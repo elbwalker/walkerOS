@@ -8,6 +8,8 @@ import {
   isObject,
   Level,
 } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationPiwikPro } from '.';
 import { hints } from './hints';
 import { MappingSchema, SettingsSchema, settings } from './schemas';
@@ -78,8 +80,11 @@ async function runInit(
   if (!init) throw new Error('init missing');
 
   const paq: unknown[] = [];
-  const env: DestinationPiwikPro.Env = { window: { _paq: paq } };
-  const before = vendorScripts();
+  const page = mockScriptDocument();
+  const env: DestinationPiwikPro.Env = {
+    window: { _paq: paq },
+    document: page,
+  };
   const { collector, elb } = await startFlow();
   if (consent) await elb('walker consent', consent);
 
@@ -91,19 +96,10 @@ async function runInit(
     collector,
   });
 
-  // loadVendor adds a script once per src and page.
   return {
     paq,
-    scripts: vendorScripts().filter((src) => !before.includes(src)),
+    scripts: page.querySelectorAll('script').map((script) => script.src),
   };
-}
-
-/** The src of every script `loadVendor` added. */
-function vendorScripts(): string[] {
-  return Array.from(
-    document.querySelectorAll('script[data-walkeros-vendor]'),
-    (script) => script.getAttribute('src') ?? '',
-  );
 }
 
 /** The reason the one destination of a push failed with. */
@@ -536,6 +532,97 @@ describe('Destination PiwikPro', () => {
       const { paq } = await runInit({ settings: { appId, url } });
 
       expect(paq).not.toContainEqual(['enableLinkTracking']);
+    });
+  });
+
+  describe('one setup per page', () => {
+    const first = `${url} ${appId}`;
+
+    /** A Piwik PRO destination with its own queue, loading ppms.js on `page`. */
+    function onPage(
+      page: DestinationPiwikPro.Env['document'],
+      paq: unknown[],
+      settings: DestinationPiwikPro.Settings,
+    ) {
+      return {
+        code: {
+          ...destinationPiwikPro,
+          env: { window: { _paq: paq }, document: page },
+        },
+        config: { loadScript: true, settings },
+      };
+    }
+
+    async function twoOnOnePage(second: DestinationPiwikPro.Settings) {
+      const page = mockScriptDocument();
+      const queues: Record<'first' | 'second', unknown[]> = {
+        first: [],
+        second: [],
+      };
+      const { elb } = await startFlow({
+        destinations: {
+          first: onPage(page, queues.first, { appId, url }),
+          second: onPage(page, queues.second, second),
+        },
+      });
+      return { result: await elb(pageView), queues };
+    }
+
+    test.each<[string, DestinationPiwikPro.Settings, string]>([
+      [
+        'another site',
+        { appId: 'YYY-YYY-YYY-YYY-YYY', url },
+        `${url} YYY-YYY-YYY-YYY-YYY`,
+      ],
+      [
+        'another account',
+        { appId, url: 'https://other_account.piwik.pro/' },
+        `https://other_account.piwik.pro/ ${appId}`,
+      ],
+    ])(
+      'fails a second destination with %s with config, and the first keeps delivering',
+      async (_name, settings, second) => {
+        const { result, queues } = await twoOnOnePage(settings);
+
+        expect(Object.keys(result.done ?? {})).toEqual(['first']);
+        expect(result.failed?.second?.reason).toMatchObject({
+          code: 'config',
+          message: `_paq already runs on this page for ${first}, not ${second}`,
+        });
+        expect(queues.first).toContainEqual(['trackPageView', title]);
+        expect(queues.second).toEqual([]);
+      },
+    );
+
+    test("fails when another setup already claimed the page's _paq", async () => {
+      const page = mockScriptDocument();
+      claimVendorAccount(
+        '_paq',
+        'other setup',
+        getEnv({ document: page }).document,
+      );
+      const paq: unknown[] = [];
+      const { elb } = await startFlow({
+        destinations: { first: onPage(page, paq, { appId, url }) },
+      });
+
+      const result = await elb(pageView);
+
+      expect(result.failed?.first?.reason).toMatchObject({
+        code: 'config',
+        message: `_paq already runs on this page for other setup, not ${first}`,
+      });
+      expect(paq).toEqual([]);
+    });
+
+    test('runs a second destination with the same setup', async () => {
+      const { result, queues } = await twoOnOnePage({
+        appId,
+        url: 'https://your_account_name.piwik.pro',
+      });
+
+      expect(Object.keys(result.done ?? {})).toEqual(['first', 'second']);
+      expect(queues.second).toContainEqual(['trackPageView', title]);
     });
   });
 

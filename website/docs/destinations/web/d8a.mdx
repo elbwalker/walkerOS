@@ -84,6 +84,14 @@ d8a sends a `page_view` itself when the tracker starts. A walkerOS
 second `page_view`, so each page counts twice. Set `send_page_view: false`, or
 ignore the walkerOS event with a rule (`page: { view: { ignore: true } }`).
 
+## Several properties
+
+Several d8a destinations work on one page, and each event goes only to its own
+property through `send_to`. On one `globalName` (default `d8a`) they share one
+queue, one consent state and, by default, one `_d8a` client cookie. For
+separate trackers, give each destination its own `globalName` and
+`dataLayerName`, such as `d8aSecond` and `d8aSecondLayer`.
+
 ## Consent Mode
 
 The destination supports d8a's gtag-compatible consent mode. By default,

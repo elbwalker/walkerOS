@@ -1,5 +1,28 @@
 # @walkeros/web-destination-gtag
 
+## 4.11.0
+
+### Patch Changes
+
+- a2a4208: `@walkeros/transformer-ga4` now exports Google's helpers:
+  `normalizeEventName`, the Consent Mode resolver with its default map, and
+  `toGoogleClientId` and `toGoogleSessionId`, which turn walkerOS device and
+  session IDs into Google's client and session ID formats with one documented
+  hash. Importing them does not bundle the decoder. `@walkeros/web-core` no
+  longer exports `ConsentMapping`, `ConsentModeValue`,
+  `DEFAULT_CONSENT_MODE_MAPPING`, `consentModeParameters` and
+  `resolveConsentMode`: import them from `@walkeros/transformer-ga4`.
+- 275f454: The GA4 transformer is described as a decoder of GA4 hits sent by
+  gtag.js (`/g/collect`), and the gtag destination's `transport_url` and
+  `scriptSrc` descriptions show an origin and both first-party serving paths.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [275f454]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/transformer-ga4@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

@@ -139,8 +139,12 @@ jobs:
           # Pull zone of tagging.walkeros.io; an id, not a credential.
           BUNNY_PULLZONE_ID: '5336639'
 
+      # A fork's PR gets no repository secrets (GitHub withholds them), so it
+      # gets no preview; never widen this with pull_request_target.
       - name: Deploy PR preview
-        if: github.event_name == 'pull_request'
+        if:
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         working-directory: website
         run: node scripts/deploy-bunny.mjs
         env:
@@ -151,7 +155,9 @@ jobs:
           DEPLOY_PATH: preview/pr-${{ github.event.pull_request.number }}
 
       - name: Comment PR with preview URL
-        if: github.event_name == 'pull_request'
+        if:
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUM: ${{ github.event.pull_request.number }}
@@ -186,7 +192,9 @@ jobs:
             }
 
   cleanup:
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    if:
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

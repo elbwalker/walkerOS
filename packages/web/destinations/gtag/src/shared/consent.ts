@@ -2,7 +2,7 @@ import type { WalkerOS } from '@walkeros/core';
 import {
   DEFAULT_CONSENT_MODE_MAPPING,
   consentModeParameters,
-} from '@walkeros/web-core';
+} from '@walkeros/transformer-ga4';
 import type { ConsentMapping, Settings } from '../types';
 
 // walkerOS consent groups -> gtag consent parameters

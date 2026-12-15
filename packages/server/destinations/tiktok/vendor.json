@@ -1,0 +1,68 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "TikTok names Events API 2.0 the latest version.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1771101231937537",
+        "read": "2026-12-03",
+        "quote": "The latest Events API version is:  **v2.0**"
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "The six 1.0 endpoints were announced for sunset in H2 2024; 2.0 has no end date (TBD).",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1771100779668482",
+        "read": "2026-12-03",
+        "quote": "the following six Events API 1.0 endpoints will be sunset in H2 2024"
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "No page read names a window for event_time (past or future); only the deduplication window of 48 hours is documented.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1771100965992450",
+        "read": "2026-12-03",
+        "quote": "we keep the first one and discard any later ones received within 48 hours of the first event."
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "The first copy is kept and later copies within 48 hours are discarded; sending event_id switches cookie deduplication off.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1771100965992450",
+        "read": "2026-12-03",
+        "quote": "we keep the first one and discard any later ones received within 48 hours of the first event."
+      }
+    },
+    {
+      "id": "identity-links-email",
+      "claim": "Matched events are used to build targeting audiences and for optimization and measurement.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1771101151059969",
+        "read": "2026-12-03",
+        "quote": "Once matched, information shared via the Events API can be used to build targeting audiences, inform the optimization algorithm, and better measure campaign results."
+      }
+    },
+    {
+      "id": "body-partner-name",
+      "claim": "No TikTok page read documents a partner_name field (the 2.0 reference, Parameters, the Setup guide, the Payload Helper, the 1.0 /pixel/track/ page); the general 40002 lists unsupported fields among its causes.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+        "read": "2026-12-03",
+        "quote": "unsupported field values or fields."
+      }
+    },
+    {
+      "id": "event-names-submitform",
+      "claim": "The 2.0 Supported events page lists Lead for a form submission and no SubmitForm; the help center (April 2026) lists SubmitForm as a standard event supported across the Events API and the pixel, and its reserved events map ClickForm to SubmitForm.",
+      "source": {
+        "url": "https://business-api.tiktok.com/portal/docs?id=1771101186666498",
+        "read": "2026-12-03",
+        "quote": "| `Lead` | When a form is submitted.   | |"
+      }
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 import { startFlow } from '@walkeros/collector';
 import { getEvent } from '@walkeros/core';
 import { destinationHeap } from '..';
-import type { HeapSDK } from '../types';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
+import type { HeapSDK, Settings } from '../types';
 
 const SRC = 'https://cdn.heapanalytics.com/js/heap-APPID.js';
 
@@ -79,7 +80,16 @@ describe('heap destination', () => {
     };
     await startFlow({
       destinations: {
-        heap: { code: destinationHeap, config: { loadScript: true, settings } },
+        heap: {
+          code: {
+            ...destinationHeap,
+            env: {
+              window: { heap: classicHeap([]) },
+              document: mockScriptDocument(),
+            },
+          },
+          config: { loadScript: true, settings },
+        },
       },
     });
     expect(window.heap).toEqual({
@@ -97,4 +107,52 @@ describe('heap destination', () => {
     });
     expect(window.heap).toBeUndefined();
   });
+
+  it.each<[string, Settings, string]>([
+    [
+      'another app',
+      { appId: 'second-app' },
+      'heap already runs on this page for first-app, not second-app',
+    ],
+    [
+      'the same app with text capture on',
+      { appId: 'first-app', disableTextCapture: false },
+      'heap already runs on this page for first-app with other options',
+    ],
+  ])(
+    'fails the init of a second destination with %s with config and keeps the first delivering',
+    async (_, settings, message) => {
+      const page = mockScriptDocument();
+      const first: string[] = [];
+      const second: string[] = [];
+      const { elb } = await startFlow({
+        destinations: {
+          first: {
+            code: {
+              ...destinationHeap,
+              env: { window: { heap: classicHeap(first) }, document: page },
+            },
+            config: { loadScript: true, settings: { appId: 'first-app' } },
+          },
+          second: {
+            code: {
+              ...destinationHeap,
+              env: { window: { heap: classicHeap(second) }, document: page },
+            },
+            config: { loadScript: true, settings },
+          },
+        },
+      });
+
+      const result = await elb(getEvent('page view'));
+
+      expect(Object.keys(result.done ?? {})).toEqual(['first']);
+      expect(result.failed?.second?.reason).toMatchObject({
+        code: 'config',
+        message,
+      });
+      expect(first).toEqual(['page view']);
+      expect(second).toEqual([]);
+    },
+  );
 });

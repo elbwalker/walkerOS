@@ -17,4 +17,5 @@ export const minimal: Flow.MinimalExample = {
       },
     ],
   },
+  config: { consent: { marketing: true } },
 };

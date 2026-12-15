@@ -1,6 +1,6 @@
 import type { Config, Env, Destination, PianoAnalytics } from './types';
 import { isObject, StepError, stepCall } from '@walkeros/core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 
 // Types
 export * as DestinationPiano from './types';
@@ -28,7 +28,7 @@ export const destinationPiano: Destination = {
   config: {},
 
   init({ config, env }) {
-    const { site, collectDomain } = config.settings || {};
+    const { site, collectDomain, options } = config.settings || {};
     const missing = [
       site === undefined ? 'site' : undefined,
       !collectDomain ? 'collectDomain' : undefined,
@@ -38,6 +38,14 @@ export const destinationPiano: Destination = {
         `Piano Analytics needs settings ${missing.join(' and ')}`,
         { code: 'config' },
       );
+
+    // The page runs one pa, so its options apply to every Piano destination
+    claimVendorAccount(
+      'piano',
+      'every site',
+      getEnv(env).document,
+      isObject(options) ? options : {},
+    );
 
     vendor(config, env);
   },
@@ -58,7 +66,13 @@ export const destinationPiano: Destination = {
         }
 
         if (!rule?.silent)
-          await pa.sendEvent(event.name, isObject(data) ? data : {});
+          await pa.sendEvent(event.name, isObject(data) ? data : {}, {
+            onBeforeBuild: (_pa, model, next) => {
+              model.setConfiguration('site', settings?.site);
+              model.setConfiguration('collectDomain', settings?.collectDomain);
+              next();
+            },
+          });
       },
       'transport',
       'Piano Analytics call failed',

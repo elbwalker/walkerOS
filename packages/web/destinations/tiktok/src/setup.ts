@@ -38,6 +38,18 @@ export function setup(env?: DestinationWeb.Env): void {
     methods: [...METHODS],
     _i: {},
     loaded: false,
+    // As TikTok's snippet: a pixel's own calls queue under _i[pixelId].
+    instance: (pixelId: string) => {
+      const queue = (stub._i[pixelId] ||= []);
+      return Object.fromEntries(
+        METHODS.map((method) => [
+          method,
+          (...args: unknown[]) => {
+            queue.push([method, ...args]);
+          },
+        ]),
+      );
+    },
   });
 
   // Stub out each method to enqueue through the root function.

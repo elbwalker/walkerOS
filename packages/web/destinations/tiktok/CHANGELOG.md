@@ -1,5 +1,18 @@
 # @walkeros/web-destination-tiktok
 
+## 4.11.0
+
+### Patch Changes
+
+- edf54f1: Each event and identify now goes only to the destination's own pixel,
+  through `ttq.instance(apiKey)`. Before, every TikTok pixel on the page
+  received it, a pixel the page set up itself included.
+- Updated dependencies [edf54f1]
+- Updated dependencies [a2a4208]
+- Updated dependencies [a6950ee]
+  - @walkeros/web-core@4.11.0
+  - @walkeros/core@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

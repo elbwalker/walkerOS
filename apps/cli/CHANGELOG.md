@@ -1,5 +1,13 @@
 # walkeros
 
+## 4.11.0
+
+### Patch Changes
+
+- Updated dependencies [1c05d55]
+- Updated dependencies [275f454]
+  - @walkeros/cli@4.11.0
+
 ## 4.10.1
 
 ### Patch Changes

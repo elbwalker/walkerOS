@@ -10,13 +10,21 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  isString,
   reportCause,
   resolveDestinationTimeout,
   StepError,
   stepId,
 } from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
-import { formatEvent } from './format';
+import {
+  DEFAULT_CONSENT_MODE_MAPPING,
+  normalizeEventName,
+  resolveConsentMode,
+  toGoogleClientId,
+  toGoogleSessionId,
+} from '@walkeros/transformer-ga4';
+import { formatEvent, isBlank } from './format';
 import { getAuthHeaders } from './auth';
 import { getConfig } from './config';
 import { fieldWarningsOf, refusalMessage, rpcStatusOf } from './answer';
@@ -28,7 +36,16 @@ export const push: PushFn = async function (event, context) {
 
 async function send(
   event: WalkerOS.Event,
-  { config, data, ingest, collector, env, logger, id }: Parameters<PushFn>[1],
+  {
+    config,
+    data,
+    ingest,
+    collector,
+    env,
+    logger,
+    id,
+    rule,
+  }: Parameters<PushFn>[1],
 ): Promise<{ requestId: string } | undefined> {
   // Validate config and get typed settings
   const validatedConfig = getConfig(config);
@@ -37,28 +54,56 @@ async function send(
     eventSource,
     validateOnly = false,
     url = 'https://datamanager.googleapis.com/v1',
-    consent: requestConsent,
+    como,
     userData,
     userId,
     clientId,
     appInstanceId,
     sessionAttributes,
-    consentAdUserData,
-    consentAdPersonalization,
+    location,
     ip,
     userAgent,
   } = validatedConfig.settings;
+
+  const googleAds = destinations.some(
+    (d) => d.operatingAccount?.accountType === 'GOOGLE_ADS',
+  );
+  // Google Analytics needs an event name and a client ID: both default from
+  // the walkerOS event, the client ID in Google's two-number form.
+  const googleAnalytics = destinations.some(
+    (d) => d.operatingAccount?.accountType === 'GOOGLE_ANALYTICS_PROPERTY',
+  );
+  // A key the step's own mapping names gets no default, so a consent gate or
+  // condition there that drops the value stays in force.
+  const named = (...path: string[]) =>
+    [validatedConfig.data, rule?.data].some((data) => mapsKey(data, path));
+  // A setting set to false sends none.
+  const resolveSetting = async (setting: WalkerOSMapping.Value | false) =>
+    setting === false
+      ? undefined
+      : getMappingValue(event, setting, { collector });
 
   // Extract Settings guided helpers
   const userDataMapped = userData
     ? await getMappingValue(event, { map: userData }, { collector })
     : {};
-  const userIdMapped = userId
-    ? await getMappingValue(event, userId, { collector })
-    : undefined;
-  const clientIdMapped = clientId
-    ? await getMappingValue(event, clientId, { collector })
-    : undefined;
+  const userIdMapped =
+    userId !== undefined
+      ? await resolveSetting(userId)
+      : googleAnalytics &&
+          !named('userId') &&
+          isString(event.user.id) &&
+          !isBlank(event.user.id)
+        ? event.user.id
+        : undefined;
+  const clientIdMapped =
+    clientId !== undefined ? await resolveSetting(clientId) : undefined;
+  const sessionId =
+    googleAnalytics &&
+    isString(event.user.session) &&
+    !isBlank(event.user.session)
+      ? String(await toGoogleSessionId(event.user.session))
+      : undefined;
   const appInstanceIdMapped = appInstanceId
     ? await getMappingValue(event, appInstanceId, { collector })
     : undefined;
@@ -66,24 +111,17 @@ async function send(
     ? await getMappingValue(event, sessionAttributes, { collector })
     : undefined;
 
-  // Extract consent from Settings
-  const consentAdUserDataValue =
-    typeof consentAdUserData === 'boolean'
-      ? consentAdUserData
-      : typeof consentAdUserData === 'string' && event.consent
-        ? event.consent[consentAdUserData]
-        : undefined;
-
-  const consentAdPersonalizationValue =
-    typeof consentAdPersonalization === 'boolean'
-      ? consentAdPersonalization
-      : typeof consentAdPersonalization === 'string' && event.consent
-        ? event.consent[consentAdPersonalization]
-        : undefined;
-
-  const googleAds = destinations.some(
-    (d) => d.operatingAccount?.accountType === 'GOOGLE_ADS',
-  );
+  // Ad consent per event from the consent mode map; Data Manager takes only
+  // the two ad signals of it.
+  const consentMap =
+    como === false
+      ? undefined
+      : typeof como === 'object'
+        ? como
+        : DEFAULT_CONSENT_MODE_MAPPING;
+  const consentModes = consentMap
+    ? resolveConsentMode(consentMap, event.consent ?? {})
+    : {};
 
   // Client IP and user agent: filled by default only for Google Ads, where
   // they count as an identifier. For Google Analytics they stay home unless
@@ -116,10 +154,17 @@ async function send(
     settingsHelpers.appInstanceId = appInstanceIdMapped;
   if (sessionAttributesMapped !== undefined)
     settingsHelpers.sessionAttributes = sessionAttributesMapped;
-  if (consentAdUserDataValue !== undefined)
-    settingsHelpers.adUserData = consentAdUserDataValue;
-  if (consentAdPersonalizationValue !== undefined)
-    settingsHelpers.adPersonalization = consentAdPersonalizationValue;
+  if (location)
+    settingsHelpers.location = await getMappingValue(
+      root,
+      { map: location },
+      { collector },
+    );
+  if (consentModes.ad_user_data)
+    settingsHelpers.adUserData = consentModes.ad_user_data === 'granted';
+  if (consentModes.ad_personalization)
+    settingsHelpers.adPersonalization =
+      consentModes.ad_personalization === 'granted';
 
   // Get mapped data from destination config and event mapping
   const configData = validatedConfig.data
@@ -134,9 +179,67 @@ async function send(
     ...eventData,
   };
 
+  // Google Analytics defaults sit under the mapped values.
+  if (googleAnalytics) {
+    if (isBlank(finalData.eventName))
+      finalData.eventName = rule?.name ?? normalizeEventName(event.name);
+
+    // Google refuses a client ID next to an app instance ID.
+    if (
+      clientId === undefined &&
+      !named('clientId') &&
+      isBlank(finalData.clientId) &&
+      isBlank(finalData.appInstanceId) &&
+      isString(event.user.device) &&
+      !isBlank(event.user.device)
+    )
+      finalData.clientId = await toGoogleClientId(event.user.device);
+
+    // A params or device key the mapping names keeps its default's place but
+    // no value; a blank value is not sent.
+    const unnamed = (parent: string, defaults: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(defaults).map(([key, value]) => [
+          key,
+          named(parent, key) ? undefined : value,
+        ]),
+      );
+
+    const { params, device } = finalData;
+    const { url, referrer } = event.source;
+    if (isBlank(params) || isObject(params))
+      finalData.params = {
+        ...unnamed('params', {
+          session_id: sessionId,
+          page_location: isString(url) && !isBlank(url) ? url : undefined,
+          page_referrer:
+            isString(referrer) && !isBlank(referrer) ? referrer : undefined,
+        }),
+        ...(isObject(params) ? params : {}),
+      };
+
+    const screen = /^(\d+)x(\d+)$/.exec(event.user.screenSize ?? '');
+    if (screen && (isBlank(device) || isObject(device)))
+      finalData.device = {
+        ...unnamed('device', {
+          screenWidth: Number(screen[1]),
+          screenHeight: Number(screen[2]),
+        }),
+        ...(isObject(device) ? device : {}),
+      };
+  }
+
   // Format event for Data Manager API
   const dropped: string[] = [];
-  const dataManagerEvent = await formatEvent(event, finalData, dropped);
+  const warned: string[] = [];
+  const dataManagerEvent = await formatEvent(event, finalData, dropped, warned);
+
+  if (googleAnalytics)
+    dataManagerEvent.cartData?.items.forEach((item, index) => {
+      const missing = GA4_ITEM_KEYS.filter((key) => item[key] === undefined);
+      if (missing.length)
+        warned.push(`cartData.items[${index}] (missing ${missing.join(', ')})`);
+    });
 
   // One line per push names each value not sent and why, never the value.
   // Its own code keeps the collector's `mapping` failure lines for this
@@ -155,11 +258,6 @@ async function send(
     dataManagerEvent.eventSource = eventSource;
   }
 
-  // Apply request-level consent if event doesn't have consent
-  if (!dataManagerEvent.consent && requestConsent) {
-    dataManagerEvent.consent = requestConsent;
-  }
-
   // Google Ads deduplicates on the transaction ID, so a Google Ads entry
   // never goes without one; an invented ID would count the event twice.
   if (googleAds && !dataManagerEvent.transactionId) {
@@ -169,16 +267,21 @@ async function send(
     );
   }
 
-  // Check if any destination is GA4 (requires eventName)
-  const hasGA4Destination = destinations.some(
-    (d) => d.operatingAccount?.accountType === 'GOOGLE_ANALYTICS_PROPERTY',
-  );
-
-  if (hasGA4Destination && !dataManagerEvent.eventName) {
+  if (googleAnalytics && !dataManagerEvent.eventName) {
     throw new StepError('eventName is required for GA4 destinations', {
       code: 'missing-input',
     });
   }
+
+  if (
+    googleAnalytics &&
+    dataManagerEvent.eventSource === 'WEB' &&
+    !dataManagerEvent.clientId
+  )
+    throw new StepError(
+      'Data Manager needs a client ID for a Google Analytics web event: map clientId, or leave it unset and set user.device',
+      { code: 'missing-input' },
+    );
 
   // Build API request. Encoding is pinned to HEX because all hashing in this
   // destination (email/phone/name) emits lowercase hex SHA-256 digests; mixing
@@ -188,11 +291,6 @@ async function send(
     destinations,
     encoding: 'HEX',
   };
-
-  // Add optional parameters
-  if (requestConsent) {
-    requestBody.consent = requestConsent;
-  }
 
   if (validateOnly) {
     requestBody.validateOnly = true;
@@ -219,6 +317,12 @@ async function send(
 
   const sendServerFn = env?.sendServer || sendServer;
   const endpoint = `${url}/events:ingest`;
+
+  // Sent as configured: Google decides what a crossed limit costs.
+  if (warned.length)
+    logger.warn(`Google limits crossed: ${warned.join(', ')}`, {
+      event: event.name,
+    });
 
   logger.debug('Sending to Data Manager API', {
     endpoint,
@@ -282,6 +386,16 @@ async function send(
 
   return requestId !== undefined ? { requestId } : undefined;
 }
+
+/** Whether a mapping's `map` names the key path, one `map` per level. */
+function mapsKey(data: unknown, [key, ...rest]: string[]): boolean {
+  if (!isObject(data) || !isObject(data.map) || !Object.hasOwn(data.map, key))
+    return false;
+  return rest.length === 0 || mapsKey(data.map[key], rest);
+}
+
+// Google Analytics requires both on every item.
+const GA4_ITEM_KEYS = ['itemId', 'quantity'] as const;
 
 const DEFAULT_IP: WalkerOSMapping.Value = ['ingest.ip', 'event.user.ip'];
 const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [

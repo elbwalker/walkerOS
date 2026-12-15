@@ -7,7 +7,9 @@
  */
 
 import { startFlow } from '@walkeros/collector';
-import { clone } from '@walkeros/core';
+import { clone, getEvent } from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
+import { destinationPinterest } from '..';
 import { examples } from '../dev';
 import type { Env, Pintrk } from '../types';
 
@@ -62,6 +64,34 @@ describe('pinterest destination — init', () => {
     await elb('walker run');
 
     expect(calls).toEqual([['load', '2612345678901']]);
+  });
+
+  it('fails the init of a second destination with another tag id with config and keeps the first delivering', async () => {
+    const env: Env = { window: {}, document: mockScriptDocument() };
+    const calls = spy(env);
+    const destination = (apiKey: string) => ({
+      code: { ...destinationPinterest, env },
+      config: { settings: { apiKey, pageview: false } },
+    });
+    const { elb } = await startFlow({
+      destinations: {
+        first: destination('2612345678901'),
+        second: destination('2612345678902'),
+      },
+    });
+
+    const result = await elb(getEvent('page view', { id: 'ev-1' }));
+
+    expect(Object.keys(result.done ?? {})).toEqual(['first']);
+    expect(result.failed?.second?.reason).toMatchObject({
+      code: 'config',
+      message:
+        'pinterest already runs on this page for 2612345678901, not 2612345678902',
+    });
+    expect(calls).toEqual([
+      ['load', '2612345678901'],
+      ['track', 'page view', expect.objectContaining({ event_id: 'ev-1' })],
+    ]);
   });
 
   it('throws a config error when apiKey is missing', async () => {

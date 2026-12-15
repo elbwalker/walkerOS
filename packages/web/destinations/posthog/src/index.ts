@@ -7,6 +7,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
+import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import posthogSDK from 'posthog-js';
 import type {
   Destination,
@@ -20,13 +21,21 @@ import type {
 export * as DestinationPostHog from './types';
 
 /**
- * Resolve the PostHog SDK: use the caller-provided mock when available
- * (tests), otherwise fall back to the real `posthog-js` default export.
+ * Resolve the PostHog SDK: the named instance init returned, else the
+ * caller-provided mock when available (tests), otherwise the real
+ * `posthog-js` default export.
  * Matches @walkeros/web-destination-clarity and
  * @walkeros/server-destination-gcp (BigQuery).
  */
-function getPostHog(env: Env | undefined): PostHogSDK {
+function getPostHog(env: Env | undefined, settings?: unknown): PostHogSDK {
+  const state = isObject(settings) ? settings._state : undefined;
+  const instance = isObject(state) ? state.instance : undefined;
+  if (isPostHogSDK(instance)) return instance;
   return env?.posthog ?? (posthogSDK as unknown as PostHogSDK);
+}
+
+function isPostHogSDK(value: unknown): value is PostHogSDK {
+  return isObject(value) && typeof value.capture === 'function';
 }
 
 /**
@@ -149,6 +158,7 @@ export const destinationPostHog: Destination = {
 
     const {
       apiKey,
+      instanceName,
       identify: _identify,
       group: _group,
       _state: _existingState,
@@ -164,34 +174,57 @@ export const destinationPostHog: Destination = {
       ...posthogOptions,
     };
 
-    // posthog.init() is synchronous and returns the singleton. It supports
-    // an optional `loaded` callback for post-bootstrap hooks (feature flags
-    // fetched, etc). We wait up to one microtask for it to fire so the
-    // destination is truly ready before returning; otherwise we resolve
-    // immediately so tests with no-op mocks don't hang.
+    // posthog-js inits an instance once and ignores a later init, so a
+    // second setup on the same instance would send to the first one's project
+    claimVendorAccount(
+      instanceName ? `posthog:${instanceName}` : 'posthog',
+      apiKey,
+      getEnv(env).document,
+      options,
+    );
+
+    // posthog.init() is synchronous and returns the instance it initialized.
+    // It supports an optional `loaded` callback for post-bootstrap hooks
+    // (feature flags fetched, etc). We wait up to one microtask for it to
+    // fire so the destination is truly ready before returning; otherwise we
+    // resolve immediately so tests with no-op mocks don't hang.
     let loadedFired = false;
-    await stepCall(
+    const instance = await stepCall(
       () =>
-        posthog.init(apiKey, {
-          ...options,
-          loaded: () => {
-            loadedFired = true;
+        posthog.init(
+          apiKey,
+          {
+            ...options,
+            loaded: () => {
+              loadedFired = true;
+            },
           },
-        }),
+          instanceName,
+        ),
       'vendor-not-ready',
       'PostHog init failed',
     );
     if (!loadedFired) {
       await Promise.resolve();
     }
+    // Without its instance, push would send to the primary one's project
+    if (instanceName && !instance)
+      throw new StepError(
+        `PostHog init returned no instance named ${instanceName}`,
+        { code: 'vendor-not-ready' },
+      );
 
-    const _state: RuntimeState = { lastIdentity: {}, lastGroup: {} };
+    const _state: RuntimeState = {
+      lastIdentity: {},
+      lastGroup: {},
+      ...(instanceName ? { instance } : {}),
+    };
     return { ...config, settings: { ...settings, _state } };
   },
 
   async push(event, { config, rule, env, data, collector, logger }) {
-    const posthog = getPostHog(env as Env | undefined);
     const settings = (config.settings || {}) as Settings;
+    const posthog = getPostHog(env as Env | undefined, settings);
     const mappingSettings = rule?.settings || {};
     const state: RuntimeState = settings._state || {};
 
@@ -267,7 +300,7 @@ export const destinationPostHog: Destination = {
     if (type !== 'consent' || !required || !isObject(data)) return;
     if (!Object.keys(required).some((key) => key in data)) return;
 
-    const posthog = getPostHog(env as Env | undefined);
+    const posthog = getPostHog(env as Env | undefined, config.settings);
     const granted = getGrantedConsent(required, collector.consent) !== false;
     await stepCall(
       () =>

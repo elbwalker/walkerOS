@@ -87,11 +87,29 @@ ls packages/server/transformers/fingerprint/
 cat packages/core/src/types/transformer.ts
 ```
 
+### 1.3 Pin a vendor's format or list to its own reference
+
+For a transformer that decodes a vendor's wire format (the GA4 decoder), reads a
+vendor's consent signal, or carries a vendor list (the bot transformer's agent
+tokens). Record each fact as
+[Vendor facts](../walkeros-using-step-examples/SKILL.md#vendor-facts) says:
+
+| Fact                  | What to record                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Version               | The format version decoded, the current one, deprecation dates                                                                   |
+| Fields                | Each parameter read, its type and unit, and what happens when it is absent; a parameter not decoded is kept or named in the docs |
+| Encodings and batches | Where the values travel (query string, body) and how a batch is framed                                                           |
+| Consent signals       | Each consent parameter and what the vendor says each value means; a value outside the record never reads as a grant              |
+| List entries          | Each entry with its operator's page, a short quote and a recheck date; the release runs a dated review                           |
+| Vendor samples        | The vendor's sample input, verbatim, as the step examples' `in`                                                                  |
+
 ### Gate: Research Complete
 
 - [ ] Category identified (validate/enrich/redact)
 - [ ] Input/output transformation defined
 - [ ] Configuration options listed
+- [ ] A vendor format or list: the 1.3 table filled, each fact with a vendor
+      URL, the date read and a quote
 
 ---
 

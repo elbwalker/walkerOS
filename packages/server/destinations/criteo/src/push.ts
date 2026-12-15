@@ -212,7 +212,7 @@ const send: PushFn = async function (
   });
 
   const sendServerFn = (env as Env)?.sendServer || sendServer;
-  await sendServerFn(url, JSON.stringify(body));
+  await sendServerFn(url, JSON.stringify(body), { timeout: config.timeout });
 };
 
 const DEFAULT_IP: WalkerOSMapping.Value = ['ingest.ip', 'event.user.ip'];

@@ -1,0 +1,60 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The latest release, 2.1.2 (2026-09-24), moves to snippet 2.1: options go to FS('init', { env }) instead of window._fs_* globals, the script URL carries ?org=, and the region suffix of the orgId (eu1) is applied to host and script before fs.js is fetched.",
+      "source": {
+        "url": "https://registry.npmjs.org/@fullstory/browser/-/browser-2.1.2.tgz#package/README.md",
+        "read": "2026-12-03",
+        "quote": "Version 2.1.0 updates the sdk to use v2.1 of the Fullstory snippet."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sunset",
+      "claim": "No sunset of the v2 Browser API is announced; v2 was released on 2023-11-01 and the v1 methods remain only as deprecated aliases; snippet 2.1 drops the Promise polyfill and with it IE11.",
+      "source": {
+        "url": "https://help.fullstory.com/hc/en-us/articles/360020623314-Using-the-Fullstory-API-to-control-data-capture",
+        "read": "2026-12-03",
+        "quote": "We officially released V2 of our Capture Data Browser API on November 1st, 2023."
+      },
+      "recheck": "2027-06-03"
+    },
+    {
+      "id": "sdk-http-boundary",
+      "claim": "The npm SDK sends nothing itself: it sets the options, queues calls on the global and inserts fs.js; fs.js resolves the recorder (rs.<host>), settings and app hosts from host and sends the capture.",
+      "source": {
+        "url": "https://developer.fullstory.com/browser/fullcapture/configure-capture/",
+        "read": "2026-12-03",
+        "quote": "For example, host: 'fullstory.com' yields recorder host rs.fullstory.com , settings host edge.fullstory.com , and app host app.fullstory.com ."
+      }
+    },
+    {
+      "id": "sdk-capture-defaults",
+      "claim": "Without further setup the script records the whole page, its text included: Form Privacy (on for all accounts) masks inputs, textareas, selects and contenteditable and excludes radio buttons and checkboxes; Private by Default, which captures no text, is switched on only on request; IP addresses are discarded by default.",
+      "source": {
+        "url": "https://help.fullstory.com/hc/en-us/articles/360020623514-Installing-the-Fullstory-Script",
+        "read": "2026-12-03",
+        "quote": "if it's on the page, we see it, capture it, and make it available to search."
+      }
+    },
+    {
+      "id": "consent-capture-default",
+      "claim": "Fullstory leaves the consent decision to the site: unidentified sessions may be captured without consent, but forms or pages that show personal data need exclusions or capture after consent.",
+      "source": {
+        "url": "https://help.fullstory.com/hc/en-us/articles/360020623394-GDPR-FAQs",
+        "read": "2026-12-03",
+        "quote": "Unidentified sessions are largely anonymous and may not include personal data, so capturing a session without consent can be OK."
+      }
+    },
+    {
+      "id": "sdk-behaviour-region",
+      "claim": "The fs.js served today reads the region suffix from the orgId and rewrites a Fullstory host to that region after it has loaded, which the 2.1 SDK calls too late for the script URL itself.",
+      "source": {
+        "url": "https://edge.fullstory.com/s/fs.js",
+        "read": "2026-12-03",
+        "quote": "if(\"na1\"!==e&&r&&!(r.length>1))return e"
+      }
+    }
+  ]
+}

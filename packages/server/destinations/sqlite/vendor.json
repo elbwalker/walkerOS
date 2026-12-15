@@ -1,0 +1,68 @@
+{
+  "facts": [
+    {
+      "id": "version-current",
+      "claim": "The npm latest tags are better-sqlite3 13.2.0 (Node 22 or later) and @libsql/client 0.18.0, both outside the declared peer ranges.",
+      "source": {
+        "url": "https://registry.npmjs.org/better-sqlite3/latest",
+        "read": "2026-12-03",
+        "quote": "\"version\":\"13.2.0\""
+      }
+    },
+    {
+      "id": "npm-install-tag",
+      "claim": "npm installs the latest tag when no version is given; a conflicting peer deep in the graph is overridden with a warning, and strict-peer-deps turns that warning into a failure.",
+      "source": {
+        "url": "https://docs.npmjs.com/cli/v11/using-npm/config",
+        "read": "2026-12-03",
+        "quote": "If you ask npm to install a package and don't tell it a specific version, then it will install the specified tag."
+      }
+    },
+    {
+      "id": "sdk-current-remote",
+      "claim": "Turso now names @tursodatabase/serverless the recommended package for remote access and keeps @libsql/client as production-ready for remote libSQL access.",
+      "source": {
+        "url": "https://docs.turso.tech/sdk/ts/reference",
+        "read": "2026-12-03",
+        "quote": "The recommended package for any application that connects to a remote Turso Cloud database"
+      },
+      "recheck": "2027-06-01"
+    },
+    {
+      "id": "file-uri-off",
+      "claim": "SQLite reads URI filenames only when enabled; better-sqlite3 builds with SQLITE_USE_URI=0 and opens without the URI flag.",
+      "source": {
+        "url": "https://www.sqlite.org/uri.html",
+        "read": "2026-12-03",
+        "quote": "the URI filename capability is disabled by default."
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "A string or BLOB is limited to SQLITE_MAX_LENGTH, 1,000,000,000 bytes by default, answered SQLITE_TOOBIG; better-sqlite3 lowers the length limit to what V8 can hold.",
+      "source": {
+        "url": "https://www.sqlite.org/limits.html",
+        "read": "2026-12-03",
+        "quote": "of this macro is 1 billion (1 thousand million or 1,000,000,000)."
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "better-sqlite3 waits up to 5000 ms on a locked database before SQLITE_BUSY; Turso closes an HTTP connection after 10 seconds idle and gives a transaction 5 seconds.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/WiseLibs/better-sqlite3/master/docs/api.md",
+        "read": "2026-12-03",
+        "quote": "the number of milliseconds to wait when executing queries on a locked database, before throwing a `SQLITE_BUSY` error (default: `5000`)."
+      }
+    },
+    {
+      "id": "setup-pragma-scope",
+      "claim": "WAL is persistent across connections; foreign_keys acts on the connection that sets it; better-sqlite3 builds with foreign keys on and NORMAL synchronous in WAL by default.",
+      "source": {
+        "url": "https://www.sqlite.org/pragma.html",
+        "read": "2026-12-03",
+        "quote": "The WAL journaling mode is persistent; after being set it stays in effect across multiple database connections and after closing and reopening the database."
+      }
+    }
+  ]
+}

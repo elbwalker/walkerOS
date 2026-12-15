@@ -39,7 +39,7 @@ export const destinationMeta: Destination = {
   config: {},
 
   async init({ config, env }) {
-    const { pixelId } = config.settings || {};
+    const { pixelId, autoConfig } = config.settings || {};
     if (!pixelId)
       throw new StepError('Meta Pixel needs settings.pixelId', {
         code: 'config',
@@ -51,7 +51,11 @@ export const destinationMeta: Destination = {
 
     const fbq = pixel(env);
     await stepCall(
-      () => fbq('init', pixelId),
+      () =>
+        Promise.all([
+          autoConfig === false && fbq('set', 'autoConfig', false, pixelId),
+          fbq('init', pixelId),
+        ]),
       'vendor-not-ready',
       'Meta Pixel init call failed',
     );
@@ -60,6 +64,7 @@ export const destinationMeta: Destination = {
   async push(event, { config, rule = {}, data, env }) {
     vendor(config, env).check();
     const fbq = pixel(env);
+    const { pixelId = '' } = config.settings || {};
     const { track, trackCustom } = rule.settings || {};
 
     // page view
@@ -74,7 +79,8 @@ export const destinationMeta: Destination = {
       await stepCall(
         () =>
           fbq(
-            trackCustom ? 'trackCustom' : 'track',
+            trackCustom ? 'trackSingleCustom' : 'trackSingle',
+            pixelId,
             String(eventName),
             isObject(data) ? data : {},
             { eventID: event.id },

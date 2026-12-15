@@ -44,6 +44,13 @@ export const SettingsSchema = z
       .string()
       .describe('Application version; tagged onto every event.')
       .optional(),
+    instanceName: z
+      .string()
+      .min(1)
+      .describe(
+        "Name of this destination's Amplitude instance, whose connector its Session Replay, Experiment and Guides & Surveys plugins use. Unset, it runs on Amplitude's default instance. A page runs one project per instance name, so a second Amplitude project needs its own instanceName (like project2).",
+      )
+      .optional(),
     identify: z
       .unknown()
       .describe(

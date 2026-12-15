@@ -1,15 +1,16 @@
 import type { WalkerOS } from '@walkeros/core';
 import { isObject, StepError, stepCall } from '@walkeros/core';
+import { getEnv } from '@walkeros/web-core';
 import {
   DEFAULT_CONSENT_MODE_MAPPING,
   consentModeParameters,
-  getEnv,
+  normalizeEventName,
   resolveConsentMode,
-} from '@walkeros/web-core';
+} from '@walkeros/transformer-ga4';
 import type { D8aConfigParams, D8aFn } from '@d8a-tech/wt';
 import { installD8a } from '@d8a-tech/wt';
 import type { ConsentMapping, Destination, Settings } from './types';
-import { getData, normalizeEventName } from './mapping';
+import { getData } from './mapping';
 
 export * as DestinationD8a from './types';
 

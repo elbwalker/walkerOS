@@ -1,0 +1,60 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "kafkajs's latest release is 2.2.4, published 2023-02-27.",
+      "source": {
+        "url": "https://registry.npmjs.org/kafkajs",
+        "read": "2026-12-03",
+        "quote": "\"latest\":\"2.2.4\""
+      }
+    },
+    {
+      "id": "version-current",
+      "claim": "The kafkajs repository is not archived, but its last release is v2.2.4 (2023-02-27) and its last commit (2024-05-16) removed sponsorships; nothing newer was pushed after 2024-08-02.",
+      "source": {
+        "url": "https://api.github.com/repos/tulios/kafkajs/releases?per_page=3",
+        "read": "2026-12-03",
+        "quote": "\"tag_name\": \"v2.2.4\""
+      },
+      "recheck": "2027-06-01"
+    },
+    {
+      "id": "version-protocol",
+      "claim": "Kafka 4.4's protocol still lists Produce from version 3 and Metadata from version 0, which overlap kafkajs's Produce versions 0 to 7.",
+      "source": {
+        "url": "https://kafka.apache.org/44/design/protocol/",
+        "read": "2026-12-03",
+        "quote": "Produce Request (Version: 3) =>"
+      },
+      "recheck": "2027-06-01"
+    },
+    {
+      "id": "sdk-behaviour-retry-idempotent",
+      "claim": "kafkajs's docs say an idempotent producer retries up to MAX_SAFE_INTEGER, but the client hands the producer a retry object even when none is set, so the default of 5 stays.",
+      "source": {
+        "url": "https://kafka.js.org/docs/producing",
+        "read": "2026-12-03",
+        "quote": "idempotent Experimental. If enabled producer will ensure each message is written exactly once. Acks must be set to -1 (\"all\"). Retries will default to MAX_SAFE_INTEGER. false"
+      }
+    },
+    {
+      "id": "sdk-behaviour-logs-content",
+      "claim": "kafkajs's error lines carry the error message, the broker and retry counts; a failed SASL PLAIN login logs only the broker.",
+      "source": {
+        "url": "https://registry.npmjs.org/kafkajs/-/kafkajs-2.2.4.tgz#package/src/producer/sendMessages.js",
+        "read": "2026-12-03",
+        "quote": "logger.error(`Failed to send messages: ${e.message}`, { retryCount, retryTime })"
+      }
+    },
+    {
+      "id": "sr-wire-format",
+      "claim": "Confluent's serializers prefix each message with a version byte and the 4-byte schema id.",
+      "source": {
+        "url": "https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html",
+        "read": "2026-12-03",
+        "quote": "In the payload prefix format, each message starts with a version byte, a 4-byte schema ID, and, for Protobuf, message indexes, followed by the data."
+      }
+    }
+  ]
+}

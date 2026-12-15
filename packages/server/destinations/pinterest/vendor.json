@@ -1,0 +1,76 @@
+{
+  "facts": [
+    {
+      "id": "version-v5-current",
+      "claim": "The Pinterest REST API is v5; the published spec is release 5.32.0 of 2026-11-19 with server https://api.pinterest.com/v5.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml",
+        "read": "2026-11-20",
+        "quote": "- url: https://api.pinterest.com/v5"
+      }
+    },
+    {
+      "id": "events-endpoint-no-sunset",
+      "claim": "Neither the changelog nor the spec publishes a deprecation or sunset of v5 or of the send-conversions operation; the deprecations listed concern other endpoints (custom audience, user interests, legacy refresh token, WEB_CONVERSION and CATALOG_SALES objectives by 2027-02-01).",
+      "source": {
+        "url": "https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml",
+        "read": "2026-11-20",
+        "quote": "operationId: events/create"
+      }
+    },
+    {
+      "id": "ldp-opt-out-type",
+      "claim": "The Limited Data Processing flag is custom_data.opt_out_type = LDP, with the user's st and country hashed; it only takes effect for US residents of listed states.",
+      "source": {
+        "url": "https://developers.pinterest.com/docs/track-conversions/use-limited-data-processing-flag/",
+        "read": "2026-11-20",
+        "quote": "opt_out_type for v3/v5 is under custom_data object."
+      }
+    },
+    {
+      "id": "st-normalization",
+      "claim": "st is the SHA-256 of a two-letter state code; the parameter reference says lowercase, while the LDP page accepts and shows uppercase USPS codes (its example 15cbe5f0... is sha256('CT'), 4b650e5c... is sha256('CA')).",
+      "source": {
+        "url": "https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml",
+        "read": "2026-11-20",
+        "quote": "Sha256 hashes of user's state, given as a two-letter code in lowercase."
+      }
+    },
+    {
+      "id": "country-normalization",
+      "claim": "country is the SHA-256 of the two-letter ISO-3166 code; the reference says lowercase, yet the spec's own example and the LDP page use 9b202ecb..., which is sha256('US').",
+      "source": {
+        "url": "https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml",
+        "read": "2026-11-20",
+        "quote": "Sha256 hashes of two-character ISO-3166 country code indicating the user's country, in lowercase."
+      }
+    },
+    {
+      "id": "batch-limit",
+      "claim": "Up to 1000 events per request; Pinterest recommends batching to reduce the chance of rate limits.",
+      "source": {
+        "url": "https://developers.pinterest.com/docs/track-conversions/track-conversions-in-the-api/",
+        "read": "2026-11-20",
+        "quote": "Batching event data up to the limit of 1000 per request helps make data transfer more efficient and reduces the likelihood of running into rate limits."
+      }
+    },
+    {
+      "id": "rate-limit",
+      "claim": "The spec states 5,000 calls per minute per ad account; the rate-limits page states 120,000 requests per minute per ad account per app for OAuth tokens and unlimited events with a conversion access token. The two pages disagree.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml",
+        "read": "2026-11-20",
+        "quote": "This endpoint has a rate limit of 5,000 calls per minute per ad account."
+      }
+    },
+    {
+      "id": "event-time-window",
+      "claim": "The pages read state no hard event_time window; they ask for real time or at most one hour of lag for better results.",
+      "source": {
+        "url": "https://developers.pinterest.com/docs/track-conversions/track-conversions-in-the-api/",
+        "read": "2026-11-20",
+        "quote": "Send event data in real time or with a maximum lag time of one hour for better user experience."
+      }
+    }
+  ]
+}

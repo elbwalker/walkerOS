@@ -1,0 +1,13 @@
+{
+  "facts": [
+    {
+      "id": "answers-2xx",
+      "claim": "Segment answers 200 to every request except size and JSON errors (400); an Analytics.js event over 32 KB gets 400.",
+      "source": {
+        "url": "https://www.twilio.com/docs/segment/connections/sources/catalog/libraries/server/http-api",
+        "read": "2026-11-20",
+        "quote": "Segment returns a 200 response for all API requests except errors caused by large payloads and JSON errors (which return 400 responses.) To debug events that return 200 responses but aren't accepted by Segment, use the Segment Debugger."
+      }
+    }
+  ]
+}

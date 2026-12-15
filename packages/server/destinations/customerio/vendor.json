@@ -1,0 +1,95 @@
+{
+  "facts": [
+    {
+      "id": "sunset",
+      "claim": "Customer.io publishes no sunset for Track API v1 or customerio-node 4.x; it recommends the Track API for a direct integration that sends nowhere else, and its libraries use v1.",
+      "source": {
+        "url": "https://docs.customer.io/integrations/api/track-vs-cdp-api.md",
+        "read": "2026-11-20",
+        "quote": "If you integrate directly with Customer.io and don’t plan to send your data anywhere else, we recommend the [Track API](https://docs.customer.io/integrations/api/track/)."
+      },
+      "recheck": "2027-05-20"
+    },
+    {
+      "id": "limits-id",
+      "claim": "A person's ID may be up to 150 bytes.",
+      "source": {
+        "url": "https://docs.customer.io/integrations/api/track.md",
+        "read": "2026-11-20",
+        "quote": "ID 150 bytes Max length of a person's ID value"
+      }
+    },
+    {
+      "id": "message-trigger",
+      "claim": "An event can start event-triggered automations, by default every time the person performs it, while its timestamp is within 72 hours; anonymous events only once merged, events inherited by a merge never; a transactional send sends at once, to unsubscribed recipients unless send_to_unsubscribed is false.",
+      "source": {
+        "url": "https://docs.customer.io/messaging/people/events.md",
+        "read": "2026-11-20",
+        "quote": "When you send us events, you can start automations and segment your users based on the things they do (or don't do) in your app."
+      }
+    },
+    {
+      "id": "consent-tracking",
+      "claim": "Track v1 events carry no consent field; Customer.io's own tracking consent covers email opens only.",
+      "source": {
+        "url": "https://docs.customer.io/messaging/channels/subscriptions/overview.md",
+        "read": "2026-11-20",
+        "quote": "controls whether you track when a person opens your emails."
+      }
+    },
+    {
+      "id": "limits-batch",
+      "claim": "Track v1 takes one call per request; batching is the v2 /batch endpoint (500 KB, each entry 32 KB), which customerio-node 4.5.1 does not call.",
+      "source": {
+        "url": "https://docs.customer.io/integrations/api/track.md",
+        "read": "2026-11-20",
+        "quote": "`/batch` is limited to requests 500kb or smaller."
+      }
+    },
+    {
+      "id": "limits-rate",
+      "claim": "The Track API has no fixed rate limit (guideline about 1000 requests a second); the App API allows 10 a second, transactional sends are not rate limited.",
+      "source": {
+        "url": "https://docs.customer.io/integrations/api/track.md",
+        "read": "2026-11-20",
+        "quote": "The Track API has no fixed rate limit. Customer.io accepts your requests as fast as you send them and doesn't reject or drop them because of volume."
+      }
+    },
+    {
+      "id": "limits-payload",
+      "claim": "Event data may be up to 100000 bytes by the Track API page and its 400 list, while the API comparison page puts 32 KB on a single Track request.",
+      "source": {
+        "url": "https://docs.customer.io/integrations/data-in/connections/classic-api/invalid-api-requests.md",
+        "read": "2026-11-20",
+        "quote": "event data cannot be longer than 100000 bytes"
+      }
+    },
+    {
+      "id": "limits-time",
+      "claim": "Only events within 72 hours of their timestamp start automations; profile activity shows 30 days.",
+      "source": {
+        "url": "https://docs.customer.io/messaging/people/events.md",
+        "read": "2026-11-20",
+        "quote": "We only show activity for the last 30 days in Customer.io."
+      }
+    },
+    {
+      "id": "answers-2xx",
+      "claim": "Success is 200 with an empty object, and a 200 can hide a call that did nothing: an identify whose path and body ids belong to two people, a merge whose primary does not exist, calls for a suppressed id.",
+      "source": {
+        "url": "https://docs.customer.io/files/journeys-track.json",
+        "read": "2026-11-20",
+        "quote": "paths./api/v1/customers/{identifier}/events.post.responses.200.description: A successful request returns an empty object response."
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "Track v1 has no test flag; a workspace can send emails to one test address or never send messages, and a separate workspace with its own keys serves as a sandbox, keeping every person and event.",
+      "source": {
+        "url": "https://docs.customer.io/accounts/workspaces/overview.md",
+        "read": "2026-11-20",
+        "quote": "You can also choose to **Never send messages** of any type (email, in-app, etc.)."
+      }
+    }
+  ]
+}

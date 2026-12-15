@@ -13,6 +13,8 @@ describe('local server instructions', () => {
     'secret_manage',
     'hub_manage',
     'frame_manage',
+    'flow_manage',
+    'config_url',
     'diagnostics',
   ])('teach no tool this server lacks: %s', (name) => {
     expect(SERVER_INSTRUCTIONS).not.toContain(name);

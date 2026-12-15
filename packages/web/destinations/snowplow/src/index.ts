@@ -22,7 +22,7 @@ import {
   StepError,
   stepCall,
 } from '@walkeros/core';
-import { getEnv, loadVendor } from '@walkeros/web-core';
+import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 
 // Types
 export * as DestinationSnowplow from './types';
@@ -291,7 +291,16 @@ export const destinationSnowplow: Destination = {
         code: 'config',
       });
 
-    let adapter: SnowplowAdapter | undefined;
+    const trackerName = settings.trackerName || 'sp';
+    const trackerConfig = {
+      appId: settings.appId || 'walkerOS',
+      platform: settings.platform || 'web',
+      discoverRootDomain: settings.discoverRootDomain,
+      cookieSameSite: settings.cookieSameSite,
+      appVersion: settings.appVersion,
+      contexts: settings.contexts,
+      anonymousTracking: settings.anonymousTracking,
+    };
 
     if (trackerFunctions) {
       // Browser-tracker mode: use imported functions directly
@@ -312,29 +321,29 @@ export const destinationSnowplow: Destination = {
           `Snowplow loads the URL plugins in settings.plugins (${urlPlugins.map((plugin) => plugin.name[1]).join(', ')}) only with sp.js, not with settings.tracker: load them on your own tracker, or drop settings.tracker so walkerOS loads them`,
           { code: 'config' },
         );
+    }
 
+    // Snowplow ignores a second newTracker with a taken name, and its setup with it
+    claimVendorAccount(
+      'snowplow:' + trackerName,
+      collectorUrl,
+      getEnv(env).document,
+      trackerConfig,
+    );
+
+    let adapter: SnowplowAdapter | undefined;
+
+    if (trackerFunctions) {
       // Initialize tracker
       await stepCall(
         () =>
-          trackerFunctions.newTracker(
-            settings.trackerName || 'sp',
-            collectorUrl,
-            {
-              appId: settings.appId || 'walkerOS',
-              platform: settings.platform || 'web',
-              discoverRootDomain: settings.discoverRootDomain,
-              cookieSameSite: settings.cookieSameSite,
-              appVersion: settings.appVersion,
-              contexts: settings.contexts,
-              anonymousTracking: settings.anonymousTracking,
-            },
-          ),
+          trackerFunctions.newTracker(trackerName, collectorUrl, trackerConfig),
         'vendor-not-ready',
         'Snowplow newTracker failed',
       );
 
       // Create adapter from functions
-      adapter = createBrowserTrackerAdapter(trackerFunctions);
+      adapter = createBrowserTrackerAdapter(trackerFunctions, trackerName);
     } else {
       // URL-based mode: load sp.js script
       const snowplow = setup(env);
@@ -348,21 +357,12 @@ export const destinationSnowplow: Destination = {
 
       // Initialize tracker via queue
       await stepCall(
-        () =>
-          snowplow('newTracker', settings.trackerName || 'sp', collectorUrl, {
-            appId: settings.appId || 'walkerOS',
-            platform: settings.platform || 'web',
-            discoverRootDomain: settings.discoverRootDomain,
-            cookieSameSite: settings.cookieSameSite,
-            appVersion: settings.appVersion,
-            contexts: settings.contexts,
-            anonymousTracking: settings.anonymousTracking,
-          }),
+        () => snowplow('newTracker', trackerName, collectorUrl, trackerConfig),
         'vendor-not-ready',
         'Snowplow newTracker failed',
       );
 
-      adapter = createQueueAdapter(snowplow);
+      adapter = createQueueAdapter(snowplow, trackerName);
     }
 
     const tracker = adapter;
@@ -527,22 +527,24 @@ export const destinationSnowplow: Destination = {
     if (consentConfig.gdprApplies !== undefined)
       baseParams.gdprApplies = consentConfig.gdprApplies;
 
+    const trackerName = settings.trackerName || 'sp';
+
     // Call the appropriate Enhanced Consent plugin method
     await stepCall(
       () => {
         if (allDenied) {
           // For deny, use required scopes (the ones being denied)
-          snowplow('trackConsentDeny', {
+          snowplow(`trackConsentDeny:${trackerName}`, {
             ...baseParams,
             consentScopes: required,
           });
         } else if (allGranted) {
-          snowplow('trackConsentAllow', {
+          snowplow(`trackConsentAllow:${trackerName}`, {
             ...baseParams,
             consentScopes: grantedScopes,
           });
         } else {
-          snowplow('trackConsentSelected', {
+          snowplow(`trackConsentSelected:${trackerName}`, {
             ...baseParams,
             consentScopes: grantedScopes,
           });

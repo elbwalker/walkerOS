@@ -1,0 +1,31 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "There is no npm SDK: the account serves the current tracking client, which on 2026-11-20 identifies itself as jstc 2.35.0.",
+      "source": {
+        "url": "https://piwik.pro/c8fff88a31a7e39fee36b025ff6459d9/pp.js",
+        "read": "2026-11-20",
+        "quote": "Pb=\"jstc\",Rb=\"2.35.0\""
+      }
+    },
+    {
+      "id": "sdk-switch-anonymous",
+      "claim": "setUserIsAnonymous marks the visitor anonymous: IP, location below country, user ID and device ID are not collected. One vendor page calls anonymous the default; the tracker source and the help recipe start non-anonymous.",
+      "source": {
+        "url": "https://developers.piwik.pro/docs/setuserisanonymous.md",
+        "read": "2026-11-20",
+        "quote": "If set to anonymous, the visitor's IP address, location information (only the country is known), user ID and device ID are not collected."
+      }
+    },
+    {
+      "id": "sdk-paq-shared-with-matomo",
+      "claim": "Piwik PRO and Matomo both use the _paq queue and the window.Piwik global: Piwik PRO's tracker keeps a Piwik object already on the page, Matomo's script sets window.Piwik with window.Matomo, and Piwik PRO's own guide separates the two by moving Piwik PRO to the _ppas queue and ppas.js.",
+      "source": {
+        "url": "https://help.piwik.pro/support/questions/can-i-use-piwik-pro-and-matomo-at-the-same-time/",
+        "read": "2026-12-14",
+        "quote": "Both Piwik PRO and Matomo use the _paq.push() command to send data."
+      }
+    }
+  ]
+}

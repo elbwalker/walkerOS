@@ -109,7 +109,7 @@ describe('Server Destination Snapchat', () => {
     );
     // Token MUST be in URL (query param), not headers
     expect(url).toContain(accessToken);
-    expect(options).toBeUndefined();
+    expect(options?.headers).toBeUndefined();
   });
 
   test('body includes data array with single event', async () => {

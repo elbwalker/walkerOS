@@ -24,7 +24,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to an Advanced Matching object with any of: email, phone_number, external_id. The destination passes the values to ttq.identify() unhashed; TikTok states that its Pixel hashes email and phone number (SHA-256).',
+        'walkerOS mapping value resolving to an Advanced Matching object with any of: email, phone_number, external_id. The destination passes the values to ttq.instance(apiKey).identify() unhashed; TikTok states that its Pixel hashes email and phone number (SHA-256).',
       )
       .optional(),
   })

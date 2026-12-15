@@ -27,6 +27,13 @@ Plausible's manual script (`script.manual.js`) for your `domain`; without a
 for that domain. It installs the `plausible` queue function and sends each
 event as `plausible(name, data)`.
 
+A page runs one Plausible script, so list the domains of several dashboards in
+one destination's `domain`, separated by commas (like `example.com,example.org`):
+a second destination with `loadScript` and another domain fails with a `config`
+error. walkerOS checks only the scripts it loads itself, not a Plausible script
+you add to the page. Without `loadScript`, the destination does not read
+`domain`: the `data-domain` attribute of your own Plausible script decides it.
+
 <WhereThisFits
   pre={<>Plausible is a <strong>web destination</strong> in the walkerOS flow:</>}
   flowMap={{

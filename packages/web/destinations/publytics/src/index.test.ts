@@ -4,6 +4,7 @@ import type { DestinationWeb } from '@walkeros/web-core';
 import { startFlow } from '@walkeros/collector';
 import { createLogger, getEvent, mockEnv } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
+import { destinationPublytics } from '.';
 import { examples } from './dev';
 
 describe('destination publytics', () => {
@@ -106,37 +107,32 @@ describe('destination publytics', () => {
       message: 'Publytics with loadScript needs settings domain',
     });
   });
-  // The page runs one Publytics script, so several sites share one destination
-  describe('one Publytics script per page', () => {
-    const page = (): DestinationPublytics.Env => ({
-      window: {},
+
+  // A page runs one Publytics script, which reads its data-domain once
+  test('a second destination for other sites fails init with a config error naming both', async () => {
+    const env: DestinationPublytics.Env = {
+      window: { publytics: jest.fn() },
       document: mockScriptDocument(),
-    });
-    const init = async (domain: string, env: DestinationPublytics.Env) => {
-      const { collector } = await startFlow();
-      return destination.init?.({
-        id: 'publytics',
-        config: { loadScript: true, settings: { domain } },
-        env,
-        logger: createLogger(),
-        collector,
-      });
     };
-
-    test('a second destination for other sites throws a config error', async () => {
-      const env = page();
-      await init('example.com/AbC123', env);
-      await expect(
-        Promise.resolve().then(() => init('other.com/XyZ789', env)),
-      ).rejects.toMatchObject({ code: 'config' });
+    const { elb } = await startFlow({
+      destinations: Object.fromEntries(
+        ['example.com/AbC123', 'other.com/XyZ789'].map((domain, i) => [
+          `publytics${i}`,
+          {
+            code: { ...destinationPublytics, env },
+            config: { loadScript: true, settings: { domain } },
+          },
+        ]),
+      ),
     });
 
-    test('a second destination for the same sites reuses the script', async () => {
-      const env = page();
-      await init('a.com/AAA111,b.com/BBB222', env);
-      await expect(
-        Promise.resolve().then(() => init('b.com/BBB222, a.com/AAA111', env)),
-      ).resolves.toBeDefined();
+    const result = await elb(event);
+
+    expect(Object.keys(result.done ?? {})).toEqual(['publytics0']);
+    expect(result.failed?.publytics1?.reason).toMatchObject({
+      code: 'config',
+      message: `Vendor script ${script} already runs on this page with data-domain="example.com/AbC123", not "other.com/XyZ789"`,
     });
+    expect(env.window.publytics).toHaveBeenCalledTimes(1);
   });
 });

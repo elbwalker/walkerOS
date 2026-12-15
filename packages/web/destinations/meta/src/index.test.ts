@@ -44,21 +44,6 @@ describe('Destination Meta Pixel', () => {
     expect(initEnv?.window.fbq).toBeDefined();
   });
 
-  test('Init calls', async () => {
-    const destinationWithEnv = {
-      ...destination,
-      env: testEnv,
-    };
-    elb('walker destination', {
-      code: destinationWithEnv,
-      config: { settings: { pixelId } },
-    });
-
-    await elb(event);
-
-    expect(mockFn).toHaveBeenNthCalledWith(1, 'init', pixelId);
-  });
-
   test('init with load script', async () => {
     const destinationWithEnv = {
       ...destination,
@@ -98,10 +83,47 @@ describe('Destination Meta Pixel', () => {
     expect(calls).toEqual([
       ['init', pixelId],
       ['consent', 'grant'],
-      ['track', event.name, {}, { eventID: event.id }],
+      ['trackSingle', pixelId, event.name, {}, { eventID: event.id }],
       ['consent', 'revoke'],
     ]);
   });
+
+  const autoConfigs: [boolean | undefined, unknown[][]][] = [
+    [
+      false,
+      [
+        ['set', 'autoConfig', false, pixelId],
+        ['init', pixelId],
+      ],
+    ],
+    [undefined, [['init', pixelId]]],
+    [true, [['init', pixelId]]],
+  ];
+  test.each(autoConfigs)(
+    'autoConfig %p makes these calls before the first track: %j',
+    async (autoConfig, before) => {
+      const calls: unknown[][] = [];
+      const env = clone(examples.env.push);
+      env.window.fbq = (...args: unknown[]) => {
+        calls.push(args);
+      };
+
+      const { elb } = await startFlow({
+        destinations: {
+          meta: {
+            code: { ...destination, env },
+            config: { settings: { pixelId, autoConfig } },
+          },
+        },
+      });
+      await elb(event);
+
+      expect(calls).toEqual([
+        ...before,
+        ['trackSingle', pixelId, event.name, {}, { eventID: event.id }],
+      ]);
+    },
+  );
 
   test('push', async () => {
     const destinationWithEnv = {
@@ -114,7 +136,8 @@ describe('Destination Meta Pixel', () => {
     });
     await elb(event);
     expect(mockFn).toHaveBeenCalledWith(
-      'track',
+      'trackSingle',
+      pixelId,
       event.name,
       {},
       { eventID: event.id },
@@ -137,10 +160,83 @@ describe('Destination Meta Pixel', () => {
     });
     await elb(event);
     expect(mockFn).toHaveBeenCalledWith(
-      'trackCustom',
+      'trackSingleCustom',
+      pixelId,
       'foo',
       {},
       { eventID: event.id },
     );
   });
+
+  test('two destinations with two accounts each send only to their own', async () => {
+    // Meta's pixel: track fires on every initialized pixel, trackSingle on the one it names
+    const received: Record<string, string[]> = {};
+    const fbq = (method: unknown, ...args: unknown[]) => {
+      if (method === 'init') received[String(args[0])] = [];
+      if (method === 'track' || method === 'trackCustom')
+        for (const events of Object.values(received))
+          events.push(String(args[0]));
+      if (method === 'trackSingle' || method === 'trackSingleCustom')
+        received[String(args[0])].push(String(args[1]));
+    };
+    fbq('init', 'page-pixel');
+    const env = clone(examples.env.push);
+    env.window.fbq = fbq;
+
+    const { elb } = await startFlow({
+      destinations: {
+        a: {
+          code: { ...destination, env },
+          config: { settings: { pixelId: 'pixel-a' } },
+        },
+        b: {
+          code: { ...destination, env },
+          config: {
+            settings: { pixelId: 'pixel-b' },
+            mapping: {
+              product: { add: { settings: { trackCustom: 'AddCustom' } } },
+            },
+          },
+        },
+      },
+    });
+    await elb(getEvent('product add'));
+
+    expect(received).toEqual({
+      'page-pixel': [],
+      'pixel-a': ['product add'],
+      'pixel-b': ['AddCustom'],
+    });
+  });
+
+  const stubbed: [string, DestinationMeta.Rules | undefined, string][] = [
+    ['trackSingle', undefined, 'product add'],
+    [
+      'trackSingleCustom',
+      { product: { add: { settings: { trackCustom: 'AddCustom' } } } },
+      'AddCustom',
+    ],
+  ];
+  test.each(stubbed)(
+    'the fbq stub queues %s until fbevents.js loads',
+    async (method, mapping, name) => {
+      const env = clone(examples.env.init);
+      const queued = getEvent('product add');
+
+      const { elb } = await startFlow({
+        destinations: {
+          meta: {
+            code: { ...destination, env },
+            config: { settings: { pixelId }, mapping },
+          },
+        },
+      });
+      await elb(queued);
+
+      expect(env?.window.fbq).toHaveProperty('queue', [
+        ['init', pixelId],
+        [method, pixelId, name, {}, { eventID: queued.id }],
+      ]);
+    },
+  );
 });
