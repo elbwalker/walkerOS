@@ -9,6 +9,7 @@ import type {
 import {
   createMappingRoot,
   getMappingValue,
+  isArray,
   isObject,
   isString,
   reportCause,
@@ -63,6 +64,7 @@ async function send(
     location,
     ip,
     userAgent,
+    doNotHash,
   } = validatedConfig.settings;
 
   const googleAds = destinations.some(
@@ -232,7 +234,13 @@ async function send(
   // Format event for Data Manager API
   const dropped: string[] = [];
   const warned: string[] = [];
-  const dataManagerEvent = await formatEvent(event, finalData, dropped, warned);
+  const dataManagerEvent = await formatEvent(
+    event,
+    finalData,
+    dropped,
+    warned,
+    doNotHash,
+  );
 
   if (googleAnalytics)
     dataManagerEvent.cartData?.items.forEach((item, index) => {
@@ -387,8 +395,13 @@ async function send(
   return requestId !== undefined ? { requestId } : undefined;
 }
 
-/** Whether a mapping's `map` names the key path, one `map` per level. */
-function mapsKey(data: unknown, [key, ...rest]: string[]): boolean {
+/**
+ * Whether a mapping's `map` names the key path, one `map` per level; a
+ * fallback list names what any of its values names.
+ */
+function mapsKey(data: unknown, path: string[]): boolean {
+  if (isArray(data)) return data.some((value) => mapsKey(value, path));
+  const [key, ...rest] = path;
   if (!isObject(data) || !isObject(data.map) || !Object.hasOwn(data.map, key))
     return false;
   return rest.length === 0 || mapsKey(data.map[key], rest);

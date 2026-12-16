@@ -1,5 +1,6 @@
 import { schemas, z } from '@walkeros/core/dev';
 import { EVENT_LOCATION_KEYS } from '../constants';
+import { normalizers } from '../hash';
 import {
   ConsentModeSchema,
   DestinationSchema,
@@ -80,6 +81,7 @@ export const SettingsSchema = z
         "Guided helper: User data mapping for all events (like { email: 'user.email', phone: 'user.phone' })",
       )
       .optional(),
+    ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     userId: z
       .any()
       .describe(

@@ -1,13 +1,13 @@
+import { hashUserData } from '@walkeros/server-core';
+import type { HashKey } from '../hash';
 import {
-  hashEmail,
-  hashName,
-  hashPhone,
   normalizeEmail,
   normalizeFamilyName,
   normalizeGivenName,
   normalizePhone,
   normalizePostalCode,
   normalizeRegionCode,
+  normalizers,
 } from '../hash';
 
 // Sources: "guide" is Google's formatting page; "guide (Ads online
@@ -110,18 +110,27 @@ describe('hash', () => {
     },
   );
 
-  it.each([
+  // sha256('prospect@example.com'); a digest is a value like any other, only
+  // doNotHash sends it as given.
+  const digest =
+    '395ec5f334be0ab5b28568a1e7f6ed5ea80e443fb1ce3d803340586a3df46642';
+
+  // The key table through the shared helper; '' where it leaves the key out.
+  it.each<[key: HashKey, value: string, expected: string]>([
+    ['email', 'Prospect@Example.com', digest],
+    ['email', digest, ''],
+    ['phone', digest, ''],
+    // sha256sum of the digest's 64 characters: a name digest is hashed again
     [
-      'hashEmail of an address',
-      () => hashEmail('Prospect@Example.com'),
-      '395ec5f334be0ab5b28568a1e7f6ed5ea80e443fb1ce3d803340586a3df46642',
+      'firstName',
+      digest,
+      '7f07e9291b01206f4020417d0b1de74b62cc670b09618b7a55ebf0ca8fe260e2',
     ],
-    ['hashEmail of a digest', () => hashEmail('A'.repeat(64)), 'a'.repeat(64)],
-    ['hashPhone of a digest', () => hashPhone('A'.repeat(64)), 'a'.repeat(64)],
-    ['hashPhone without a country code', () => hashPhone('(800) 555-0100'), ''],
-    ['hashName of a title only', () => hashName('Mr.'), ''],
-    ['hashName of a suffix only', () => hashName('Jr.', 'family'), ''],
-  ])('%s', async (_, hash, expected) => {
-    expect(await hash()).toBe(expected);
+    ['phone', '(800) 555-0100', ''],
+    ['firstName', 'Mr.', ''],
+    ['lastName', 'Jr.', ''],
+  ])('%s %j is sent as %j', async (key, value, expected) => {
+    const { userData } = await hashUserData({ [key]: value }, normalizers);
+    expect(userData[key] ?? '').toBe(expected);
   });
 });

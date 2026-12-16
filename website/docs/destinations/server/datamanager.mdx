@@ -134,8 +134,6 @@ mapping. Event mappings always override Settings helpers.
             phone: 'user.phone',
           },
           userId: 'user.id',
-          clientId: 'data.clientId',                // only beside the Google tag: replaces the user.device default
-          appInstanceId: 'user.appInstanceId',      // app streams only: Google refuses it beside a client ID
           sessionAttributes: 'context.sessionAttributes',
 
           // Ad consent per event (true is the default map)
@@ -320,7 +318,7 @@ that is too recent ([request status](https://developers.google.com/data-manager/
 
 The destination reads these keys from the mapped data (Settings helpers, then `config.data`, then the rule's `data`):
 
-- `email`, `phone`, `firstName` and `lastName`: normalized and SHA-256 hashed.
+- `email`, `phone`, `firstName` and `lastName`: normalized and SHA-256 hashed, unless listed in `doNotHash`.
 - `regionCode` and `postalCode`: sent unhashed, as Google requires.
 - `userId`, `clientId`, `appInstanceId`, `gclid`, `gbraid`, `wbraid` and `sessionAttributes`: sent as mapped.
 - `transactionId`, `conversionValue`, `currency`, `eventName`, `cartData`, `storeId`, `eventSource`, `adUserData`, `adPersonalization`, `ipAddress` and `userAgent`: the event's conversion, consent and device fields, not hashed.
@@ -329,10 +327,15 @@ The destination reads these keys from the mapped data (Settings helpers, then `c
 Normalization follows Google's [formatting rules](https://developers.google.com/data-manager/api/devguides/concepts/formatting).
 A phone number is sent only in E.164 (`+491701234567`) or with `00` before its
 country code (`0049 170 1234567`); a number without a country code is not sent,
-since its country would be a guess. A value that already is a SHA-256 hex digest
-is sent lowercased, not hashed again. An address goes only with all four of
+since its country would be a guess. An address goes only with all four of
 `firstName`, `lastName`, `regionCode` and `postalCode`; an incomplete address is
 not sent.
+
+If your flow hashes these values before this step, list their keys in
+`doNotHash`, like `doNotHash: ['email']`: each is sent exactly as mapped, so it
+must already be the SHA-256 digest of the formatted value, in hex, the encoding
+every request declares. Without `doNotHash` a digest is a value like any other:
+as an email or phone number it is not sent, and as a name it is hashed again.
 
 A key it does not send, a value of the wrong type for a user data, ID or
 conversion field, and a user data value Google's formatting rules refuse are not

@@ -1,5 +1,6 @@
 import type { WalkerOS } from '@walkeros/core';
 import { isObject, isString } from '@walkeros/core';
+import { hashUserData } from '@walkeros/server-core';
 import type {
   Address,
   AdIdentifiers,
@@ -27,13 +28,8 @@ import {
   PARAMS_ON_EVENT_FIELDS,
   USER_PROPERTY_FIELDS,
 } from './constants';
-import {
-  hashEmail,
-  hashName,
-  hashPhone,
-  normalizePostalCode,
-  normalizeRegionCode,
-} from './hash';
+import type { HashKey } from './hash';
+import { normalizePostalCode, normalizeRegionCode, normalizers } from './hash';
 
 // Every mapped value that is not sent gets one entry in `dropped`: its key
 // and why, never the value. A blank value is no value: absent, not reported.
@@ -115,34 +111,53 @@ export function formatTimestamp(timestamp: number): string {
  *
  * User data must be explicitly mapped in the mapping configuration. Google
  * takes up to 10 identifiers; this destination sends at most three: email,
- * phone and address.
+ * phone and address. A key in doNotHash is sent as given.
  */
 export async function formatUserData(
   data: Data,
   dropped: string[] = [],
+  doNotHash: readonly HashKey[] = [],
 ): Promise<UserData | undefined> {
   const identifiers: UserIdentifier[] = [];
 
+  // A string under a hashed key that the helper leaves out normalizes to
+  // nothing Google can match; a value of another type is reported below.
+  const { userData: hashed } = await hashUserData(
+    Object.fromEntries(
+      Object.entries(data).filter(
+        ([key, value]) => Object.hasOwn(normalizers, key) && isString(value),
+      ),
+    ),
+    normalizers,
+    doNotHash,
+  );
+
   const email = stringOf(data, 'email', dropped);
   if (email !== undefined) {
-    const emailAddress = await hashEmail(email);
+    const emailAddress = hashedOf(hashed, 'email');
     if (emailAddress) identifiers.push({ emailAddress });
     else dropped.push('email (not an email address)');
   }
 
   const phone = stringOf(data, 'phone', dropped);
   if (phone !== undefined) {
-    const phoneNumber = await hashPhone(phone);
+    const phoneNumber = hashedOf(hashed, 'phone');
     if (phoneNumber) identifiers.push({ phoneNumber });
     else dropped.push('phone (not E.164 with a country code)');
   }
 
-  const address = await formatAddress(data, dropped);
+  const address = formatAddress(data, hashed, dropped);
   if (address) identifiers.push({ address });
 
   if (identifiers.length === 0) return undefined;
 
   return { userIdentifiers: identifiers };
+}
+
+/** The value hashUserData sent for a key, absent when it left the key out. */
+function hashedOf(hashed: Data, key: HashKey): string | undefined {
+  const value = hashed[key];
+  return isString(value) ? value : undefined;
 }
 
 const ADDRESS_KEYS = ['firstName', 'lastName', 'regionCode', 'postalCode'];
@@ -151,10 +166,11 @@ const ADDRESS_KEYS = ['firstName', 'lastName', 'regionCode', 'postalCode'];
  * Google needs all four parts of an address: one that misses any is not
  * sent, and the entry names the missing parts.
  */
-async function formatAddress(
+function formatAddress(
   data: Data,
+  hashed: Data,
   dropped: string[],
-): Promise<Address | undefined> {
+): Address | undefined {
   if (ADDRESS_KEYS.every((key) => isBlank(data[key]))) return undefined;
 
   const given = stringOf(data, 'firstName', dropped);
@@ -162,12 +178,13 @@ async function formatAddress(
   const region = stringOf(data, 'regionCode', dropped);
   const postal = stringOf(data, 'postalCode', dropped);
 
-  const givenName = given !== undefined ? await hashName(given, 'given') : '';
+  const givenName =
+    given !== undefined ? hashedOf(hashed, 'firstName') : undefined;
   if (given !== undefined && !givenName)
     dropped.push('firstName (only a title)');
 
   const familyName =
-    family !== undefined ? await hashName(family, 'family') : '';
+    family !== undefined ? hashedOf(hashed, 'lastName') : undefined;
   if (family !== undefined && !familyName)
     dropped.push('lastName (only a suffix)');
 
@@ -367,6 +384,7 @@ export async function formatEvent(
   mappedData?: Data,
   dropped: string[] = [],
   warned: string[] = [],
+  doNotHash: readonly HashKey[] = [],
 ): Promise<Event> {
   const dataManagerEvent: Event = {
     eventTimestamp: formatTimestamp(event.timestamp),
@@ -406,7 +424,7 @@ export async function formatEvent(
   }
 
   // User data
-  const userData = await formatUserData(data, dropped);
+  const userData = await formatUserData(data, dropped, doNotHash);
   if (userData) {
     dataManagerEvent.userData = userData;
   }

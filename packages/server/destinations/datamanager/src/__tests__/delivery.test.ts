@@ -3,6 +3,7 @@ import {
   clone,
   createIngest,
   getEvent,
+  isArray,
   isObject,
   Logger,
   StepError,
@@ -22,16 +23,13 @@ function isRule(value: unknown): value is Rule {
   return isObject(value);
 }
 
-function isValueConfig(value: unknown): value is Mapping.ValueConfig {
-  return isObject(value);
-}
-
 const rule = examples.step.purchase.mapping;
 const mapping = isRule(rule) ? { order: { complete: rule } } : undefined;
 
 /** The purchase rule with more mapped keys. */
 function purchaseWith(extra: Mapping.Map): Rules | undefined {
-  if (!isRule(rule) || !isValueConfig(rule.data)) return undefined;
+  if (!isRule(rule)) return undefined;
+  if (typeof rule.data !== 'object' || isArray(rule.data)) return undefined;
   const data = { map: { ...rule.data.map, ...extra } };
   return { order: { complete: { ...rule, data } } };
 }
@@ -612,6 +610,61 @@ describe('delivery', () => {
         { done: true, requests: 1, userId: undefined },
       ],
       [
+        'a userId gated in a fallback list',
+        {
+          data: [
+            {
+              map: {
+                userId: { key: 'user.id', consent: { marketing: true } },
+              },
+            },
+          ],
+        },
+        { done: true, requests: 1, userId: undefined },
+      ],
+      [
+        'a params key gated in the rule',
+        {
+          mapping: {
+            page: {
+              view: {
+                data: {
+                  map: {
+                    params: {
+                      map: {
+                        session_id: {
+                          key: 'user.session',
+                          consent: { marketing: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        { done: true, params: ['page_location', 'page_referrer'] },
+      ],
+      [
+        'a device key gated in config.data',
+        {
+          data: {
+            map: {
+              device: {
+                map: {
+                  screenWidth: {
+                    key: 'data.width',
+                    consent: { marketing: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+        { done: true, device: ['screenHeight'] },
+      ],
+      [
         'a clientId gated in the rule',
         {
           mapping: {
@@ -658,6 +711,10 @@ describe('delivery', () => {
           reason: result.failed?.datamanager?.reason,
           requests: sendServer.mock.calls.length,
           userId: body?.events[0].userId,
+          params: body?.events[0].additionalEventParameters?.map(
+            ({ parameterName }: { parameterName: string }) => parameterName,
+          ),
+          device: Object.keys(body?.events[0].eventDeviceInfo ?? {}),
         }).toMatchObject(expected);
       },
     );

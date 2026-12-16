@@ -2,6 +2,7 @@ import type {
   Mapping as WalkerOSMapping,
   Destination as CoreDestination,
   Credential,
+  HashSettings,
   ServiceAccount,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
@@ -13,8 +14,9 @@ import type {
   EVENT_LOCATION_KEYS,
   EVENT_SOURCES,
 } from '../constants';
+import type { HashKey } from '../hash';
 
-export interface Settings {
+export interface Settings extends HashSettings<HashKey> {
   /**
    * Service account credentials (client_email + private_key)
    * Recommended for serverless environments (AWS Lambda, Docker, etc.)

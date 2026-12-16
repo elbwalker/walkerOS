@@ -1,13 +1,10 @@
-import { getHashServer } from '@walkeros/server-core';
+import type { Normalizer } from '@walkeros/server-core';
 
 // Google's formatting rules, https://developers.google.com/data-manager/api/devguides/concepts/formatting
 // The guide decides; where it names no rule (the name prefixes and
 // suffixes), Google's Node UserDataFormatter does. Each normalizer returns
 // undefined for a blank value and for one Google cannot match, so nothing
 // is guessed and the caller can say why a value was not sent.
-
-/** A value that already is a SHA-256 digest is sent lowercased, not hashed again. */
-const SHA256_HEX = /^[0-9a-f]{64}$/i;
 
 const GMAIL_DOMAINS = ['gmail.com', 'googlemail.com'];
 
@@ -83,31 +80,13 @@ export function normalizePostalCode(value: string): string | undefined {
   return value.trim() || undefined;
 }
 
-/** The SHA-256 of the normalized value, '' when there is none to send. */
-async function hashNormalized(
-  value: string,
-  normalize: (value: string) => string | undefined,
-): Promise<string> {
-  const trimmed = value.trim();
-  if (SHA256_HEX.test(trimmed)) return trimmed.toLowerCase();
-  const normalized = normalize(value);
-  return normalized ? getHashServer(normalized) : '';
-}
+// The mapped keys Google requires hashed, with its rules. '' is a value
+// Google cannot match: the shared helper leaves it out.
+export const normalizers = {
+  email: (value) => normalizeEmail(value) ?? '',
+  phone: (value) => normalizePhone(value) ?? '',
+  firstName: (value) => normalizeGivenName(value) ?? '',
+  lastName: (value) => normalizeFamilyName(value) ?? '',
+} satisfies Record<string, Normalizer>;
 
-export async function hashEmail(email: string): Promise<string> {
-  return hashNormalized(email, normalizeEmail);
-}
-
-export async function hashPhone(phone: string): Promise<string> {
-  return hashNormalized(phone, normalizePhone);
-}
-
-export async function hashName(
-  name: string,
-  type: 'given' | 'family' = 'given',
-): Promise<string> {
-  return hashNormalized(
-    name,
-    type === 'given' ? normalizeGivenName : normalizeFamilyName,
-  );
-}
+export type HashKey = keyof typeof normalizers;

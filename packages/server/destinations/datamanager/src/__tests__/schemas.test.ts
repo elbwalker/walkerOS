@@ -37,6 +37,16 @@ describe('SettingsSchema', () => {
     expect(result.error).toBeUndefined();
   });
 
+  it.each<[string[], boolean]>([
+    [['email', 'phone', 'firstName', 'lastName'], true],
+    [['regionCode'], false],
+    [['emailAddress'], false],
+  ])('doNotHash %j is valid: %s', (doNotHash, valid) => {
+    expect(SettingsSchema.safeParse({ ...minimal, doNotHash }).success).toBe(
+      valid,
+    );
+  });
+
   it('refuses a location key Google has no field for', () => {
     const result = SettingsSchema.safeParse({
       ...minimal,

@@ -28,8 +28,7 @@ import { getEvent } from '@walkeros/core';
  *
  * Emails are normalized (whitespace removed, lowercase; gmail.com and
  * googlemail.com addresses drop their dots and their +alias) and hashed
- * with SHA-256. A value that already is a SHA-256 digest passes lowercased,
- * not hashed again.
+ * with SHA-256. A key listed in doNotHash is sent as given.
  */
 const ENDPOINT = 'https://datamanager.googleapis.com/v1/events:ingest';
 const DESTINATIONS = [
@@ -152,6 +151,58 @@ export const lead: Flow.StepExample = {
               userIdentifiers: [
                 {
                   // sha256('prospect@example.com')
+                  emailAddress:
+                    '395ec5f334be0ab5b28568a1e7f6ed5ea80e443fb1ce3d803340586a3df46642',
+                },
+              ],
+            },
+            conversionValue: 10,
+            currency: 'USD',
+            eventName: 'generate_lead',
+            consent: {
+              adUserData: 'CONSENT_GRANTED',
+              adPersonalization: 'CONSENT_GRANTED',
+            },
+            eventSource: 'WEB',
+          },
+        ],
+        destinations: DESTINATIONS,
+        encoding: 'HEX',
+      }),
+      SEND_OPTIONS,
+    ],
+  ],
+};
+
+export const leadWithHashedEmail: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'An email the flow hashed upstream is sent as given when doNotHash lists email, the same request as for the raw address.',
+  settings: { doNotHash: ['email'] },
+  in: getEvent('lead submit', {
+    id: 'ev-1700000902000',
+    timestamp: 1700000902000,
+    data: { type: 'demo' },
+    consent: { marketing: true },
+    // sha256('prospect@example.com')
+    user: {
+      email: '395ec5f334be0ab5b28568a1e7f6ed5ea80e443fb1ce3d803340586a3df46642',
+    },
+    source: { type: 'express', platform: 'server' },
+  }),
+  mapping: lead.mapping,
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        events: [
+          {
+            eventTimestamp: '2023-11-14T22:28:22.000Z',
+            transactionId: 'ev-1700000902000',
+            userData: {
+              userIdentifiers: [
+                {
                   emailAddress:
                     '395ec5f334be0ab5b28568a1e7f6ed5ea80e443fb1ce3d803340586a3df46642',
                 },
