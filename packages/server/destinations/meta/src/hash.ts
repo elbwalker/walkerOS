@@ -1,5 +1,7 @@
 import type { Logger } from '@walkeros/core';
 import type { Normalizer } from '@walkeros/server-core';
+import { phoneDigits } from '@walkeros/server-core';
+import { userDataKeys } from './userData';
 
 const trimLower: Normalizer = (value) => value.trim().toLowerCase();
 
@@ -21,7 +23,7 @@ const birthDate: Normalizer = (value) => {
 // https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters
 export const normalizers = {
   em: trimLower,
-  ph: (value) => value.replace(/\D/g, '').replace(/^0+/, ''),
+  ph: phoneDigits,
   fn: name,
   ln: name,
   db: birthDate,
@@ -38,6 +40,11 @@ export const normalizers = {
 } satisfies Record<string, Normalizer>;
 
 export type HashKey = keyof typeof normalizers;
+
+/** The user_data keys Meta takes unhashed, sent as mapped. */
+export const clear = userDataKeys.filter(
+  (key) => !Object.hasOwn(normalizers, key),
+);
 
 /** The normalizers, with a WARN line for a date of birth that cannot match. */
 export function getNormalizers(

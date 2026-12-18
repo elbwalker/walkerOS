@@ -3,6 +3,7 @@ import {
   getMappingValue,
   isArray,
   isObject,
+  mappedData,
   isString,
   isThenable,
   StepError,
@@ -177,7 +178,7 @@ async function applyGroupProfile(
 
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, logger },
+  { config, rule, data, collector, logger, id },
 ) {
   const settings = config.settings!;
   const client = settings.client;
@@ -280,13 +281,25 @@ export const push: PushFn = async function (
       properties.distinct_id = distinctId;
     }
 
+    // Without identify, Mixpanel's Simplified ID Merge derives distinct_id
+    // from the walkerOS ids.
+    if (identifyMapping === undefined) {
+      const { device, id } = event.user ?? {};
+      if (isString(device) && device) properties.$device_id = device;
+      if (isString(id) && id) properties.$user_id = id;
+    }
+
     // Add group properties
     Object.assign(properties, groupProps);
 
     // Add mapped data (from collector/rule resolution)
-    if (isObject(data)) {
-      Object.assign(properties, data as Record<string, unknown>);
-    }
+    Object.assign(
+      properties,
+      mappedData(
+        { config, rule, data, collector, logger, id },
+        { object: true },
+      ).data,
+    );
 
     // Determine if we should use import or track
     const useImport = settings.useImport || mappingSettings.useImport;

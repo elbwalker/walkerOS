@@ -1,4 +1,5 @@
 import type { Normalizer } from '@walkeros/server-core';
+import { normalizePhone } from '@walkeros/server-core';
 
 // Google's formatting rules, https://developers.google.com/data-manager/api/devguides/concepts/formatting
 // The guide decides; where it names no rule (the name prefixes and
@@ -7,10 +8,6 @@ import type { Normalizer } from '@walkeros/server-core';
 // is guessed and the caller can say why a value was not sent.
 
 const GMAIL_DOMAINS = ['gmail.com', 'googlemail.com'];
-
-/** E.164: a plus, a country code that never starts with 0, at most 15 digits. */
-const E164 = /^\+[1-9]\d{1,14}$/;
-const PHONE_SEPARATORS = /[\s()./-]/g;
 
 const GIVEN_PREFIX = /^(?:mr|mrs|ms|dr)\.(?:\s|$)/;
 const FAMILY_SUFFIXES =
@@ -30,26 +27,6 @@ export function normalizeEmail(value: string): string | undefined {
     ? address.split('+')[0].replace(/\./g, '')
     : address;
   return local && domain ? `${local}@${domain}` : undefined;
-}
-
-/**
- * E.164 from a number that carries its country code after + or 00. A number
- * without one is not sent: guessing the country would match someone else.
- */
-export function normalizePhone(value: string): string | undefined {
-  const trimmed = value.trim();
-  const international = trimmed.startsWith('+')
-    ? trimmed.slice(1)
-    : trimmed.startsWith('00')
-      ? trimmed.slice(2)
-      : undefined;
-  if (international === undefined) return undefined;
-  // "(0)" after the country code is the trunk prefix, never dialled from abroad.
-  const digits = international
-    .replace(/\(0\)/g, '')
-    .replace(PHONE_SEPARATORS, '');
-  const phone = `+${digits}`;
-  return E164.test(phone) ? phone : undefined;
 }
 
 /** Lowercase, without one leading Mr., Mrs., Ms. or Dr. followed by a space. */

@@ -3,7 +3,14 @@ import type {
   WalkerOS,
   Mapping as WalkerOSMapping,
 } from '@walkeros/core';
-import { getMappingValue, isObject, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isObject,
+  mappedData,
+  reportCause,
+  StepError,
+  stepId,
+} from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
 import type {
   CommerceEventData,
@@ -15,6 +22,7 @@ import type {
   Settings,
 } from './types';
 import {
+  USER_IDENTITY_KEYS,
   buildAuthHeader,
   buildBatch,
   buildCommerceEvent,
@@ -23,6 +31,9 @@ import {
   buildScreenViewEvent,
 } from './batch';
 
+/** The identities when neither the settings nor the rule set userIdentities. */
+const DEFAULT_IDENTITIES: WalkerOSMapping.Map = { customer_id: 'user.id' };
+
 // A silent rule has no mparticle call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
@@ -30,7 +41,7 @@ export const push: PushFn = async function (event, context) {
 
 const send: PushFn = async function (
   event,
-  { config, rule, data, env, logger, collector },
+  { config, rule, data, env, logger, collector, id },
 ) {
   const {
     apiKey,
@@ -52,16 +63,26 @@ const send: PushFn = async function (
 
   const ruleSettings: Mapping = (rule?.settings || {}) as Mapping;
 
-  const customAttributes = isObject(data)
-    ? (data as Record<string, unknown>)
-    : {};
+  const customAttributes =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
 
+  const unknown: string[] = [];
   const userIdentities = await resolveIdentities(
     event,
     settingsIdentities,
     ruleSettings.userIdentities,
     collector,
+    unknown,
   );
+  if (unknown.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'not-sent' },
+      `mParticle user identities dropped, not in its identity table: ${unknown.join(', ')}`,
+      { event: event.name },
+    );
 
   const userAttributes = await resolveUserAttributes(
     event,
@@ -151,17 +172,31 @@ const send: PushFn = async function (
   });
 };
 
+/**
+ * The identities the rule's and the settings' mappings resolve to, the rule's
+ * winning, or the default when both are unset. A key mParticle does not
+ * define is left out and added to unknown.
+ */
 async function resolveIdentities(
   event: WalkerOS.Event,
   settingsIdentities: WalkerOSMapping.Map | undefined,
   ruleIdentities: WalkerOSMapping.Map | undefined,
   collector: Collector.Instance,
+  unknown: string[],
 ): Promise<Record<string, string | number> | undefined> {
-  const merged: WalkerOSMapping.Map = {
-    ...(isObject(settingsIdentities) ? settingsIdentities : {}),
-    ...(isObject(ruleIdentities) ? ruleIdentities : {}),
-  };
-  const keys = Object.keys(merged);
+  const merged: WalkerOSMapping.Map =
+    settingsIdentities === undefined && ruleIdentities === undefined
+      ? DEFAULT_IDENTITIES
+      : {
+          ...(isObject(settingsIdentities) ? settingsIdentities : {}),
+          ...(isObject(ruleIdentities) ? ruleIdentities : {}),
+        };
+  const known: readonly string[] = USER_IDENTITY_KEYS;
+  const keys = Object.keys(merged).filter((key) => {
+    if (known.includes(key)) return true;
+    unknown.push(key);
+    return false;
+  });
   if (keys.length === 0) return undefined;
 
   const out: Record<string, string | number> = {};

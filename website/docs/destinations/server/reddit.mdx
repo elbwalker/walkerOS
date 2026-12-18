@@ -29,6 +29,12 @@ Server-side event delivery to Reddit's Conversions API v2.0 for enhanced convers
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `PageVisit` and orders as `Purchase`, with the order's value and currency in `event_metadata`, and both with the walkerOS `user.id` as `external_id`, hashed. Every other event is sent as `Custom` under its walkerOS name (see [Event mapping](#event-mapping)). An event without the client IP, the user agent or a mapped identifier reaches Reddit tied to no person.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures

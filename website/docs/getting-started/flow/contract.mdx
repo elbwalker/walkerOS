@@ -273,12 +273,16 @@ Use `variables` when the same JSON Schema fragment shows up in many events. For 
 You don't have to start from an empty contract. walkerOS comes with ready-made
 ones for the events most sites need:
 
-- **default**: page views, visits, signup and login, forms, search and
+- **default**: page views, visits, signup and login, forms, search, filters and
   promotions. Every site starts here.
-- **ecommerce**, **leadgen**, **saas**, **publisher**, **travel** and **app**:
-  the events of that kind of site, on top of `default`.
+- **ecommerce**, **leadgen**, **saas**, **publisher**, **travel**, **app** and
+  **recruiting**: the events of that kind of site, on top of `default`.
+- **sales**: the won deal a CRM reports, for server flows, on top of `leadgen`.
+- **hiring**: the stages an applicant tracking system reports, for server flows,
+  on top of `recruiting`.
 
-Pick the one that fits your site, copy it together with `default` into your
+Pick the one that fits your site, copy it together with the contracts it extends
+(`default`, `leadgen` for `sales` and `recruiting` for `hiring`) into your
 flow's `contract`, and adjust it to what you track. You find them in
 `@walkeros/core` as `defaultContracts`.
 

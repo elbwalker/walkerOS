@@ -7,7 +7,14 @@ import type {
   KafkaProducerMock,
 } from './types';
 import type { Collector } from '@walkeros/core';
-import { getMappingValue, isObject, isString, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isDefined,
+  isString,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
 import { getCompressionType } from './config';
 
 const UNKNOWN_TOPIC_CODE = 3;
@@ -69,16 +76,22 @@ export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
 };
 
-const send: PushFn = async function (
-  event,
-  { config, rule, data, collector, env, logger, id },
-) {
+const send: PushFn = async function (event, context) {
+  const { config, rule, collector, env, logger, id } = context;
   const kafka = config.settings?.kafka;
   const producer = kafka?._producer;
   if (!kafka || !producer)
     throw new StepError('Kafka producer not initialized', {
       code: 'not-ready',
     });
+
+  const mapped = mappedData(context);
+  if (mapped.set && !isDefined(mapped.data)) {
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: event.name,
+    });
+    return;
+  }
 
   // Derive event name (rule.name overrides)
   const eventName = isString(rule?.name) ? rule.name : event.name;
@@ -91,11 +104,10 @@ const send: PushFn = async function (
   const keyPath = isString(ruleSettings.key) ? ruleSettings.key : kafka.key;
   const key = await deriveKey(event, eventName, keyPath, collector);
 
-  // Serialize message value: mapped data (when present) -> event
-  const value =
-    isObject(data) && Object.keys(data).length > 0
-      ? JSON.stringify(data)
-      : JSON.stringify(event);
+  // Serialize message value: the event, or the data a data mapping set
+  const value = JSON.stringify(
+    mapped.set ? mapped.data : withoutRemoved(event, rule),
+  );
 
   // Build headers
   const headers: Record<string, string> = {

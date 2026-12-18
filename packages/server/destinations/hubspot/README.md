@@ -32,6 +32,20 @@ npm install @walkeros/server-destination-hubspot
         "hubspot": {
           "package": "@walkeros/server-destination-hubspot",
           "config": {
+            "mapping": {
+              "*": {
+                "*": {
+                  "ignore": true
+                }
+              },
+              "order": {
+                "complete": {
+                  "settings": {
+                    "eventName": "order_complete"
+                  }
+                }
+              }
+            },
             "settings": {
               "accessToken": "$secret.HUBSPOT_ACCESS_TOKEN",
               "eventNamePrefix": "YOUR_EVENT_NAME_PREFIX"
@@ -43,6 +57,11 @@ npm install @walkeros/server-destination-hubspot
   }
 }
 ```
+
+It sends one event, the order complete as `<eventNamePrefix>order_complete`, and
+ignores every other event, as HubSpot stores only events defined in the account:
+define `<eventNamePrefix>order_complete` first. An order without `user.email`
+fails with `missing-input`.
 
 ## Documentation
 

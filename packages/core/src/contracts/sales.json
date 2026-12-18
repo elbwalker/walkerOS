@@ -1,0 +1,52 @@
+{
+  "sales": {
+    "description": "Events of the full lead generation circle for server flows: the lead generation site events and the won deal the CRM reports, joined by the lead id. The timestamp of a won deal is when the CRM marked it won.",
+    "extend": "leadgen",
+    "events": {
+      "lead": {
+        "convert": {
+          "title": "Lead convert",
+          "description": "The CRM marked the deal of a lead as won: the lead became a customer. Every full-circle setup needs it. A lead the site never saw carries the CRM's own lead id.",
+          "examples": [
+            {
+              "name": "lead convert",
+              "data": {
+                "id": "lead_4711",
+                "value": 2500,
+                "currency": "EUR"
+              }
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The won lead.",
+              "required": ["id"],
+              "dependentRequired": {
+                "value": ["currency"]
+              },
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The id of the lead the site and the CRM share: the CRM's own lead id when the page knows it, else a random id the page created and handed over with the form. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["lead_4711"]
+                },
+                "value": {
+                  "type": "number",
+                  "description": "The value of the won deal.",
+                  "examples": [2500]
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "The currency of value, as a three-letter code.",
+                  "examples": ["EUR"]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

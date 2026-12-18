@@ -13,7 +13,7 @@ export default function DemosPage(): JSX.Element {
   return (
     <Layout
       title="Demos"
-      description="Industry example pages tagged with walkerOS data-elb attributes: a shop and a media site, live in the browser."
+      description="Industry example pages tagged with walkerOS data-elb attributes: a shop, a media site, a careers site, a lead generation site, a SaaS product and a travel site, live in the browser."
     >
       <main>
         <Section>
@@ -24,9 +24,10 @@ export default function DemosPage(): JSX.Element {
               <>
                 Each page is a working website, tagged with walkerOS{' '}
                 <code>data-elb</code> attributes. Use the bookmarks to switch
-                between the shop and the media site, and click Code on a section
-                or a card to see the attributes behind it. Every event the page
-                sends is listed below it.
+                between the shop, the media, careers, lead generation and travel
+                sites and the SaaS product, and click Code on a section or a
+                card to see the attributes behind it. Every event the page sends
+                is listed below it.
               </>
             }
           />

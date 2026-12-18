@@ -62,7 +62,10 @@ export interface SqliteSettings {
 
   // Runtime, set during init/setup, not user-facing.
   _client?: SqliteClient;
-  /** Each table's check and insert preparation, run once at its first push. */
+  /**
+   * Each table and column list's check and insert preparation, run once at
+   * its first push.
+   */
   _ready?: Map<
     string,
     Promise<(args: ReadonlyArray<unknown>) => Promise<void>>

@@ -7,7 +7,14 @@ import type {
   Settings,
 } from './types';
 import { createHash } from 'crypto';
-import { getMappingValue, isObject, isString, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isObject,
+  isString,
+  mappedData,
+  type MappedDataContext,
+  StepError,
+} from '@walkeros/core';
 import { batchOutcome } from '@walkeros/server-core';
 
 /**
@@ -121,11 +128,19 @@ function clientOf(settings: Partial<Settings> | undefined): {
 /** One event: its calls queued and sent by one flush. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, logger },
+  { config, rule, data, collector, logger, id },
 ) {
   const { settings, client } = clientOf(config.settings);
   await exclusive(settings, async () => {
-    await send(event, rule, data, settings, client, collector, logger);
+    await send(
+      event,
+      rule,
+      { config, rule, data, collector, logger, id },
+      settings,
+      client,
+      collector,
+      logger,
+    );
     await call(client, 'PostHog send failed', () => client.flush());
   });
 };
@@ -137,7 +152,7 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, logger },
+  { config, collector, logger, id },
 ) {
   const { settings, client } = clientOf(config.settings);
   const failed: Destination.BatchFailure[] = [];
@@ -149,7 +164,7 @@ export const pushBatch: PushBatchFn = async function (
       await send(
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         client,
         collector,
@@ -176,7 +191,7 @@ export const pushBatch: PushBatchFn = async function (
 async function send(
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  context: MappedDataContext,
   settings: Partial<Settings>,
   client: PostHogClient,
   collector: Collector.Instance,
@@ -265,7 +280,7 @@ async function send(
   // 3. Capture - unless rule opts out via silent
   if (rule?.silent !== true) {
     const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data) ? (data as Record<string, unknown>) : {};
+    const properties = mappedData(context, { object: true }).data ?? {};
 
     const captureArgs: Parameters<PostHogClient['capture']>[0] = {
       distinctId,

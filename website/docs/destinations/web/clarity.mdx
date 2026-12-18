@@ -52,9 +52,11 @@ The Clarity script loads through walkerOS, so a blocked script fails later event
 Clarity expects its own category names (`analytics_Storage`, `ad_Storage`).
 walkerOS uses arbitrary consent keys, so the translation is explicit: configure
 `settings.consent` once and the destination maps every `walker consent` event
-into `Clarity.consentV2({ ... })`. A granted key becomes `granted`, any other
-value `denied`, and a mapped key missing from the consent event is left out.
-Without `settings.consent`, a destination with `config.consent` grants `analytics_Storage` when the required consent is granted and denies both `analytics_Storage` and `ad_Storage` when it is revoked. `ad_Storage` follows only `settings.consent`.
+into `Clarity.consentV2({ ... })`. A category is `granted` only when every
+walkerOS key mapped to it is granted, otherwise `denied`, and a category none of
+whose keys the consent event names is left out.
+Without `settings.consent`, a destination with `config.consent` grants `analytics_Storage` when the required consent is granted and denies both `analytics_Storage` and `ad_Storage` when it is revoked.
+Clarity also sets `ad_Storage` on its own: it grants it where its Consent Mode is off (the default outside the EEA, the UK and Switzerland) and follows Google Consent Mode on the page. To keep `ad_Storage` denied without consent, map a walkerOS key to it, the same key your Google Consent Mode setup uses for `ad_storage`.
 
 `settings.consent` only tells Clarity the consent state. The destination loads
 the Clarity script when the flow starts. To load Clarity only after consent is

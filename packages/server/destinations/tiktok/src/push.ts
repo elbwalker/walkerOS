@@ -4,9 +4,12 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
+  reportCause,
   StepError,
+  stepId,
 } from '@walkeros/core';
-import { sendServer } from '@walkeros/server-core';
+import { leftOutMessage, sendServer } from '@walkeros/server-core';
 import { hashUser } from './hash';
 
 // A silent rule has no TikTok call of its own: nothing to send.
@@ -14,10 +17,8 @@ export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
 };
 
-const send: PushFn = async function (
-  event,
-  { config, data, ingest, collector, env, logger },
-) {
+const send: PushFn = async function (event, context) {
+  const { config, ingest, collector, env, logger, id } = context;
   const {
     accessToken,
     pixelCode,
@@ -34,23 +35,26 @@ const send: PushFn = async function (
       code: 'not-ready',
     });
 
-  const eventData = isObject(data) ? data : {};
-  const configData = config.data
-    ? await getMappingValue(event, config.data, { collector })
-    : {};
+  const { data: eventData = {} } = mappedData(context, { object: true });
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Build user data from multiple sources
+  // Client IP and user agent auto-fill, overridden by any mapped value
+  const root = createMappingRoot(ingest, event);
+  const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
+  const clientUserAgent = await resolveClient(
+    userAgent,
+    DEFAULT_USER_AGENT,
+    root,
+    collector,
+  );
+
   const userData: UserData = {
-    // Destination config data
-    ...(isObject(configData) && isObject(configData.user_data)
-      ? (configData.user_data as UserData)
-      : {}),
-    // Custom user_data from settings
+    ...(clientIp !== undefined ? { ip: clientIp } : {}),
+    ...(clientUserAgent !== undefined ? { user_agent: clientUserAgent } : {}),
     ...(isObject(userDataCustom) ? (userDataCustom as UserData) : {}),
-    // Event mapping data
+    // config.data, then the rule's, as the collector layered them
     ...(isObject(eventData.user_data) ? (eventData.user_data as UserData) : {}),
   };
 
@@ -64,21 +68,20 @@ const send: PushFn = async function (
     }
   }
 
-  // Hash identity fields, then add the client IP and user agent in clear
-  const { userData: hashed } = await hashUser(userData, doNotHash);
-  const root = createMappingRoot(ingest, event);
-  const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
-  const clientUserAgent = await resolveClient(
-    userAgent,
-    DEFAULT_USER_AGENT,
-    root,
-    collector,
-  );
-  const user: UserData = {
-    ...hashed,
-    ...(clientIp !== undefined ? { ip: clientIp } : {}),
-    ...(clientUserAgent !== undefined ? { user_agent: clientUserAgent } : {}),
-  };
+  const {
+    userData: user,
+    dropped,
+    unknown,
+  } = await hashUser(userData, doNotHash);
+  const leftOut = leftOutMessage('TikTok', { unknown, dropped });
+  if (leftOut)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
+      { event: event.name },
+    );
 
   // Events API 2.0 item: user, page and properties per event
   const tiktokEvent: EventData = {

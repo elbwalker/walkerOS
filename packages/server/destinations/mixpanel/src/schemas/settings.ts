@@ -55,7 +55,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to { distinctId, alias? }. distinctId is passed as distinct_id on every SDK call.',
+        'walkerOS mapping value resolving to { distinctId, alias? }. distinctId is passed as distinct_id on every SDK call. Default: none; without identify (here or in the rule) every track and import carries $device_id from user.device and $user_id from user.id, and Mixpanel derives distinct_id from them (Simplified ID Merge).',
       )
       .optional(),
     include: z

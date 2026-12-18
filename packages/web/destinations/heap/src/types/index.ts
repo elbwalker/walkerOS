@@ -4,9 +4,6 @@ import type {
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 
-/** Property value types accepted by Heap SDK methods. */
-export type HeapPropertyValue = string | number | boolean;
-
 /** Options accepted by heap.load() as the second argument. */
 export interface HeapConfig {
   disableTextCapture?: boolean;
@@ -20,25 +17,26 @@ export interface HeapConfig {
 }
 
 /**
- * Heap SDK surface — the subset of window.heap methods this destination uses.
- * Mirrors the snippet-provided command queue so tests can mock each method.
+ * Heap SDK surface — the subset of window.heap methods this destination uses:
+ * the loaded SDK or the snippet's array of stubs. Values go as mapped.
  */
 export interface HeapSDK {
   load?: (appId: string, config?: HeapConfig) => void;
-  track: (
-    event: string,
-    properties?: Record<string, HeapPropertyValue>,
-  ) => void;
-  identify: (identity: string) => void;
+  track: (event: string, properties?: Record<string, unknown>) => void;
+  identify: (identity: unknown) => void;
   resetIdentity: () => void;
-  addUserProperties: (properties: Record<string, HeapPropertyValue>) => void;
-  addEventProperties: (properties: Record<string, HeapPropertyValue>) => void;
+  addUserProperties: (properties: Record<string, unknown>) => void;
+  addEventProperties: (properties: Record<string, unknown>) => void;
   clearEventProperties: () => void;
-  /** Not in the classic SDK that loadScript loads. */
+  /** Only in heap.js 5's snippet; heap.js 5 itself defines none. */
   startTracking?: () => void;
-  /** Not in the classic SDK that loadScript loads. */
+  /** heap.js 5's switch; not in the classic SDK that loadScript loads. */
   stopTracking?: () => void;
+  /** The classic SDK's documented tracking switch. */
+  loaded?: boolean;
   appid?: string;
+  /** heap.js 5's snippet names its environment here before Heap loads. */
+  envId?: string;
   config?: HeapConfig;
 }
 
@@ -48,6 +46,7 @@ export interface HeapSDK {
  */
 export interface HeapLoader {
   appid: string;
+  envId?: string;
   config: HeapConfig;
 }
 
@@ -77,11 +76,11 @@ export type InitSettings = Partial<Settings>;
 /**
  * Mapping (rule.settings) — per-event overrides.
  *
+ * reset                — truthy triggers heap.resetIdentity() and heap.clearEventProperties()
  * identify             — resolves to string for heap.identify()
- * reset                — truthy triggers heap.resetIdentity()
- * userProperties       — resolves to object for heap.addUserProperties()
- * eventProperties      — resolves to object for heap.addEventProperties() (persistent)
+ * userProperties       — resolves to object for heap.addUserProperties(), when changed
  * clearEventProperties — truthy triggers heap.clearEventProperties()
+ * eventProperties      — resolves to object for heap.addEventProperties() (persistent)
  */
 export interface Mapping {
   identify?: WalkerOSMapping.Value;

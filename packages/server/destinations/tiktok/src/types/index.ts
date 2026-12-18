@@ -4,14 +4,14 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   pixelCode: string;
   accessToken: string;
   url?: string;
   test_event_code?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   partner_name?: string;
   /**
    * Client IP, sent as user.ip. Resolves against { ingest, event }.
@@ -26,6 +26,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of TikTok user parameters to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
@@ -83,9 +86,15 @@ export interface UserData {
   phone?: string | string[];
   phone_number?: string | string[];
   external_id?: string | string[];
+  first_name?: string | string[];
+  last_name?: string | string[];
+  zip_code?: string | string[];
   ttp?: string;
   ttclid?: string;
   locale?: string;
+  city?: string;
+  state?: string;
+  country?: string;
   ip?: string;
   user_agent?: string;
 }

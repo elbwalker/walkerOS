@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 import { ApiVersionSchema } from './primitives';
 
 export const SettingsSchema = z
@@ -28,9 +28,9 @@ export const SettingsSchema = z
       )
       .optional(),
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping configuration for user data fields (like { email: 'user.email', li_fat_id: 'context.li_fat_id' })",
+        "Mapping of LinkedIn user data to event values, applied to every event: email is hashed, li_fat_id, firstName, lastName, title, companyName and countryCode sent as mapped; any other key is left out (like { email: 'user.email', li_fat_id: 'context.li_fat_id' })",
       )
       .optional(),
   })

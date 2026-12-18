@@ -1,6 +1,6 @@
 {
   "app": {
-    "description": "Events of a mobile app: its screens, its life from install to update, push messages and deep links.",
+    "description": "Events of a mobile app: its screens, its life from install to update, push messages and deep links. A screen view takes the place of the page view.",
     "extend": "default",
     "schema": {
       "description": "What every app event adds.",

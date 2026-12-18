@@ -1,4 +1,5 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
+import { USER_IDENTITY_KEYS } from '../batch';
 import { EnvironmentSchema, PodSchema } from './primitives';
 
 export const SettingsSchema = z
@@ -22,9 +23,12 @@ export const SettingsSchema = z
       "Environment the batch targets. Default: 'production'.",
     ).optional(),
     userIdentities: z
-      .record(z.string(), z.unknown())
+      .partialRecord(
+        z.enum(USER_IDENTITY_KEYS),
+        schemas.MappingSchemas.ValueSchema,
+      )
       .describe(
-        'Mapping that resolves to user_identities per batch. Keys are mParticle identity types (like customer_id, email); values are walkerOS mapping values.',
+        "Mapping that resolves to user_identities per batch. Keys are mParticle's identity types (like customer_id, email; any other key is left out); values are walkerOS mapping values. Default: { customer_id: 'user.id' } while neither this setting nor the rule's userIdentities is set; {} sends no identity.",
       )
       .optional(),
     userAttributes: z

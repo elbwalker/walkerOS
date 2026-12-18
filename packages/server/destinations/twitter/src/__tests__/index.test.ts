@@ -1,4 +1,4 @@
-import type { WalkerOS, Collector } from '@walkeros/core';
+import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
 import type { Config, Destination, Rules, Settings } from '../types';
 import {
   clone,
@@ -7,10 +7,12 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { destinationTwitter } from '..';
+import { examples, schemas } from '../dev';
 
 const { env } = examples;
 
@@ -535,6 +537,13 @@ describe('Server Destination Twitter', () => {
         createEvent({ name: 'form submit', user: { email: 'test@test.com' } }),
         createMockContext({
           config: { settings: { ...baseSettings } },
+          rule: {
+            data: {
+              map: {
+                user_data: { map: { ip_address: { value: '10.0.0.1' } } },
+              },
+            },
+          },
           data: { user_data: { ip_address: '10.0.0.1' } },
           env: testEnv,
           ingest,
@@ -542,5 +551,167 @@ describe('Server Destination Twitter', () => {
       );
       expect(identifier('ip_address')).toBe('10.0.0.1');
     });
+  });
+});
+
+describe('X user data key table', () => {
+  it('drops a user key outside its key table and reports it once at ERROR', async () => {
+    const bodies: string[] = [];
+    const errors: unknown[] = [];
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { em: 'user.email' };
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        twitter: {
+          code: destinationTwitter,
+          config: {
+            settings: {
+              ...examples.minimal.settings,
+              ip: false,
+              userAgent: false,
+              user_data,
+            },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+
+    const result = await collector.push(
+      createEvent({
+        name: 'form submit',
+        user: { email: 'person@example.com' },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(bodies[0]).not.toContain('"em"');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'X user data keys dropped, not in its key table: em',
+        ),
+        { step: 'destination.twitter', code: 'not-sent', event: 'form submit' },
+      ],
+    ]);
+  });
+
+  it('accepts a mapping object or a set array as a user_data value and refuses an unknown key', () => {
+    const parses = (user_data: unknown) =>
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        user_data,
+      }).success;
+
+    expect([
+      parses({ email: { key: 'user.email' } }),
+      parses({ email: { set: ['user.email'] } }),
+      parses({ em: 'user.email' }),
+    ]).toEqual([true, true, false]);
+  });
+});
+
+describe('X user_data order and rule data', () => {
+  const settings: Settings = {
+    pixelId: 'o8z6j',
+    eventId: 'tw-o8z6j-o8z21',
+    consumerKey: 'consumer-key',
+    consumerSecret: 'consumer-secret',
+    accessToken: 'access-token',
+    accessTokenSecret: 'access-token-secret',
+    // X sends no event without a primary identifier
+    user_data: { twclid: { value: 's' } },
+  };
+
+  /** One product view through a real collector: the calls sent and the ERROR lines. */
+  async function push(config: Config) {
+    const calls: [string, string][] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        twitter: {
+          code: destinationTwitter,
+          config,
+          env: {
+            sendServer: async (url: string, body: string) => {
+              calls.push([url, body]);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(getEvent('product view'));
+    await collector.command('shutdown');
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    return { calls, errors };
+  }
+
+  const twclid = (value: Mapping.Value): Mapping.Value => ({
+    map: { user_data: { map: { twclid: value } } },
+  });
+
+  it.each([
+    ['settings alone', undefined, undefined, 's'],
+    ['config.data over settings', 'c', undefined, 'c'],
+    ['the rule over config.data', 'c', 'r', 'r'],
+  ])('user_data merge order: %s', async (_, configValue, ruleValue, sent) => {
+    let runs = 0;
+    const { calls } = await push({
+      settings: { ...settings, user_data: { twclid: { value: 's' } } },
+      data: configValue
+        ? twclid({
+            fn: () => {
+              runs += 1;
+              return configValue;
+            },
+          })
+        : undefined,
+      mapping: {
+        product: {
+          view: ruleValue ? { data: twclid({ value: ruleValue }) } : {},
+        },
+      },
+    });
+
+    expect(JSON.parse(calls[0][1]).conversions[0].identifiers).toContainEqual({
+      twclid: sent,
+    });
+    // config.data is resolved once, by the collector
+    expect(runs).toBe(configValue ? 1 : 0);
+  });
+
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const sent = await push({
+      settings,
+      mapping: { product: { view: { data: 'data.id' } } },
+    });
+    const plain = await push({ settings, mapping: { product: { view: {} } } });
+
+    expect(sent.calls).toEqual(plain.calls);
+    expect(sent.errors).toEqual([
+      [
+        'Mapped data is not an object and is not sent',
+        expect.objectContaining({ code: 'not-sent' }),
+      ],
+    ]);
   });
 });

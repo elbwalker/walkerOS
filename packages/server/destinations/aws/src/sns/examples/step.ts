@@ -6,8 +6,9 @@ import { getEvent } from '@walkeros/core';
  * calls produced by `push()`. The recording shape is:
  *   ['client.send', commandInput]
  *
- * The destination JSON-stringifies the event (or the mapped `data` object)
- * into the Publish call's Message field. Mapping entries (messageGroupId,
+ * The destination JSON-stringifies the event, or the mapped `data` when a
+ * data mapping is set (no message when it resolves to nothing), into the
+ * Publish call's Message field. Mapping entries (messageGroupId,
  * messageDeduplicationId, messageAttributes) resolve per event via
  * getMappingValue. On a FIFO topic the deduplication id defaults to the
  * event id.
@@ -165,5 +166,22 @@ export const silentRule: Flow.StepExample = {
   description: 'A rule with silent: true publishes no message to SNS.',
   in: pageEvent,
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
   out: [],
 };

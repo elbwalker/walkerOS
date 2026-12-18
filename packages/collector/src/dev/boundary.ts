@@ -88,12 +88,16 @@ function urlOf(input: string | URL | { url: string }): string {
   return input.url;
 }
 
-/** The request init as recorded: without the abort signal, a transport detail. */
+/**
+ * The request init as recorded: without the abort signal and the redirect
+ * mode, both transport details.
+ */
 function recordedInit(init?: RequestInit): Record<string, unknown> | undefined {
   if (!init) return undefined;
   const recorded: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(init))
-    if (key !== 'signal' && value !== undefined) recorded[key] = value;
+    if (key !== 'signal' && key !== 'redirect' && value !== undefined)
+      recorded[key] = value;
   return recorded;
 }
 

@@ -1,6 +1,11 @@
 import type { SendDataValue } from '@walkeros/core';
 import type { Config, Settings, Destination, Env } from './types';
-import { isDefined, StepError } from '@walkeros/core';
+import {
+  isDefined,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
 
 // Types
@@ -38,7 +43,8 @@ export const destinationAPI: Destination = {
     return config;
   },
 
-  async push(event, { config, rule, data, env, logger }) {
+  async push(event, context) {
+    const { config, rule, env, logger } = context;
     const { settings } = config;
     const { url, method, transform } = settings || {};
 
@@ -46,34 +52,52 @@ export const destinationAPI: Destination = {
 
     // A silent rule has no call of its own: nothing to send.
     if (!rule?.silent) {
-      const eventData = isDefined(data) ? data : event;
-      const body = transform
-        ? transform(eventData, config, rule) // Transform event data
-        : JSON.stringify(eventData);
+      const { set, data } = mappedData(context);
+      if (set && !isDefined(data))
+        logger.debug('Data mapping resolved to nothing, nothing written', {
+          event: event.name,
+        });
+      else {
+        const eventData = set ? data : withoutRemoved(event, rule);
+        const body = transform
+          ? transform(eventData, config, rule) // Transform event data
+          : JSON.stringify(eventData);
 
-      logger?.debug('API destination sending request', {
-        url,
-        method: method || 'POST',
-        eventName: event.name,
-      });
+        logger?.debug('API destination sending request', {
+          url,
+          method: method || 'POST',
+          eventName: event.name,
+        });
 
-      await send(body, { ...settings, url }, env, config);
+        await send(body, { ...settings, url }, env, config);
+      }
     }
   },
 
-  async pushBatch(batch, { config, rule, env, logger }) {
+  async pushBatch(batch, context) {
+    const { config, rule, env, logger } = context;
     const { settings } = config;
     const { url, method, transform } = settings || {};
 
     if (!url) throw missingUrl();
 
-    // Silent rules have no call of their own; with nothing left, send nothing.
-    const entries = batch.entries.filter((entry) => !entry.rule?.silent);
-    if (entries.length > 0) {
-      const items = entries.map((entry) =>
-        isDefined(entry.data) ? entry.data : entry.event,
-      );
-
+    // Silent rules have no call of their own, nor has an entry whose data
+    // mapping resolved to nothing; with nothing left, send nothing.
+    const items = batch.entries.flatMap((entry): unknown[] => {
+      if (entry.rule?.silent) return [];
+      const { set, data } = mappedData({
+        ...context,
+        rule: entry.rule,
+        data: entry.data,
+      });
+      if (!set) return [withoutRemoved(entry.event, entry.rule)];
+      if (isDefined(data)) return [data];
+      logger.debug('Data mapping resolved to nothing, nothing written', {
+        event: entry.event.name,
+      });
+      return [];
+    });
+    if (items.length > 0) {
       // Transform applies per item; the request body is the array of results
       const payload = transform
         ? items.map((item) => transform(item, config, rule))

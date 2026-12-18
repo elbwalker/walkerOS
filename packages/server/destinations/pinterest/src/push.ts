@@ -4,10 +4,17 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
+  reportCause,
   StepError,
+  stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, normalizers } from './hash';
 
 // A silent rule has no Pinterest call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
@@ -16,7 +23,7 @@ export const push: PushFn = async function (event, context) {
 
 const send: PushFn = async function (
   event,
-  { config, data, ingest, env, logger, collector },
+  { config, rule, data, ingest, env, logger, collector, id },
 ) {
   if (!config.settings)
     throw new StepError('Pinterest settings missing, init() not run', {
@@ -35,7 +42,9 @@ const send: PushFn = async function (
     userAgent,
   } = config.settings;
 
-  const eventData = isObject(data) ? data : {};
+  const eventData =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
   const configData = config.data
     ? await getMappingValue(event, config.data, { collector })
     : {};
@@ -69,6 +78,21 @@ const send: PushFn = async function (
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
 
+  const {
+    userData: hashedUserData,
+    dropped,
+    unknown,
+  } = await hashUserData(userData, normalizers, doNotHash, [], clear);
+  const leftOut = leftOutMessage('Pinterest', { unknown, dropped });
+  if (leftOut)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
+      { event: event.name },
+    );
+
   // Extract custom_data and user_data from eventData, leave the rest
   const {
     user_data: _ud,
@@ -82,7 +106,7 @@ const send: PushFn = async function (
     event_time: Math.round((event.timestamp || Date.now()) / 1000),
     action_source,
     ...restEventData,
-    user_data: (await hashUserData(userData, normalizers, doNotHash)).userData,
+    user_data: hashedUserData,
   };
 
   // Nest custom_data from mapping

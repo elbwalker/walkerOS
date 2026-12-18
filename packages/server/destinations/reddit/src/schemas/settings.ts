@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 import { ActionSourceSchema } from './primitives';
 
 const InputSchema = z.union([
@@ -39,9 +39,9 @@ export const SettingsSchema = z
       )
       .optional(),
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping configuration for user fields (like { email: 'user.email', external_id: 'user.id' }). Only email, external_id, ip_address, phone_number, idfa and aaid are hashed; any other key is sent unhashed",
+        "Mapping of Reddit user parameters to event values, applied to every event. Keys must be the user parameter names of Reddit's Conversions API: email, external_id, ip_address, phone_number, idfa and aaid are hashed, user_agent, uuid, screen_dimensions, opt_out and data_processing_options sent as mapped; any other key is left out (like { email: 'user.email', external_id: 'user.id' })",
       )
       .optional(),
     ip: InputSchema.describe(

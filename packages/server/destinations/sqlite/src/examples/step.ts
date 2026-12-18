@@ -201,3 +201,58 @@ export const silentRule: Flow.StepExample<Partial<Settings>> = {
   mapping: { silent: true },
   out: [],
 };
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};
+
+/**
+ * A data mapping writes its object as the row into a table the operator made
+ * (schema: 'manual'): the keys are the columns, object values JSON-encoded.
+ */
+export const dataMapped: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping writes its object as the row: its keys are the columns of the table, object and array values are JSON-encoded.',
+  in: getEvent('product view', { timestamp: 1700000106000, id: 'evt-7' }),
+  settings: { sqlite: { url: ':memory:', schema: 'manual' } },
+  mapping: {
+    data: {
+      map: {
+        name: 'name',
+        product_id: 'data.id',
+        details: { map: { color: 'data.color', size: 'data.size' } },
+      },
+    },
+  },
+  out: [
+    [
+      'client.runInsert',
+      ['product view', 'ers', JSON.stringify({ color: 'black', size: 'l' })],
+    ],
+  ],
+};
+
+/** A mapped key that is no SQL identifier fails the push before any insert. */
+export const columnNotIdentifier: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping key that is not an SQL identifier fails the push with code mapping, not retryable, and nothing is inserted.',
+  in: getEvent('product view', { timestamp: 1700000107000, id: 'evt-8' }),
+  mapping: { data: { map: { 'a b': 'name' } } },
+  out: [],
+  outcome: { status: 'failed', code: 'mapping', retryable: false },
+};

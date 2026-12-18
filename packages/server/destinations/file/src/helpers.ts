@@ -2,7 +2,6 @@ import { createWriteStream as nodeCreateWriteStream } from 'node:fs';
 import { mkdir as nodeMkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { getByPath, isObject, isThenable, StepError } from '@walkeros/core';
-import type { WalkerOS } from '@walkeros/core';
 import type { Env, FileWriteStream, Format } from './types';
 
 /**
@@ -95,25 +94,24 @@ export function writeLine(
 }
 
 /**
- * Format an event into a single output line (with trailing newline).
- * One implementation, used by push() for all three formats.
+ * Format a payload, the event or its mapped data, into a single output line
+ * (with trailing newline). One implementation, used by push() for all three
+ * formats.
  */
 export function serialize(
-  event: WalkerOS.Event,
+  payload: unknown,
   format: Format,
   fields: string[] | undefined,
 ): string {
   if (format === 'jsonl') {
-    return JSON.stringify(event) + '\n';
+    return JSON.stringify(payload) + '\n';
   }
   if (!fields || fields.length === 0) {
     throw new Error(
       `file destination: format '${format}' requires non-empty 'fields' setting`,
     );
   }
-  const cells = fields.map((path) =>
-    formatCell(getByPath(event as unknown as WalkerOS.Properties, path)),
-  );
+  const cells = fields.map((path) => formatCell(getByPath(payload, path)));
   if (format === 'tsv') {
     return cells.join('\t') + '\n';
   }

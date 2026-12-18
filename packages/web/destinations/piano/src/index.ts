@@ -1,5 +1,5 @@
 import type { Config, Env, Destination, PianoAnalytics } from './types';
-import { isObject, StepError, stepCall } from '@walkeros/core';
+import { isObject, mappedData, StepError, stepCall } from '@walkeros/core';
 import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 
 // Types
@@ -50,7 +50,8 @@ export const destinationPiano: Destination = {
     vendor(config, env);
   },
 
-  async push(event, { config, data, env, rule }) {
+  async push(event, context) {
+    const { config, env, rule } = context;
     const pa = await vendor(config, env).ready();
     const settings = config.settings;
 
@@ -66,13 +67,20 @@ export const destinationPiano: Destination = {
         }
 
         if (!rule?.silent)
-          await pa.sendEvent(event.name, isObject(data) ? data : {}, {
-            onBeforeBuild: (_pa, model, next) => {
-              model.setConfiguration('site', settings?.site);
-              model.setConfiguration('collectDomain', settings?.collectDomain);
-              next();
+          await pa.sendEvent(
+            event.name,
+            mappedData(context, { object: true }).data ?? {},
+            {
+              onBeforeBuild: (_pa, model, next) => {
+                model.setConfiguration('site', settings?.site);
+                model.setConfiguration(
+                  'collectDomain',
+                  settings?.collectDomain,
+                );
+                next();
+              },
             },
-          });
+          );
       },
       'transport',
       'Piano Analytics call failed',

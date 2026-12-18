@@ -14,10 +14,10 @@ import type { PushBatchFn } from './types';
  * where nothing succeeded as neither a success nor a failure: a total outage
  * would pass the breaker unseen. This destination never returns one.
  */
-export const pushBatch: PushBatchFn = async (batch, { config, logger }) => {
+export const pushBatch: PushBatchFn = async (batch, context) => {
   // A silent rule has no insert of its own. With nothing left to send there is
   // nothing to report: an insert of no rows would spend a round trip, and a
   // deduplication token, on an empty block.
   const entries = batch.entries.filter((entry) => !entry.rule?.silent);
-  if (entries.length) await deliver(entries, config, logger);
+  if (entries.length) await deliver(entries, context);
 };

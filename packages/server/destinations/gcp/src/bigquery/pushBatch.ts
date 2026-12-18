@@ -1,5 +1,5 @@
 import type { PushBatchFn } from './types';
-import { isObject, StepError } from '@walkeros/core';
+import { mappedData, StepError, withoutRemoved } from '@walkeros/core';
 import { eventToRow } from './eventToRow';
 import { appendError, ensureWriter } from './writer';
 
@@ -14,18 +14,33 @@ import { appendError, ensureWriter } from './writer';
  * still throws, routing the entire batch to the DLQ. The collector writes the
  * failure lines; this package writes none of its own.
  */
-export const pushBatch: PushBatchFn = async (batch, { config, logger }) => {
+export const pushBatch: PushBatchFn = async (batch, context) => {
+  const { config, logger } = context;
   const settings = config.settings;
   if (!settings)
     throw new StepError('BigQuery settings missing, init() not run', {
       code: 'not-ready',
     });
 
-  // A silent rule has no row of its own. Entry indexes stay those of the
-  // flushed batch, which the collector maps failures back to.
-  const sent = batch.entries.flatMap((entry, index) =>
-    entry.rule?.silent ? [] : [{ entry, index }],
-  );
+  // A silent rule has no row of its own, nor has an entry whose data mapping
+  // resolved to nothing. Entry indexes stay those of the flushed batch, which
+  // the collector maps failures back to.
+  const sent = batch.entries.flatMap((entry, index) => {
+    if (entry.rule?.silent) return [];
+    const mapped = mappedData(
+      { ...context, rule: entry.rule, data: entry.data },
+      { object: true },
+    );
+    if (!mapped.set)
+      return [
+        { index, row: eventToRow(withoutRemoved(entry.event, entry.rule)) },
+      ];
+    if (mapped.data) return [{ index, row: mapped.data }];
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: entry.event.name,
+    });
+    return [];
+  });
   if (sent.length === 0) return;
 
   // Open the writer at the first push, or self-heal a broken one (one
@@ -39,9 +54,7 @@ export const pushBatch: PushBatchFn = async (batch, { config, logger }) => {
   if (!writer)
     throw new StepError('BigQuery writer is missing', { code: 'not-ready' });
 
-  const rows = sent.map(({ entry }) =>
-    isObject(entry.data) ? entry.data : eventToRow(entry.event),
-  );
+  const rows = sent.map(({ row }) => row);
 
   logger.debug('Calling BigQuery Storage Write API (batch)', {
     dataset: datasetId,

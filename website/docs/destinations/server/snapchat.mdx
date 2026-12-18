@@ -29,6 +29,12 @@ Server-side event delivery to Snapchat's Conversions API v3 for enhanced convers
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `PAGE_VIEW` and orders as `PURCHASE`, with the order's value, currency and ID in `custom_data`, and both with the walkerOS `user.id` as `external_id`, hashed. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Snapchat refuses an event name it does not define: add a rule with a Snapchat `name` for each event you want to send (see [Event mapping](#event-mapping)).
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures

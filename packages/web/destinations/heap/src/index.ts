@@ -1,17 +1,26 @@
+import type { Logger, Mapping as WalkerOSMapping } from '@walkeros/core';
 import {
   getGrantedConsent,
   getMappingValue,
+  isArray,
   isObject,
   isString,
+  mappedData,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
-import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
+import {
+  claimVendorAccount,
+  getEnv,
+  loadVendor,
+  VENDOR_SCRIPT_MARKER,
+} from '@walkeros/web-core';
 import type {
   Destination,
   HeapConfig,
-  HeapPropertyValue,
   HeapSDK,
   Mapping,
   Settings,
@@ -24,9 +33,21 @@ export * as DestinationHeap from './types';
 const scriptSrc = (appId: string) =>
   `https://cdn.heapanalytics.com/js/heap-${appId}.js`;
 
+/** The settings Heap reads once, when its script loads. */
+const loadSettings = [
+  'disableTextCapture',
+  'secureCookie',
+  'heapConfig',
+] as const;
+
+/**
+ * The loaded SDK, or the array either Heap snippet leaves on window.heap
+ * before Heap loads: both carry the six methods the destination calls.
+ */
 function isHeapSDK(value: unknown): value is HeapSDK {
   return (
-    isObject(value) &&
+    typeof value === 'object' &&
+    value !== null &&
     [
       'track',
       'identify',
@@ -34,7 +55,7 @@ function isHeapSDK(value: unknown): value is HeapSDK {
       'addUserProperties',
       'addEventProperties',
       'clearEventProperties',
-    ].every((key) => typeof value[key] === 'function')
+    ].every((key) => typeof Reflect.get(value, key) === 'function')
   );
 }
 
@@ -54,7 +75,8 @@ function getHeap(env: unknown): HeapSDK | undefined {
 /**
  * The classic SDK replays no object stub, so a push waits until the script
  * `loadVendor` injected (`loadScript`) has loaded; without it the page loads
- * Heap and each push finds it or fails `vendor-not-ready`.
+ * Heap and each push finds it (its snippet included) or fails
+ * `vendor-not-ready`.
  */
 function vendor(
   appId: string | undefined,
@@ -70,23 +92,24 @@ function vendor(
 }
 
 /**
- * Coerce a resolved object into a flat { key: primitive } map suitable
- * for Heap's property APIs. Drops non-primitive values.
+ * Calls `report` with each key whose value Heap does not take: string,
+ * number and boolean, and lists where `lists` (track, addEventProperties).
  */
-function toHeapProperties(value: unknown): Record<string, HeapPropertyValue> {
-  const out: Record<string, HeapPropertyValue> = {};
-  if (!isObject(value)) return out;
-  for (const [key, val] of Object.entries(value)) {
-    if (
-      typeof val === 'string' ||
-      typeof val === 'number' ||
-      typeof val === 'boolean'
-    ) {
-      out[key] = val;
-    }
+function reportHeapValues(
+  properties: Record<string, unknown>,
+  lists: boolean,
+  report: (key: string) => void,
+): void {
+  for (const [key, value] of Object.entries(properties)) {
+    const type = typeof value;
+    if (type === 'string' || type === 'number' || type === 'boolean') continue;
+    if (lists && isArray(value)) continue;
+    report(key);
   }
-  return out;
 }
+
+/** The user properties last sent to each Heap SDK, as JSON. */
+const sentUserProperties = new WeakMap<HeapSDK, string>();
 
 const send = (fn: () => unknown) =>
   stepCall(fn, 'transport', 'Heap call failed');
@@ -96,36 +119,62 @@ export const destinationHeap: Destination = {
 
   config: {},
 
-  init({ config, env }) {
+  init({ config, env, logger }) {
     const settings = config.settings;
     if (!settings?.appId)
       throw new StepError('Heap needs settings.appId', { code: 'config' });
+    const { appId } = settings;
+    const { document } = getEnv(env);
+    const { window } = getEnv();
 
-    if (config.loadScript) {
-      // The classic SDK reads appid and config from window.heap on load.
-      const heapConfig: HeapConfig = {
-        disableTextCapture: settings.disableTextCapture ?? true,
-        ...(settings.secureCookie !== undefined && {
-          secureCookie: settings.secureCookie,
-        }),
-        ...settings.heapConfig,
-      };
-      // The page runs one Heap app, which reads its config once on load
-      claimVendorAccount(
-        'heap',
-        settings.appId,
-        getEnv(env).document,
-        heapConfig,
+    // The classic SDK reads appid and config from window.heap on load.
+    const heapConfig: HeapConfig = {
+      disableTextCapture: settings.disableTextCapture ?? true,
+      ...(settings.secureCookie !== undefined && {
+        secureCookie: settings.secureCookie,
+      }),
+      ...settings.heapConfig,
+    };
+    // The page runs one Heap app, which reads its config once on load
+    if (config.loadScript)
+      claimVendorAccount('heap', appId, document, heapConfig);
+
+    // The page's own Heap: a window.heap no Heap script of walkerOS put there.
+    const scripts = document
+      ? Array.from(document.querySelectorAll(`script[${VENDOR_SCRIPT_MARKER}]`))
+      : [];
+    const ours = scripts.some(
+      (script) => script.getAttribute('src') === scriptSrc(appId),
+    );
+    const page = ours ? undefined : window.heap;
+    const pageApp = page && (page.appid || page.envId);
+    const set = loadSettings.filter((key) => settings[key] !== undefined);
+    const warn = (message: string, setting?: string) =>
+      logger.warn(message, setting ? { setting } : {});
+
+    if (pageApp && pageApp !== appId) {
+      warn(
+        `Heap app ${pageApp} already runs on this page: app ${appId} is not loaded`,
       );
-      const { window } = getEnv();
-      if (!window.heap)
-        window.heap = { appid: settings.appId, config: heapConfig };
+    } else if (!config.loadScript) {
+      set.forEach((key) =>
+        warn(`Heap ${key} not applied without loadScript`, key),
+      );
+    } else if (page) {
+      warn('Heap already runs on this page: loadScript adds a second Heap SDK');
+      // disableTextCapture applies by default, the others only when set.
+      new Set(['disableTextCapture', ...set]).forEach((key) =>
+        warn(`Heap ${key} not applied: Heap ran before this destination`, key),
+      );
+    } else {
+      window.heap = { appid: appId, config: heapConfig };
     }
 
-    vendor(settings.appId, config.loadScript, env, config.timeout);
+    vendor(appId, config.loadScript, env, config.timeout);
   },
 
-  async push(event, { config, data, env, rule, collector }) {
+  async push(event, context) {
+    const { config, env, rule, collector, logger, id } = context;
     const settings: Partial<Settings> = config.settings || {};
     const heap = await vendor(
       settings.appId,
@@ -134,72 +183,121 @@ export const destinationHeap: Destination = {
       config.timeout,
     ).ready();
     const mappingSettings: Mapping = rule?.settings || {};
+    const resolve = (value: boolean | WalkerOSMapping.Value) =>
+      typeof value === 'boolean'
+        ? value
+        : getMappingValue(event, value, { collector });
+    // A value Heap cannot take is sent as mapped, with one WARN naming it.
+    const warn = (message: string, mappingKey: string) =>
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'mapping' },
+        message,
+        { event: event.name, mappingKey },
+        'warn',
+      );
+    // Properties that resolve to no object make no call: one not-sent line.
+    const isProperties = (
+      value: unknown,
+      mappingKey: string,
+    ): value is Record<string, unknown> => {
+      if (isObject(value)) return true;
+      if (value !== undefined)
+        reportCause(
+          collector,
+          logger,
+          { step: stepId('destination', id), code: 'not-sent' },
+          `Heap ${mappingKey} is not an object and is not sent`,
+          { event: event.name, mappingKey },
+        );
+      return false;
+    };
+    const reportProperties = (
+      properties: Record<string, unknown>,
+      lists: boolean,
+      what: string,
+    ) =>
+      reportHeapValues(properties, lists, (key) =>
+        warn(
+          `Heap ${what} ${key} is no string, number${lists ? ', boolean or list' : ' or boolean'}`,
+          key,
+        ),
+      );
 
-    // 1. Reset identity first - subsequent identify/userProperties
-    //    operate on the fresh anonymous user.
-    if (mappingSettings.reset !== undefined) {
-      const resolved =
-        typeof mappingSettings.reset === 'boolean'
-          ? mappingSettings.reset
-          : await getMappingValue(event, mappingSettings.reset, { collector });
-      if (resolved) await send(() => heap.resetIdentity());
+    // 1. A person change: a fresh anonymous user without the event
+    //    properties and user properties the last person left.
+    if (
+      mappingSettings.reset !== undefined &&
+      (await resolve(mappingSettings.reset))
+    ) {
+      await send(() => heap.resetIdentity());
+      await send(() => heap.clearEventProperties());
+      sentUserProperties.delete(heap);
     }
 
     // 2. Identify - rule-level wins over destination-level.
     const identifyMapping = mappingSettings.identify ?? settings.identify;
     if (identifyMapping !== undefined) {
-      const resolved = await getMappingValue(event, identifyMapping, {
-        collector,
-      });
-      if (isString(resolved) && resolved.length > 0)
-        await send(() => heap.identify(resolved));
+      const identity = await resolve(identifyMapping);
+      if (identity !== undefined && identity !== '') {
+        if (!isString(identity)) warn('Heap identify is no string', 'identify');
+        await send(() => heap.identify(identity));
+      }
     }
 
-    // 3. User properties - rule-level wins over destination-level.
+    // 3. User properties - rule-level wins over destination-level; sent only
+    //    when they changed, as Heap limits these requests per identity.
     const userPropsMapping =
       mappingSettings.userProperties ?? settings.userProperties;
     if (userPropsMapping !== undefined) {
-      const resolved = await getMappingValue(event, userPropsMapping, {
-        collector,
-      });
-      if (isObject(resolved))
-        await send(() => heap.addUserProperties(toHeapProperties(resolved)));
+      const properties = await resolve(userPropsMapping);
+      if (
+        isProperties(properties, 'userProperties') &&
+        Object.keys(properties).length
+      ) {
+        const json = JSON.stringify(properties);
+        if (sentUserProperties.get(heap) === json) {
+          logger.debug(
+            'Heap skipped addUserProperties: userProperties unchanged',
+          );
+        } else {
+          reportProperties(properties, false, 'user property');
+          await send(() => heap.addUserProperties(properties));
+          sentUserProperties.set(heap, json);
+        }
+      }
     }
 
-    // 4. Persistent event properties.
+    // 4. Clear persistent event properties, before adding them, as Heap asks.
+    if (
+      mappingSettings.clearEventProperties !== undefined &&
+      (await resolve(mappingSettings.clearEventProperties))
+    )
+      await send(() => heap.clearEventProperties());
+
+    // 5. Persistent event properties.
     if (mappingSettings.eventProperties !== undefined) {
-      const resolved = await getMappingValue(
-        event,
-        mappingSettings.eventProperties,
-        { collector },
-      );
-      if (isObject(resolved))
-        await send(() => heap.addEventProperties(toHeapProperties(resolved)));
-    }
-
-    // 5. Clear persistent event properties.
-    if (mappingSettings.clearEventProperties !== undefined) {
-      const resolved =
-        typeof mappingSettings.clearEventProperties === 'boolean'
-          ? mappingSettings.clearEventProperties
-          : await getMappingValue(event, mappingSettings.clearEventProperties, {
-              collector,
-            });
-      if (resolved) await send(() => heap.clearEventProperties());
+      const properties = await resolve(mappingSettings.eventProperties);
+      if (isProperties(properties, 'eventProperties')) {
+        reportProperties(properties, true, 'property');
+        await send(() => heap.addEventProperties(properties));
+      }
     }
 
     // 6. Default track - unless rule.silent is set.
     if (rule?.silent !== true) {
       const eventName = isString(rule?.name) ? rule.name : event.name;
-      const properties = toHeapProperties(data);
+      const { data: properties = {} } = mappedData(context, { object: true });
+      reportProperties(properties, true, 'property');
       await send(() => heap.track(eventName, properties));
     }
   },
 
   // The destination's required consent decides, as it gates the pushes. The
-  // call waits for the loaded SDK; the classic SDK has no tracking switch, so
-  // a revocation there stops only the pushes.
-  async on(type, { config, data, env, collector }) {
+  // call waits for the loaded SDK and uses Heap's switch: heap.js 5's
+  // stopTracking, or the classic SDK's documented heap.loaded flag.
+  async on(type, { config, data, env, collector, logger }) {
     const required = config.consent;
     if (type !== 'consent' || !required || !isObject(data)) return;
     if (!Object.keys(required).some((key) => key in data)) return;
@@ -213,14 +311,36 @@ export const destinationHeap: Destination = {
     // Without a loaded Heap nothing collects, so there is nothing to tell.
     if (!heap) return;
 
-    const toggle = granted ? heap.startTracking : heap.stopTracking;
-    if (!toggle) return;
     await stepCall(
-      () => toggle.call(heap),
+      () => toggle(heap, granted, logger),
       'consent-not-applied',
       'Heap did not take the consent update',
     );
   },
 };
+
+function toggle(heap: HeapSDK, granted: boolean, logger: Logger.Instance) {
+  if (granted) {
+    if (heap.startTracking) return heap.startTracking();
+    // heap.js 5 defines no startTracking: its stop holds until the page unloads.
+    if (heap.stopTracking) {
+      if (heap.loaded === false)
+        logger.warn(
+          "Heap's stopTracking holds until the page unloads: the grant applies from the next page",
+        );
+      return;
+    }
+    if (typeof heap.loaded === 'boolean') heap.loaded = true;
+    return;
+  }
+  if (heap.stopTracking) return heap.stopTracking();
+  if (typeof heap.loaded === 'boolean') {
+    heap.loaded = false;
+    return;
+  }
+  throw new StepError('Heap has no tracking switch for the revocation', {
+    code: 'consent-not-applied',
+  });
+}
 
 export default destinationHeap;

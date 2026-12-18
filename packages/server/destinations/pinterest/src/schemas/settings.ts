@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 import { ActionSourceSchema } from './primitives';
 
 const InputSchema = z.union([
@@ -37,9 +37,9 @@ export const SettingsSchema = z
       )
       .optional(),
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping configuration for user data fields (like { em: 'user.email', ph: 'user.phone' })",
+        "Mapping of Pinterest user_data parameters to event values, applied to every event. Keys must be the user_data parameter names of Pinterest's Conversions API, such as em and ph; any other key is left out (like { em: 'user.email', ph: 'user.phone' })",
       )
       .optional(),
     partner_name: z

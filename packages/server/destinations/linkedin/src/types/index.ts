@@ -4,15 +4,18 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   accessToken: string;
   conversionRuleId: string;
   apiVersion?: string;
   url?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
 }
+
+/** Mapping of LinkedIn user data to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 

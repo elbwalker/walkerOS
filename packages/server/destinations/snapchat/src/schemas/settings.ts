@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -28,8 +28,10 @@ export const SettingsSchema = z
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     user_data: z
-      .record(z.string(), z.string())
-      .describe("Mapping for user data fields (like { em: 'user.email' })")
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
+      .describe(
+        "Mapping of Snapchat user_data parameters to event values, applied to every event. Keys must be the user_data parameter names of Snapchat's Conversions API, such as em and ph; any other key is left out (like { em: 'user.email', ph: 'user.phone' })",
+      )
       .optional(),
     testMode: z
       .boolean()

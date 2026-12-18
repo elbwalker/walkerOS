@@ -239,12 +239,14 @@ describe('Unified Gtag Destination', () => {
     });
 
     const mockData = { custom_param: 'custom_value' };
+    // The collector hands data over only when a data mapping is set.
+    const dataMapping = { map: { custom_param: { value: 'custom_value' } } };
 
     it('should push to GA4 when configured', async () => {
       const settings: Settings = {
         ga4: { measurementId: 'G-XXXXXXXXXX' },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping: Rule = { settings: { ga4: {} } };
 
       await destinationGtag.push(
@@ -273,7 +275,7 @@ describe('Unified Gtag Destination', () => {
       const settings: Settings = {
         ads: { conversionId: 'AW-XXXXXXXXX' },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping = {
         name: 'PURCHASE_CONVERSION',
         settings: { ads: {} },
@@ -313,7 +315,7 @@ describe('Unified Gtag Destination', () => {
           enhancedConversions: { email: 'user.email' },
         },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping = {
         name: 'PURCHASE_CONVERSION',
         settings: { ads: {} },
@@ -352,7 +354,7 @@ describe('Unified Gtag Destination', () => {
       const settings: Settings = {
         ads: { conversionId: 'AW-XXXXXXXXX' },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping = {
         name: 'PURCHASE_CONVERSION',
         settings: { ads: {} },
@@ -409,7 +411,7 @@ describe('Unified Gtag Destination', () => {
       const settings: Settings = {
         gtm: { containerId: 'GTM-XXXXXXX' },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping = { settings: { gtm: {} } };
 
       await destinationGtag.push(
@@ -434,9 +436,8 @@ describe('Unified Gtag Destination', () => {
       );
     });
 
-    // No data mapping anywhere: pushGTMEvent gets no data and pushes the
-    // event as-is.
-    it('should pass no data to GTM when nothing is mapped', async () => {
+    // No data mapping anywhere: pushGTMEvent gets the event as its data.
+    it('should pass the event to GTM when nothing is mapped', async () => {
       const settings: Settings = {
         gtm: { containerId: 'GTM-XXXXXXX' },
       };
@@ -456,7 +457,7 @@ describe('Unified Gtag Destination', () => {
         mockEvent,
         settings.gtm,
         undefined,
-        undefined,
+        mockEvent,
         mockEnv,
         mockLogger,
       );
@@ -494,7 +495,7 @@ describe('Unified Gtag Destination', () => {
         ads: { conversionId: 'AW-XXXXXXXXX' },
         gtm: { containerId: 'GTM-XXXXXXX' },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping = {
         name: 'PURCHASE_CONVERSION',
         settings: {
@@ -568,7 +569,7 @@ describe('Unified Gtag Destination', () => {
       const settings: Settings = {
         ga4: { measurementId: 'G-XXXXXXXXXX' },
       };
-      const config = { settings };
+      const config = { settings, data: dataMapping };
       const mapping = {};
 
       await destinationGtag.push(

@@ -1,4 +1,10 @@
-import type { Collector, Destination, Logger, WalkerOS } from '@walkeros/core';
+import type {
+  Collector,
+  Destination,
+  Logger,
+  Mapping as WalkerOSMapping,
+  WalkerOS,
+} from '@walkeros/core';
 import type {
   PushFn,
   PushBatchFn,
@@ -14,6 +20,8 @@ import {
   isDefined,
   isNumber,
   isObject,
+  mappedData,
+  type MappedDataContext,
   isString,
   isThenable,
   flattenIncludeSections,
@@ -42,6 +50,14 @@ const IDENTIFY_OP_KEYS: IdentifyOpKey[] = [
   'postInsert',
   'remove',
 ];
+
+/**
+ * The identity without an `identify` setting: Amplitude needs a user_id or a
+ * device_id on every event and answers 400 without both.
+ */
+export const DEFAULT_IDENTIFY: WalkerOSMapping.Value = {
+  map: { user_id: 'user.id', device_id: 'user.device' },
+};
 
 /** Identity keys that map to EventOptions fields (not Identify operations). */
 const IDENTITY_KEYS = ['user_id', 'device_id', 'session_id'] as const;
@@ -248,7 +264,7 @@ async function enqueue(
   amp: AmplitudeSDK,
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  context: MappedDataContext,
   settings: Partial<Settings>,
   collector: Collector.Instance,
   logger: Logger.Instance,
@@ -256,17 +272,17 @@ async function enqueue(
   const mappingSettings = rule?.settings || {};
   const calls: Promise<void>[] = [];
 
-  // 1. Resolve identity -- rule-level override wins over destination-level.
-  const identifyMapping = mappingSettings.identify ?? settings.identify;
+  // 1. Resolve identity -- rule-level override wins over destination-level,
+  // which wins over the default.
+  const identifyMapping =
+    mappingSettings.identify ?? settings.identify ?? DEFAULT_IDENTIFY;
   let identifyResolved: Record<string, unknown> | undefined;
-  if (identifyMapping !== undefined) {
-    const resolved = await getMappingValue(event, identifyMapping, {
-      collector,
-    });
-    if (isObject(resolved)) {
-      identifyResolved = resolved as Record<string, unknown>;
-    } else skipped(logger, event, 'identify', 'identify');
-  }
+  const resolvedIdentity = await getMappingValue(event, identifyMapping, {
+    collector,
+  });
+  if (isObject(resolvedIdentity)) {
+    identifyResolved = resolvedIdentity as Record<string, unknown>;
+  } else skipped(logger, event, 'identify', 'identify');
 
   // 2. Resolve eventOptions -- rule-level override wins over destination-level.
   const eventOptionsMapping =
@@ -390,9 +406,7 @@ async function enqueue(
     const include = mappingSettings.include ?? settings.include;
     const eventProperties: Record<string, unknown> = include
       ? flattenIncludeSections(event, include)
-      : isObject(data)
-        ? (data as Record<string, unknown>)
-        : {};
+      : (mappedData(context, { object: true }).data ?? {});
 
     calls.push(
       held(
@@ -425,7 +439,7 @@ function settingsOf(
 /** One event: its calls handed to the SDK, sent, and their answers awaited. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env, logger },
+  { config, rule, data, collector, env, logger, id },
 ) {
   const amp = getAmplitude(env);
   const settings = settingsOf(config.settings);
@@ -433,7 +447,7 @@ export const push: PushFn = async function (
     amp,
     event,
     rule,
-    data,
+    { config, rule, data, collector, logger, id },
     settings,
     collector,
     logger,
@@ -452,7 +466,7 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, env, logger },
+  { config, collector, env, logger, id },
 ) {
   const amp = getAmplitude(env);
   const settings = settingsOf(config.settings);
@@ -468,7 +482,7 @@ export const pushBatch: PushBatchFn = async function (
         amp,
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         collector,
         logger,

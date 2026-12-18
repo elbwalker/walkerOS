@@ -1,4 +1,5 @@
 import type { Normalizer } from '@walkeros/server-core';
+import { phoneDigits } from '@walkeros/server-core';
 
 const trimLower: Normalizer = (value) => value.trim().toLowerCase();
 
@@ -6,10 +7,12 @@ const trimLower: Normalizer = (value) => value.trim().toLowerCase();
 // hashing: "Before you hash, trim and lowercase emails, and keep only the
 // digits of phone numbers."
 // https://docs.trygravity.com/advertisers/server-conversions
+// The phone follows the shared rule, in Gravity's digits form: a national
+// number (a single leading 0) is left out, never sent without its country.
 // Gravity states no rule for names, so fn and ln are trimmed and lowercased.
 export const normalizers = {
   em: trimLower,
-  ph: (value) => value.replace(/\D/g, ''),
+  ph: phoneDigits,
   fn: trimLower,
   ln: trimLower,
 } satisfies Record<string, Normalizer>;

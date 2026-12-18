@@ -1,9 +1,12 @@
+import type { WalkerOS } from '@walkeros/core';
 import {
   createEvent,
   createMockContext,
   createMockLogger,
+  getEvent,
 } from '@walkeros/core';
 import { destinationSQLite } from '..';
+import { createBetterSqliteClient } from '../drivers';
 import type { Settings, SqliteClient, SqliteClientFactory } from '../types';
 
 function makeLogger() {
@@ -387,4 +390,86 @@ describe('push error handling', () => {
       message: expect.stringContaining('"orders"'),
     });
   });
+});
+
+describe('rows on a real better-sqlite3 database', () => {
+  /** An in-memory database holding `events`, with the destination on it. */
+  async function onEvents(columns: string) {
+    const client = await createBetterSqliteClient(':memory:');
+    await client.execute(`CREATE TABLE events (${columns})`);
+    const config = await initOf({
+      config: { settings: { sqlite: { url: ':memory:' } } },
+      env: { client },
+      logger: createMockLogger(),
+      id: 'sqlite',
+      collector: createMockContext().collector,
+    });
+    if (!config) throw new Error('init returned no config');
+    const push = (event: WalkerOS.Event, rule: object, data?: unknown) =>
+      destinationSQLite.push(
+        event,
+        createMockContext({ config, id: 'sqlite', rule, data }),
+      );
+    return { client, push };
+  }
+
+  it('leaves a removed field out of the event row', async () => {
+    const { client, push } = await onEvents(
+      'timestamp, event_id, name, entity, action, session_id, user_id, ' +
+        'page_url, page_title, referrer_url, data, globals, consent',
+    );
+    const event = getEvent('product view', {
+      user: { id: 'person-id-1', email: 'person@example.com' },
+    });
+
+    // The canonical row carries user.id, never user.email.
+    await push(event, { remove: ['user.email', 'user.id'] });
+
+    const rows = JSON.stringify(await client.query('SELECT * FROM events'));
+    expect(rows).toContain(event.id);
+    expect(rows).not.toContain('person-id-1');
+    expect(rows).not.toContain('person@example.com');
+  });
+
+  it('writes a mapped key that is an SQL keyword', async () => {
+    const { client, push } = await onEvents('"order" TEXT, name TEXT');
+
+    await push(
+      getEvent('order complete'),
+      { data: 'data' },
+      {
+        order: 'o-1',
+        name: 'order complete',
+      },
+    );
+
+    expect(await client.query('SELECT "order", name FROM events')).toEqual([
+      { order: 'o-1', name: 'order complete' },
+    ]);
+  });
+
+  it.each([
+    ['a column the table lacks', { name: 'secret-value', nope: 'x' }, 'nope'],
+    [
+      'a boolean the driver cannot bind',
+      { name: 'secret-value', flag: true },
+      'flag',
+    ],
+  ])(
+    'fails %s with mapping, not retryable, naming the column',
+    async (_, data, column) => {
+      const { push } = await onEvents('name TEXT, flag INTEGER');
+
+      const failure = push(getEvent('page view'), { data: 'data' }, data);
+
+      await expect(failure).rejects.toMatchObject({
+        code: 'mapping',
+        retryable: false,
+        message: expect.stringContaining(`"${column}"`),
+      });
+      await expect(failure).rejects.not.toMatchObject({
+        message: expect.stringContaining('secret-value'),
+      });
+    },
+  );
 });

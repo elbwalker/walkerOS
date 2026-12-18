@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -38,9 +38,9 @@ export const SettingsSchema = z
       )
       .optional(),
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping for identity fields (like { email: 'user.email', mapped_user_id: 'user.id' })",
+        "Mapping of Criteo identity fields to event values, applied to every event: email is hashed, mapped_user_id, retailer_visitor_id, ip and useragent sent as mapped; any other key is left out (like { email: 'user.email', mapped_user_id: 'user.id' })",
       )
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,

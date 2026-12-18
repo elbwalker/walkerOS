@@ -29,6 +29,12 @@ Sends walkerOS events from your server to the Meta Conversions API. Customer inf
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `PageView` and orders as `Purchase`, with the order's value, currency and ID in `custom_data`, and both with the walkerOS `user.id` as `external_id`, hashed. Every other event is sent under its walkerOS name, such as `product view`; give it a rule with a `name` to send a Meta event name instead.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## How it works

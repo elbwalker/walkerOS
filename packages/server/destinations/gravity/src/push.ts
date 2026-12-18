@@ -17,6 +17,7 @@ import {
   getMappingValue,
   isArray,
   isObject,
+  mappedData,
   isString,
   reportCause,
   StepError,
@@ -262,7 +263,7 @@ export const push: PushFn = async function (event, context) {
 
 const send: PushFn = async function (
   event,
-  { config, data, ingest, env, logger, collector, id },
+  { config, rule, data, ingest, env, logger, collector, id },
 ) {
   const {
     apiKey,
@@ -278,7 +279,9 @@ const send: PushFn = async function (
       code: 'not-ready',
     });
 
-  const mapped = isObject(data) ? data : {};
+  const mapped =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
   const left: string[] = [];
   const leave: Leave = (key, reason) => left.push(`${key} (${reason})`);
   for (const key of Object.keys(mapped))
@@ -311,8 +314,7 @@ const send: PushFn = async function (
     doNotHash,
     oneValue,
   );
-  for (const key of dropped)
-    leave(`user_data.${key}`, 'a list, Gravity takes one value');
+  for (const entry of dropped) left.push(`user_data.${entry}`);
 
   const conversion: ConversionEvent = {
     event_name: event.name,
@@ -337,7 +339,7 @@ const send: PushFn = async function (
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
+      { step: stepId('destination', id), code: 'not-sent' },
       `Gravity left out ${left.join(', ')}`,
       { event: event.name },
     );

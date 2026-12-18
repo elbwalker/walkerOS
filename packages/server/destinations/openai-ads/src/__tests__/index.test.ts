@@ -195,13 +195,6 @@ describe('OpenAI Ads values it leaves out', () => {
         'the rule data (not an object)',
       ],
       [
-        'a phone that is not 8 to 15 digits',
-        lead({ phone: 'data.phone' }),
-        { phone: '0170/1234567' },
-        { data: { type: 'customer_action' } },
-        'phone (not 8 to 15 digits)',
-      ],
-      [
         'a fourth value of a list',
         lead({ country: 'data.countries' }),
         { countries: ['DE', 'FR', 'IT', 'ES'] },
@@ -255,7 +248,7 @@ describe('OpenAI Ads values it leaves out', () => {
       expect(errors).toEqual([
         [
           expect.stringContaining(`OpenAI Ads left out ${reason}`),
-          { step: 'destination.openai', code: 'mapping', event: rule.name },
+          { step: 'destination.openai', code: 'not-sent', event: rule.name },
         ],
       ]);
     },

@@ -66,3 +66,26 @@ export const OnePager = ({ header, footer, children }: OnePagerProps) => {
     </div>
   );
 };
+
+export interface VirtualPageProps {
+  id: string;
+  /**
+   * Holds tagged content that appears after walker.js has run, which walker.js
+   * registers only inside a `data-elbobserve` container.
+   */
+  observe?: boolean;
+  children: ReactNode;
+}
+
+// A virtual page sits a feature gap below the previous one, so its
+// visibility triggers fire on their own while scrolling. Its id is the
+// anchor a navigation link scrolls to.
+export const VirtualPage = ({ id, observe, children }: VirtualPageProps) => (
+  <div
+    id={id}
+    {...(observe ? { 'data-elbobserve': '' } : {})}
+    className="mt-(--feature-gap) border-t border-border"
+  >
+    {children}
+  </div>
+);

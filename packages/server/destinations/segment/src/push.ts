@@ -11,6 +11,8 @@ import type {
 import {
   getMappingValue,
   isObject,
+  mappedData,
+  type MappedDataContext,
   isString,
   isArray,
   isThenable,
@@ -126,7 +128,7 @@ async function delivered(calls: Promise<PromiseSettledResult<void>[]>) {
 async function enqueue(
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  dataContext: MappedDataContext,
   settings: Partial<Settings>,
   sdk: SegmentAnalyticsMock,
   collector: Collector.Instance,
@@ -236,7 +238,7 @@ async function enqueue(
   // 6. Track (unless silent: true)
   if (rule?.silent !== true) {
     const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data) ? (data as Record<string, unknown>) : {};
+    const properties = mappedData(dataContext, { object: true }).data ?? {};
 
     const params: Record<string, unknown> = {
       ...identity,
@@ -270,14 +272,14 @@ function sdkOf(
 /** One event: its calls handed to the SDK, sent, and their deliveries awaited. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env, logger },
+  { config, rule, data, collector, env, logger, id },
 ) {
   const settings = config.settings ?? {};
   const sdk = sdkOf(config.settings, env);
   const calls = await enqueue(
     event,
     rule,
-    data,
+    { config, rule, data, collector, logger, id },
     settings,
     sdk,
     collector,
@@ -297,7 +299,7 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, env, logger },
+  { config, collector, env, logger, id },
 ) {
   const settings = config.settings ?? {};
   const sdk = sdkOf(config.settings, env);
@@ -312,7 +314,7 @@ export const pushBatch: PushBatchFn = async function (
       const calls = await enqueue(
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         sdk,
         collector,

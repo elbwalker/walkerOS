@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 import { ApiVersionSchema, EventIdSchema } from './primitives';
 
 const InputSchema = z.union([
@@ -41,9 +41,9 @@ export const SettingsSchema = z
       )
       .optional(),
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping configuration for user identifiers (like { email: 'user.email', twclid: 'context.twclid' })",
+        "Mapping of X identifiers to event values, applied to every event: email and phone are hashed (the phone in E.164), twclid, ip_address and user_agent sent as mapped; any other key is left out (like { email: 'user.email', twclid: 'context.twclid' })",
       )
       .optional(),
     ip: InputSchema.describe(

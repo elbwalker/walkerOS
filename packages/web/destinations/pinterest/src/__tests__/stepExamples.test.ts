@@ -45,7 +45,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
   const calls: CallRecord[] = [];
   const spy: Pintrk = Object.assign(
     (...args: unknown[]) => {
-      calls.push(['pintrk', ...args]);
+      calls.push(['window.pintrk', ...args]);
     },
     { queue: [], version: '3.0' },
   );
@@ -53,8 +53,13 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
   return { env, collected: () => calls };
 }
 
+// Init examples (no in, no command) run in init.test.ts.
+const pushed = Object.entries(examples.step).filter(
+  ([, example]) => example.in !== undefined || example.command,
+);
+
 describe('pinterest destination: step examples', () => {
-  it.each(Object.entries(examples.step))('%s', async (name, example) => {
+  it.each(pushed)('%s', async (name, example) => {
     const env = clone(examples.env.push);
     const { env: spiedEnv, collected } = spyEnv(env);
 

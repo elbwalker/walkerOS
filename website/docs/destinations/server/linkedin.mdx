@@ -29,6 +29,8 @@ Server-side event delivery to LinkedIn's Conversions API for ad attribution.
 
 <Quickstart data={data} />
 
+The quickstart maps the order complete to the conversion rule of `conversionRuleId`, with the order's value and currency as `conversionValue`. LinkedIn needs a user identifier: the quickstart sends the hashed `user.email` of the event, so an order without one fails with `missing-input` unless you map the click ID (see [User identification](#user-identification)). Every other event with an identifier is sent as the same conversion, without a value.
+
 <Configuration type="destination" data={data} />
 
 ## Failures

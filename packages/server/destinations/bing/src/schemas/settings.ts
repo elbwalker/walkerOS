@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -24,9 +24,9 @@ export const SettingsSchema = z
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping for user data fields with Microsoft's key names (em, ph, anonymousId, externalId, msclkid, idfa, gaid), like { em: 'user.email' }. Only em and ph are hashed; any other key is sent unhashed",
+        "Mapping of Microsoft userData parameters to event values, applied to every event. Keys must be Microsoft's userData names: em and ph are hashed, msclkid, anonymousId, externalId, clientUserAgent, clientIpAddress, idfa and gaid sent as mapped; any other key is left out (like { em: 'user.email' })",
       )
       .optional(),
     dataProvider: z

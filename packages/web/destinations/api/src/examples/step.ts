@@ -133,3 +133,47 @@ export const silentRule: Flow.StepExample = {
   mapping: { silent: true },
   out: [],
 };
+
+/** A data mapping that resolves to nothing sends no request, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};
+
+/**
+ * The data rule of entityAction on an event without data: it resolves to
+ * nothing, so no request is sent. A declared skip: an unmet mapping, not a
+ * failure.
+ */
+export const entityActionWithoutData: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that finds no data sends nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: { name: 'entity action', entity: 'entity', action: 'action' },
+  mapping: entityAction.mapping,
+  out: [],
+};
+
+/**
+ * The data rule of pageView on an event without data: it resolves to nothing,
+ * so no request is sent. A declared skip: an unmet mapping, not a failure.
+ */
+export const pageViewWithoutData: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that finds no data sends nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: { name: 'page view', entity: 'page', action: 'view' },
+  mapping: pageView.mapping,
+  out: [],
+};

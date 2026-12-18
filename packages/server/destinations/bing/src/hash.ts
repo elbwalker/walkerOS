@@ -1,4 +1,5 @@
 import type { Normalizer } from '@walkeros/server-core';
+import { phoneE164 } from '@walkeros/server-core';
 
 /**
  * Microsoft-specific email normalization:
@@ -25,17 +26,32 @@ function normalizeEmail(value: string): string {
 }
 
 /**
- * The userData keys Microsoft requires hashed. All other identity fields
- * (anonymousId, externalId, msclkid, clientIpAddress, clientUserAgent, idfa,
- * gaid) are sent as mapped.
+ * The userData keys Microsoft requires hashed, with its normalization: the
+ * email as above, the phone in E.164.
  * https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration
  */
 export const normalizers = {
   em: normalizeEmail,
-  ph: (value) => value.trim(),
+  ph: phoneE164,
 } satisfies Record<string, Normalizer>;
 
+/** The userData keys Microsoft takes unhashed, sent as mapped. */
+export const clear = [
+  'msclkid',
+  'anonymousId',
+  'externalId',
+  'clientUserAgent',
+  'clientIpAddress',
+  'idfa',
+  'gaid',
+] as const;
+
+/** Every userData key Microsoft takes; any other key is left out. */
+export const userDataKeys = [...Object.keys(normalizers), ...clear];
+
 export type HashKey = keyof typeof normalizers;
+
+export type UserDataKey = HashKey | (typeof clear)[number];
 
 /** Microsoft takes one em and one ph, never a list. */
 export const oneValue: HashKey[] = ['em', 'ph'];

@@ -225,7 +225,7 @@ export const addToCart: Flow.StepExample = {
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
-    'A page view is forwarded to TikTok as a page view event with the source URL in the page context.',
+    'A page view is sent to TikTok as the custom event page_view, named by its rule, with the source URL in the page context.',
   in: getEvent('page view', {
     id: 'd1e2f3a4b5c60003',
     timestamp: 1700000902000,
@@ -235,7 +235,7 @@ export const pageView: Flow.StepExample = {
       url: 'https://example.com/docs/',
     },
   }),
-  mapping: undefined,
+  mapping: { name: 'page_view' },
   out: [
     [
       'sendServer',
@@ -246,7 +246,7 @@ export const pageView: Flow.StepExample = {
         partner_name: 'walkerOS',
         data: [
           {
-            event: 'page view',
+            event: 'page_view',
             event_time: 1700000902,
             event_id: 'd1e2f3a4b5c60003',
             page: {

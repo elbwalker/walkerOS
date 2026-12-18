@@ -15,14 +15,19 @@ import {
   isNumber,
   isObject,
   isString,
+  mappedData,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
 import OAuth from 'oauth-1.0a';
 import crypto from 'crypto';
-import { normalizers, oneValue } from './hash';
+import { clear, normalizers, oneValue } from './hash';
 
 function normalizeString(value: unknown): string | undefined {
   if (isString(value) && value.length > 0) return value;
@@ -36,10 +41,8 @@ export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
 };
 
-const send: PushFn = async function (
-  event,
-  { config, rule, data, ingest, env, logger, collector, id },
-) {
+const send: PushFn = async function (event, context) {
+  const { config, rule, ingest, env, logger, collector, id } = context;
   const {
     pixelId,
     eventId: defaultEventId,
@@ -73,8 +76,7 @@ const send: PushFn = async function (
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Merge user data sources: config mapping + event mapping data
-  const eventData = isObject(data) ? data : {};
+  const { data: eventData = {} } = mappedData(context, { object: true });
   // Client IP and user agent auto-fill, overridden by any mapped value
   const root = createMappingRoot(ingest, event);
   const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
@@ -89,6 +91,7 @@ const send: PushFn = async function (
     ...(clientIp !== undefined ? { ip_address: clientIp } : {}),
     ...(clientUserAgent !== undefined ? { user_agent: clientUserAgent } : {}),
     ...(isObject(userDataCustom) ? userDataCustom : {}),
+    // config.data, then the rule's, as the collector layered them
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
 
@@ -96,21 +99,28 @@ const send: PushFn = async function (
   const identifiers: Identifier[] = [];
 
   // A mapped email or phone wins over event.user
-  const { userData: hashed, dropped } = await hashUserData(
+  const {
+    userData: hashed,
+    dropped,
+    unknown,
+  } = await hashUserData(
     {
+      ...userData,
       email: userData.email ?? event.user.email,
       phone: userData.phone ?? event.user.phone,
     },
     normalizers,
     doNotHash,
     oneValue,
+    clear,
   );
-  if (dropped.length)
+  const leftOut = leftOutMessage('X', { unknown, dropped });
+  if (leftOut)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `X user_data ${dropped.join(', ')} left out: X takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
       { event: event.name },
     );
   if (isString(hashed.email)) identifiers.push({ hashed_email: hashed.email });
@@ -118,19 +128,19 @@ const send: PushFn = async function (
     identifiers.push({ hashed_phone_number: hashed.phone });
 
   // twclid (pass-through, handles context tuple [value, order])
-  const twclid = normalizeString(userData.twclid);
+  const twclid = normalizeString(hashed.twclid);
   if (twclid) {
     identifiers.push({ twclid });
   }
 
   // ip_address (pass-through, secondary)
-  const ipAddress = normalizeString(userData.ip_address);
+  const ipAddress = normalizeString(hashed.ip_address);
   if (ipAddress) {
     identifiers.push({ ip_address: ipAddress });
   }
 
   // user_agent (pass-through, secondary)
-  const userAgent = normalizeString(userData.user_agent);
+  const userAgent = normalizeString(hashed.user_agent);
   if (userAgent) {
     identifiers.push({ user_agent: userAgent });
   }

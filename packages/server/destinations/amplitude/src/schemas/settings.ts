@@ -68,7 +68,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to per-event identity. Keys: user_id, device_id, session_id, set, setOnce, add, append, prepend, preInsert, postInsert, remove, unset, clearAll.',
+        "walkerOS mapping value resolving to per-event identity. Keys: user_id, device_id, session_id, set, setOnce, add, append, prepend, preInsert, postInsert, remove, unset, clearAll. Default: { map: { user_id: 'user.id', device_id: 'user.device' } }.",
       )
       .optional(),
     eventOptions: z

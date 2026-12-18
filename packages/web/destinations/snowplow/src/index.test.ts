@@ -1,8 +1,8 @@
-import type { WalkerOS, Mapping } from '@walkeros/core';
+import type { Logger, WalkerOS, Mapping } from '@walkeros/core';
 import type { DestinationSnowplow } from '.';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { startFlow } from '@walkeros/collector';
-import { createEvent, getEvent, mockEnv } from '@walkeros/core';
+import { createEvent, getEvent, Level, mockEnv } from '@walkeros/core';
 import {
   clearUserData,
   destinationSnowplow,
@@ -2705,6 +2705,71 @@ describe('destination snowplow', () => {
       );
       // Mapped data should be used
       expect(selfDescribingEvent.event.data).toEqual({ percentProgress: 25 });
+    });
+
+    /** The self-describing event of a video progress through a real collector. */
+    async function progress(rule: SnowplowRule, handler?: Logger.Handler) {
+      const { elb } = await startFlow({ logger: { handler } });
+      elb('walker destination', {
+        code: { ...destination, env: testEnv as DestinationSnowplow.Env },
+        config: {
+          settings: { collectorUrl: 'https://collector.example.com' },
+          mapping: { video: { progress: rule } },
+        },
+      });
+      await elb(
+        createEvent({
+          name: 'video progress',
+          data: { p: 25, id: 'video-1' },
+          user: { id: 'us3r', email: 'person@example.com' },
+        }),
+      );
+      const trackCall = calls.find(
+        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+      );
+      calls = [];
+      return trackCall?.args[1];
+    }
+
+    test.each([
+      ['the rule data', {}],
+      ['settings.data', { data: { map: { secret: 'user.email' } } }],
+    ])(
+      "sends the rule data the collector resolved, the rule's remove applied over %s",
+      async (_name, settings) => {
+        const sent = await progress({
+          name: 'percent_progress',
+          data: { map: { percent: 'data.p', secret: 'user.email' } },
+          remove: ['secret'],
+          settings: {
+            ...settings,
+            snowplow: { actionSchema: MEDIA_SCHEMAS.PERCENT_PROGRESS },
+          },
+        });
+
+        expect(sent).toMatchObject({ event: { data: { percent: 25 } } });
+        expect(sent).not.toHaveProperty('event.data.secret');
+      },
+    );
+
+    test('reports a rule data that is not an object once and sends the event without it', async () => {
+      const errors: [string, Logger.LogContext][] = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        if (level === Level.ERROR) errors.push([message, context]);
+      };
+
+      const sent = await progress(
+        { name: 'product_view', data: 'data.id' },
+        handler,
+      );
+
+      expect(sent).toEqual(await progress({ name: 'product_view' }));
+      expect(errors).toEqual([
+        [
+          'Mapped data is not an object and is not sent',
+          expect.objectContaining({ code: 'not-sent' }),
+        ],
+      ]);
     });
   });
 

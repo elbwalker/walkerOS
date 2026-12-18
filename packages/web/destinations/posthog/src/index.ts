@@ -3,6 +3,7 @@ import {
   getGrantedConsent,
   getMappingValue,
   isObject,
+  mappedData,
   isString,
   StepError,
   stepCall,
@@ -222,7 +223,8 @@ export const destinationPostHog: Destination = {
     return { ...config, settings: { ...settings, _state } };
   },
 
-  async push(event, { config, rule, env, data, collector, logger }) {
+  async push(event, context) {
+    const { config, rule, env, collector, logger } = context;
     const settings = (config.settings || {}) as Settings;
     const posthog = getPostHog(env as Env | undefined, settings);
     const mappingSettings = rule?.settings || {};
@@ -276,9 +278,7 @@ export const destinationPostHog: Destination = {
     // 4. Default capture - unless rule opts out via silent.
     if (rule?.silent !== true) {
       const eventName = isString(rule?.name) ? rule.name : event.name;
-      const properties = isObject(data)
-        ? (data as Record<string, unknown>)
-        : {};
+      const properties = mappedData(context, { object: true }).data ?? {};
       await stepCall(
         () => posthog.capture(eventName, properties),
         'transport',

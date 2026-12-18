@@ -15,8 +15,11 @@ import {
   type CartItem,
   type OrderContent,
 } from '../../data';
-import { propertyProps } from '../../tagging';
-import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
+import {
+  createTrackingProps,
+  propertyProps,
+  type DataElb,
+} from '../../../../shared/tagger';
 
 export interface OrderCompleteProps {
   /** The buyer pressed Confirm order on this page load. */

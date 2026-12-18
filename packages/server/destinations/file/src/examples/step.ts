@@ -161,3 +161,21 @@ export const silentRule: Flow.StepExample<FileSettingsJson> = {
   mapping: { silent: true },
   out: [],
 };
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample<FileSettingsJson> = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  settings: { filename: 'events.jsonl' },
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};

@@ -85,6 +85,8 @@ const EMAIL =
   '8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d'; // jane@example.com
 const PHONE =
   'd6736136ea896c1bfdc553e0e86e702c70d060d805696ca3e4e9e0961353860a'; // 15551234567
+const PHONE_DE =
+  'c0f8f0bebbbac96451ee8d8def84a02ae9e34c877775437cb9d458328315afa7'; // 4915123456789
 const JANE = '81f8f6dde88365f3928796ec7aa53f72820b06db8664f5fe76a7eb13e24546a2'; // jane
 const DOE = '799ef92a11af918e3fb741df42934f3b568ed2d93ac1df74f1b8d41a27932a6f'; // doe
 const EMAIL_OF_EMAIL =
@@ -119,6 +121,12 @@ describe('Gravity user_data hashing', () => {
       { ph: [PHONE, PHONE, PHONE] },
     ],
     [
+      'a phone with + and plain digits are sent as digits with the country code',
+      { phone: ['+49 151 23456789', '4915123456789'] },
+      undefined,
+      { ph: [PHONE_DE, PHONE_DE] },
+    ],
+    [
       'names are trimmed and lowercased',
       { first_name: ' Jane ', last_name: 'DOE' },
       undefined,
@@ -138,7 +146,7 @@ describe('Gravity user_data hashing', () => {
     ],
     [
       'empty values are left out',
-      { email: '', phone: '()', first_name: ' ' },
+      { email: '', phone: '', first_name: ' ' },
       undefined,
       {},
     ],
@@ -221,7 +229,19 @@ describe('Gravity left out values', () => {
       'a list where Gravity takes one value',
       { first_name: ['Jane', 'Joan'], last_name: 'Doe' },
       { ln: DOE },
-      'Gravity left out user_data.fn (a list, Gravity takes one value)',
+      'Gravity left out user_data.fn (a list under a key that takes one value)',
+    ],
+    [
+      'a phone without digits',
+      { phone: '()', last_name: 'Doe' },
+      { ln: DOE },
+      'Gravity left out user_data.ph (a national number without country code, or not E.164)',
+    ],
+    [
+      'a national phone, which has no country code',
+      { phone: '0151 23456789', last_name: 'Doe' },
+      { ln: DOE },
+      'Gravity left out user_data.ph (a national number without country code, or not E.164)',
     ],
     [
       'values of the wrong type',
@@ -243,7 +263,7 @@ describe('Gravity left out values', () => {
       expect(errors).toEqual([
         [
           expect.stringContaining(message),
-          { step: 'destination.gravity', code: 'mapping', event: 'Purchase' },
+          { step: 'destination.gravity', code: 'not-sent', event: 'Purchase' },
         ],
       ]);
     },

@@ -31,7 +31,7 @@ import type { Config, Settings } from '../types';
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
-    "With settings.identify mapping distinctId to 'user.id', a walkerOS event is forwarded to Mixpanel as a track call with that distinct_id. Without identify the track call carries no distinct_id.",
+    "With settings.identify mapping distinctId to 'user.id', a walkerOS event is forwarded to Mixpanel as a track call with that distinct_id. Without identify the track call carries $device_id from user.device and $user_id from user.id instead, and Mixpanel derives distinct_id from them.",
   in: getEvent('product view', { timestamp: 1700000100000 }),
   settings: {
     identify: {

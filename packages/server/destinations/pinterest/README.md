@@ -33,6 +33,50 @@ npm install @walkeros/server-destination-pinterest
         "pinterest": {
           "package": "@walkeros/server-destination-pinterest",
           "config": {
+            "mapping": {
+              "*": {
+                "*": {
+                  "ignore": true
+                }
+              },
+              "page": {
+                "view": {
+                  "name": "page_visit",
+                  "data": {
+                    "map": {
+                      "user_data": {
+                        "map": {
+                          "external_id": {
+                            "set": ["user.id"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "order": {
+                "complete": {
+                  "name": "checkout",
+                  "data": {
+                    "map": {
+                      "custom_data": {
+                        "map": {
+                          "order_id": "data.id"
+                        }
+                      },
+                      "user_data": {
+                        "map": {
+                          "external_id": {
+                            "set": ["user.id"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "accessToken": "$secret.PINTEREST_ACCESS_TOKEN",
               "adAccountId": "123456789"
@@ -44,6 +88,14 @@ npm install @walkeros/server-destination-pinterest
   }
 }
 ```
+
+It sends page views as `page_visit` and orders as `checkout`, with the walkerOS
+`user.id` as the hashed `external_id`, and skips every other event, as Pinterest
+refuses event names it does not define.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
 This quick start sets no consent: add `consent: { marketing: true }` to `config`
 before you go live, see the docs.

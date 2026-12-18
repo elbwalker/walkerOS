@@ -133,7 +133,10 @@ export interface Settings {
   plan?: Record<string, unknown>;
   ingestionMetadata?: Record<string, unknown>;
 
-  /** walkerOS mapping value for per-event identity resolution. */
+  /**
+   * walkerOS mapping value for per-event identity resolution. Default:
+   * `{ map: { user_id: 'user.id', device_id: 'user.device' } }`.
+   */
   identify?: WalkerOSMapping.Value;
   /** walkerOS mapping value for per-event EventOptions (time, insert_id, ip, etc). */
   eventOptions?: WalkerOSMapping.Value;

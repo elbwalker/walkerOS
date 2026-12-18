@@ -1,5 +1,5 @@
 import type { WalkerOS } from '@walkeros/core';
-import { createMockLogger } from '@walkeros/core';
+import { createMockLogger, getEvent } from '@walkeros/core';
 import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
 import { startFlow, wrapEnv } from '@walkeros/collector';
 import { examples } from '../dev';
@@ -149,6 +149,30 @@ describe('@walkeros/server-destination-file step examples', () => {
         logger,
       }),
     ).rejects.toThrow(/fields/i);
+  });
+
+  it.each([
+    ['jsonl', {}],
+    ['csv', { format: 'csv', fields: ['name', 'user.email'] }],
+  ])('leaves a removed field out of the line (%s)', async (_, format) => {
+    const env = makeSpyEnv();
+    const { elb } = await startFlow();
+    elb('walker destination', {
+      code: { ...jest.requireActual('../').default, env },
+      config: {
+        settings: { filename: 'events.out', ...format },
+        mapping: { product: { view: { remove: ['user.email'] } } },
+      },
+    });
+
+    await elb(
+      getEvent('product view', { user: { email: 'person@example.com' } }),
+    );
+
+    const lines = [...env._spy.captured.values()].flatMap((f) => f.lines);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('product view');
+    expect(lines[0]).not.toContain('person@example.com');
   });
 
   it('declares simulation paths that resolve', () =>

@@ -1,6 +1,6 @@
 {
   "default": {
-    "description": "The core events every website shares: page views, visits, signup and login, forms, search and promotions. Its schema describes every part of a walkerOS event.",
+    "description": "The basic contract every other contract extends. It describes every part of a walkerOS event and holds the events sites of every industry share: page views, visits, signup and login, forms, search, filters and promotions.",
     "tagging": 1,
     "schema": {
       "title": "Every event",
@@ -714,6 +714,40 @@
                   "type": "number",
                   "description": "The place of the promotion among the promotions shown, counted from 1.",
                   "examples": [1]
+                }
+              }
+            }
+          }
+        }
+      },
+      "filter": {
+        "apply": {
+          "title": "Filter apply",
+          "description": "A visitor filtered a list of results. Recommended for websites with filtered lists.",
+          "examples": [
+            {
+              "name": "filter apply",
+              "data": {
+                "type": "price",
+                "option": "under 100"
+              },
+              "trigger": "click"
+            }
+          ],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The filter.",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "What the filter works on, such as price.",
+                  "examples": ["price"]
+                },
+                "option": {
+                  "type": "string",
+                  "description": "The option chosen.",
+                  "examples": ["under 100"]
                 }
               }
             }

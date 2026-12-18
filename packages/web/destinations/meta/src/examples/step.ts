@@ -48,6 +48,25 @@ export const autoConfigOff: Flow.StepExample = {
   ],
 };
 
+export const initPrivacyOptions: Flow.StepExample = {
+  title: 'Privacy options',
+  description:
+    "With settings.dataProcessingOptions for Limited Data Use in California and settings.autoConfig false, the destination sends Meta's dataProcessingOptions and its automatic configuration off switch before it initializes the pixel.",
+  settings: {
+    pixelId: '1234567890',
+    dataProcessingOptions: { options: ['LDU'], country: 1, state: 1000 },
+    autoConfig: false,
+  },
+  config: {
+    loadScript: true,
+  },
+  out: [
+    ['window.fbq', 'dataProcessingOptions', ['LDU'], 1, 1000],
+    ['window.fbq', 'set', 'autoConfig', false, '1234567890'],
+    ['window.fbq', 'init', '1234567890'],
+  ],
+};
+
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
@@ -107,31 +126,54 @@ export const viewContent: Flow.StepExample = {
   ],
 };
 
-export const addToCart: Flow.StepExample = {
-  title: 'Add to cart',
-  description:
-    'A product add is mapped to the Meta Pixel AddToCart standard event with product contents, currency and value.',
-  in: getEvent('product add'),
-  mapping: {
-    name: 'AddToCart',
-    data: {
-      map: {
-        content_type: { value: 'product' },
-        contents: {
-          set: [
-            {
-              map: {
-                id: 'data.id',
-                quantity: { key: 'data.quantity', value: 1 },
-              },
+/** The add to cart rule: the value is the price times the quantity. */
+const addToCartRule = {
+  name: 'AddToCart',
+  data: {
+    map: {
+      content_type: { value: 'product' },
+      contents: {
+        set: [
+          {
+            map: {
+              id: 'data.id',
+              quantity: { key: 'data.quantity', value: 1 },
             },
-          ],
+          },
+        ],
+      },
+      currency: { key: 'data.currency', value: 'EUR' },
+      value: {
+        fn: (event: unknown) => {
+          const data =
+            typeof event === 'object' &&
+            event !== null &&
+            'data' in event &&
+            typeof event.data === 'object' &&
+            event.data !== null
+              ? event.data
+              : {};
+          const price =
+            'price' in data && typeof data.price === 'number'
+              ? data.price
+              : undefined;
+          const quantity =
+            'quantity' in data && typeof data.quantity === 'number'
+              ? data.quantity
+              : 1;
+          return price === undefined ? undefined : price * quantity;
         },
-        currency: { key: 'data.currency', value: 'EUR' },
-        value: 'data.price',
       },
     },
   },
+};
+
+export const addToCart: Flow.StepExample = {
+  title: 'Add to cart',
+  description:
+    'A product add is mapped to the Meta Pixel AddToCart standard event with product contents, currency and value, the price times the quantity (1 when the event has none).',
+  in: getEvent('product add'),
+  mapping: addToCartRule,
   out: [
     [
       'window.fbq',
@@ -143,6 +185,31 @@ export const addToCart: Flow.StepExample = {
         contents: [{ id: 'ers', quantity: 1 }],
         currency: 'EUR',
         value: 420,
+      },
+      { eventID: '83e860384d50953f' },
+    ],
+  ],
+};
+
+export const addToCartQuantityTwo: Flow.StepExample = {
+  public: false,
+  description:
+    'A product add of two units sends the price times the quantity as the AddToCart value.',
+  in: getEvent('product add', {
+    data: { ...getEvent('product add').data, quantity: 2 },
+  }),
+  mapping: addToCartRule,
+  out: [
+    [
+      'window.fbq',
+      'trackSingle',
+      '1234567890',
+      'AddToCart',
+      {
+        content_type: 'product',
+        contents: [{ id: 'ers', quantity: 2 }],
+        currency: 'EUR',
+        value: 840,
       },
       { eventID: '83e860384d50953f' },
     ],
@@ -330,4 +397,27 @@ export const consentRevoke: Flow.StepExample = {
   command: 'consent',
   in: { marketing: false },
   out: [['window.fbq', 'consent', 'revoke']],
+};
+
+/**
+ * An event that carries its own marketing consent reaches the destination
+ * after a revocation (a held event the collector releases): it is handed to
+ * the paused pixel as mapped, and the push writes one not-sent line.
+ */
+export const pushWhilePaused: Flow.StepExample = {
+  public: false,
+  description:
+    'After a consent revoke, an event with its own marketing consent is handed to the paused pixel as mapped, with one not-sent line: Meta holds or drops the fire.',
+  in: getEvent('product view', { consent: { marketing: true } }),
+  config: { consent: { marketing: true } },
+  out: [
+    [
+      'window.fbq',
+      'trackSingle',
+      '1234567890',
+      'product view',
+      {},
+      { eventID: 'db22fb16c70f663d' },
+    ],
+  ],
 };

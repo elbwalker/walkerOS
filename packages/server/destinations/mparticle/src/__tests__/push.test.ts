@@ -4,10 +4,11 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { examples, schemas } from '../dev';
 import type { Config, Destination, Rules } from '../types';
 
 const { env } = examples;
@@ -215,6 +216,68 @@ describe('push', () => {
     await pushWith(event, { settings: { apiKey, apiSecret } });
     const parsed = JSON.parse(mockSendServer.mock.calls[0][1] as string);
     expect(parsed.source_request_id).toBe(event.id);
+  });
+
+  test('drops a user identity mParticle does not define and reports it once', async () => {
+    const errors: unknown[] = [];
+    // A flow file is not type-checked: its userIdentities can hold any key.
+    const userIdentities: Record<string, string> = {
+      customer_id: 'user.id',
+      customerid: 'user.id',
+    };
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        mparticle: {
+          code: { ...destination, env: testEnv },
+          config: { settings: { apiKey, apiSecret, userIdentities } },
+        },
+      },
+    });
+
+    const result = await collector.push(
+      getEvent('product view', { user: { id: 'u1' } }),
+    );
+
+    expect(result.ok).toBe(true);
+    const parsed = JSON.parse(mockSendServer.mock.calls[0][1] as string);
+    expect(parsed.user_identities).toEqual({ customer_id: 'u1' });
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'mParticle user identities dropped, not in its identity table: customerid',
+        ),
+        {
+          step: 'destination.mparticle',
+          code: 'not-sent',
+          event: 'product view',
+        },
+      ],
+    ]);
+  });
+
+  test('accepts an mParticle identity type and refuses any other key', () => {
+    const parses = (userIdentities: unknown) => [
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        userIdentities,
+      }).success,
+      schemas.MappingSchema.safeParse({ userIdentities }).success,
+    ];
+
+    expect([
+      parses({ customer_id: 'user.id' }),
+      parses({ customer_id: { key: 'user.id' } }),
+      parses({ customerid: 'user.id' }),
+    ]).toEqual([
+      [true, true],
+      [true, true],
+      [false, false],
+    ]);
   });
 
   test('init fails when apiKey missing', async () => {

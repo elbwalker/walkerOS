@@ -10,22 +10,24 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
   reportCause,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { getNormalizers } from './hash';
-import { getUnknownUserDataKeys } from './userData';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, getNormalizers } from './hash';
 
 // A silent rule has no meta call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
 };
 
-const send: PushFn = async function (
-  event,
-  { config, rule, data, ingest, collector, env, logger, id },
-) {
+const send: PushFn = async function (event, context) {
+  const { config, ingest, collector, env, logger, id } = context;
   const {
     accessToken,
     pixelId,
@@ -38,10 +40,7 @@ const send: PushFn = async function (
     userAgent,
   } = config.settings!;
 
-  const eventData = isObject(data) ? data : {};
-  const configData = config.data
-    ? await getMappingValue(event, config.data, { collector })
-    : {};
+  const { data: eventData = {} } = mappedData(context, { object: true });
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
@@ -56,38 +55,15 @@ const send: PushFn = async function (
     collector,
   );
 
-  const mappedUserData = {
+  const userData: CustomerInformationParameters = {
     ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
     ...(clientUserAgent !== undefined
       ? { client_user_agent: clientUserAgent }
       : {}),
-    // Destination config
-    ...(isObject(configData) && isObject(configData.user_data)
-      ? configData.user_data
-      : {}),
-    // Custom user_data
     ...(isObject(userDataCustom) ? userDataCustom : {}),
-    // Event mapping
+    // config.data, then the rule's, as the collector layered them
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
-
-  // Unknown keys are never hashed, so drop them instead of sending cleartext
-  const unknownKeys = getUnknownUserDataKeys(mappedUserData);
-  if (unknownKeys.length)
-    reportCause(
-      collector,
-      logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      'Unknown Meta user_data keys dropped, use parameter names such as em and ph',
-      { event: event.name, keys: unknownKeys },
-      'warn',
-    );
-
-  const userData: CustomerInformationParameters = Object.fromEntries(
-    Object.entries(mappedUserData).filter(
-      ([key]) => !unknownKeys.includes(key),
-    ),
-  );
 
   if (userData.fbclid) {
     userData.fbc = formatClickId(
@@ -96,14 +72,35 @@ const send: PushFn = async function (
     );
     delete userData.fbclid;
   }
+
+  const {
+    userData: hashedUserData,
+    dropped,
+    unknown,
+  } = await hashUserData(
+    userData,
+    getNormalizers(logger),
+    doNotHash,
+    [],
+    clear,
+  );
+  const leftOut = leftOutMessage('Meta', { unknown, dropped });
+  if (leftOut)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
+      { event: event.name },
+    );
+
   const serverEvent: ServerEventParameters = {
     event_name: event.name,
     event_id: event.id,
     event_time: Math.round((event.timestamp || Date.now()) / 1000),
     action_source,
     ...eventData,
-    user_data: (await hashUserData(userData, getNormalizers(logger), doNotHash))
-      .userData,
+    user_data: hashedUserData,
   };
 
   if (action_source === 'website' && event.source?.url)

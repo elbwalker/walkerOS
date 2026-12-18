@@ -31,6 +31,12 @@ Server-side conversions to the OpenAI Ads Conversions API, the conversion endpoi
 
 The `apiKey` is the Conversions API key from the conversions tab in Ads Manager, not the Advertiser API key.
 
+The quickstart sets no `mapping`, so the destination's own rules send page views, product views, product adds and orders (see [Event types](#event-types)), each with the client IP and user agent but no identifier of the person: a rule may add `external_id` or `oppref` (see [Mapped data](#mapped-data)).
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Event types

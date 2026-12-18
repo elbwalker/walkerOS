@@ -1,5 +1,5 @@
 import type { WalkerOS } from '@walkeros/core';
-import { isObject, StepError, stepCall } from '@walkeros/core';
+import { mappedData, StepError, stepCall } from '@walkeros/core';
 import { getEnv } from '@walkeros/web-core';
 import {
   DEFAULT_CONSENT_MODE_MAPPING,
@@ -104,20 +104,13 @@ export const destinationD8a: Destination = {
     return config;
   },
 
-  async push(event, { config, rule, data, env, collector }) {
+  async push(event, context) {
+    const { config, rule, env, collector } = context;
     // A silent rule sends no d8a event
     if (!rule?.silent) {
       const settings = config.settings || {};
-      const eventData = await getData(
-        event,
-        data as WalkerOS.AnyObject,
-        config,
-        settings,
-        collector,
-      );
-      const eventParams = isObject(eventData)
-        ? { ...(eventData as Record<string, unknown>) }
-        : {};
+      const { data } = mappedData(context, { object: true });
+      const eventParams = await getData(event, data, rule, settings, collector);
 
       eventParams.send_to = settings.property_id;
 

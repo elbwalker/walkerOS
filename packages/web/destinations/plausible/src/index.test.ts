@@ -1,8 +1,8 @@
-import type { WalkerOS } from '@walkeros/core';
+import type { Logger, WalkerOS } from '@walkeros/core';
 import type { DestinationPlausible } from '.';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { startFlow } from '@walkeros/collector';
-import { createLogger, getEvent, mockEnv } from '@walkeros/core';
+import { createLogger, getEvent, Level, mockEnv } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationPlausible } from '.';
 import { examples } from './dev';
@@ -160,5 +160,43 @@ describe('destination plausible', () => {
     ['https://a.com', false],
   ])('settings domain %s is valid: %s', (domain, valid) => {
     expect(SettingsSchema.safeParse({ domain }).success).toBe(valid);
+  });
+});
+
+describe('destination plausible rule data', () => {
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const run = async (rule: object) => {
+      const plausible = jest.fn();
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        lines.push([level, message, context]);
+      };
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          plausible: {
+            code: { ...destinationPlausible, env: { window: { plausible } } },
+            config: { mapping: { product: { view: rule } } },
+          },
+        },
+      });
+      await elb(getEvent('product view'));
+      return {
+        calls: plausible.mock.calls,
+        errors: lines.filter(([level]) => level === Level.ERROR),
+      };
+    };
+
+    const plain = await run({});
+    const bad = await run({ data: 'data.id' });
+
+    expect(bad.calls).toEqual(plain.calls);
+    expect(bad.calls).toHaveLength(1);
+    expect(plain.errors).toEqual([]);
+    expect(bad.errors).toHaveLength(1);
+    expect(bad.errors[0][1]).toBe(
+      'Mapped data is not an object and is not sent',
+    );
+    expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
   });
 });

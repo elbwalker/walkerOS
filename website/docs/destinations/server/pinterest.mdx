@@ -29,6 +29,35 @@ Server-side event delivery to Pinterest's Conversions API for enhanced conversio
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `page_visit` and orders as `checkout` with the order ID, both with the walkerOS `user.id` as `external_id`, hashed. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Pinterest refuses an event name it does not define: add a rule with a Pinterest `name` for each event you want to send. Pinterest takes `value` as a string, which a JSON mapping cannot make of a number, so add value and currency to the `checkout` rule's `custom_data` with a function:
+
+<CodeSnippet
+  code={`"mapping": {
+  "order": {
+    "complete": {
+      "name": "checkout",
+      "data": {
+        "map": {
+          "custom_data": {
+            "map": {
+              "order_id": "data.id",
+              "value": { "fn": "$code:(event) => String(event.data.value)" },
+              "currency": "data.currency"
+            }
+          },
+          "user_data": { "map": { "external_id": { "set": ["user.id"] } } }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures

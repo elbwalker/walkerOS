@@ -18,13 +18,32 @@ declare global {
         value: boolean,
         pixelId: string,
       ): void;
+      (
+        command: 'dataProcessingOptions',
+        options: Array<'LDU'>,
+        country?: number,
+        state?: number,
+      ): void;
     }
   }
+}
+
+/** Meta's Limited Data Use, sent before the pixel's init. */
+export interface DataProcessingOptions {
+  options: Array<'LDU'>;
+  country?: number;
+  state?: number;
 }
 
 export interface Settings {
   pixelId: string;
   autoConfig?: boolean;
+  dataProcessingOptions?: DataProcessingOptions;
+  /**
+   * Runtime state, not user-facing: the last consent call the destination
+   * made to the pixel.
+   */
+  _state?: { consent?: 'grant' | 'revoke' };
 }
 
 export type InitSettings = Partial<Settings>;

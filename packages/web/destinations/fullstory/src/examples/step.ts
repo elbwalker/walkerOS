@@ -26,17 +26,59 @@ export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Event name mapping -- mapping.name renames the walkerOS event for FullStory.
+ * FullStory's order event: orderId and a products array, which FullStory
+ * splits into Product Purchased events with a computed revenue.
+ */
+const orderCompletedData = {
+  map: {
+    orderId: 'data.id',
+    products: {
+      loop: [
+        'nested',
+        {
+          condition: (entity: unknown) =>
+            typeof entity === 'object' &&
+            entity !== null &&
+            'entity' in entity &&
+            entity.entity === 'product',
+          map: {
+            productId: 'data.id',
+            price: 'data.price',
+            quantity: { key: 'data.quantity', value: 1 },
+          },
+        },
+      ],
+    },
+  },
+};
+
+const orderCompletedProperties = {
+  orderId: '0rd3r1d',
+  products: [
+    { productId: 'ers', price: 420, quantity: 1 },
+    { productId: 'cc', price: 42, quantity: 1 },
+  ],
+};
+
+/**
+ * Event name mapping -- mapping.name renames the walkerOS event for FullStory
+ * and mapping.data gives it FullStory's order properties.
  */
 export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
-  title: 'Renamed event',
+  title: 'Order Completed',
   description:
-    'A mapping renames the event so the FullStory trackEvent uses Purchase instead of the walker name.',
+    "An order complete becomes FullStory's Order Completed event with orderId and a products array, which FullStory splits into Product Purchased events with their revenue.",
   in: getEvent('order complete', { timestamp: 1700000102000 }),
   mapping: {
-    name: 'Purchase',
+    name: 'Order Completed',
+    data: orderCompletedData,
   },
-  out: [['fullstory.trackEvent', { name: 'Purchase', properties: {} }]],
+  out: [
+    [
+      'fullstory.trackEvent',
+      { name: 'Order Completed', properties: orderCompletedProperties },
+    ],
+  ],
 };
 
 /**
@@ -51,7 +93,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000103000,
-    user: { id: 'u-123', name: 'Jane Doe', email: 'jane@example.com' },
+    user: { id: 'u-123', name: 'Jane Doe' },
   }),
   mapping: {
     settings: {
@@ -61,7 +103,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
           properties: {
             map: {
               displayName: 'user.name',
-              email: 'user.email',
             },
           },
         },
@@ -73,7 +114,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
       'fullstory.setIdentity',
       {
         uid: 'u-123',
-        properties: { displayName: 'Jane Doe', email: 'jane@example.com' },
+        properties: { displayName: 'Jane Doe' },
       },
     ],
     ['fullstory.trackEvent', { name: 'user login', properties: {} }],
@@ -81,13 +122,13 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Destination-level settings.identify -- fires setIdentity on every push.
+ * Destination-level settings.identify -- fires setIdentity once per person.
  * Uses user.id from the standard getEvent fixture.
  */
 export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
-    "With settings.identify mapping uid to 'user.id', the destination fires FullStory setIdentity before every track call.",
+    "With settings.identify mapping uid to 'user.id', the destination fires FullStory setIdentity before the track call, once per person: an unchanged identity is not sent again.",
   in: getEvent('page view', { timestamp: 1700000104000 }),
   settings: {
     identify: {
@@ -109,15 +150,13 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
 export const setUserProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'Set user properties',
   description:
-    'A purchase sets user-level FullStory properties such as revenue and currency alongside the tracked event.',
-  in: getEvent('order complete', { timestamp: 1700000105000 }),
+    'A user login sets a lasting user-level FullStory property, the plan, alongside the tracked event.',
+  in: getEvent('user login', { timestamp: 1700000105000 }),
   mapping: {
-    name: 'Purchase',
     settings: {
       set: {
         map: {
-          revenue: 'data.value',
-          currency: 'data.currency',
+          plan: { value: 'premium' },
         },
       },
     },
@@ -125,31 +164,29 @@ export const setUserProperties: Flow.StepExample<Partial<Settings>> = {
   out: [
     [
       'fullstory.setProperties',
-      { type: 'user', properties: { revenue: 462, currency: 'EUR' } },
+      { type: 'user', properties: { plan: 'premium' } },
     ],
-    ['fullstory.trackEvent', { name: 'Purchase', properties: {} }],
+    ['fullstory.trackEvent', { name: 'user login', properties: {} }],
   ],
 };
 
 /**
  * Page properties via mapping.settings.set with setType: 'page'.
- * silent: true suppresses trackEvent -- useful for page views where
- * FullStory already auto-captures navigation.
+ * silent: true suppresses trackEvent, since FullStory captures the page
+ * itself.
  */
 export const setPageProperties: Flow.StepExample<Partial<Settings>> = {
   title: 'Set page properties',
   description:
-    'A page view sets FullStory page-type properties without firing a track, since FullStory auto-captures navigation.',
-  in: getEvent('page view', {
-    timestamp: 1700000106000,
-    data: { id: '/docs/', title: 'Getting Started' },
-  }),
+    'A checkout start names the FullStory page Checkout and sets the cart value as a page property, without a track. A pageName overrides the Pages defined by URL, and FullStory keeps at most 7,500 unique page names, so each rule names one fixed page, never a title.',
+  in: getEvent('checkout start', { timestamp: 1700000106000 }),
   mapping: {
     silent: true,
     settings: {
       set: {
         map: {
-          pageName: 'data.title',
+          pageName: { value: 'Checkout' },
+          cart_value: 'data.value',
         },
       },
       setType: 'page',
@@ -158,7 +195,7 @@ export const setPageProperties: Flow.StepExample<Partial<Settings>> = {
   out: [
     [
       'fullstory.setProperties',
-      { type: 'page', properties: { pageName: 'Getting Started' } },
+      { type: 'page', properties: { pageName: 'Checkout', cart_value: 462 } },
     ],
   ],
 };
@@ -170,22 +207,26 @@ export const setPageProperties: Flow.StepExample<Partial<Settings>> = {
 export const combinedFeatures: Flow.StepExample<Partial<Settings>> = {
   title: 'Combined features',
   description:
-    'A purchase fires FullStory setIdentity, setProperties, and trackEvent in the canonical execution order.',
+    'An order fires FullStory setIdentity, a lasting user property and the Order Completed event in the canonical execution order.',
   in: getEvent('order complete', { timestamp: 1700000107000 }),
   mapping: {
-    name: 'Purchase',
+    name: 'Order Completed',
+    data: orderCompletedData,
     settings: {
       identify: { map: { uid: 'user.id' } },
-      set: { map: { order_id: 'data.id' } },
+      set: { map: { has_ordered: { value: true } } },
     },
   },
   out: [
     ['fullstory.setIdentity', { uid: 'us3r' }],
     [
       'fullstory.setProperties',
-      { type: 'user', properties: { order_id: '0rd3r1d' } },
+      { type: 'user', properties: { has_ordered: true } },
     ],
-    ['fullstory.trackEvent', { name: 'Purchase', properties: {} }],
+    [
+      'fullstory.trackEvent',
+      { name: 'Order Completed', properties: orderCompletedProperties },
+    ],
   ],
 };
 
@@ -222,6 +263,25 @@ export const silentWithIdentify: Flow.StepExample<Partial<Settings>> = {
       { uid: 'u-123', properties: { displayName: 'Jane Doe' } },
     ],
   ],
+};
+
+/**
+ * User logout -- reset: true releases the browser from the identified user,
+ * so the next person on it is not recorded under the previous one's card.
+ * silent: true because only the release runs, no trackEvent.
+ */
+export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
+  title: 'User logout reset',
+  description:
+    'A user logout calls FullStory setIdentity with anonymous: true, so the sessions after it no longer belong to the user who logged out.',
+  in: createEvent({ name: 'user logout', timestamp: 1700000109000 }),
+  mapping: {
+    silent: true,
+    settings: {
+      reset: true,
+    },
+  },
+  out: [['fullstory.setIdentity', { anonymous: true }]],
 };
 
 /**
@@ -275,7 +335,8 @@ export const consentRevokeCapture: Flow.StepExample<
 
 /**
  * Consent flag -- settings.consent maps walkerOS consent key to FullStory
- * "consent" action. Granting calls setIdentity({ consent: true }).
+ * "consent" action. The required consent starts capture, the table sets the
+ * flag on top: granting calls start and setIdentity({ consent: true }).
  */
 export const consentGrantFlag: Flow.StepExample<
   Partial<Settings>,
@@ -283,7 +344,7 @@ export const consentGrantFlag: Flow.StepExample<
 > = {
   title: 'Consent flag granted',
   description:
-    "With settings.consent mapping marketing to 'consent', a walker consent grant for marketing sets the FullStory identity consent flag to true.",
+    "With config.consent requiring marketing and settings.consent mapping it to 'consent', a walker consent grant for marketing starts FullStory capture and sets the identity consent flag to true.",
   command: 'consent',
   in: { marketing: true } as WalkerOS.Consent,
   settings: {
@@ -292,14 +353,14 @@ export const consentGrantFlag: Flow.StepExample<
     },
   },
   config: { consent: { marketing: true } },
-  out: [['fullstory.setIdentity', { consent: true }]],
+  out: [['fullstory.start'], ['fullstory.setIdentity', { consent: true }]],
 };
 
 /**
  * Consent flag revoke -- after marketing consent is granted (the destination
- * loads), revoking it calls setIdentity({ consent: false }). The destination is
- * never loaded under denied consent, so the revoke acts on an already-granted
- * destination.
+ * loads), revoking it stops capture, as the required consent always does,
+ * and calls setIdentity({ consent: false }). The destination is never loaded
+ * under denied consent, so the revoke acts on an already-granted destination.
  */
 export const consentRevokeFlag: Flow.StepExample<
   Partial<Settings>,
@@ -307,7 +368,7 @@ export const consentRevokeFlag: Flow.StepExample<
 > = {
   title: 'Consent flag revoked',
   description:
-    "With settings.consent mapping marketing to 'consent', a walker consent revoke for marketing sets the FullStory identity consent flag to false.",
+    "With config.consent requiring marketing and settings.consent mapping it to 'consent', a walker consent revoke for marketing stops FullStory capture and sets the identity consent flag to false.",
   command: 'consent',
   in: { marketing: false } as WalkerOS.Consent,
   settings: {
@@ -316,7 +377,7 @@ export const consentRevokeFlag: Flow.StepExample<
     },
   },
   config: { consent: { marketing: true } },
-  out: [['fullstory.setIdentity', { consent: false }]],
+  out: [['fullstory.shutdown'], ['fullstory.setIdentity', { consent: false }]],
 };
 
 /** A silent rule without settings of its own calls nothing. */
@@ -332,7 +393,7 @@ export const silentRule: Flow.StepExample<Partial<Settings>> = {
 export const fullstoryUnreachable: Flow.StepExample<Partial<Settings>> = {
   public: false,
   description:
-    'The FullStory SDK throws while it starts, so the destination does not start and the push can be retried. A blocked or unreachable fs.js script throws nothing, so it is not reported.',
+    'The FullStory SDK throws while it starts, so the destination does not start and the push can be retried.',
   in: getEvent('product view', { timestamp: 1700000121000 }),
   respond: { error: 'network' },
   out: [],
@@ -340,17 +401,20 @@ export const fullstoryUnreachable: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * The silent page rule of setPageProperties on a page view without data: no
- * property resolves and the rule suppresses the event, so nothing is sent. A
- * declared skip: an unmet mapping, not a failure.
+ * A silent page rule mapping only cart_value on a checkout start without
+ * data: no property resolves and the rule suppresses the event, so nothing
+ * is sent. A declared skip: an unmet mapping, not a failure.
  */
 export const setPagePropertiesWithoutData: Flow.StepExample<Partial<Settings>> =
   {
     public: false,
     description:
       'A silent rule whose property mapping finds no data sends nothing: an unmet mapping, not a failure, so the push returns normally.',
-    in: { name: 'page view', entity: 'page', action: 'view' },
-    mapping: setPageProperties.mapping,
+    in: { name: 'checkout start', entity: 'checkout', action: 'start' },
+    mapping: {
+      silent: true,
+      settings: { set: { map: { cart_value: 'data.value' } }, setType: 'page' },
+    },
     out: [],
   };
 

@@ -120,6 +120,8 @@ function counterOf({ step, code }: CauseKey): string | undefined {
   // A `before` rename onto another rule fails nothing: the event is delivered
   // under the rule it entered with.
   if (code === 'rule-not-applied') return undefined;
+  // A value left out of a push that was still done fails nothing either.
+  if (code === 'not-sent') return undefined;
   // The Observe reporter's own failures hold no event and move no counter.
   if (kind === 'observe') return undefined;
   // A failed store read or a dropped mapping value degrades an event that is

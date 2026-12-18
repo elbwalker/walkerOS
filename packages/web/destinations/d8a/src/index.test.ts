@@ -27,14 +27,14 @@ jest.mock(
   { virtual: true },
 );
 
-import type { Destination, Mapping, WalkerOS } from '@walkeros/core';
+import type { Destination, Logger, Mapping, WalkerOS } from '@walkeros/core';
 import type { D8aFn, InstallD8aOptions, InstallD8aResult } from '@d8a-tech/wt';
-import { createMockLogger, getEvent, isObject } from '@walkeros/core';
+import { createMockLogger, getEvent, isObject, Level } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { applyExample } from '@walkeros/core/dev';
 import { examples } from './dev';
 import { destinationD8a, resetConsentState } from './index';
-import type { Env } from './types';
+import type { Env, Rule } from './types';
 
 const INIT_DATE_MS = 1700000000000;
 
@@ -250,6 +250,85 @@ describe('d8a web destination -- several properties', () => {
         'event',
         'product_add',
         expect.objectContaining({ send_to: 'property-2' }),
+      ],
+    ]);
+  });
+});
+
+describe('d8a web destination -- data', () => {
+  const settings = isObject(initConfig.settings) ? initConfig.settings : {};
+
+  /** The params of each d8a event call through a real collector. */
+  async function send(
+    config: { data?: Mapping.Value; settingsData?: Mapping.Value },
+    rule: Rule,
+    handler?: Logger.Handler,
+  ) {
+    const { env, calls } = makeTestEnv();
+    const { elb } = await startFlow({
+      logger: { handler },
+      destinations: {
+        d8a: {
+          code: { ...destinationD8a, env },
+          config: {
+            ...initConfig,
+            data: config.data,
+            settings: { ...settings, data: config.settingsData },
+            mapping: { product: { view: rule } },
+          },
+        },
+      },
+    });
+    const result = await elb(
+      getEvent('product view', {
+        user: { id: 'us3r', email: 'person@example.com' },
+      }),
+    );
+    expect(result.ok).toBe(true);
+    return calls
+      .filter(([, command]) => command === 'event')
+      .map(([, , , params]) => params);
+  }
+
+  it('keeps a field the rule removes out, also when config.data or settings.data maps it', async () => {
+    const [params] = await send(
+      {
+        data: { map: { id: 'data.id', email: 'user.email' } },
+        settingsData: { map: { email: 'user.email' } },
+      },
+      { remove: ['email'] },
+    );
+
+    expect(params).toMatchObject({ id: 'ers' });
+    expect(params).not.toHaveProperty('email');
+  });
+
+  it('lets the rule win over config.data for one key', async () => {
+    let runs = 0;
+    const counted = () => (runs += 1);
+
+    const [params] = await send(
+      { data: { map: { item_id: { value: 'c' }, counted: { fn: counted } } } },
+      { data: { map: { item_id: { value: 'r' } } } },
+    );
+
+    expect(params).toMatchObject({ item_id: 'r' });
+    expect(runs).toBe(1);
+  });
+
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const errors: [string, Logger.LogContext][] = [];
+    const handler: Logger.Handler = (level, message, context) => {
+      if (level === Level.ERROR) errors.push([message, context]);
+    };
+
+    const sent = await send({}, { data: 'data.id' }, handler);
+
+    expect(sent).toEqual(await send({}, {}));
+    expect(errors).toEqual([
+      [
+        'Mapped data is not an object and is not sent',
+        expect.objectContaining({ code: 'not-sent' }),
       ],
     ]);
   });

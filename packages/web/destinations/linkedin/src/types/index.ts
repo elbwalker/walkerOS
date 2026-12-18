@@ -1,6 +1,7 @@
 import type {
   Mapping as WalkerOSMapping,
   Destination as CoreDestination,
+  WalkerOS,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 
@@ -16,11 +17,15 @@ import type { DestinationWeb } from '@walkeros/web-core';
  */
 export type LintrkAction = 'track';
 
+/**
+ * lintrk's track data, sent as mapped: LinkedIn documents conversion_id and
+ * conversion_value as numbers, conversion_currency and event_id as strings.
+ */
 export interface LintrkTrackData {
-  conversion_id: number;
-  conversion_value?: number;
-  currency?: string;
-  event_id?: string;
+  conversion_id: WalkerOS.Property;
+  conversion_value?: WalkerOS.Property;
+  conversion_currency?: WalkerOS.Property;
+  event_id?: WalkerOS.Property;
 }
 
 export type Lintrk = ((action: LintrkAction, data: LintrkTrackData) => void) & {
@@ -32,6 +37,8 @@ declare global {
   interface Window {
     _linkedin_partner_id?: string;
     _linkedin_data_partner_ids?: string[];
+    /** The page load's event id, read by the Insight Tag when it loads. */
+    _linkedin_event_id?: string;
     lintrk?: Lintrk;
   }
 }
@@ -54,8 +61,9 @@ export type InitSettings = Partial<Settings>;
  * conversion: mapping value resolving to an object with short keys:
  *   { id (required), value?, currency?, eventId? }
  *
- * `id` becomes `conversion_id` (number, Campaign Manager conversion rule ID).
- * Other keys translate 1:1 to the vendor parameter names.
+ * `id` becomes `conversion_id` (number, Campaign Manager conversion rule ID),
+ * `value` `conversion_value`, `currency` `conversion_currency` and `eventId`
+ * `event_id` (default: the walkerOS event id). Values are sent as mapped.
  *
  * A rule without `conversion` makes no call: LinkedIn is an opt-in
  * conversion model. A `conversion` that resolves to no `id` fails the push
@@ -75,6 +83,7 @@ export interface Env extends DestinationWeb.Env {
   window: {
     _linkedin_partner_id?: string;
     _linkedin_data_partner_ids?: string[];
+    _linkedin_event_id?: string;
     lintrk?: Lintrk;
   };
 }

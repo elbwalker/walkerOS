@@ -3,6 +3,7 @@ import {
   getMappingValue,
   isArray,
   isObject,
+  mappedData,
   isString,
   isThenable,
   StepError,
@@ -322,7 +323,8 @@ export const destinationSegment: Destination = {
     return { ...config, settings: { ...settings, _state } };
   },
 
-  async push(event, { config, rule, data, collector, logger }) {
+  async push(event, context) {
+    const { config, rule, collector, logger } = context;
     const settings: Partial<Settings> = config.settings || {};
     const state: RuntimeState = settings._state || {};
     const analytics = state.analytics;
@@ -391,7 +393,7 @@ export const destinationSegment: Destination = {
     // 5. Default track call unless rule opts out via silent.
     if (rule?.silent !== true) {
       const eventName = isString(rule?.name) ? rule.name : event.name;
-      const properties = isObject(data) ? data : {};
+      const properties = mappedData(context, { object: true }).data ?? {};
 
       await send(() =>
         options

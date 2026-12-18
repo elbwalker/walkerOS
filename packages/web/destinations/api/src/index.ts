@@ -1,6 +1,11 @@
 import type { SendDataValue, SendHeaders, WalkerOS } from '@walkeros/core';
 import type { Config, Settings, Destination } from './types';
-import { isDefined, StepError } from '@walkeros/core';
+import {
+  isDefined,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
 import { sendWeb } from '@walkeros/web-core';
 
 // Types
@@ -67,7 +72,8 @@ export const destinationAPI: Destination = {
       });
   },
 
-  async push(event, { config, rule, data, env }) {
+  async push(event, context) {
+    const { config, rule, env, logger } = context;
     const { settings } = config;
     const { url, transform } = settings || {};
 
@@ -78,24 +84,32 @@ export const destinationAPI: Destination = {
 
     // A silent rule sends nothing
     if (!rule?.silent) {
-      const eventData = isDefined(data) ? data : event;
-      // Transform returns body directly, otherwise stringify
-      const body = transform
-        ? transform(eventData, config, rule)
-        : JSON.stringify(eventData);
+      const { set, data } = mappedData(context);
+      if (set && !isDefined(data))
+        logger.debug('Data mapping resolved to nothing, nothing written', {
+          event: event.name,
+        });
+      else {
+        const eventData = set ? data : withoutRemoved(event, rule);
+        // Transform returns body directly, otherwise stringify
+        const body = transform
+          ? transform(eventData, config, rule)
+          : JSON.stringify(eventData);
 
-      const headers = withTraceparent(event, settings?.headers);
+        const headers = withTraceparent(event, settings?.headers);
 
-      await send(
-        body,
-        { ...settings, url, headers },
-        env.sendWeb || sendWeb,
-        config,
-      );
+        await send(
+          body,
+          { ...settings, url, headers },
+          env.sendWeb || sendWeb,
+          config,
+        );
+      }
     }
   },
 
-  async pushBatch(batch, { config, rule, env }) {
+  async pushBatch(batch, context) {
+    const { config, rule, env, logger } = context;
     const { settings } = config;
     const { url, transform } = settings || {};
 
@@ -106,26 +120,39 @@ export const destinationAPI: Destination = {
 
     // A silent rule sends nothing
     if (!rule?.silent) {
-      const items = batch.entries.map((e) =>
-        isDefined(e.data) ? e.data : e.event,
-      );
+      // An entry whose data mapping resolved to nothing is left out.
+      const items = batch.entries.flatMap((entry): unknown[] => {
+        const { set, data } = mappedData({
+          ...context,
+          rule: entry.rule,
+          data: entry.data,
+        });
+        if (!set) return [withoutRemoved(entry.event, entry.rule)];
+        if (isDefined(data)) return [data];
+        logger.debug('Data mapping resolved to nothing, nothing written', {
+          event: entry.event.name,
+        });
+        return [];
+      });
 
-      // Apply transform to each item if defined, then stringify the array. A
-      // transform returns one serialized body, so a JSON string joins the array
-      // as its value instead of as an escaped string.
-      const payload = transform
-        ? items.map((item) => fromBody(transform(item, config, rule)))
-        : items;
+      if (items.length) {
+        // Apply transform to each item if defined, then stringify the array. A
+        // transform returns one serialized body, so a JSON string joins the
+        // array as its value instead of as an escaped string.
+        const payload = transform
+          ? items.map((item) => fromBody(transform(item, config, rule)))
+          : items;
 
-      // No traceparent here: a batch may aggregate events from distinct
-      // upstream traces, so there is no single identity to stamp. Per-event
-      // correlation is emitted on the non-batched push path only.
-      await send(
-        JSON.stringify(payload),
-        { ...settings, url },
-        env.sendWeb || sendWeb,
-        config,
-      );
+        // No traceparent here: a batch may aggregate events from distinct
+        // upstream traces, so there is no single identity to stamp. Per-event
+        // correlation is emitted on the non-batched push path only.
+        await send(
+          JSON.stringify(payload),
+          { ...settings, url },
+          env.sendWeb || sendWeb,
+          config,
+        );
+      }
     }
   },
 };

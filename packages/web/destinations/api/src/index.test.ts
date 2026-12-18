@@ -312,7 +312,10 @@ describe('Destination API', () => {
         key: 'product view',
         events: [e0, e1],
         data: [mapped],
-        entries: [{ event: e0, data: mapped }, { event: e1 }],
+        entries: [
+          { event: e0, rule: { data: 'data' }, data: mapped },
+          { event: e1 },
+        ],
       };
 
       destination.pushBatch!(
@@ -340,7 +343,10 @@ describe('Destination API', () => {
         data: [mapped], // compacted, length 1 -- the bug condition
         // Entry 1 has the mapped data; the compacted `data[0]` would otherwise
         // cross-assign it to e0 and drop e1.
-        entries: [{ event: e0 }, { event: e1, data: mapped }],
+        entries: [
+          { event: e0 },
+          { event: e1, rule: { data: 'data' }, data: mapped },
+        ],
       };
 
       destination.pushBatch!(
@@ -357,6 +363,90 @@ describe('Destination API', () => {
       const [, calledData] = mockSendWeb.mock.calls[0];
       expect(JSON.parse(calledData)).toEqual([e0, mapped]);
     });
+
+    test('leaves out an entry whose data mapping resolved to nothing', async () => {
+      const sendWeb = jest.fn();
+      const { collector } = await startFlow({
+        destinations: {
+          api: {
+            code: destination,
+            config: {
+              settings: { url },
+              batch: { size: 10, wait: 60_000 },
+              mapping: {
+                product: {
+                  view: {
+                    data: {
+                      map: {
+                        email: {
+                          key: 'user.email',
+                          consent: { marketing: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            env: { sendWeb },
+          },
+        },
+      });
+
+      await collector.push(
+        getEvent('product view', {
+          consent: { marketing: true },
+          user: { email: 'a@example.com' },
+        }),
+      );
+      await collector.push(
+        getEvent('product view', {
+          consent: { functional: true },
+          user: { email: 'b@example.com' },
+        }),
+      );
+      await collector.command('flush');
+
+      expect(sendWeb).toHaveBeenCalledTimes(1);
+      expect(sendWeb.mock.calls[0][1]).toBe(
+        JSON.stringify([{ email: 'a@example.com' }]),
+      );
+      await collector.command('shutdown');
+    });
+
+    test.each([
+      ['push', undefined],
+      ['batch', { size: 10, wait: 60_000 }],
+    ])(
+      'leaves a removed field out of the event it sends (%s)',
+      async (_, batch) => {
+        const sendWeb = jest.fn();
+        const { collector } = await startFlow({
+          destinations: {
+            api: {
+              code: destination,
+              config: {
+                settings: { url },
+                batch,
+                mapping: { product: { view: { remove: ['user.email'] } } },
+              },
+              env: { sendWeb },
+            },
+          },
+        });
+
+        await collector.push(
+          getEvent('product view', { user: { email: 'person@example.com' } }),
+        );
+        await collector.command('flush');
+
+        expect(sendWeb).toHaveBeenCalledTimes(1);
+        const body: string = sendWeb.mock.calls[0][1];
+        expect(body).toContain('product view');
+        expect(body).not.toContain('person@example.com');
+        await collector.command('shutdown');
+      },
+    );
 
     test('applies transform to each batch item', () => {
       const events = [

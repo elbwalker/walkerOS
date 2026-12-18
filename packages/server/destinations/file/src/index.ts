@@ -1,4 +1,12 @@
-import { getMappingValue, isString, isObject, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isDefined,
+  isString,
+  isObject,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
 import type {
   Destination,
   FileWriteStream,
@@ -77,13 +85,26 @@ const push: PushFn = async (event, context) => {
   if (!context.rule?.silent) await write(event, context);
 };
 
-const write: PushFn = async (event, { id, config, collector }) => {
+const write: PushFn = async (event, context) => {
+  const { id, config, collector, logger, rule } = context;
   const settings = config.settings;
   const state = getState(id);
   if (!settings || !state)
     throw new StepError('file destination: not initialized', {
       code: 'not-ready',
     });
+
+  const format = settings.format ?? 'jsonl';
+  const mapped =
+    format === 'jsonl'
+      ? mappedData(context)
+      : mappedData(context, { object: true });
+  if (mapped.set && !isDefined(mapped.data)) {
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: event.name,
+    });
+    return;
+  }
 
   let filename: string;
   if (isString(settings.filename)) {
@@ -109,7 +130,11 @@ const write: PushFn = async (event, { id, config, collector }) => {
   try {
     await writeLine(
       handle,
-      serialize(event, settings.format ?? 'jsonl', settings.fields),
+      serialize(
+        mapped.set ? mapped.data : withoutRemoved(event, rule),
+        format,
+        settings.fields,
+      ),
     );
   } catch (err) {
     throw fileError('write', err);

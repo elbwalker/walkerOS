@@ -1,10 +1,25 @@
 import path from 'path';
 import { startFlow } from '@walkeros/collector';
 import { conformance } from '@walkeros/collector/dev';
-import type { Logger } from '@walkeros/core';
-import { clone, createEvent, Level } from '@walkeros/core';
+import type { Destination, Logger } from '@walkeros/core';
+import {
+  clone,
+  createEvent,
+  createIngest,
+  getEvent,
+  Level,
+} from '@walkeros/core';
 import { destinationMixpanel } from '..';
 import { examples, schemas } from '../dev';
+import type { MixpanelCallback, MixpanelClient } from '../types';
+
+const IP = '203.0.113.7';
+const UA = 'Mozilla/5.0 (quickstart)';
+const URL = 'https://www.example.com/';
+const B = {
+  source: { type: 'browser', platform: 'web', url: URL },
+  consent: { marketing: true },
+};
 
 describe('mixpanel conformance', () => {
   beforeEach(() => {
@@ -32,6 +47,59 @@ describe('mixpanel conformance', () => {
         { item: 1, example: 'userLoginPeopleSet' },
       ],
     });
+  });
+});
+
+describe('mixpanel quick start', () => {
+  it.each([
+    [
+      'a page view',
+      getEvent('page view', {
+        ...B,
+        user: { device: 'c00k13', session: 's3ss10n' },
+      }),
+      { $device_id: 'c00k13' },
+    ],
+    [
+      'an order',
+      getEvent('order complete', B),
+      { $device_id: 'c00k13', $user_id: 'us3r' },
+    ],
+  ])('the quick start sends %s as published', async (_, event, properties) => {
+    const { Mixpanel } = examples.env.push;
+    if (!Mixpanel) throw new Error('examples.env.push has no Mixpanel');
+    const track = jest.fn(
+      (
+        _name: string,
+        _properties: Record<string, unknown>,
+        callback?: MixpanelCallback,
+      ) => callback?.(undefined),
+    );
+    const client: MixpanelClient = { ...Mixpanel.init(), track };
+    // As published: the minimal example's config is not typed for this package.
+    const destinations: Destination.InitDestinations = {
+      quickstart: {
+        code: destinationMixpanel,
+        config: {
+          ...examples.minimal.config,
+          settings: examples.minimal.settings,
+        },
+        env: { Mixpanel: { init: () => client } },
+      },
+    };
+    const { collector } = await startFlow({ destinations });
+
+    const result = await collector.push(event, {
+      ingest: { ...createIngest('express'), ip: IP, userAgent: UA },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith(
+      event.name,
+      properties,
+      expect.any(Function),
+    );
   });
 });
 

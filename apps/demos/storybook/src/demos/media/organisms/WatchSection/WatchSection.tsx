@@ -1,11 +1,8 @@
-import { useState } from 'react';
-import { Button } from '../../../../shared/atoms/Button';
 import { Heading } from '../../../../shared/atoms/Heading';
-import { Icon } from '../../../../shared/atoms/Icon';
 import { Text } from '../../../../shared/atoms/Text';
 import type { DemoControls } from '../../../../shared/controls';
 import { useText } from '../../../../shared/language';
-import { StatusMessage } from '../../../../shared/molecules/StatusMessage';
+import { ShareButton } from '../../../../shared/molecules/ShareButton';
 import { createTrackingProps } from '../../../../shared/tagger';
 import { hero, video } from '../../data';
 import { VideoPlayer } from '../VideoPlayer';
@@ -14,38 +11,12 @@ export interface WatchSectionProps {
   controls: DemoControls;
 }
 
-type Shared = { copied: true } | { copied: false; reason: string };
-
-// The link to this section on this page, without the demo user.
-const watchLink = (location: Location) =>
-  `${location.origin}${location.pathname}#watch`;
-
-const reasonOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
 /**
  * The page about one piece: its player, its title and Share. The section is
- * the `content` entity, viewed once per page load; Share sends `content share`
- * by its tag whatever the copy does, and says when the copy failed.
+ * the `content` entity, viewed once per page load; Share sends `content share`.
  */
 export const WatchSection = ({ controls }: WatchSectionProps) => {
   const t = useText();
-  const [shared, setShared] = useState<Shared>();
-
-  const share = () => {
-    const clipboard = window.navigator.clipboard;
-    if (!clipboard) {
-      setShared({
-        copied: false,
-        reason: 'this browser offers no clipboard here.',
-      });
-      return;
-    }
-    clipboard.writeText(watchLink(window.location)).then(
-      () => setShared({ copied: true }),
-      (error: unknown) => setShared({ copied: false, reason: reasonOf(error) }),
-    );
-  };
 
   return (
     <section
@@ -68,27 +39,7 @@ export const WatchSection = ({ controls }: WatchSectionProps) => {
         <Text variant="small" className="mt-2 font-mono tabular-nums">
           0:{String(video.duration).padStart(2, '0')}
         </Text>
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Button
-            variant="secondary"
-            onClick={share}
-            {...createTrackingProps({ trigger: 'click', action: 'share' })}
-          >
-            <Icon name="share" className="size-5" />
-            {t('Share')}
-          </Button>
-          {shared?.copied === true && (
-            <StatusMessage tone="success" role="status">
-              {t('Link copied')}
-            </StatusMessage>
-          )}
-          {shared?.copied === false && (
-            // A system notice, never translated: what went wrong stays readable.
-            <StatusMessage tone="warning" role="alert">
-              Link not copied: {shared.reason}
-            </StatusMessage>
-          )}
-        </div>
+        <ShareButton hash="watch" className="mt-6" />
       </div>
     </section>
   );

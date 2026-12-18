@@ -11,10 +11,15 @@
  * needed. We drive everything through `env.window.lintrk`.
  */
 
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type {
+  Logger,
+  WalkerOS,
+  Mapping as WalkerOSMapping,
+} from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { clone, isObject, isString } from '@walkeros/core';
+import { clone, getEvent, isObject, isString, Level } from '@walkeros/core';
 import { applyExample } from '@walkeros/core/dev';
+import { destinationLinkedIn } from '..';
 import { examples } from '../dev';
 import type { Env, Lintrk, Settings } from '../types';
 
@@ -42,8 +47,8 @@ function isRule(value: unknown): value is WalkerOSMapping.Rule {
 
 /**
  * Install a spy on env.window.lintrk. The spy records every call prefixed
- * with the dotted path `lintrk` so assertions can compare directly against
- * example `out` shapes.
+ * with its simulation path `window.lintrk` so assertions can compare
+ * directly against example `out` shapes.
  */
 function spyEnv(env: Env): {
   env: Env;
@@ -52,7 +57,7 @@ function spyEnv(env: Env): {
   const calls: CallRecord[] = [];
   const lintrk: Lintrk = Object.assign(
     (action: string, data: unknown) => {
-      calls.push(['lintrk', action, data]);
+      calls.push(['window.lintrk', action, data]);
     },
     { q: [] },
   );
@@ -61,6 +66,65 @@ function spyEnv(env: Env): {
 }
 
 describe('linkedin destination — step examples', () => {
+  it.each<[string, WalkerOS.PropertyType, Record<string, unknown>]>([
+    ['value', '12,50', { conversion_value: '12,50' }],
+    ['currency', 978, { conversion_currency: 978 }],
+    ['eventId', 7, { event_id: 7 }],
+  ])(
+    'sends a mapped %s past its documented type as mapped, with one WARN',
+    async (key, value, sent) => {
+      const warnings: unknown[] = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        if (level === Level.WARN) warnings.push([message, context]);
+      };
+      const { env, collected } = spyEnv(clone(examples.env.push));
+      const event = getEvent('form submit');
+      const { elb } = await startFlow({
+        logger: { level: 'WARN', handler },
+        destinations: {
+          linkedin: {
+            code: { ...destinationLinkedIn, env },
+            config: {
+              settings: { apiKey: '123456' },
+              mapping: {
+                form: {
+                  submit: {
+                    settings: {
+                      conversion: {
+                        map: { id: { value: 12345 }, [key]: { value } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      expect((await elb(event)).ok).toBe(true);
+      expect(collected()).toEqual([
+        [
+          'window.lintrk',
+          'track',
+          { conversion_id: 12345, event_id: event.id, ...sent },
+        ],
+      ]);
+      expect(warnings).toEqual([
+        [
+          expect.stringContaining(
+            'LinkedIn sends mapped conversion values past its documented types',
+          ),
+          expect.objectContaining({
+            code: 'mapping',
+            event: 'form submit',
+            mappingKey: key,
+          }),
+        ],
+      ]);
+    },
+  );
+
   it.each(Object.entries(examples.step))('%s', async (name, example) => {
     const env = clone(examples.env.push);
     const { env: spiedEnv, collected } = spyEnv(env);

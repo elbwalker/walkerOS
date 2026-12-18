@@ -325,7 +325,7 @@ describe('Server Destination BigQuery', () => {
       event,
       createMockContext({
         config,
-        rule: {},
+        rule: { data: 'data' },
         data,
         env: testEnv,
         id: 'test-bq',
@@ -378,6 +378,34 @@ describe('Server Destination BigQuery', () => {
       return { settings };
     }
 
+    test.each(['push', 'pushBatch'] as const)(
+      'leaves a removed field out of the row (%s)',
+      async (method) => {
+        if (!destination.pushBatch) throw new Error('pushBatch missing');
+
+        const config = await buildConfig();
+        __resetMockCalls();
+
+        const e = createEvent({ user: { email: 'person@example.com' } });
+        const rule = { remove: ['user.email'] };
+        if (method === 'push')
+          await destination.push(
+            e,
+            createMockContext({ config, rule, env: testEnv, id: 'test-bq' }),
+          );
+        else
+          await destination.pushBatch(
+            { key: 'k', events: [e], data: [], entries: [{ event: e, rule }] },
+            createMockContext({ config, env: testEnv, id: 'test-bq' }),
+          );
+
+        const append = __getMockCalls().find((c) => c.method === 'appendRows');
+        const rows = JSON.stringify(append?.args[0]);
+        expect(rows).toContain(e.id);
+        expect(rows).not.toContain('person@example.com');
+      },
+    );
+
     test('appends multiple rows in a single call', async () => {
       if (!destination.pushBatch) throw new Error('pushBatch missing');
 
@@ -423,7 +451,10 @@ describe('Server Destination BigQuery', () => {
       // `data[1]` is undefined -- misaligned with `events`. Reading `entries`
       // keeps each event's data correct.
       const data = [mappedRow];
-      const entries = [{ event: e0 }, { event: e1, data: mappedRow }];
+      const entries = [
+        { event: e0 },
+        { event: e1, rule: { data: 'data' }, data: mappedRow },
+      ];
 
       await destination.pushBatch(
         { key: 'k', events, data, entries },
@@ -445,6 +476,35 @@ describe('Server Destination BigQuery', () => {
       expect(rowsArg).toHaveLength(2);
       expect(rowsArg[0]).toEqual(eventToRow(e0));
       expect(rowsArg[1]).toEqual(mappedRow);
+    });
+
+    test('appends no row for an entry whose data mapping resolved to nothing', async () => {
+      if (!destination.pushBatch) throw new Error('pushBatch missing');
+
+      const config = await buildConfig();
+      __resetMockCalls();
+
+      const e0 = createEvent();
+      const e1 = createEvent();
+      const rule = { data: 'data' };
+      const empty: WalkerOS.AnyObject<WalkerOS.Property> = {};
+      const entries = [
+        { event: e0, rule, data: { a: 1 } },
+        { event: e1, rule, data: empty },
+      ];
+
+      await destination.pushBatch(
+        { key: 'k', events: [e0, e1], data: [{ a: 1 }], entries },
+        createMockContext({
+          config,
+          env: testEnv,
+          logger: createMockLogger(),
+          id: 'test-bq',
+        }),
+      );
+
+      const append = __getMockCalls().find((c) => c.method === 'appendRows');
+      expect(append?.args[0]).toEqual([{ a: 1 }]);
     });
 
     test('returns a per-row outcome on partial row errors instead of throwing', async () => {

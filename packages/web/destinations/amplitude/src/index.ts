@@ -6,6 +6,8 @@ import {
   isDefined,
   isNumber,
   isObject,
+  mappedData,
+  type MappedDataContext,
   isString,
   StepError,
   stepCall,
@@ -364,7 +366,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
   settings: Settings,
   mappingSettings: Mapping,
   rule: { name?: unknown; silent?: boolean } | undefined,
-  data: unknown,
+  context: MappedDataContext,
   collector: Collector.Instance,
   logger: Logger.Instance,
 ): Promise<void> {
@@ -455,7 +457,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
   // 7. Default track
   if (rule?.silent !== true) {
     const eventType = isString(rule?.name) ? rule.name : event.name;
-    const eventProperties = isObject(data) ? data : {};
+    const eventProperties = mappedData(context, { object: true }).data ?? {};
     await send(() => amp.track(eventType, eventProperties));
   }
 
@@ -513,7 +515,8 @@ export const destinationAmplitude: Destination = {
     return { ...config, settings: { ...settings, _state } };
   },
 
-  async push(event, { config, rule, env, data, collector, logger }) {
+  async push(event, context) {
+    const { config, rule, env, collector, logger } = context;
     const settings: Settings = { apiKey: '', ...config.settings };
     const mappingSettings: Mapping = rule?.settings || {};
     await pushTo(
@@ -522,7 +525,7 @@ export const destinationAmplitude: Destination = {
       settings,
       mappingSettings,
       rule,
-      data,
+      context,
       collector,
       logger,
     );

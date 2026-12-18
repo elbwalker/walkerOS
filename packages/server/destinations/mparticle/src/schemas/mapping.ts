@@ -1,4 +1,5 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
+import { USER_IDENTITY_KEYS } from '../batch';
 import { CustomEventTypeSchema, EventTypeSchema } from './primitives';
 
 export const MappingSchema = z.object({
@@ -15,9 +16,12 @@ export const MappingSchema = z.object({
     )
     .optional(),
   userIdentities: z
-    .record(z.string(), z.unknown())
+    .partialRecord(
+      z.enum(USER_IDENTITY_KEYS),
+      schemas.MappingSchemas.ValueSchema,
+    )
     .describe(
-      'Per-event override mapping for user_identities. Merged over settings.userIdentities.',
+      'Per-event override mapping for user_identities, merged over settings.userIdentities; any key outside mParticle identity types is left out.',
     )
     .optional(),
   userAttributes: z

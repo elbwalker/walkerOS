@@ -1,33 +1,41 @@
-import { Fragment, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { ViewSource } from '@walkeros/explorer';
 import logoImg from '../../../../assets/logo.png';
 import { Button } from '../../../../shared/atoms/Button';
 import { Link } from '../../../../shared/atoms/Link';
 import type { DemoPageProps } from '../../../../shared/controls';
 import { LanguageProvider, useText } from '../../../../shared/language';
+import { FilterChips, toggle } from '../../../../shared/molecules/FilterChips';
 import { Footer } from '../../../../shared/organisms/Footer';
 import { Header, HeaderControls } from '../../../../shared/organisms/Header';
+import { PromotionBanner } from '../../../../shared/organisms/PromotionBanner';
 import { createTrackingProps } from '../../../../shared/tagger';
-import { OnePager } from '../../../../shared/templates/OnePager';
+import { OnePager, VirtualPage } from '../../../../shared/templates/OnePager';
 import { CarouselSection } from '../../organisms/CarouselSection';
 import { HeroBanner } from '../../organisms/HeroBanner';
-import { PromotionBanner } from '../../organisms/PromotionBanner';
 import { WatchSection } from '../../organisms/WatchSection';
 import {
+  contentTypeOptions,
   copyright,
   documentaries,
   extraRows,
   filmRecommendations,
   footerLinks,
   hero,
+  kidsPromotion,
   navLinks,
   promotion,
   topSeries,
+  type MediaRow,
 } from '../../data';
 
 const MediaContent = ({ controls }: DemoPageProps) => {
   const t = useText();
   const [extraRowCount, setExtraRowCount] = useState(0);
+  const [contentTypes, setContentTypes] = useState<readonly string[]>([]);
+  // A row stays mounted while filtered out, so its tags keep their triggers.
+  const hides = ({ contentType }: MediaRow) =>
+    contentTypes.length > 0 && !contentTypes.includes(contentType);
   const { elb } = controls;
   // Source views sit on the outermost tagged element of a section (the
   // organism's root) or of a card; no ancestor carries a click action.
@@ -75,12 +83,23 @@ const MediaContent = ({ controls }: DemoPageProps) => {
             never on a source view or inside an organism. */}
         <div data-elbobserve="">
           <div id="hero">{sectionSource(<HeroBanner {...hero} />)}</div>
-          <div id="series">
+          <div className="mx-auto max-w-7xl px-6 pt-6">
+            <FilterChips
+              label="Content type"
+              type="content type"
+              options={contentTypeOptions}
+              selected={contentTypes}
+              onToggle={(value) =>
+                setContentTypes((current) => toggle(current, value))
+              }
+            />
+          </div>
+          <div id="series" hidden={hides(topSeries)}>
             {sectionSource(
               <CarouselSection {...topSeries} wrapItem={cardSource} />,
             )}
           </div>
-          <div id="films">
+          <div id="films" hidden={hides(filmRecommendations)}>
             {sectionSource(
               <CarouselSection
                 {...filmRecommendations}
@@ -90,9 +109,11 @@ const MediaContent = ({ controls }: DemoPageProps) => {
             )}
           </div>
           <div id="promotion">
-            {sectionSource(<PromotionBanner {...promotion} />)}
+            {sectionSource(
+              <PromotionBanner {...promotion} promotion={kidsPromotion} />,
+            )}
           </div>
-          <div id="documentaries">
+          <div id="documentaries" hidden={hides(documentaries)}>
             {sectionSource(
               <CarouselSection {...documentaries} wrapItem={cardSource} />,
             )}
@@ -101,7 +122,7 @@ const MediaContent = ({ controls }: DemoPageProps) => {
           {Array.from({ length: extraRowCount }, (_, index) => {
             const row = extraRows[index % extraRows.length];
             return (
-              <Fragment key={`extra-${index}`}>
+              <div key={`extra-${index}`} hidden={hides(row)}>
                 {sectionSource(
                   <CarouselSection
                     title={`${row.title} #${index + 1}`}
@@ -110,7 +131,7 @@ const MediaContent = ({ controls }: DemoPageProps) => {
                     wrapItem={cardSource}
                   />,
                 )}
-              </Fragment>
+              </div>
             );
           })}
 
@@ -123,11 +144,9 @@ const MediaContent = ({ controls }: DemoPageProps) => {
             </Button>
           </div>
         </div>
-        {/* The page about one piece, a feature gap below the rows, as the
-            shop's virtual pages: the hero's call to action leads here. */}
-        <div id="watch" className="mt-(--feature-gap) border-t border-border">
+        <VirtualPage id="watch">
           {sectionSource(<WatchSection controls={controls} />)}
-        </div>
+        </VirtualPage>
       </OnePager>
     </div>
   );

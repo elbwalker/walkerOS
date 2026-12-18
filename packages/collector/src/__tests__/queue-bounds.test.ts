@@ -223,9 +223,13 @@ describe('queue bounds', () => {
         destinations: { dest: destination },
       });
 
-      // Three denied pushes.
+      // Three denied pushes, without consent of their own: each carries the
+      // collector's state, so they follow the collector's later grant.
       for (let i = 0; i < 3; i++) {
-        await pushToDestinations(collector, makeEvent(`denied ${i}`));
+        await pushToDestinations(collector, {
+          ...makeEvent(`denied ${i}`),
+          consent: collector.consent,
+        });
       }
       expect(destination.queuePush?.length).toBe(3);
       expect(mockPush).not.toHaveBeenCalled();

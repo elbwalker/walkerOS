@@ -33,7 +33,6 @@ describe('snowplow conformance', () => {
         { item: 1, example: 'promoView' },
         { item: 1, example: 'structuredEvent' },
         { item: 1, example: 'transaction' },
-        { item: 12, example: '*' },
       ],
     });
   });

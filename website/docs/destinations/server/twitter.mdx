@@ -29,6 +29,12 @@ Server-side event delivery to X's (Twitter's) Conversions API for ad attribution
 
 <Quickstart data={data} />
 
+The quickstart maps the order complete to the conversion event of `eventId`, with the order's value. X needs a primary identifier: the quickstart sends the hashed `user.email` or `user.phone` of the event, so an order without either fails with `missing-input` unless you map the click ID (see [User identification](#user-identification)). Every other event with a primary identifier is sent as the same conversion, without a value.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures

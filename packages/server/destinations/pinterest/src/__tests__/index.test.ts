@@ -2,14 +2,17 @@ import type { WalkerOS, Collector } from '@walkeros/core';
 import type { Config, Destination, Rules, Settings } from '../types';
 import {
   clone,
+  createEvent,
   createIngest,
   getEvent,
   createMockContext,
   createMockLogger,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { destinationPinterest } from '..';
+import { examples, schemas } from '../dev';
 
 const { env } = examples;
 
@@ -143,6 +146,76 @@ describe('Server Destination Pinterest', () => {
     });
   });
 
+  test('drops a user key outside its key table and reports it once at ERROR', async () => {
+    const bodies: string[] = [];
+    const errors: unknown[][] = [];
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { email: 'user.email' };
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        pinterest: {
+          code: destinationPinterest,
+          config: { settings: { accessToken, adAccountId, user_data } },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return {
+                data: {
+                  num_events_received: 1,
+                  num_events_processed: 1,
+                  events: [{ status: 'processed' }],
+                },
+              };
+            },
+          },
+        },
+      },
+    });
+
+    const result = await collector.push(
+      createEvent({
+        name: 'form submit',
+        user: { email: 'person@example.com' },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(bodies[0]).not.toContain('"email"');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Pinterest user data keys dropped, not in its key table: email',
+        ),
+        {
+          step: 'destination.pinterest',
+          code: 'not-sent',
+          event: 'form submit',
+        },
+      ],
+    ]);
+  });
+
+  test('accepts a mapping object or a set array as a user_data value and refuses an unknown key', () => {
+    const parses = (user_data: unknown) =>
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        user_data,
+      }).success;
+
+    expect([
+      parses({ em: { key: 'user.email' } }),
+      parses({ em: { set: ['user.email'] } }),
+      parses({ email: 'user.email' }),
+    ]).toEqual([true, true, false]);
+  });
+
   test('environment customization', async () => {
     const customSendServer = jest.fn();
     customSendServer.mockResolvedValue({ data: {} });
@@ -232,7 +305,7 @@ describe('Server Destination Pinterest', () => {
               map: {
                 user_data: {
                   map: {
-                    ph: { value: '123' },
+                    ph: { value: '+49 170 1234567' },
                   },
                 },
               },
@@ -376,7 +449,10 @@ describe('Server Destination Pinterest', () => {
       await destination.push(
         getEvent(),
         createMockContext({
-          config: { settings: { accessToken, adAccountId } },
+          config: {
+            settings: { accessToken, adAccountId },
+            data: { map: {} },
+          },
           data: { user_data: { client_ip_address: '10.0.0.1' } },
           env: testEnv,
           ingest,

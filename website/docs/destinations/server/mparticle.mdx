@@ -39,7 +39,7 @@ The quickstart sets no `config.consent`, so mParticle receives every event, what
 
 ## Identities and attributes
 
-- `userIdentities`: map walkerOS event fields to mParticle identity types (`customer_id`, `email`, `other`, etc.). Without it the batch carries no user identities.
+- `userIdentities`: map walkerOS event fields to mParticle identity types (`customer_id`, `email`, `other`, etc.). While neither the settings nor the rule set it, the batch carries the event's `user.id` as `customer_id`, and an event without `user.id` goes out as an anonymous batch, with no user identity. `userIdentities: {}` sends no identity.
 - `userAttributes`: resolved from each event and placed on the batch's `user_attributes` object.
 - `consent`: a fixed `consent_state` object, sent unchanged on every batch whatever the event's walkerOS consent says.
 - `sourceRequestId`: defaults to `event.id` if unset; used by mParticle for deduplication.

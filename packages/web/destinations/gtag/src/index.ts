@@ -14,10 +14,12 @@ import { checkGtag, initializeGtag } from './shared/gtag';
 import { hasTool, TOOL_PATHS } from './shared/tools';
 import {
   isObject,
+  mappedData,
   reportCause,
   stepCall,
   stepId,
   StepError,
+  withoutRemoved,
 } from '@walkeros/core';
 import { getEnv } from '@walkeros/web-core';
 import { resolveConsentMode } from '@walkeros/transformer-ga4';
@@ -117,38 +119,22 @@ export const destinationGtag: Destination = {
     return config;
   },
 
-  async push(event, { config, rule = {}, data, env, collector, logger, id }) {
+  async push(event, context) {
+    const { config, rule = {}, env, collector, logger, id } = context;
     checkScripts(config, env);
     const { settings = {} } = config;
     const { ga4, ads, gtm } = settings;
     const eventMapping = rule.settings || {};
 
-    // Resolve data for each tool with proper priority
-    const ga4Data = await getData(
-      event,
-      data as WalkerOS.AnyObject,
-      config,
-      ga4,
-      collector,
-    );
-    const adsData = await getData(
-      event,
-      data as WalkerOS.AnyObject,
-      config,
-      ads,
-      collector,
-    );
-    // Without any data mapping, GTM gets no data and pushes the event as-is.
+    // The collector's data as it is; each tool lays its own data over it
+    const { set, data } = mappedData(context, { object: true });
+    const ga4Data = await getData(event, data, rule, ga4, collector);
+    const adsData = await getData(event, data, rule, ads, collector);
+    // Without any data mapping, GTM pushes the event, less the rule's remove
     const gtmData =
-      data === undefined && gtm?.data === undefined
-        ? undefined
-        : await getData(
-            event,
-            data as WalkerOS.AnyObject,
-            config,
-            gtm,
-            collector,
-          );
+      !set && gtm?.data === undefined
+        ? withoutRemoved(event, rule)
+        : await getData(event, data, rule, gtm, collector);
 
     // A silent rule sends none of the default calls below.
     const send = !rule.silent;

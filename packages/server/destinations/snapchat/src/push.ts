@@ -12,11 +12,16 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
   reportCause,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 
 // A silent rule has no snapchat call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
@@ -39,7 +44,9 @@ const send: PushFn = async function (
     userAgent,
   } = config.settings!;
 
-  const eventData = isObject(data) ? data : {};
+  const eventData =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
   const configData = config.data
     ? await getMappingValue(event, config.data, { collector })
     : {};
@@ -78,18 +85,18 @@ const send: PushFn = async function (
   };
 
   // Hash identity fields
-  const { userData: hashedUserData, dropped } = await hashUserData(
-    userData,
-    normalizers,
-    doNotHash,
-    oneValue,
-  );
-  if (dropped.length)
+  const {
+    userData: hashedUserData,
+    dropped,
+    unknown,
+  } = await hashUserData(userData, normalizers, doNotHash, oneValue, clear);
+  const leftOut = leftOutMessage('Snapchat', { unknown, dropped });
+  if (leftOut)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `Snapchat user_data ${dropped.join(', ')} left out: Snapchat takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
       { event: event.name },
     );
 

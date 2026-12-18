@@ -1,0 +1,290 @@
+{
+  "hiring": {
+    "description": "Events of the full recruiting circle for server flows: the careers site events and the stages the applicant tracking system reports, joined by the application reference. The timestamp of a stage event is when the stage happened in the system.",
+    "extend": "recruiting",
+    "events": {
+      "application": {
+        "receive": {
+          "title": "Application receive",
+          "description": "The applicant tracking system received an application, from any channel. Every full-circle setup needs it. An application the careers site never saw carries the system's own application id.",
+          "examples": [
+            {
+              "name": "application receive",
+              "data": {
+                "id": "ap_7k2m9x4q",
+                "source": "jobboard-a",
+                "method": "form"
+              },
+              "nested": [
+                {
+                  "entity": "job",
+                  "data": {
+                    "id": "J-1001",
+                    "title": "Data Analyst",
+                    "company": "Example Digital"
+                  }
+                }
+              ]
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The application.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["ap_7k2m9x4q"]
+                },
+                "source": {
+                  "type": "string",
+                  "description": "Where the application came from, as the applicant tracking system records it, such as a job board or a career fair.",
+                  "examples": ["jobboard-a"]
+                },
+                "method": {
+                  "type": "string",
+                  "description": "How the candidate applies: form for the site's own form, ats for a form the applicant tracking system hosts, email or profile.",
+                  "examples": ["form"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The job applied for, as a job entity with the keys of job view. None for an unsolicited application.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "A job.",
+                    "examples": ["job"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The job.",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "number"],
+                        "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                        "examples": ["J-1001"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "The title of the job, as the ad shows it.",
+                        "examples": ["Data Analyst"]
+                      },
+                      "company": {
+                        "type": "string",
+                        "description": "The company that hires, such as a subsidiary of the group.",
+                        "examples": ["Example Digital"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "interview": {
+          "title": "Application interview",
+          "description": "The candidate was invited to an interview. Recommended for full-circle setups.",
+          "examples": [
+            {
+              "name": "application interview",
+              "data": {
+                "id": "ap_7k2m9x4q"
+              }
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The application.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["ap_7k2m9x4q"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The job applied for, as a job entity with the keys of job view. None for an unsolicited application.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "A job.",
+                    "examples": ["job"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The job.",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "number"],
+                        "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                        "examples": ["J-1001"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "The title of the job, as the ad shows it.",
+                        "examples": ["Data Analyst"]
+                      },
+                      "company": {
+                        "type": "string",
+                        "description": "The company that hires, such as a subsidiary of the group.",
+                        "examples": ["Example Digital"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "offer": {
+          "title": "Application offer",
+          "description": "The candidate received an offer. Recommended for full-circle setups.",
+          "examples": [
+            {
+              "name": "application offer",
+              "data": {
+                "id": "ap_7k2m9x4q"
+              }
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The application.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["ap_7k2m9x4q"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The job applied for, as a job entity with the keys of job view. None for an unsolicited application.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "A job.",
+                    "examples": ["job"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The job.",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "number"],
+                        "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                        "examples": ["J-1001"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "The title of the job, as the ad shows it.",
+                        "examples": ["Data Analyst"]
+                      },
+                      "company": {
+                        "type": "string",
+                        "description": "The company that hires, such as a subsidiary of the group.",
+                        "examples": ["Example Digital"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "hire": {
+          "title": "Application hire",
+          "description": "The candidate was hired. Every full-circle setup needs it. Its timestamp is the hire date in the applicant tracking system.",
+          "examples": [
+            {
+              "name": "application hire",
+              "data": {
+                "id": "ap_7k2m9x4q"
+              },
+              "nested": [
+                {
+                  "entity": "job",
+                  "data": {
+                    "id": "J-1001",
+                    "title": "Data Analyst",
+                    "company": "Example Digital"
+                  }
+                }
+              ]
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The application.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["ap_7k2m9x4q"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The job applied for, as a job entity with the keys of job view. None for an unsolicited application.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "A job.",
+                    "examples": ["job"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The job.",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "number"],
+                        "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                        "examples": ["J-1001"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "The title of the job, as the ad shows it.",
+                        "examples": ["Data Analyst"]
+                      },
+                      "company": {
+                        "type": "string",
+                        "description": "The company that hires, such as a subsidiary of the group.",
+                        "examples": ["Example Digital"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

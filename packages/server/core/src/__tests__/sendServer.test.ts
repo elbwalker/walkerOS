@@ -20,6 +20,28 @@ describe('sendServer on the global fetch', () => {
     });
   });
 
+  it.each([301, 302, 303, 307, 308])(
+    'fails a %i as transport, not retryable, and follows nothing',
+    async (status) => {
+      const spy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(null, {
+          status,
+          headers: { location: 'http://example.com/x' },
+        }),
+      );
+      await expect(
+        sendServer('https://vendor.example/collect', {}),
+      ).rejects.toMatchObject({
+        code: 'transport',
+        status,
+        retryable: false,
+        message: `HTTP ${status} redirect not followed`,
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
+    },
+  );
+
   it('throws a non-retryable StepError for a 400, the body never in the message', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('{"error":"invalid value user@example.com"}', {

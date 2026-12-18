@@ -195,8 +195,20 @@ describe('SNS push', () => {
 
   test('publishes mapped data instead of the event', async () => {
     const config = await init({ settings: { topicArn: ARN } });
-    await publish(config, createEvent(), { data: { id: 'mapped' } });
+    await publish(config, createEvent(), {
+      rule: { data: 'data' },
+      data: { id: 'mapped' },
+    });
     expect(publishInput()).toMatchObject({ Message: '{"id":"mapped"}' });
+  });
+
+  test('leaves a removed field out of the event it publishes', async () => {
+    const config = await init({ settings: { topicArn: ARN } });
+    const event = createEvent({ user: { email: 'person@example.com' } });
+    await publish(config, event, { rule: { remove: ['user.email'] } });
+    const input = publishInput();
+    expect(input).toMatchObject({ Message: expect.stringContaining(event.id) });
+    expect(JSON.stringify(input)).not.toContain('person@example.com');
   });
 
   test('a FIFO topic defaults MessageDeduplicationId to the event id', async () => {

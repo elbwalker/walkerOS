@@ -64,11 +64,16 @@ tried, such as `config.credentials` or Application Default Credentials.
 
 <Quickstart data={data} />
 
-As shown, the quickstart has no mapping, so for a Google Ads destination every
-event fails with `missing-input` until you add the `transactionId` rule of the
-next section. For the first run, add `validateOnly: true` to `settings`: Google checks the
-request and answers as it would for a real one, but ingests nothing. Remove it
-to go live.
+As shown, the quickstart maps the order ID (`data.id`) to `transactionId` and
+ignores every other event (see [Map your conversions](#map-your-conversions)).
+The visitor's IP from the source's `ingest` identifies the conversion: without
+it, and without mapped user data, Google refuses the event. For the first run,
+add `validateOnly: true` to `settings`: Google checks the request and answers as
+it would for a real one, but ingests nothing. Remove it to go live.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
 
 ## Map your conversions
 

@@ -11,6 +11,7 @@ import {
   getMappingValue,
   isArray,
   isObject,
+  mappedData,
   isString,
   reportCause,
   resolveDestinationTimeout,
@@ -172,7 +173,9 @@ async function send(
   const configData = validatedConfig.data
     ? await getMappingValue(event, validatedConfig.data, { collector })
     : {};
-  const eventData = isObject(data) ? data : {};
+  const eventData =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
 
   // Merge: Settings helpers < config.data < event mapping data
   const finalData = {

@@ -1,9 +1,3 @@
-// The @hotjar/browser package is ESM -- stub the import so Jest can load it.
-jest.mock('@hotjar/browser', () => ({
-  __esModule: true,
-  default: {},
-}));
-
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';

@@ -19,6 +19,7 @@ import { createQueueAdapter, createBrowserTrackerAdapter } from './adapter';
 import {
   getGrantedConsent,
   isObject,
+  mappedData,
   StepError,
   stepCall,
 } from '@walkeros/core';
@@ -444,21 +445,24 @@ export const destinationSnowplow: Destination = {
    * @param event - The walkerOS event to process
    * @param context - Push context with config, data, rule, and env
    */
-  async push(event, { config, env, data = {}, rule = {}, logger, collector }) {
+  async push(event, context) {
+    const { config, env, rule = {}, logger, collector } = context;
     vendor(config, env as Env | undefined).check();
 
     const eventMapping = rule.settings || {};
+    const { data } = mappedData(context, { object: true });
     await stepCall(
       () =>
         pushSnowplowEvent(
           event,
           eventMapping,
-          data as WalkerOS.AnyObject,
+          data,
           collector,
           rule.name,
           config,
           logger,
           rule.silent === true,
+          rule.remove,
         ),
       'transport',
       'Snowplow call failed',

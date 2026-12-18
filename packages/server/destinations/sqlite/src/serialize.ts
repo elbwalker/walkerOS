@@ -41,9 +41,15 @@ export function buildCreateTableSql(table: string): string {
 )`;
 }
 
-export function buildInsertSql(table: string): string {
-  const cols = CANONICAL_COLUMNS.join(', ');
-  const placeholders = CANONICAL_COLUMNS.map(() => '?').join(', ');
+/** The insert of a column list, each column quoted (a keyword is a name). */
+export function buildInsertSql(
+  table: string,
+  columns: readonly string[] = CANONICAL_COLUMNS,
+): string {
+  const cols = columns
+    .map((column) => `"${column.replace(/"/g, '""')}"`)
+    .join(', ');
+  const placeholders = columns.map(() => '?').join(', ');
   return `INSERT INTO ${table} (${cols}) VALUES (${placeholders})`;
 }
 

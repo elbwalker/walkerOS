@@ -5,6 +5,7 @@ import { createMockCollector } from './helpers/mocks';
 
 const {
   createEvent,
+  createMappingRoot,
   getEvent,
   getMappingEvent,
   getMappingValue,
@@ -1529,6 +1530,56 @@ describe('loop items never supply their own consent', () => {
         { collector: createMockCollector({ consent: collector }) },
       ),
     ).toEqual(expected);
+  });
+});
+
+describe('a mapping root gives its event to the value gate', () => {
+  const ip = '192.0.2.1';
+  const rootOf = (consent?: WalkerOS.Consent) =>
+    createMappingRoot(
+      { ip },
+      { name: 'order complete', ...(consent ? { consent } : {}) },
+    );
+  const ipGate: Mapping.Value = {
+    key: 'ingest.ip',
+    consent: { marketing: true },
+  };
+
+  test.each<
+    [WalkerOS.Consent | undefined, WalkerOS.Consent, string | undefined]
+  >([
+    [{ marketing: true }, {}, ip],
+    [{}, { marketing: true }, undefined],
+    [{ marketing: false }, { marketing: true }, undefined],
+    [undefined, { marketing: true }, ip],
+  ])(
+    'event consent %j, collector consent %j gives %s',
+    async (event, collector, expected) => {
+      expect(
+        await getMappingValue(rootOf(event), ipGate, {
+          collector: createMockCollector({ consent: collector }),
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  test('hands a fn the root event as its event', async () => {
+    expect(
+      await getMappingValue(
+        rootOf({ marketing: true }),
+        { fn: (_value, context) => context.event.name },
+        { collector: createMockCollector() },
+      ),
+    ).toBe('order complete');
+  });
+
+  test("keeps an explicit context consent over the root event's", async () => {
+    expect(
+      await getMappingValue(rootOf({}), ipGate, {
+        collector: createMockCollector(),
+        consent: { marketing: true },
+      }),
+    ).toBe(ip);
   });
 });
 

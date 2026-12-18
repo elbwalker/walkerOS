@@ -29,6 +29,12 @@ Server-side event delivery to TikTok's Events API for enhanced conversion tracki
 
 <Quickstart data={data} />
 
+The quickstart sends orders as `Purchase`, with the order's value, currency and ID in `properties` and the walkerOS `user.id` as `external_id`, hashed. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since a walkerOS name such as `page view` does not fit TikTok's event name format: add a rule with a TikTok `name` for each event you want to send, such as `page_view` for page views. An order without the client IP, the user agent or `user.id` is sent without `user`.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures

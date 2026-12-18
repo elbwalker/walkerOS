@@ -50,12 +50,12 @@ export interface Mapping {
 export interface ClaritySDK {
   init: (projectId: string) => void;
   identify: (
-    customId: string,
-    customSessionId?: string,
-    customPageId?: string,
-    friendlyName?: string,
+    customId: unknown,
+    customSessionId?: unknown,
+    customPageId?: unknown,
+    friendlyName?: unknown,
   ) => void;
-  setTag: (key: string, value: string | string[]) => void;
+  setTag: (key: string, value: unknown) => void;
   event: (name: string) => void;
   consentV2: (consentOptions: ConsentV2) => void;
   upgrade: (reason: string) => void;

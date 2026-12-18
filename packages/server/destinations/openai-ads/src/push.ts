@@ -11,6 +11,7 @@ import type {
   UserData,
 } from './types';
 import type { HashKey } from './hash';
+import type { HashedUserData } from '@walkeros/server-core';
 import type {
   Collector,
   Mapping as WalkerOSMapping,
@@ -27,8 +28,12 @@ import {
   stepId,
   StepError,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { getNormalizers, hashedFields, hashKeys } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { hashedFields, hashKeys, normalizers } from './hash';
 
 const ENDPOINT = 'https://bzr.openai.com/v1/events';
 
@@ -109,6 +114,8 @@ const CONTENT_KEYS: readonly string[] = [
 
 /** Mapped values a request leaves out, each with its reason. */
 type LeftOut = string[];
+/** User data keys hashUserData left out, for the shared leftOutMessage. */
+type UserLeftOut = Pick<HashedUserData, 'unknown' | 'dropped'>;
 
 const isEmpty = (value: unknown): boolean =>
   value === undefined || value === null || value === '';
@@ -246,16 +253,15 @@ async function buildUser(
   doNotHash: HashKey[] | undefined,
   client: { ip?: string; userAgent?: string },
   leftOut: LeftOut,
+  userLeftOut: UserLeftOut,
 ): Promise<UserData | undefined> {
-  let invalidPhone = false;
-  const { userData } = await hashUserData(
+  const { userData, unknown, dropped } = await hashUserData(
     Object.fromEntries(hashKeys.map((key) => [key, data[key]])),
-    getNormalizers(() => {
-      invalidPhone = true;
-    }),
+    normalizers,
     doNotHash,
   );
-  if (invalidPhone) leftOut.push('phone (not 8 to 15 digits)');
+  userLeftOut.unknown.push(...unknown);
+  userLeftOut.dropped.push(...dropped);
 
   const user: UserData = {};
   for (const key of hashKeys) {
@@ -422,6 +428,7 @@ async function buildEvent(
   doNotHash: HashKey[] | undefined,
   client: { ip?: string; userAgent?: string },
   leftOut: LeftOut,
+  userLeftOut: UserLeftOut,
 ): Promise<ConversionEvent> {
   for (const key of unknownKeys(data, KEYS))
     leftOut.push(`${key} (not an OpenAI key)`);
@@ -455,7 +462,7 @@ async function buildEvent(
     data,
     leftOut,
   );
-  const user = await buildUser(data, doNotHash, client, leftOut);
+  const user = await buildUser(data, doNotHash, client, leftOut, userLeftOut);
 
   return {
     id: id ?? String(event.id),
@@ -495,6 +502,7 @@ const send: PushFn = async function (
   } = settings;
 
   const leftOut: LeftOut = [];
+  const userLeftOut: UserLeftOut = { unknown: [], dropped: [] };
   if (!isEmpty(data) && !isObject(data))
     leftOut.push('the rule data (not an object)');
 
@@ -518,14 +526,24 @@ const send: PushFn = async function (
     doNotHash,
     client,
     leftOut,
+    userLeftOut,
   );
 
-  if (leftOut.length)
+  // One line per push: the cause log keeps one line per step and code.
+  const message = [
+    leftOut.length
+      ? `OpenAI Ads left out ${[...new Set(leftOut)].join(', ')}`
+      : undefined,
+    leftOutMessage('OpenAI Ads', userLeftOut),
+  ]
+    .filter(isString)
+    .join('; ');
+  if (message)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `OpenAI Ads left out ${[...new Set(leftOut)].join(', ')}`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      message,
       { event: event.name },
     );
 

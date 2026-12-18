@@ -10,12 +10,19 @@ import type { Config, Settings } from '../types';
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
-    'A walkerOS event forwarded as an Amplitude track call with the event name and empty properties.',
+    'A walkerOS event forwarded as an Amplitude track call with the event name, empty properties, and user.id and user.device as user_id and device_id (the default identify).',
   in: getEvent('product view', {
     id: 'ev1700000100',
     timestamp: 1700000100000,
   }),
-  out: [['amplitude.track', 'product view', {}, { insert_id: 'ev1700000100' }]],
+  out: [
+    [
+      'amplitude.track',
+      'product view',
+      {},
+      { insert_id: 'ev1700000100', user_id: 'us3r', device_id: 'c00k13' },
+    ],
+  ],
 };
 
 /**
@@ -57,7 +64,7 @@ export const destinationLevelInclude: Flow.StepExample<
         data_price: 420,
         data_currency: 'EUR',
       },
-      { insert_id: 'ev1700000102' },
+      { insert_id: 'ev1700000102', user_id: 'us3r', device_id: 'c00k13' },
     ],
   ],
 };
@@ -211,7 +218,11 @@ export const subscriptionRenewRevenue: Flow.StepExample<Partial<Settings>> = {
         revenueType: 'renewal',
         currency: 'EUR',
       },
-      { insert_id: 'ev1700000107-revenue-0' },
+      {
+        insert_id: 'ev1700000107-revenue-0',
+        user_id: 'us3r',
+        device_id: 'c00k13',
+      },
     ],
   ],
 };
@@ -269,7 +280,11 @@ export const orderCompleteMultiProduct: Flow.StepExample<Partial<Settings>> = {
         revenueType: 'purchase',
         currency: 'EUR',
       },
-      { insert_id: 'ev1700000108-revenue-0' },
+      {
+        insert_id: 'ev1700000108-revenue-0',
+        user_id: 'us3r',
+        device_id: 'c00k13',
+      },
     ],
     [
       'amplitude.revenue',
@@ -280,7 +295,11 @@ export const orderCompleteMultiProduct: Flow.StepExample<Partial<Settings>> = {
         revenueType: 'purchase',
         currency: 'EUR',
       },
-      { insert_id: 'ev1700000108-revenue-1' },
+      {
+        insert_id: 'ev1700000108-revenue-1',
+        user_id: 'us3r',
+        device_id: 'c00k13',
+      },
     ],
     [
       'amplitude.track',
@@ -294,7 +313,7 @@ export const orderCompleteMultiProduct: Flow.StepExample<Partial<Settings>> = {
         data_total: 467.22,
         globals_pagegroup: 'shop',
       },
-      { insert_id: 'ev1700000108' },
+      { insert_id: 'ev1700000108', user_id: 'us3r', device_id: 'c00k13' },
     ],
   ],
 };
@@ -353,7 +372,7 @@ export const groupAssignmentWithProperties: Flow.StepExample<
       'amplitude.setGroup',
       'company',
       'Acme',
-      { insert_id: 'ev1700000109-group' },
+      { insert_id: 'ev1700000109-group', user_id: 'us3r', device_id: 'c00k13' },
     ],
     [
       'amplitude.groupIdentify',
@@ -368,7 +387,11 @@ export const groupAssignmentWithProperties: Flow.StepExample<
           founded: 2020,
         },
       },
-      { insert_id: 'ev1700000109-groupIdentify' },
+      {
+        insert_id: 'ev1700000109-groupIdentify',
+        user_id: 'us3r',
+        device_id: 'c00k13',
+      },
     ],
   ],
 };
@@ -402,6 +425,8 @@ export const eventOptionsTimeInsertId: Flow.StepExample<Partial<Settings>> = {
       {
         time: 1700000110000,
         insert_id: '1700000110abcdef',
+        user_id: 'us3r',
+        device_id: 'c00k13',
       },
     ],
   ],

@@ -3,6 +3,7 @@ import type {
   Destination as CoreDestination,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
+import type { UserIdentityKey } from '../batch';
 
 /**
  * mParticle data pod. Determines the regional endpoint used for the Events
@@ -67,7 +68,7 @@ export interface Settings {
    * is a walkerOS mapping value; the resolved object is placed into the
    * mParticle batch `user_identities` envelope.
    */
-  userIdentities?: WalkerOSMapping.Map;
+  userIdentities?: UserIdentitiesMap;
   /**
    * Mapping that resolves to `user_attributes` per batch.
    */
@@ -85,6 +86,11 @@ export interface Settings {
   sourceRequestId?: WalkerOSMapping.Value;
 }
 
+/** Mapping of mParticle identity types to event values */
+export type UserIdentitiesMap = Partial<
+  Record<UserIdentityKey, WalkerOSMapping.Value>
+>;
+
 export type InitSettings = Partial<Settings>;
 
 /**
@@ -99,7 +105,7 @@ export interface Mapping {
   /** Commerce mapping resolving to ProductAction and related fields. */
   commerce?: WalkerOSMapping.Value;
   /** Per-event override for `user_identities`. Merged over settings. */
-  userIdentities?: WalkerOSMapping.Map;
+  userIdentities?: UserIdentitiesMap;
   /** Per-event override for `user_attributes`. */
   userAttributes?: WalkerOSMapping.Value;
 }

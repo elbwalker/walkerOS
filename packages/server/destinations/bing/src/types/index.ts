@@ -4,13 +4,13 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   accessToken: string;
   tagId: string;
   url?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   dataProvider?: string;
   continueOnValidationError?: boolean;
   /**
@@ -26,6 +26,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of Microsoft userData parameters to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
@@ -95,7 +98,7 @@ export interface UserData {
   externalId?: string;
   /** Email, SHA-256 hashed, normalized (dots/alias stripped, lowercased) */
   em?: string;
-  /** Phone number, SHA-256 hashed, trimmed */
+  /** Phone number in E.164, SHA-256 hashed */
   ph?: string;
   /** Microsoft click ID. Do NOT hash. */
   msclkid?: string;

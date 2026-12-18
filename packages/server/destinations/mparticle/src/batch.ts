@@ -10,6 +10,37 @@ import type {
 } from './types';
 
 /**
+ * The keys of mParticle's user_identities, a closed object in its Events API
+ * schema: https://docs.mparticle.com/schema/mparticle.inbound.eventsapi.schema.json
+ */
+export const USER_IDENTITY_KEYS = [
+  'other',
+  'customer_id',
+  'facebook',
+  'twitter',
+  'google',
+  'microsoft',
+  'yahoo',
+  'email',
+  'alias',
+  'facebook_custom_audience_id',
+  'other_id_2',
+  'other_id_3',
+  'other_id_4',
+  'other_id_5',
+  'other_id_6',
+  'other_id_7',
+  'other_id_8',
+  'other_id_9',
+  'other_id_10',
+  'mobile_number',
+  'phone_number_2',
+  'phone_number_3',
+] as const;
+
+export type UserIdentityKey = (typeof USER_IDENTITY_KEYS)[number];
+
+/**
  * Returns the mParticle Events API endpoint for the given pod.
  * us1 resolves to the legacy host (`s2s.mparticle.com`); other pods use the
  * pod-qualified host.

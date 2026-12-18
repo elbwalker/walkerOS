@@ -37,15 +37,14 @@ describe('createCauseLog', () => {
     expect(lines[1].context.suppressed).toBe(2);
   });
 
-  it('names no counter on a rule-not-applied line: a rename fails nothing', () => {
+  it.each([
+    ['rule-not-applied', 'a rename fails nothing'],
+    ['not-sent', 'the push was still done'],
+  ])('names no counter on a %s line: %s', (code) => {
     const { lines, logger } = recorder();
     const log = createCauseLog(logger, { windowMs: 60_000, now: () => 0 });
-    log.report(
-      { step: 'destination.ga4', code: 'rule-not-applied' },
-      'renamed',
-      {},
-    );
-    expect(lines[0].message).toBe('renamed');
+    log.report({ step: 'destination.meta', code }, 'left out', {});
+    expect(lines[0].message).toBe('left out');
   });
 
   it('logs every occurrence of a key beyond the 100-key cap, never drops a line', () => {

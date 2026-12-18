@@ -52,27 +52,60 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     timestamp: 1700000103000,
     data: { plan: 'premium' },
-    user: { id: 'u-123', email: 'jane@example.com' },
+    user: { id: 'u-123' },
   }),
   mapping: {
     settings: {
       identify: {
         map: {
           userId: 'user.id',
-          email: 'user.email',
           plan: 'data.plan',
         },
       },
     },
   },
   out: [
-    [
-      'hotjar.identify',
-      'u-123',
-      { email: 'jane@example.com', plan: 'premium' },
-    ],
+    ['hotjar.identify', 'u-123', { plan: 'premium' }],
     ['hotjar.event', 'user login'],
   ],
+};
+
+/**
+ * Attributes without a user id: Hotjar.identify(null, attributes) attaches
+ * them to the visitor's Hotjar ID.
+ */
+export const anonymousAttributesIdentify: Flow.StepExample<Partial<Settings>> =
+  {
+    title: 'Anonymous attributes',
+    description:
+      "An identify mapping without a userId calls Hotjar.identify with null, so the attributes attach to the visitor's Hotjar ID; such attributes must hold no personal data.",
+    in: createEvent({
+      name: 'page view',
+      timestamp: 1700000108000,
+      data: { variant: 'b' },
+    }),
+    mapping: {
+      settings: {
+        identify: { map: { variant: 'data.variant' } },
+      },
+    },
+    out: [
+      ['hotjar.identify', null, { variant: 'b' }],
+      ['hotjar.event', 'page view'],
+    ],
+  };
+
+/**
+ * A name outside Hotjar's documented characters is sent as mapped, with one
+ * WARN naming the rule.
+ */
+export const eventNameOutsideCharset: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    "A name outside Hotjar's documented characters (letters, digits, spaces, _ - . : /, at most 250) is sent unchanged, with one WARN.",
+  in: createEvent({ name: 'form submit', timestamp: 1700000109000 }),
+  mapping: { name: 'form submit (newsletter)' },
+  out: [['hotjar.event', 'form submit (newsletter)']],
 };
 
 /**

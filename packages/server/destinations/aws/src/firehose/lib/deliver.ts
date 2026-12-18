@@ -1,4 +1,4 @@
-import type { Logger, StepError, WalkerOS } from '@walkeros/core';
+import type { Logger, Mapping, StepError, WalkerOS } from '@walkeros/core';
 import { PutRecordBatchCommand } from '@aws-sdk/client-firehose';
 import type { Env, Settings } from '../types';
 import type { DeliveryTarget } from '../../lib/errors';
@@ -6,10 +6,11 @@ import { fromSdkError, localError, recordError } from '../../lib/errors';
 import type { PlannedRecord } from './records';
 import { planChunks, toPayload } from './records';
 
-/** One event to deliver, with what a mapping produced for it. */
+/** One event to deliver, with its mapped data (`mappedData`) and its rule. */
 export interface DeliveryItem {
   event: WalkerOS.Event;
-  data?: unknown;
+  mapped: { set: boolean; data?: unknown };
+  rule?: Mapping.Rule;
 }
 
 /** A record that did not land, by its index in the delivery. */
@@ -133,7 +134,7 @@ export async function deliver(
   const Command = env?.AWS?.PutRecordBatchCommand ?? PutRecordBatchCommand;
 
   const plan = planChunks(
-    items.map(({ event, data }) => toPayload(event, data)),
+    items.map(({ event, mapped, rule }) => toPayload(event, mapped, rule)),
     settings.newline,
   );
 

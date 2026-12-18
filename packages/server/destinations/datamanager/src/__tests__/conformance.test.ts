@@ -1,5 +1,8 @@
+import type { Destination } from '@walkeros/core';
 import path from 'path';
+import { startFlow } from '@walkeros/collector';
 import { conformance, runExamples } from '@walkeros/collector/dev';
+import { createIngest, getEvent } from '@walkeros/core';
 import { destinationDataManager } from '..';
 import { examples, schemas } from '../dev';
 
@@ -19,6 +22,13 @@ jest.mock('google-auth-library', () => ({
   },
 }));
 
+const IP = '203.0.113.7';
+const UA = 'Mozilla/5.0 (quickstart)';
+const B = {
+  source: { type: 'browser', platform: 'web', url: 'https://www.example.com/' },
+  consent: { marketing: true },
+};
+
 describe('datamanager conformance', () => {
   beforeEach(() => {
     jest.useRealTimers();
@@ -33,7 +43,6 @@ describe('datamanager conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 12, example: '*' }],
     });
   });
 
@@ -42,4 +51,36 @@ describe('datamanager conformance', () => {
       settings: examples.minimal.settings,
       env: { push: examples.env.push, simulation: examples.env.simulation },
     }));
+
+  it.each([['an order', getEvent('order complete', B)]])(
+    'the quick start sends %s as published',
+    async (_, event) => {
+      const sendServer = jest.fn(examples.env.push.sendServer);
+      // As published: the minimal example's config is not typed for this package.
+      const destinations: Destination.InitDestinations = {
+        quickstart: {
+          code: destinationDataManager,
+          config: {
+            ...examples.minimal.config,
+            settings: examples.minimal.settings,
+          },
+          env: { ...examples.env.push, sendServer },
+        },
+      };
+      const { collector } = await startFlow({ destinations });
+
+      const result = await collector.push(event, {
+        ingest: { ...createIngest('express'), ip: IP, userAgent: UA },
+      });
+
+      expect(result.ok).toBe(true);
+      expect(sendServer).toHaveBeenCalledTimes(1);
+      const body = JSON.parse(String(sendServer.mock.calls[0][1]));
+      expect(body.events[0]).toMatchObject({
+        transactionId: '0rd3r1d',
+        eventDeviceInfo: { ipAddress: IP, userAgent: UA },
+      });
+      expect(body.destinations).toEqual(examples.minimal.settings.destinations);
+    },
+  );
 });

@@ -39,10 +39,15 @@ SDK for the browser tag. Mapped events become
 
 <Quickstart data={data} />
 
+`init` sends the page visit; order complete goes as `checkout`, with its value,
+currency and order ID. The quickstart's `'*': { '*': { ignore: true } }` rule
+ignores every other event: add a rule with a Pinterest `name` for each event you
+want to send (see [Standard event taxonomy](#standard-event-taxonomy)).
+
 The quickstart above sets no consent, so the Pinterest Tag loads and receives
-every event without `marketing` consent, and a revocation changes nothing. Add
-`consent: { marketing: true }` to `config`, next to `settings`, before you go
-live (see [Consent](#consent)).
+the page visit and orders without `marketing` consent, and a revocation changes
+nothing. Add `consent: { marketing: true }` to `config`, next to `settings`,
+before you go live (see [Consent](#consent)).
 
 The destination loads `core.js` unless `loadScript` is `false`, and walkerOS
 injects it once per page. If your page already has the Pinterest base code, set

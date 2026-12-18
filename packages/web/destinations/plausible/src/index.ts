@@ -1,5 +1,5 @@
 import type { Config, Destination, Env } from './types';
-import { isObject, StepError, stepCall } from '@walkeros/core';
+import { mappedData, StepError, stepCall } from '@walkeros/core';
 import { getEnv, loadVendor } from '@walkeros/web-core';
 
 // Types
@@ -33,7 +33,8 @@ export const destinationPlausible: Destination = {
     return config;
   },
 
-  async push(event, { config, rule, data, env }) {
+  async push(event, context) {
+    const { config, rule, env } = context;
     vendor(config, config.settings?.domain, env).check();
 
     const { window } = getEnv<Env>(env);
@@ -45,7 +46,7 @@ export const destinationPlausible: Destination = {
 
     // A silent rule sends no Plausible event
     if (!rule?.silent) {
-      const params = isObject(data) ? data : {};
+      const params = mappedData(context, { object: true }).data ?? {};
       await stepCall(
         () => plausible(`${event.name}`, params),
         'transport',

@@ -8,8 +8,11 @@ import { Select } from '../../../../shared/atoms/Select';
 import { useText } from '../../../../shared/language';
 import { ProductFacts } from '../ProductFacts';
 import type { CartItem } from '../../data';
-import { propertyProps } from '../../tagging';
-import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
+import {
+  createTrackingProps,
+  propertyProps,
+  type DataElb,
+} from '../../../../shared/tagger';
 
 export interface CartLineItemProps {
   item: CartItem;

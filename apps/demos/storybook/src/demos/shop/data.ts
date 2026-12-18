@@ -105,6 +105,9 @@ export const recommendations: Product[] = [
   { id: 'hdy', name: 'Hoodie', price: 59, imageAlt: recommendationAlt },
 ];
 
+/** The price filter over the recommendations: one option, below €100. */
+export const priceOptions = [{ value: 'under 100', label: 'Under €100' }];
+
 export const demoCatalog: Array<{ name: string; price: number }> = [
   { name: 'Sunny Sneakers', price: 89 },
   { name: 'Cosy Hoodie', price: 59 },
@@ -267,4 +270,4 @@ export const footerLinks: FooterLink[] = [
   'Partners',
 ].map((label) => ({ label, href: '#' }));
 
-export const copyright = '© 2024 Your Company, Inc. All rights reserved.';
+export const copyright = '© Your Company, Inc. All rights reserved.';

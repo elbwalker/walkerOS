@@ -12,6 +12,8 @@ import type {
   Config,
 } from './types';
 import {
+  assign,
+  deleteByPath,
   isObject,
   isArray,
   getMappingValue,
@@ -48,12 +50,13 @@ function isLoopContextData(
 export async function pushSnowplowEvent(
   event: WalkerOS.Event,
   mapping: Mapping,
-  data: WalkerOS.AnyObject,
+  data: WalkerOS.AnyObject | undefined,
   collector: Collector.Instance,
   actionName?: string,
   config?: Config,
   logger?: Logger.Instance,
   silent = false,
+  remove: string[] = [],
 ): Promise<void> {
   const settings = config?.settings;
   const adapter = settings?._state?.adapter;
@@ -144,10 +147,15 @@ export async function pushSnowplowEvent(
   // Build event data based on schema type
   let eventData: WalkerOS.AnyObject = {};
 
-  if (isObject(mapping.data) && 'map' in mapping.data) {
-    // Use mapped data for self-describing events (e.g., percent_progress)
-    const mapped = await getMappingValue(event, mapping.data, { collector });
-    if (isObject(mapped)) eventData = mapped as WalkerOS.AnyObject;
+  // The collector's data with the rule's settings.data over it (e.g.,
+  // percent_progress), the rule's remove holding over both
+  const own =
+    isObject(mapping.data) && 'map' in mapping.data
+      ? await getMappingValue(event, mapping.data, { collector, event })
+      : undefined;
+  if (data || isObject(own)) {
+    eventData = assign(data ?? {}, isObject(own) ? own : {});
+    for (const path of remove) eventData = deleteByPath(eventData, path);
   } else if (actionSchema === SCHEMAS.ACTION) {
     // Ecommerce pattern: include type field
     eventData = { type: actionName };

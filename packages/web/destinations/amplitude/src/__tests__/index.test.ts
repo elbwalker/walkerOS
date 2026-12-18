@@ -236,3 +236,53 @@ describe('amplitude destination', () => {
     });
   });
 });
+
+describe('amplitude destination rule data', () => {
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const run = async (rule: object) => {
+      const calls: unknown[][] = [];
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        lines.push([level, message, context]);
+      };
+      const env = {
+        ...clone(examples.env.push),
+        document: mockScriptDocument(),
+      };
+      if (!env.amplitude) throw new Error('env.amplitude missing');
+      env.amplitude.track = (...args: unknown[]) => {
+        calls.push(args);
+        return { promise: Promise.resolve() };
+      };
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          amplitude: {
+            code: { ...destinationAmplitude, env },
+            config: {
+              settings: { apiKey: 'key' },
+              mapping: { product: { view: rule } },
+            },
+          },
+        },
+      });
+      await elb(getEvent('product view'));
+      return {
+        calls,
+        errors: lines.filter(([level]) => level === Level.ERROR),
+      };
+    };
+
+    const plain = await run({});
+    const bad = await run({ data: 'data.id' });
+
+    expect(bad.calls).toEqual(plain.calls);
+    expect(bad.calls).toHaveLength(1);
+    expect(plain.errors).toEqual([]);
+    expect(bad.errors).toHaveLength(1);
+    expect(bad.errors[0][1]).toBe(
+      'Mapped data is not an object and is not sent',
+    );
+    expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
+  });
+});

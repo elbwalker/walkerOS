@@ -21,8 +21,11 @@ export interface Settings {
   namespace?: string;
   recordCrossDomainIFrames?: boolean;
   identify?: WalkerOSMapping.Value;
-  consent?: Record<string, 'capture' | 'consent'>;
+  consent?: Record<string, ConsentAction | ConsentAction[]>;
 }
+
+/** What a walkerOS consent key does at FullStory: capture on and off, or its consent flag. */
+export type ConsentAction = 'capture' | 'consent';
 
 export type InitSettings = Partial<Settings>;
 
@@ -32,18 +35,21 @@ export type InitSettings = Partial<Settings>;
  * identify -- mapping value resolving to { uid, properties? } for FullStory('setIdentity', ...)
  * set      -- mapping value resolving to properties for FullStory('setProperties', ...)
  * setType  -- property scope: 'user' (default) or 'page'
+ * reset    -- true, or a mapping value resolving truthy, for FullStory('setIdentity', { anonymous: true })
  */
 export interface Mapping {
   identify?: WalkerOSMapping.Value;
   set?: WalkerOSMapping.Value;
   setType?: 'user' | 'page';
+  reset?: boolean | WalkerOSMapping.Value;
 }
 
 /**
  * FullStory SDK surface -- the subset of @fullstory/browser methods this
  * destination actually calls. Tests can mock each method individually.
  *
- * Uses V2 API only: FullStory('operationName', options).
+ * Uses V2 API only: FullStory('operationName', options). uid and properties
+ * go as the mapping resolved them, so a mock receives what FullStory would.
  */
 export interface FullStorySDK {
   init: (options: {
@@ -62,14 +68,14 @@ export interface FullStorySDK {
     properties?: Record<string, unknown>;
   }) => void;
   setIdentity: (options: {
-    uid?: string | false;
+    uid?: unknown;
     anonymous?: boolean;
     consent?: boolean;
-    properties?: Record<string, unknown>;
+    properties?: unknown;
   }) => void;
   setProperties: (options: {
     type: 'user' | 'page';
-    properties: Record<string, unknown>;
+    properties: unknown;
   }) => void;
   shutdown: () => void;
   start: () => void;

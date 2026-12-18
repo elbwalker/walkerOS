@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { doNotHashKeys } from '../hash';
+import { doNotHashKeys, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -25,8 +25,10 @@ export const SettingsSchema = z
       .optional(),
     ...schemas.createHashSettingsSchema(doNotHashKeys).shape,
     user_data: z
-      .record(z.string(), z.string())
-      .describe("Mapping for user data fields (like { email: 'user.email' })")
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
+      .describe(
+        "Mapping of TikTok user parameters to event values, applied to every event. Keys must be the user parameter names of TikTok's Events API 2.0, such as email and phone; any other key is left out (like { email: 'user.email', phone: 'user.phone' })",
+      )
       .optional(),
     partner_name: z
       .string()

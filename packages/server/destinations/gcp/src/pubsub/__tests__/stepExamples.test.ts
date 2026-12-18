@@ -2,6 +2,7 @@ jest.mock('@google-cloud/pubsub');
 
 import { __getMockCalls, __resetMockCalls } from '@google-cloud/pubsub';
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import { getEvent } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import * as examples from '../examples';
 import { expectSimulationResolves } from '@walkeros/core/dev';
@@ -113,6 +114,30 @@ describe('Pub/Sub Step Examples', () => {
 
     expect(actual.map(decodeData)).toEqual(expected.map(decodeExpectedData));
   });
+});
+
+it('leaves a removed field out of the event it publishes', async () => {
+  __resetMockCalls();
+  const { elb } = await startFlow();
+  elb('walker destination', {
+    code: { ...jest.requireActual('../').default },
+    config: {
+      settings: { projectId: 'test-project', topic: 'events' },
+      mapping: { product: { view: { remove: ['user.email'] } } },
+    },
+  });
+
+  await elb(
+    getEvent('product view', { user: { email: 'person@example.com' } }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const published = __getMockCalls()
+    .filter((c) => c.method === 'publishMessage')
+    .map((c) => decodeData(['publishMessage', ...c.args]));
+  expect(published).toHaveLength(1);
+  expect(JSON.stringify(published)).toContain('product view');
+  expect(JSON.stringify(published)).not.toContain('person@example.com');
 });
 
 it('declares simulation paths that resolve', () =>

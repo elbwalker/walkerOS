@@ -11,7 +11,7 @@ export const SettingsSchema = z
     consent: z
       .record(z.string(), z.enum(['analytics_Storage', 'ad_Storage']))
       .describe(
-        'Translation table from walkerOS consent keys to Clarity ConsentV2 categories. Example: { "analytics": "analytics_Storage", "marketing": "ad_Storage" }. Without it, the consent the destination requires (config.consent) decides: a grant grants analytics_Storage only, a revocation denies both categories; ad_Storage is granted only through this table.',
+        'Translation table from walkerOS consent keys to Clarity ConsentV2 categories. Example: { "analytics": "analytics_Storage", "marketing": "ad_Storage" }. A category is granted only when every walkerOS key mapped to it is granted. Without it, the consent the destination requires (config.consent) decides: a grant grants analytics_Storage only, a revocation denies both categories. Clarity grants ad_Storage itself where its Consent Mode is off and follows Google Consent Mode on the page, so map a key to ad_Storage to keep it denied.',
       )
       .optional(),
     identify: z

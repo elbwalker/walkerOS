@@ -34,6 +34,7 @@ const OPT_OUT: ReadonlySet<string> = new Set<string>([
   // Pattern primitives - URLs / emails / ids, not docs-facing.
   'HttpsUrl',
   'HttpUrl',
+  'SecureUrlSchema',
   'Email',
   'CssSelector',
   'SemVer',

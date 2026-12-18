@@ -1,6 +1,7 @@
 import type { Config, Env } from './types';
 import { startFlow } from '@walkeros/collector';
-import { getEvent } from '@walkeros/core';
+import type { Logger } from '@walkeros/core';
+import { getEvent, Level } from '@walkeros/core';
 import destinationPiano from '.';
 
 const SCRIPT_SRC = 'https://tag.aticdn.net/piano-analytics.js';
@@ -108,5 +109,58 @@ describe('destination piano', () => {
     expect((await pushed).ok).toBe(true);
     expect(setConfigurations).toHaveBeenCalledWith({ site, collectDomain });
     expect(sendEvent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('destination piano rule data', () => {
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const run = async (rule: object) => {
+      const sendEvent = jest.fn();
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        lines.push([level, message, context]);
+      };
+      const env: Env = {
+        window: {
+          pa: {
+            setConfigurations: jest.fn(),
+            sendEvent,
+            sendEvents: jest.fn(),
+          },
+        },
+      };
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          piano: {
+            code: { ...destinationPiano, env },
+            config: {
+              settings: {
+                site: 123456789,
+                collectDomain: 'https://example.pa-cd.com',
+              },
+              mapping: { product: { view: rule } },
+            },
+          },
+        },
+      });
+      await elb(getEvent('product view'));
+      return {
+        calls: sendEvent.mock.calls.map(([name, data]) => [name, data]),
+        errors: lines.filter(([level]) => level === Level.ERROR),
+      };
+    };
+
+    const plain = await run({});
+    const bad = await run({ data: 'data.id' });
+
+    expect(bad.calls).toEqual(plain.calls);
+    expect(bad.calls).toHaveLength(1);
+    expect(plain.errors).toEqual([]);
+    expect(bad.errors).toHaveLength(1);
+    expect(bad.errors[0][1]).toBe(
+      'Mapped data is not an object and is not sent',
+    );
+    expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
   });
 });
