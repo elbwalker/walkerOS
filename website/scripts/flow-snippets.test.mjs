@@ -955,6 +955,18 @@ describe('validate-llms: snippet pages keep a json export', () => {
       [],
     );
   });
+  test('a partial page (a name starting with an underscore) needs no export', async () => {
+    assert.deepEqual(
+      await (
+        await llms()
+      ).findFlowSnippetExportIssues(
+        new Map([['recipes/_template', '<FlowSlice recipe="x" part="y" />']]),
+        () => undefined,
+        FLOW,
+      ),
+      [],
+    );
+  });
   test('a missing export is reported', async () => {
     const issues = await run(
       '<FlowSlice feature="cmp-category-map" />',

@@ -513,6 +513,9 @@ export function findFlowSnippetExportIssues(
 ): Issue[] {
   const found: Issue[] = [];
   for (const [page, mdx] of pages) {
+    // Docusaurus builds no page from a file or folder whose name starts with
+    // an underscore, such as the partial recipes/_template.mdx.
+    if (page.split('/').some((part) => part.startsWith('_'))) continue;
     if (!/<(FlowSlice|FlowExample)\b/.test(mdx)) continue;
     const file = `website/docs/${page}.mdx`;
     const exported = readExport(page);
