@@ -92,7 +92,7 @@ describe('OpenAI Ads user hashing', () => {
       },
     ],
     [
-      'email is trimmed and lowercased, a phone loses leading zeroes, an external id is trimmed',
+      'email is trimmed and lowercased, a phone loses its 00 prefix, an external id is trimmed',
       {
         email: ' User@Example.com ',
         phone: '001 415 555 2671',
@@ -133,12 +133,18 @@ describe('OpenAI Ads user hashing', () => {
     expect((await send(data, doNotHash)).user).toEqual(expected);
   });
 
-  // OpenAI's normalization examples for names, and its phone example.
+  // OpenAI's normalization examples for names, and its phone example; a
+  // national number (a single leading 0) or fewer than 8 digits normalize to
+  // nothing.
   it.each<[HashKey, string, string]>([
     ['first_name', 'Mary Jane', 'maryjane'],
     ['last_name', "O'Connor", 'oconnor'],
     ['first_name', 'José', 'josé'],
     ['phone', '+1 (415) 555-2671', '14155552671'],
+    ['phone', '+49 151 23456789', '4915123456789'],
+    ['phone', '4915123456789', '4915123456789'],
+    ['phone', '0151 23456789', ''],
+    ['phone', '+49 1234', ''],
   ])('%s %p is normalized to %p', (key, value, normalized) => {
     expect(normalizers[key](value)).toBe(normalized);
   });
@@ -153,8 +159,37 @@ describe('OpenAI Ads user hashing', () => {
         expect.stringContaining(
           'OpenAI Ads left out email (more than 3 values)',
         ),
-        { step: 'destination.openai', code: 'mapping', event: 'lead_created' },
+        { step: 'destination.openai', code: 'not-sent', event: 'lead_created' },
       ],
     ]);
   });
+
+  it.each<[string, WalkerOS.Properties, string]>([
+    [
+      'a national phone',
+      { phone: '0151 23456789' },
+      'OpenAI Ads user data values left out: phone (a national number without country code, or not E.164, or not 8 to 15 digits)',
+    ],
+    [
+      'a phone and a value of its own rule, together',
+      { phone: '+49 1234', obref: ['a', 'b'] },
+      'OpenAI Ads left out obref (not one text value); OpenAI Ads user data values left out: phone (a national number without country code, or not E.164, or not 8 to 15 digits)',
+    ],
+  ])(
+    'sends the event without %s and reports it in one ERROR line',
+    async (_, data, message) => {
+      const { user, errors } = await send(data);
+      expect(user).toBeUndefined();
+      expect(errors).toEqual([
+        [
+          expect.stringContaining(message),
+          {
+            step: 'destination.openai',
+            code: 'not-sent',
+            event: 'lead_created',
+          },
+        ],
+      ]);
+    },
+  );
 });

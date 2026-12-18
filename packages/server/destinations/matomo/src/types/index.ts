@@ -20,7 +20,10 @@ export type CustomDimensions = Record<string, WalkerOSMapping.Value>;
 export type Credentials = { token: string };
 
 export interface Settings {
+  /** The base URL itself, or a value config that resolves to a key of `urls`. */
   url: Target;
+  /** Base URLs by key, the only hosts a url value config can pick. */
+  urls?: Record<string, string>;
   siteId: Target | number;
   ip?: Input;
   userAgent?: Input;

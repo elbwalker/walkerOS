@@ -1,6 +1,7 @@
 import path from 'path';
 import { conformance, runExamples } from '@walkeros/collector/dev';
 import { page } from '@walkeros/web-core/dev';
+import { getEvent } from '@walkeros/core';
 import { destinationPlausible } from '..';
 import { examples, schemas } from '../dev';
 
@@ -35,5 +36,24 @@ describe('plausible conformance', () => {
       env,
       page,
     });
+  });
+
+  it('the quick start counts a page view as a pageview', async () => {
+    await runExamples(
+      'destination',
+      destinationPlausible,
+      {
+        quickStart: {
+          in: getEvent('page view'),
+          out: [['window.plausible', 'pageview', {}]],
+        },
+      },
+      {
+        settings: examples.minimal.settings,
+        config: examples.minimal.config,
+        env: { push: examples.env.push, simulation: examples.env.simulation },
+        page,
+      },
+    );
   });
 });

@@ -1,4 +1,6 @@
 import { getConfig } from '../config';
+import { SettingsSchema } from '../schemas';
+import { examples } from '../dev';
 
 describe('getConfig', () => {
   test('throws when apiKey is missing', () => {
@@ -37,4 +39,13 @@ describe('getConfig', () => {
     expect(config.settings.pod).toBe('eu1');
     expect(config.settings.environment).toBe('development');
   });
+});
+
+test('settings with consent fail the schema', () => {
+  expect(
+    SettingsSchema.safeParse({
+      ...examples.minimal.settings,
+      consent: { gdpr: {} },
+    }).success,
+  ).toBe(false);
 });

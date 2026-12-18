@@ -1,10 +1,10 @@
 import type { Hit } from './types';
 import {
+  asText,
   isMissing,
   toEcItems,
   toNumber,
   toPositiveInteger,
-  toText,
 } from './items';
 
 export type MethodName =
@@ -37,7 +37,10 @@ export function isMethodName(name: string): name is MethodName {
   return METHOD_NAMES.some((method) => method === name);
 }
 
-export type MethodResult = { params: Hit } | { invalid: string };
+/** `warned` names the arguments sent as text past Matomo's documented type. */
+export type MethodResult =
+  | { params: Hit; warned: string[] }
+  | { invalid: string };
 
 interface Field {
   /** Tracking API parameter. */
@@ -49,39 +52,51 @@ interface Field {
   type?: 'number' | 'integer' | 'goal';
 }
 
-/** Renders fields in order; a missing required or malformed value is invalid. */
+/**
+ * Renders fields in order; a missing required value or a malformed required
+ * number is invalid. An optional number Matomo cannot count, and an object or
+ * list, goes as text, named in `warned`.
+ */
 function toParams(method: MethodName, fields: Field[]): MethodResult {
   const params: Hit = [];
+  const warned: string[] = [];
 
   for (const { param, arg, value, required, type } of fields) {
-    const text = toText(value);
-    if (text === undefined) {
-      if (required) return { invalid: `${method}: ${arg} missing` };
+    const name = `${method}: ${arg}`;
+    const sent = asText(value);
+    if (sent === undefined) {
+      if (required) return { invalid: `${name} missing` };
       continue;
     }
 
     if (type === 'goal') {
       const id = toPositiveInteger(value);
       if (id === undefined)
-        return { invalid: `${method}: ${arg} not a positive integer` };
+        return { invalid: `${name} not a positive integer` };
       params.push([param, id]);
       continue;
     }
 
     if (type) {
       const number = toNumber(value);
-      if (number === undefined)
-        return { invalid: `${method}: ${arg} not a number` };
-      if (type === 'integer' && !Number.isInteger(number))
-        return { invalid: `${method}: ${arg} not an integer` };
-      params.push([param, String(number)]);
-      continue;
+      if (
+        number !== undefined &&
+        (type === 'number' || Number.isInteger(number))
+      ) {
+        params.push([param, String(number)]);
+        continue;
+      }
+      if (required)
+        return {
+          invalid: `${name} ${number === undefined ? 'not a number' : 'not an integer'}`,
+        };
     }
 
-    params.push([param, text]);
+    if (type || sent.json) warned.push(name);
+    params.push([param, sent.text]);
   }
 
-  return { params };
+  return { params, warned };
 }
 
 /** An ecommerce hit: idgoal=0, the method's fields, then the items as ec_items. */
@@ -93,10 +108,13 @@ function ecommerce(
   const result = toParams(method, fields);
   if ('invalid' in result) return result;
   const params: Hit = [['idgoal', '0'], ...result.params];
-  if (items === undefined) return { params };
+  if (items === undefined) return { params, warned: result.warned };
   const ecItems = toEcItems(items, method);
   if ('invalid' in ecItems) return ecItems;
-  return { params: [...params, ['ec_items', ecItems.json]] };
+  return {
+    params: [...params, ['ec_items', ecItems.json]],
+    warned: [...result.warned, ...ecItems.warned],
+  };
 }
 
 type Translate = (args: readonly unknown[], items: unknown) => MethodResult;
@@ -145,7 +163,7 @@ const METHODS: Record<MethodName, Translate> = {
     ]),
 
   trackLink: ([url, linkType]) => {
-    if (toText(url) === undefined) return { invalid: 'trackLink: url missing' };
+    if (asText(url) === undefined) return { invalid: 'trackLink: url missing' };
     if (isMissing(linkType)) return { invalid: 'trackLink: linkType missing' };
     if (linkType !== 'link' && linkType !== 'download')
       return { invalid: 'trackLink: linkType must be link or download' };
@@ -218,9 +236,17 @@ const METHODS: Record<MethodName, Translate> = {
   // A heartbeat: pv_time raises the page view's time on Matomo 6, in whole
   // seconds, and is left out below one second.
   ping: ([totalMs]) => {
-    if (isMissing(totalMs)) return { params: [['ping', '1']] };
+    const sent = asText(totalMs);
+    if (sent === undefined) return { params: [['ping', '1']], warned: [] };
     const ms = toNumber(totalMs);
-    if (ms === undefined) return { invalid: 'ping: totalMs not a number' };
+    if (ms === undefined)
+      return {
+        params: [
+          ['ping', '1'],
+          ['pv_time', sent.text],
+        ],
+        warned: ['ping: totalMs'],
+      };
     const seconds = Math.round(ms / 1000);
     return {
       params:
@@ -230,6 +256,7 @@ const METHODS: Record<MethodName, Translate> = {
               ['pv_time', String(seconds)],
             ]
           : [['ping', '1']],
+      warned: [],
     };
   },
 };

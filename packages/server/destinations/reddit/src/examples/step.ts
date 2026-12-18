@@ -1,5 +1,6 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * Reddit Conversions API step examples.
@@ -413,4 +414,41 @@ export const notProcessed: Flow.StepExample = {
     body: { message: 'Successfully processed 0 conversion events.' },
   },
   outcome: { status: 'failed', code: 'transport', retryable: false },
+};
+
+/** Reddit's answer while test_mode is on: validated, not processed. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With test_mode on, the request carries test_mode: true; Reddit answers that it validated the event and did not process it. The push counts as done, and nothing is posted to the account.',
+  settings: { test_mode: true },
+  in: pageVisit.in,
+  mapping: pageVisit.mapping,
+  respond: {
+    status: 200,
+    body: {
+      message:
+        'In test mode. 1 conversion events were validated but not processed.',
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        test_mode: true,
+        events: [
+          {
+            event_at: '2023-11-14T22:28:22.000Z',
+            event_at_ms: 1700000902000,
+            event_type: { tracking_type: 'PageVisit' },
+            user: {},
+            event_metadata: { conversion_id: 'ev-1700000902' },
+          },
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
 };

@@ -56,7 +56,7 @@ function makeMockPaq(): {
   const calls: CallRecord[] = [];
   const mockPaq: unknown[] = [];
   mockPaq.push = jest.fn((...args: unknown[]) => {
-    for (const arg of args) calls.push(['_paq.push', arg]);
+    for (const arg of args) calls.push(['window._paq.push', arg]);
     return calls.length;
   });
   return { mockPaq, calls };

@@ -32,13 +32,21 @@ npm install @walkeros/server-destination-mixpanel
       "destinations": {
         "mixpanel": {
           "package": "@walkeros/server-destination-mixpanel",
-          "config": { "settings": { "apiKey": "YOUR_PROJECT_TOKEN" } }
+          "config": {
+            "settings": {
+              "apiKey": "$secret.MIXPANEL_API_KEY"
+            }
+          }
         }
       }
     }
   }
 }
 ```
+
+Without `settings.identify`, each event carries the walkerOS `user.device` as
+`$device_id` and `user.id` as `$user_id`, and Mixpanel derives the `distinct_id`
+from them.
 
 ## Documentation
 

@@ -14,6 +14,7 @@ function pageEnv() {
   const named: Record<string, PostHogSDK> = {};
   const instance = (): PostHogSDK => {
     let project = '';
+    let optedIn = false;
     const report =
       (method: string) =>
       (...args: unknown[]): void => {
@@ -25,13 +26,23 @@ function pageEnv() {
         project ||= token;
         return sdk;
       },
-      capture: report('capture'),
+      capture: (...args) => {
+        report('capture')(...args);
+        return { event: args[0] };
+      },
       identify: report('identify'),
       setPersonProperties: report('setPersonProperties'),
       group: report('group'),
       reset: report('reset'),
-      opt_in_capturing: report('opt_in_capturing'),
-      opt_out_capturing: report('opt_out_capturing'),
+      has_opted_in_capturing: () => optedIn,
+      opt_in_capturing: () => {
+        optedIn = true;
+        report('opt_in_capturing')();
+      },
+      opt_out_capturing: () => {
+        optedIn = false;
+        report('opt_out_capturing')();
+      },
     };
     return sdk;
   };
@@ -50,6 +61,12 @@ function flow(env: Env, a: Settings, b: Settings) {
 }
 
 const event = getEvent('product view');
+const captured = [
+  'capture',
+  'product view',
+  {},
+  { timestamp: new Date(event.timestamp) },
+];
 
 describe('posthog projects', () => {
   it('two destinations with two accounts each send only to their own', async () => {
@@ -62,8 +79,8 @@ describe('posthog projects', () => {
 
     expect((await elb(event)).ok).toBe(true);
     expect(reports).toEqual({
-      PROJECT_A: [['capture', 'product view', {}]],
-      PROJECT_B: [['capture', 'product view', {}]],
+      PROJECT_A: [captured],
+      PROJECT_B: [captured],
     });
   });
 
@@ -129,7 +146,7 @@ describe('posthog projects', () => {
         code: 'config',
         message,
       });
-      expect(reports).toEqual({ PROJECT_A: [['capture', 'product view', {}]] });
+      expect(reports).toEqual({ PROJECT_A: [captured] });
     },
   );
 

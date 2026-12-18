@@ -88,7 +88,7 @@ describe('walkerOS Web Basic Example', () => {
                   name: 'purchase',
                   include: ['data'],
                   settings: {
-                    ads: {},
+                    ads: { label: 'purchase' },
                   },
                   data: {
                     map: {

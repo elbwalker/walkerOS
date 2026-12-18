@@ -1,12 +1,17 @@
 import type { Rule, Rules } from './types';
 
-// The rules of the destination's own mapping, one per walkerOS standard event.
-export const pageView: Rule = { name: 'page_viewed' };
+// The rules of the destination's own mapping, one per walkerOS standard event,
+// each with the walkerOS user id as external id, which OpenAI takes hashed.
+export const pageView: Rule = {
+  name: 'page_viewed',
+  data: { map: { external_id: 'user.id' } },
+};
 
 export const productView: Rule = {
   name: 'contents_viewed',
   data: {
     map: {
+      external_id: 'user.id',
       contents: {
         set: [
           {
@@ -27,6 +32,7 @@ export const productAdd: Rule = {
   name: 'items_added',
   data: {
     map: {
+      external_id: 'user.id',
       contents: {
         set: [
           {
@@ -48,6 +54,10 @@ export const orderComplete: Rule = {
   name: 'order_created',
   data: {
     map: {
+      // OpenAI deduplicates Pixel and server events on the id, and asks the
+      // Pixel for the order id.
+      id: 'data.id',
+      external_id: 'user.id',
       // OpenAI calls amount the value of the whole event, without saying
       // gross or net: the gross total first, else the merchandise value.
       amount: ['data.total', 'data.value'],

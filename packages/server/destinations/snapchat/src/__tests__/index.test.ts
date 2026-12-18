@@ -1,4 +1,4 @@
-import type { WalkerOS, Collector } from '@walkeros/core';
+import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
 import type { Config, Destination, Settings } from '../types';
 import {
   clone,
@@ -7,10 +7,12 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { destinationSnapchat } from '..';
+import { examples, schemas } from '../dev';
 
 const { env } = examples;
 
@@ -189,7 +191,7 @@ describe('Server Destination Snapchat', () => {
                     map: {
                       value: 'data.value',
                       currency: 'data.currency',
-                      transaction_id: 'data.id',
+                      order_id: 'data.id',
                     },
                   },
                 },
@@ -207,7 +209,7 @@ describe('Server Destination Snapchat', () => {
     expect(snap.custom_data).toEqual({
       value: 100,
       currency: 'EUR',
-      transaction_id: 'ORD-1',
+      order_id: 'ORD-1',
     });
     // Properties should NOT be flat on event root
     expect((snap as Record<string, unknown>).value).toBeUndefined();
@@ -281,6 +283,70 @@ describe('Server Destination Snapchat', () => {
     const body = JSON.parse(mockSendServer.mock.calls[0][1]);
     const userData = body.data[0].user_data;
     expect(userData.external_id).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  test('drops a user key outside its key table and reports it once at ERROR', async () => {
+    const bodies: string[] = [];
+    const errors: unknown[][] = [];
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { email: 'user.email' };
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        snapchat: {
+          code: destinationSnapchat,
+          config: { settings: { accessToken, pixelId, user_data } },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: { status: 'OK' } };
+            },
+          },
+        },
+      },
+    });
+
+    const result = await collector.push(
+      createEvent({
+        name: 'form submit',
+        user: { email: 'person@example.com' },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(bodies[0]).not.toContain('"email"');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Snapchat user data keys dropped, not in its key table: email',
+        ),
+        {
+          step: 'destination.snapchat',
+          code: 'not-sent',
+          event: 'form submit',
+        },
+      ],
+    ]);
+  });
+
+  test('accepts a mapping object or a set array as a user_data value and refuses an unknown key', () => {
+    const parses = (user_data: unknown) =>
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        user_data,
+      }).success;
+
+    expect([
+      parses({ em: { key: 'user.email' } }),
+      parses({ em: { set: ['user.email'] } }),
+      parses({ email: 'user.email' }),
+    ]).toEqual([true, true, false]);
   });
 
   test('environment customization', async () => {
@@ -360,6 +426,138 @@ describe('Server Destination Snapchat', () => {
     expect(body.data[0].event_source_url).toBe('https://example.com/home');
   });
 
+  it.each<[string, () => Promise<{ data: unknown }>]>([
+    ['resolving', async () => ({ data: { status: 'VALID' } })],
+    [
+      'rejecting',
+      async () => {
+        throw new StepError('HTTP 401', { code: 'transport', status: 401 });
+      },
+    ],
+  ])('writes no access token to a log line (%s)', async (_, answer) => {
+    const lines: unknown[] = [];
+    const urls: string[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        level: 'DEBUG',
+        handler: (level, message, context) =>
+          lines.push([level, message, context]),
+      },
+      destinations: {
+        snapchat: {
+          code: destinationSnapchat,
+          config: {
+            settings: { accessToken: 's3cr3t', pixelId: 'p1x3l1d' },
+            mapping: { page: { view: { name: 'PAGE_VIEW' } } },
+          },
+          env: {
+            sendServer: async (url: string) => {
+              urls.push(url);
+              return answer();
+            },
+          },
+        },
+      },
+    });
+
+    await collector.push(getEvent('page view'));
+
+    expect(JSON.stringify(lines)).not.toContain('s3cr3t');
+    expect(lines).toContainEqual([
+      Logger.Level.DEBUG,
+      'Calling Snapchat Conversions API',
+      expect.objectContaining({
+        endpoint: 'https://tr.snapchat.com/v3/p1x3l1d/events',
+      }),
+    ]);
+    expect(urls).toEqual([
+      'https://tr.snapchat.com/v3/p1x3l1d/events?access_token=s3cr3t',
+    ]);
+  });
+
+  describe('event root fields from the mapping', () => {
+    /** One order through a real collector under the rule PURCHASE. */
+    async function push(map: Mapping.Map, settings: Partial<Settings> = {}) {
+      const sendServer = jest.fn(env.push.sendServer);
+      const { collector } = await startFlow({
+        destinations: {
+          snapchat: {
+            code: destinationSnapchat,
+            config: {
+              settings: { accessToken, pixelId, ...settings },
+              mapping: {
+                order: { complete: { name: 'PURCHASE', data: { map } } },
+              },
+            },
+            env: { sendServer },
+          },
+        },
+      });
+      const result = await collector.push(
+        getEvent('order complete', {
+          source: { type: 'browser', platform: 'web', url: 'https://x.test/' },
+        }),
+      );
+      return { result, sendServer };
+    }
+
+    it.each<[string, Partial<Settings>, Mapping.Map, Record<string, unknown>]>([
+      [
+        'web',
+        {},
+        {
+          event_id: 'data.id',
+          integration: { value: 'walkeros' },
+          value: 'data.value',
+        },
+        {
+          event_id: '0rd3r1d',
+          integration: 'walkeros',
+          custom_data: { value: 462 },
+        },
+      ],
+      [
+        'app',
+        { action_source: 'MOBILE_APP' },
+        {
+          app_data: {
+            map: { advertiser_tracking_enabled: { value: 1 } },
+          },
+        },
+        {
+          action_source: 'MOBILE_APP',
+          app_data: { advertiser_tracking_enabled: 1 },
+          custom_data: {},
+        },
+      ],
+    ])(
+      'sends mapped root fields at the event root (%s)',
+      async (_, settings, map, expected) => {
+        const { result, sendServer } = await push(map, settings);
+
+        expect(result.ok).toBe(true);
+        const [sent] = JSON.parse(String(sendServer.mock.calls[0][1])).data;
+        expect(sent).toMatchObject(expected);
+        expect(sent.custom_data).toEqual(expected.custom_data);
+        expect('event_source_url' in sent).toBe(
+          settings.action_source === undefined,
+        );
+      },
+    );
+
+    it('fails a data_processing_options that is not a list before the send', async () => {
+      const { result, sendServer } = await push({
+        data_processing_options: { value: 'LDU' },
+      });
+
+      expect(sendServer).not.toHaveBeenCalled();
+      const reason = result.failed?.snapchat?.reason;
+      expect(reason).toMatchObject({ code: 'mapping', retryable: false });
+      expect(reason?.message).toContain('data_processing_options');
+      expect(reason?.message).not.toContain('LDU');
+    });
+  });
+
   describe('client IP and user agent auto-fill', () => {
     const ingest = {
       ...createIngest('test'),
@@ -414,7 +612,10 @@ describe('Server Destination Snapchat', () => {
       await destination.push(
         getEvent(),
         createMockContext({
-          config: { settings: { accessToken, pixelId } },
+          config: {
+            settings: { accessToken, pixelId },
+            data: { map: {} },
+          },
           data: { user_data: { client_ip_address: '10.0.0.1' } },
           env: testEnv,
           ingest,

@@ -1,10 +1,13 @@
+import type { WalkerOS } from '@walkeros/core';
 import {
   getMappingValue,
   isNumber,
   isObject,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
@@ -70,54 +73,42 @@ function vendor(
   );
 }
 
+/** A resolved value that sets nothing. */
+const unset = (value: unknown): value is undefined | null | '' =>
+  value === undefined || value === null || value === '';
+
 /**
- * Resolve the short-key walkerOS mapping shape into a LintrkTrackData object.
+ * Resolve the short-key walkerOS mapping shape into lintrk's track data,
+ * every value as mapped.
  *
  * Input (already resolved via getMappingValue):
  *   { id, value?, currency?, eventId? }
  *
  * Output (vendor API shape):
- *   { conversion_id, conversion_value?, currency?, event_id? }
+ *   { conversion_id, conversion_value?, conversion_currency?, event_id }
  *
- * Null/falsy guards:
- *  - id must resolve to a truthy number → otherwise return undefined (skip call)
- *  - other fields are omitted when falsy
+ * No `id`: no data. `event_id` defaults to the walkerOS event id. `crossed`
+ * names the short keys whose value is not LinkedIn's documented type.
  */
-function buildLintrkData(resolved: unknown): LintrkTrackData | undefined {
-  if (!isObject(resolved)) return undefined;
+function buildLintrkData(
+  resolved: WalkerOS.Property | undefined,
+  eventId: string,
+): { data?: LintrkTrackData; crossed: string[] } {
+  if (!isObject(resolved) || unset(resolved.id)) return { crossed: [] };
 
-  const { id, value, currency, eventId } = resolved;
+  const { id, value, currency } = resolved;
+  const event = unset(resolved.eventId) ? eventId : resolved.eventId;
+  const data: LintrkTrackData = { conversion_id: id, event_id: event };
+  if (!unset(value)) data.conversion_value = value;
+  if (!unset(currency)) data.conversion_currency = currency;
 
-  // id must be a truthy number (Campaign Manager conversion_id).
-  // Accept numeric strings by coercion - users may supply { value: "12345" }.
-  const numericId = isNumber(id)
-    ? id
-    : isString(id) && id !== '' && !Number.isNaN(Number(id))
-      ? Number(id)
-      : undefined;
-  if (numericId === undefined || numericId === 0) return undefined;
-
-  const data: LintrkTrackData = { conversion_id: numericId };
-
-  // conversion_value - accept number or numeric string; omit if falsy/NaN.
-  if (isNumber(value)) {
-    data.conversion_value = value;
-  } else if (isString(value) && value !== '') {
-    const n = Number(value);
-    if (!Number.isNaN(n)) data.conversion_value = n;
-  }
-
-  // currency - string only; omit if falsy.
-  if (isString(currency) && currency !== '') {
-    data.currency = currency;
-  }
-
-  // event_id - string only; omit if falsy.
-  if (isString(eventId) && eventId !== '') {
-    data.event_id = eventId;
-  }
-
-  return data;
+  const crossed = [
+    !isNumber(id) && 'id',
+    !unset(value) && !isNumber(value) && 'value',
+    !unset(currency) && !isString(currency) && 'currency',
+    !isString(event) && 'eventId',
+  ].filter(isString);
+  return { data, crossed };
 }
 
 export const destinationLinkedIn: Destination = {
@@ -136,19 +127,27 @@ export const destinationLinkedIn: Destination = {
     setPartnerGlobals(env, settings.apiKey);
     installLintrkQueue(env);
 
-    // Script injection is opt-in via config.loadScript (same default as
-    // plausible / meta). Users who already embed the Insight Tag snippet in
-    // their HTML should leave loadScript false - the destination only
-    // installs the queue shim and mutates _linkedin_partner_id.
-    vendor(config, env);
-
+    // Script injection is opt-in via config.loadScript and happens at the
+    // first push, so a page view can name the page load's event id first.
+    // Users who already embed the Insight Tag snippet in their HTML leave
+    // loadScript false - the destination only installs the queue shim and
+    // mutates _linkedin_partner_id.
     return config;
   },
 
-  async push(event, { config, rule, env, collector }) {
+  async push(event, { config, rule, env, collector, logger, id }) {
+    // The Insight Tag reads the page load's event id when it loads: the
+    // event id of a page view, for deduplication with the Conversions API.
+    const { window } = getEnv(env);
+    if (
+      config.loadScript &&
+      event.name === 'page view' &&
+      window._linkedin_event_id === undefined
+    )
+      window._linkedin_event_id = event.id;
     vendor(config, env).check();
 
-    const { lintrk } = getEnv(env).window;
+    const { lintrk } = window;
     if (!lintrk)
       throw new StepError('LinkedIn Insight Tag not ready: lintrk is missing', {
         code: 'vendor-not-ready',
@@ -165,11 +164,20 @@ export const destinationLinkedIn: Destination = {
         { collector },
       );
 
-      const data = buildLintrkData(resolved);
+      const { data, crossed } = buildLintrkData(resolved, event.id);
       if (!data)
         throw new StepError(
           'LinkedIn conversion mapping resolved to no conversion id',
           { code: 'missing-input' },
+        );
+      if (crossed.length)
+        reportCause(
+          collector,
+          logger,
+          { step: stepId('destination', id), code: 'mapping' },
+          'LinkedIn sends mapped conversion values past its documented types',
+          { event: event.name, mappingKey: crossed.join(', ') },
+          'warn',
         );
 
       await stepCall(
@@ -178,20 +186,6 @@ export const destinationLinkedIn: Destination = {
         'LinkedIn lintrk call failed',
       );
     }
-  },
-
-  on(type, { config, data, env }) {
-    if (type !== 'consent' || !isObject(data)) return;
-
-    // LinkedIn has no vendor consent mode. The collector's config.consent gate
-    // is the sole mechanism for blocking events. This handler exists for a
-    // narrow case: config.loadScript was true BUT marketing consent was
-    // initially denied, so init() did not run. When consent later grants
-    // marketing, the script is injected; loadVendor injects it once per page.
-    if (!config.loadScript) return;
-    if (data.marketing !== true) return;
-
-    vendor(config, env);
   },
 };
 

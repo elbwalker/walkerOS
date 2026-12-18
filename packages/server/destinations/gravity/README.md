@@ -33,6 +33,21 @@ npm install @walkeros/server-destination-gravity
         "gravity": {
           "package": "@walkeros/server-destination-gravity",
           "config": {
+            "mapping": {
+              "order": {
+                "complete": {
+                  "name": "Purchase",
+                  "data": {
+                    "map": {
+                      "value": "data.total",
+                      "currency": "data.currency",
+                      "order_id": "data.id",
+                      "external_id": "user.id"
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "apiKey": "$secret.GRAVITY_API_KEY"
             }
@@ -43,6 +58,14 @@ npm install @walkeros/server-destination-gravity
   }
 }
 ```
+
+It sends orders as `Purchase` with their total, currency and ID, and the
+walkerOS `user.id` as `external_id`; every other event goes out under its
+walkerOS name.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
 This quick start sets no consent: add `consent: { marketing: true }` to `config`
 before you go live, see the docs.

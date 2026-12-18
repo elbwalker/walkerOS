@@ -29,6 +29,12 @@ Server-side event delivery to Microsoft Advertising's Universal Event Tracking (
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `pageLoad` events and orders as the custom event `purchase`, with the order's value, currency and ID in `customData`. Microsoft needs one of seven identifiers in `userData` (`em`, `ph`, `anonymousId`, `externalId`, `msclkid`, `idfa` or `gaid`), and the client IP never counts as one, so the quickstart sends the walkerOS `user.device` as `anonymousId`. Every other event is sent as a custom event under its walkerOS name, without an identifier.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures
@@ -90,7 +96,7 @@ Map identity fields with Microsoft's key names under `userData` in a rule's `dat
 
 - **Every other key is sent in clear text.** `anonymousId`, `externalId`, `msclkid`, `clientIpAddress`, `clientUserAgent`, `idfa` and `gaid` are sent as mapped, and so is any other key: nothing checks the names under `userData`, so `email` or `phone` instead of `em` and `ph` reaches Microsoft unhashed. Every other key of `config.data` and of a rule's `data`, a `user_data` object included, lands in `customData`, unhashed.
 - **`anonymousId` and `externalId` are not hashed.** Microsoft asks never to send real user IDs, so map an anonymized or hashed ID there, such as the walkerOS `user.device`, not a login or customer ID.
-- **Every event needs an identifier.** Microsoft requires at least one of `em`, `ph`, `anonymousId`, `externalId`, `msclkid`, `idfa` or `gaid` in `userData`. The client IP and user agent do not count, and the quickstart maps none, so map at least one.
+- **Every event needs an identifier.** Microsoft requires at least one of `em`, `ph`, `anonymousId`, `externalId`, `msclkid`, `idfa` or `gaid` in `userData`. The client IP and user agent do not count. The quickstart maps `anonymousId` for page views and orders only, so give every other event you send an identifier too.
 - **Phone numbers are hashed as mapped**, only trimmed: map them in E.164 format (`+14255551234`), as Microsoft requires.
 - **Map one value per key.** Microsoft takes one `em` and one `ph`: a list under either is left out, and the collector logs one ERROR line naming the key.
 - **An empty `em` or `ph` is left out**, and so is one that is empty after trimming. Other keys are sent as mapped.

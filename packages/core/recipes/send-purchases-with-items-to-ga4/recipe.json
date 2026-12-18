@@ -1,0 +1,35 @@
+{
+  "id": "send-purchases-with-items-to-ga4",
+  "question": "How do I send each order to GA4 as a purchase with its items, from my server?",
+  "summary": "In a walkerOS server flow, one mapping rule on the GA4 destination turns order complete into a purchase with its id, value, currency and one item per product, reading only fields your contract defines.",
+  "when": [
+    "Your server flow should send each order to GA4 with its items, and your site runs Google's tag: map the purchase's client id to the one that tag uses (the GA4 destination's Identity section).",
+    "Your tracking plan defines the order's fields, and the mapping should read exactly those."
+  ],
+  "skip": [
+    "Google is your only server-side target for ads and analytics: the Data Manager destination is the default for Google from a server.",
+    "You only need the order total, not its items: the GA4 package's own purchase example is shorter."
+  ],
+  "needs": [
+    {
+      "id": "plan",
+      "what": "Your tracking plan's order complete: the fields the mapping reads.",
+      "pointer": "/contract/default",
+      "from": { "recipe": "write-your-tracking-plan-as-a-contract" }
+    },
+    {
+      "id": "ga4",
+      "what": "A GA4 destination on your server flow.",
+      "pointer": "/flows/server/destinations/ga4",
+      "from": { "package": "@walkeros/server-destination-ga4" }
+    }
+  ],
+  "parts": [
+    {
+      "id": "purchase-rule",
+      "pointer": "/flows/server/destinations/ga4/config/mapping/order/complete",
+      "note": "order complete goes out as purchase; params map the order's id, value and currency, and items loops over the order's products. Change the paths when your plan names the fields differently.",
+      "docs": [{ "page": "mapping" }, { "page": "destinations/server/ga4" }]
+    }
+  ]
+}

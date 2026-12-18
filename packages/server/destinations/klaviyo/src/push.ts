@@ -8,6 +8,7 @@ import type {
 import {
   getMappingValue,
   isObject,
+  mappedData,
   isString,
   isArray,
   isNumber,
@@ -46,7 +47,7 @@ function statusOf(error: unknown): number | undefined {
 
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env },
+  { config, rule, data, collector, env, logger, id },
 ) {
   const settings = config.settings!;
 
@@ -114,9 +115,12 @@ export const push: PushFn = async function (
   // 3. Track event (unless silent: true)
   if (rule?.silent !== true) {
     const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data)
-      ? { ...(data as Record<string, unknown>) }
-      : {};
+    const properties = {
+      ...mappedData(
+        { config, rule, data, collector, logger, id },
+        { object: true },
+      ).data,
+    };
 
     // Handle revenue value.
     //

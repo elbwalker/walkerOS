@@ -114,18 +114,27 @@ src/
   shared/      the kit, stories under Shared/*
     atoms/       Badge, Button, Heading, Icon, Image, Input, Link, Price,
                  Select, StarRating, Text
-    molecules/   Dropdown, FormField, LanguageToggle, NavLinks, SearchForm,
-                 SocialLinks, StatusMessage, UserSwitch
-    organisms/   Footer (with the newsletter form), Header (with the search)
-    templates/   OnePager: header, sections, footer
+    molecules/   BannerText, Dropdown, FilterChips, FormField,
+                 LanguageToggle, NavLinks, SearchForm, ShareButton,
+                 SocialLinks, StatusMessage, TaggedButton, UserSwitch
+    organisms/   Footer (with the newsletter form), Header (with the search),
+                 PromotionBanner
+    templates/   OnePager: header, sections, footer; VirtualPage, a section
+                 a feature gap below the one before
     consent/     ConsentBanner, the demo's consent tool beside every page
     language/    elbish(), toEnglish() and the text function useText()
     personas.ts  the demo users
     controls.ts  DemoControls, what a page needs from whoever runs it
     extras.ts    the events every page sends beyond its contract, with why
+    references.ts  references(prefix), one reference per key per page load
+    shown.ts     shown(value), a tagged value as the page shows it
   demos/
     shop/      the static tagging demo as a shop (stories under Shop/*)
     media/     a streaming site (stories under Media/*)
+    careers/   a career site (stories under Careers/*)
+    leadgen/   a lead generation site (stories under Leadgen/*)
+    saas/      a SaaS product's site (stories under SaaS/*)
+    travel/    a travel booking site (stories under Travel/*)
 ```
 
 - **Shop** (`src/demos/shop`): a shop as one page in the order of a funnel:
@@ -138,9 +147,36 @@ src/
   carousels, a Kids promotion, "Add row" (untagged, ground for live tagging) and
   a Watch section with a video player and Share. It sends every event of the
   base and publisher contracts. `Media/Pages/Media` shows the whole page.
+- **Careers** (`src/demos/careers`): a career site with a Career Day promotion,
+  "Arrive from" links that add campaign parameters, a job board with level,
+  location and company filters, a job ad whose apply box shows the application
+  reference, and the application form, which opens once "Apply now" is pressed;
+  three jobs hand over to a form the applicant tracking system hosts. It sends
+  every event of the base and recruiting contracts. `Careers/Pages/Careers`
+  shows the whole page.
+- **Lead gen** (`src/demos/leadgen`): a robot maker's site with an Open House
+  promotion, customer stories with an industry filter, a "Talk to us" form that
+  sends the lead with its id, and the company account, which opens on the load
+  after "Sign up as" Nina New and joins her events on every load. It sends every
+  event of the base and leadgen contracts; the won deal is the CRM's, in the
+  server contract `sales`. `Leadgen/Pages/Leadgen` shows the whole page.
+- **SaaS** (`src/demos/saas`): a planning tool's site with a free-trial
+  promotion, templates with a team filter, three plans, a trial form that sends
+  the plan on trial, and the product's billing settings, where "Start
+  subscription" reveals the subscription and a cancel form beside it. Each
+  persona with a company account carries it on every load. It sends every event
+  of the base and saas contracts. `SaaS/Pages/SaaS` shows the whole page.
+- **Travel** (`src/demos/travel`): a travel site with a City breaks promotion,
+  six offers with a location filter, the offer's page with "Add to trip" and
+  "Book now", and the booking, which opens once "Book now" is pressed and hands
+  its booking number over in a hidden field; "Confirm booking" shows the
+  confirmation. It sends every event of the base and travel contracts.
+  `Travel/Pages/Travel` shows the whole page.
 
-Every story carries `shop`, `media` or both in its `tags`, so the sidebar's tag
-filter shows one demo. [story.md](./story.md) lists every component.
+Every story carries the name of its demo in its `tags` (`shop`, `media`,
+`careers`, `leadgen`, `saas` or `travel`; the kit's stories carry `shop` and
+`media`), so the sidebar's tag filter shows one demo. [story.md](./story.md)
+lists every component.
 
 ### Add an Industry Demo
 
@@ -234,10 +270,14 @@ The same package builds the demo pages that walkeros.io serves under `demos/`:
 one HTML entry per page, no client-side routing, every asset URL relative (Vite
 `base: './'`), so the pages work under any path prefix, PR previews included.
 
-| Path on walkeros.io | Entry              | What it is     |
-| ------------------- | ------------------ | -------------- |
-| `/demos/shop/`      | `shop/index.html`  | the Shop page  |
-| `/demos/media/`     | `media/index.html` | the Media page |
+| Path on walkeros.io | Entry                | What it is        |
+| ------------------- | -------------------- | ----------------- |
+| `/demos/shop/`      | `shop/index.html`    | the Shop page     |
+| `/demos/media/`     | `media/index.html`   | the Media page    |
+| `/demos/careers/`   | `careers/index.html` | the Careers page  |
+| `/demos/leadgen/`   | `leadgen/index.html` | the Lead gen page |
+| `/demos/saas/`      | `saas/index.html`    | the SaaS page     |
+| `/demos/travel/`    | `travel/index.html`  | the Travel page   |
 
 `/demos/` itself is the website's Demos page, which frames these pages. This
 Storybook stays at `storybook.walkeros.io` (`storybook.yml`).
@@ -289,7 +329,7 @@ A standalone `npm install` of this package, outside the monorepo, needs an
 ```bash
 npm run storybook        # Start development server
 npm run build-storybook  # Build static version
-npm run dev              # Start the demo pages (/shop/, /media/)
+npm run dev              # Start the demo pages (/shop/, /media/, /careers/, /leadgen/, /saas/, /travel/)
 npm run build            # Build the demo pages into dist/
 npm run preview          # Serve dist/
 npm test                 # Contract, language, personas, consent, boot and component tests

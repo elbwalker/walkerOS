@@ -130,8 +130,8 @@
               "required": ["id", "value", "currency"],
               "properties": {
                 "id": {
-                  "type": ["string", "number"],
-                  "description": "The id of the subscription.",
+                  "type": "string",
+                  "description": "The id of the subscription in your billing system, shared by the page's events and the billing system's, and always a string, so both systems compare the same value.",
                   "examples": ["sub_9f21"]
                 },
                 "value": {
@@ -210,8 +210,8 @@
               "required": ["id"],
               "properties": {
                 "id": {
-                  "type": ["string", "number"],
-                  "description": "The id of the subscription.",
+                  "type": "string",
+                  "description": "The id of the subscription in your billing system, shared by the page's events and the billing system's, and always a string, so both systems compare the same value.",
                   "examples": ["sub_9f21"]
                 },
                 "reason": {

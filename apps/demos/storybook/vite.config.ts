@@ -30,6 +30,10 @@ export default defineConfig({
       input: {
         shop: page('shop/index.html'),
         media: page('media/index.html'),
+        careers: page('careers/index.html'),
+        leadgen: page('leadgen/index.html'),
+        saas: page('saas/index.html'),
+        travel: page('travel/index.html'),
       },
     },
   },

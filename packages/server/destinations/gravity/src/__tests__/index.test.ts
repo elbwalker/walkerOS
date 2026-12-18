@@ -85,6 +85,8 @@ const EMAIL =
   '8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d'; // jane@example.com
 const PHONE =
   'd6736136ea896c1bfdc553e0e86e702c70d060d805696ca3e4e9e0961353860a'; // 15551234567
+const PHONE_DE =
+  'c0f8f0bebbbac96451ee8d8def84a02ae9e34c877775437cb9d458328315afa7'; // 4915123456789
 const JANE = '81f8f6dde88365f3928796ec7aa53f72820b06db8664f5fe76a7eb13e24546a2'; // jane
 const DOE = '799ef92a11af918e3fb741df42934f3b568ed2d93ac1df74f1b8d41a27932a6f'; // doe
 const EMAIL_OF_EMAIL =
@@ -104,6 +106,18 @@ const PIXEL = {
   client_user_agent: 'Mozilla/5.0 pixel',
 };
 
+// The keys gr-pix.js adds beyond the CAPI page's list: Meta's cookies and,
+// with a TCF grant, the GA client id with its consent fields.
+const PIXEL_OWN = {
+  fbc: 'fb.1.1700000000000.AbCdEfGh',
+  fbp: 'fb.1.1700000000000.1234567890',
+  ga_client_id: '1234567890.1700000000',
+  ga_client_id_consent: true,
+  ga_client_id_basis: 'tcf_1_3_4',
+  ga_client_id_consent_at: 1700000000,
+  ga_tcf_purposes: [1, 3, 4],
+};
+
 describe('Gravity user_data hashing', () => {
   it.each<[string, WalkerOS.Properties, Settings['doNotHash'], object]>([
     [
@@ -117,6 +131,12 @@ describe('Gravity user_data hashing', () => {
       { phone: ['+1 (555) 123-4567', '15551234567', '+15551234567'] },
       undefined,
       { ph: [PHONE, PHONE, PHONE] },
+    ],
+    [
+      'a phone with + and plain digits are sent as digits with the country code',
+      { phone: ['+49 151 23456789', '4915123456789'] },
+      undefined,
+      { ph: [PHONE_DE, PHONE_DE] },
     ],
     [
       'names are trimmed and lowercased',
@@ -138,7 +158,7 @@ describe('Gravity user_data hashing', () => {
     ],
     [
       'empty values are left out',
-      { email: '', phone: '()', first_name: ' ' },
+      { email: '', phone: '', first_name: ' ' },
       undefined,
       {},
     ],
@@ -161,6 +181,22 @@ describe('Gravity user_data hashing', () => {
 describe("Gravity pixel's user_data", () => {
   it.each<[string, Run, object]>([
     ['is sent unchanged', { data: { user_data: PIXEL } }, PIXEL],
+    [
+      "with the pixel's own keys is sent unchanged",
+      { data: { user_data: { ...PIXEL, ...PIXEL_OWN } } },
+      { ...PIXEL, ...PIXEL_OWN },
+    ],
+    [
+      'its click parameters without a grclid never replace mapped ones',
+      {
+        data: {
+          user_data: { grclid: '', grsig: '', visitor_id: 'vis_8' },
+          grclid: 'm1',
+          grsig: 'm5',
+        },
+      },
+      { grclid: 'm1', grsig: 'm5', visitor_id: 'vis_8' },
+    ],
     [
       'em in it is hashed',
       { data: { user_data: { em: 'Jane@Example.com' } } },
@@ -221,7 +257,19 @@ describe('Gravity left out values', () => {
       'a list where Gravity takes one value',
       { first_name: ['Jane', 'Joan'], last_name: 'Doe' },
       { ln: DOE },
-      'Gravity left out user_data.fn (a list, Gravity takes one value)',
+      'Gravity left out user_data.fn (a list under a key that takes one value)',
+    ],
+    [
+      'a phone without digits',
+      { phone: '()', last_name: 'Doe' },
+      { ln: DOE },
+      'Gravity left out user_data.ph (a national number without country code, or not E.164)',
+    ],
+    [
+      'a national phone, which has no country code',
+      { phone: '0151 23456789', last_name: 'Doe' },
+      { ln: DOE },
+      'Gravity left out user_data.ph (a national number without country code, or not E.164)',
     ],
     [
       'values of the wrong type',
@@ -243,7 +291,7 @@ describe('Gravity left out values', () => {
       expect(errors).toEqual([
         [
           expect.stringContaining(message),
-          { step: 'destination.gravity', code: 'mapping', event: 'Purchase' },
+          { step: 'destination.gravity', code: 'not-sent', event: 'Purchase' },
         ],
       ]);
     },
@@ -330,6 +378,11 @@ describe('Gravity event fields', () => {
       'client_context passes through',
       { data: { client_context: { timezone: 'Europe/Berlin' } } },
       { data: [{ client_context: { timezone: 'Europe/Berlin' } }] },
+    ],
+    [
+      'opt_out false is sent',
+      { data: { opt_out: false } },
+      { data: [{ opt_out: false }] },
     ],
   ])('%s', async (_, run, expected) => {
     const { body, errors } = await send(run);

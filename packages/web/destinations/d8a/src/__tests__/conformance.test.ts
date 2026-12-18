@@ -6,7 +6,27 @@ import { examples, schemas } from '../dev';
 
 describe('d8a conformance', () => {
   beforeEach(() => {
-    jest.useRealTimers();
+    // Only Date is frozen, for the init example's js date: the kit runs on
+    // real timers
+    jest.useFakeTimers({
+      now: 1700000000000,
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
   });
 
   it('conforms', async () => {
@@ -39,7 +59,6 @@ describe('d8a conformance', () => {
         campaign_name: 'spring',
         campaign_term: 'term',
         campaign_content: 'content',
-        page_location: 'https://example.com/',
         page_title: 'Example',
         page_referrer: 'https://example.org/',
         content_group: 'docs',
@@ -77,7 +96,6 @@ describe('d8a conformance', () => {
         'campaign_name',
         'campaign_term',
         'campaign_content',
-        'page_location',
         'page_title',
         'page_referrer',
         'content_group',
@@ -92,13 +110,6 @@ describe('d8a conformance', () => {
         'file_download_extensions',
       ],
       root: path.join(__dirname, '..', '..'),
-      pending: [
-        { item: 1, example: 'addToCart' },
-        { item: 1, example: 'consentMode' },
-        { item: 1, example: 'init' },
-        { item: 1, example: 'pageView' },
-        { item: 1, example: 'purchase' },
-      ],
     });
   });
 });

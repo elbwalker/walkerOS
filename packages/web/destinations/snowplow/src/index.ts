@@ -1,11 +1,14 @@
 import type { WalkerOS } from '@walkeros/core';
 import type {
+  AnonymousTrackingConfig,
+  CodeBasedPlugin,
+  ConsentConfig,
   Settings,
   Destination,
-  Mapping,
   Env,
   RuntimeState,
   SnowplowAdapter,
+  SnowplowFunction,
 } from './types';
 import type { BrowserPlugin } from '@snowplow/browser-tracker-core';
 import {
@@ -15,12 +18,20 @@ import {
 } from './types';
 import { DEFAULT_SCRIPT_URL, setup } from './setup';
 import { pushSnowplowEvent } from './push';
-import { createQueueAdapter, createBrowserTrackerAdapter } from './adapter';
+import {
+  createQueueAdapter,
+  createBrowserTrackerAdapter,
+  missingTrackerFunctions,
+  trackerOptions,
+} from './adapter';
 import {
   getGrantedConsent,
   isObject,
+  mappedData,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 
@@ -131,16 +142,75 @@ async function followConsent(
 }
 
 /**
- * Get the Snowplow function from the environment
- *
- * @param env - Optional environment override
- * @returns The Snowplow function or undefined if not available
+ * Records the person's whole consent through the Enhanced Consent plugin,
+ * listing the scopes granted: allow when every required scope is granted,
+ * selected when some are. A no sends no record, unless recordDenial is set:
+ * then the tracker turns anonymous with server anonymisation first and
+ * records a withdrawal after an earlier grant, a denial otherwise. The next
+ * grant ends the anonymous tracking.
  */
-function getSnowplow(env?: Env) {
-  return (
-    env?.window?.snowplow ??
-    (typeof window !== 'undefined' ? window.snowplow : undefined)
+async function recordConsent(
+  config: ConsentConfig,
+  state: RuntimeState,
+  adapter: SnowplowAdapter,
+  consent: WalkerOS.Consent,
+  reportNotSent: (message: string) => void,
+): Promise<void> {
+  const scopes = Object.keys(consent)
+    .filter((scope) => consent[scope] === true)
+    .sort();
+  const required = config.required ?? Object.keys(consent);
+  const granted = required.filter((scope) => consent[scope] === true);
+  const params = {
+    basisForProcessing: config.basisForProcessing || 'consent',
+    consentUrl: config.consentUrl,
+    consentVersion: config.consentVersion,
+    domainsApplied: config.domainsApplied,
+    gdprApplies: config.gdprApplies,
+    consentScopes: scopes,
+  };
+
+  if (!granted.length && !config.recordDenial) return;
+  // consent_preferences requires at least one scope
+  if (!granted.length && !scopes.length)
+    return reportNotSent('Snowplow records no denial without a granted scope');
+
+  await stepCall(
+    () => {
+      if (granted.length) {
+        if (state.anonymised) adapter.disableAnonymousTracking();
+        state.anonymised = false;
+        state.consentGranted = true;
+        if (granted.length === required.length)
+          adapter.trackConsentAllow(params);
+        else adapter.trackConsentSelected(params);
+        return;
+      }
+      adapter.enableAnonymousTracking({
+        options: { withServerAnonymisation: true },
+      });
+      state.anonymised = true;
+      if (state.consentGranted) adapter.trackConsentWithdrawn(params);
+      else adapter.trackConsentDeny(params);
+    },
+    'consent-not-applied',
+    'Snowplow did not take the consent update',
   );
+}
+
+/** The page's sp.js function, which the exported helpers call. */
+function spJs(helper: string, env?: Env): SnowplowFunction {
+  const snowplow = getEnv<Env>(env).window.snowplow;
+  if (!snowplow)
+    throw new StepError(`Snowplow ${helper} needs sp.js`, { code: 'config' });
+  return snowplow;
+}
+
+/** A plugin factory, called with its config or without one. */
+function isFactory(
+  code: CodeBasedPlugin['code'],
+): code is (...args: unknown[]) => BrowserPlugin {
+  return typeof code === 'function';
 }
 
 /**
@@ -148,6 +218,7 @@ function getSnowplow(env?: Env) {
  *
  * Call this when a user withdraws consent or logs out to remove
  * all Snowplow identifiers (domain_userid, session cookies, etc.).
+ * Needs sp.js.
  *
  * @param env - Optional environment override for testing
  *
@@ -160,19 +231,17 @@ function getSnowplow(env?: Env) {
  * ```
  */
 export function clearUserData(env?: Env): void {
-  const snowplow = getSnowplow(env);
-  if (snowplow) {
-    snowplow('clearUserData');
-  }
+  spJs('clearUserData', env)('clearUserData');
 }
 
 /**
  * Enable anonymous tracking mode
  *
  * Call this to start anonymous tracking after initialization.
- * Useful when consent state changes during the session.
+ * Useful when consent state changes during the session. Needs sp.js.
  *
- * @param options - Optional configuration for anonymous tracking
+ * @param options - Optional configuration for anonymous tracking, sent as
+ *   Snowplow's options, with stateStorageStrategy beside them
  * @param env - Optional environment override for testing
  *
  * @example
@@ -184,27 +253,27 @@ export function clearUserData(env?: Env): void {
  * ```
  */
 export function enableAnonymousTracking(
-  options?: {
-    withServerAnonymisation?: boolean;
-    withSessionTracking?: boolean;
-  },
+  options: AnonymousTrackingConfig & {
+    stateStorageStrategy?: NonNullable<Settings['stateStorageStrategy']>;
+  } = {},
   env?: Env,
 ): void {
-  const snowplow = getSnowplow(env);
-  if (snowplow) {
-    if (options) {
-      snowplow('enableAnonymousTracking', options);
-    } else {
-      snowplow('enableAnonymousTracking');
-    }
-  }
+  const snowplow = spJs('enableAnonymousTracking', env);
+  const { stateStorageStrategy, ...anonymous } = options;
+  const config = {
+    ...(Object.keys(anonymous).length > 0 && { options: anonymous }),
+    ...(stateStorageStrategy && { stateStorageStrategy }),
+  };
+  if (Object.keys(config).length > 0)
+    snowplow('enableAnonymousTracking', config);
+  else snowplow('enableAnonymousTracking');
 }
 
 /**
  * Disable anonymous tracking mode
  *
  * Call this to resume normal tracking after anonymous mode.
- * Useful when a user grants consent during the session.
+ * Useful when a user grants consent during the session. Needs sp.js.
  *
  * @param stateStorageStrategy - Optional storage strategy for state
  * @param env - Optional environment override for testing
@@ -225,13 +294,11 @@ export function disableAnonymousTracking(
     | 'none',
   env?: Env,
 ): void {
-  const snowplow = getSnowplow(env);
-  if (snowplow) {
-    if (stateStorageStrategy) {
-      snowplow('disableAnonymousTracking', { stateStorageStrategy });
-    } else {
-      snowplow('disableAnonymousTracking');
-    }
+  const snowplow = spJs('disableAnonymousTracking', env);
+  if (stateStorageStrategy) {
+    snowplow('disableAnonymousTracking', { stateStorageStrategy });
+  } else {
+    snowplow('disableAnonymousTracking');
   }
 }
 
@@ -281,8 +348,8 @@ export const destinationSnowplow: Destination = {
    * @param context - Initialization context
    * @returns Updated configuration
    */
-  async init({ config, env }) {
-    const { settings = {}, loadScript } = config;
+  async init({ config, env, id, logger, collector }) {
+    const { settings = {} } = config;
     const { collectorUrl, tracker: trackerFunctions } = settings;
 
     // Required collector URL
@@ -291,16 +358,43 @@ export const destinationSnowplow: Destination = {
         code: 'config',
       });
 
-    const trackerName = settings.trackerName || 'sp';
-    const trackerConfig = {
-      appId: settings.appId || 'walkerOS',
-      platform: settings.platform || 'web',
-      discoverRootDomain: settings.discoverRootDomain,
-      cookieSameSite: settings.cookieSameSite,
-      appVersion: settings.appVersion,
-      contexts: settings.contexts,
-      anonymousTracking: settings.anonymousTracking,
-    };
+    const step = stepId('destination', id);
+    // consent_preferences requires these fields; the plugin fills none
+    const { consent } = settings;
+    if (
+      consent &&
+      !(consent.consentUrl && consent.consentVersion && consent.domainsApplied)
+    )
+      throw new StepError(
+        'Snowplow settings.consent needs consentUrl, consentVersion and domainsApplied',
+        { code: 'config' },
+      );
+    if (consent && consent.consentVersion.length > 16)
+      reportCause(
+        collector,
+        logger,
+        { step, code: 'mapping' },
+        'Snowplow consentVersion exceeds 16 characters',
+        { mappingKey: 'consent.consentVersion' },
+        'warn',
+      );
+
+    // Named after the destination, so the page's own sp.js tracker (often
+    // sp) and every other destination keep theirs
+    const trackerName = settings.trackerName || id;
+    const trackerConfig = trackerOptions(settings, ({ status, willRetry }) =>
+      reportCause(
+        collector,
+        logger,
+        { step, code: 'transport', status },
+        willRetry
+          ? 'Snowplow collector request failed, retried'
+          : 'Snowplow collector refused a request',
+        {},
+        willRetry ? 'warn' : 'error',
+      ),
+    );
+    const plugins = settings.plugins ?? [];
 
     if (trackerFunctions) {
       // Browser-tracker mode: use imported functions directly
@@ -315,13 +409,24 @@ export const destinationSnowplow: Destination = {
           { code: 'config' },
         );
       // URL plugins load through sp.js, which this mode does not use.
-      const urlPlugins = (settings.plugins ?? []).filter(isUrlBasedPlugin);
+      const urlPlugins = plugins.filter(isUrlBasedPlugin);
       if (urlPlugins.length)
         throw new StepError(
           `Snowplow loads the URL plugins in settings.plugins (${urlPlugins.map((plugin) => plugin.name[1]).join(', ')}) only with sp.js, not with settings.tracker: load them on your own tracker, or drop settings.tracker so walkerOS loads them`,
           { code: 'config' },
         );
-    }
+      const missing = missingTrackerFunctions(settings, trackerFunctions);
+      if (missing.length)
+        throw new StepError(
+          `Snowplow settings.tracker lacks ${missing.join(', ')}`,
+          { code: 'config' },
+        );
+    } else if (plugins.some((plugin) => !isUrlBasedPlugin(plugin)))
+      // sp.js's addPlugin refuses a plugin object
+      throw new StepError(
+        'Snowplow takes code and BrowserPlugin plugins only with settings.tracker',
+        { code: 'config' },
+      );
 
     // Snowplow ignores a second newTracker with a taken name, and its setup with it
     claimVendorAccount(
@@ -331,7 +436,7 @@ export const destinationSnowplow: Destination = {
       trackerConfig,
     );
 
-    let adapter: SnowplowAdapter | undefined;
+    let tracker: SnowplowAdapter;
 
     if (trackerFunctions) {
       // Initialize tracker
@@ -343,7 +448,7 @@ export const destinationSnowplow: Destination = {
       );
 
       // Create adapter from functions
-      adapter = createBrowserTrackerAdapter(trackerFunctions, trackerName);
+      tracker = createBrowserTrackerAdapter(trackerFunctions, trackerName);
     } else {
       // URL-based mode: load sp.js script
       const snowplow = setup(env);
@@ -362,14 +467,8 @@ export const destinationSnowplow: Destination = {
         'Snowplow newTracker failed',
       );
 
-      adapter = createQueueAdapter(snowplow, trackerName);
+      tracker = createQueueAdapter(snowplow, trackerName);
     }
-
-    const tracker = adapter;
-    if (!tracker)
-      throw new StepError('Snowplow adapter could not be created', {
-        code: 'vendor-not-ready',
-      });
 
     // Enable activity tracking if configured
     if (settings.activityTracking) {
@@ -384,31 +483,29 @@ export const destinationSnowplow: Destination = {
     await stepCall(
       () => {
         // Load plugins
-        if (settings.plugins) {
-          for (const plugin of settings.plugins) {
-            if (isCodeBasedPlugin(plugin)) {
-              // Code-based plugin: use directly or call factory with config
-              const pluginInstance =
-                typeof plugin.code === 'function' && plugin.config
-                  ? (plugin.code as (...args: unknown[]) => BrowserPlugin)(
-                      plugin.config,
-                    )
-                  : plugin.code;
-              tracker.addPlugin({ plugin: pluginInstance as BrowserPlugin });
-            } else if (isUrlBasedPlugin(plugin)) {
-              // URL-based plugin (sp.js approach only)
-              tracker.addPlugin([plugin.url, plugin.name]);
-              const enableMethod =
-                plugin.enableMethod ?? deriveEnableMethod(plugin.name[1]);
-              if (plugin.options) {
-                tracker.call(enableMethod, plugin.options);
-              } else {
-                tracker.call(enableMethod);
-              }
+        for (const plugin of plugins) {
+          if (isUrlBasedPlugin(plugin)) {
+            // URL-based plugin (sp.js approach only)
+            tracker.call('addPlugin', plugin.url, plugin.name);
+            const enableMethod =
+              plugin.enableMethod ?? deriveEnableMethod(plugin.name[1]);
+            if (plugin.options) {
+              tracker.call(enableMethod, plugin.options);
             } else {
-              // BrowserPlugin instance
-              tracker.addPlugin({ plugin: plugin as BrowserPlugin });
+              tracker.call(enableMethod);
             }
+          } else if (isCodeBasedPlugin(plugin)) {
+            // A factory always runs, with its config or without one
+            const { code } = plugin;
+            const instance = !isFactory(code)
+              ? code
+              : plugin.config
+                ? code(plugin.config)
+                : code();
+            tracker.addPlugin({ plugin: instance });
+          } else {
+            // BrowserPlugin instance
+            tracker.addPlugin({ plugin });
           }
         }
 
@@ -427,10 +524,8 @@ export const destinationSnowplow: Destination = {
     );
 
     // Store adapter in runtime state
-    const updatedSettings = {
-      ...settings,
-      _state: { adapter: tracker } as RuntimeState,
-    };
+    const _state: RuntimeState = { step, adapter: tracker };
+    const updatedSettings = { ...settings, _state };
 
     return { ...config, settings: updatedSettings };
   },
@@ -444,21 +539,24 @@ export const destinationSnowplow: Destination = {
    * @param event - The walkerOS event to process
    * @param context - Push context with config, data, rule, and env
    */
-  async push(event, { config, env, data = {}, rule = {}, logger, collector }) {
+  async push(event, context) {
+    const { config, env, rule = {}, logger, collector } = context;
     vendor(config, env as Env | undefined).check();
 
     const eventMapping = rule.settings || {};
+    const { data } = mappedData(context, { object: true });
     await stepCall(
       () =>
         pushSnowplowEvent(
           event,
           eventMapping,
-          data as WalkerOS.AnyObject,
+          data,
           collector,
           rule.name,
           config,
           logger,
           rule.silent === true,
+          rule.remove,
         ),
       'transport',
       'Snowplow call failed',
@@ -468,9 +566,9 @@ export const destinationSnowplow: Destination = {
   /**
    * Handle lifecycle events (consent, session, ready, run)
    *
-   * Primarily used for consent tracking via the Enhanced Consent plugin.
-   * Reacts to walkerOS consent events and calls Snowplow's trackConsentAllow,
-   * trackConsentDeny, or trackConsentSelected methods.
+   * Follows the required consent with the tracker's own senders, and with
+   * settings.consent records the consent through the Enhanced Consent
+   * plugin (recordConsent).
    *
    * @param type - The event type ('consent', 'session', 'ready', 'run')
    * @param context - The destination context with config, data, env, logger
@@ -495,63 +593,24 @@ export const destinationSnowplow: Destination = {
       context.collector.consent,
     );
 
-    const consentConfig = settings.consent;
+    const state = settings._state;
+    const adapter = state?.adapter;
+    if (!settings.consent || !state || !adapter) return;
 
-    // Skip if consent tracking is not configured
-    if (!consentConfig) return;
-
-    const snowplow = getSnowplow(context.env as Env);
-    if (!snowplow) return;
-
-    // Determine which consent scopes to check
-    const required = consentConfig.required || Object.keys(consent);
-
-    // Calculate consent state based on configured required scopes
-    const allGranted = required.every((scope) => consent[scope] === true);
-    const allDenied = required.every((scope) => !consent[scope]);
-    const grantedScopes = required.filter((scope) => consent[scope] === true);
-
-    // Build Enhanced Consent plugin parameters
-    // For deny events, use required scopes (being denied); for allow/selected, use granted scopes
-    const baseParams: Record<string, unknown> = {
-      basisForProcessing: consentConfig.basisForProcessing || 'consent',
-    };
-
-    // Add optional parameters if configured
-    if (consentConfig.consentUrl)
-      baseParams.consentUrl = consentConfig.consentUrl;
-    if (consentConfig.consentVersion)
-      baseParams.consentVersion = consentConfig.consentVersion;
-    if (consentConfig.domainsApplied)
-      baseParams.domainsApplied = consentConfig.domainsApplied;
-    if (consentConfig.gdprApplies !== undefined)
-      baseParams.gdprApplies = consentConfig.gdprApplies;
-
-    const trackerName = settings.trackerName || 'sp';
-
-    // Call the appropriate Enhanced Consent plugin method
-    await stepCall(
-      () => {
-        if (allDenied) {
-          // For deny, use required scopes (the ones being denied)
-          snowplow(`trackConsentDeny:${trackerName}`, {
-            ...baseParams,
-            consentScopes: required,
-          });
-        } else if (allGranted) {
-          snowplow(`trackConsentAllow:${trackerName}`, {
-            ...baseParams,
-            consentScopes: grantedScopes,
-          });
-        } else {
-          snowplow(`trackConsentSelected:${trackerName}`, {
-            ...baseParams,
-            consentScopes: grantedScopes,
-          });
-        }
-      },
-      'consent-not-applied',
-      'Snowplow did not take the consent update',
+    // The whole consent state decides, not the command's change alone
+    await recordConsent(
+      settings.consent,
+      state,
+      adapter,
+      context.collector.consent,
+      (message) =>
+        reportCause(
+          context.collector,
+          context.logger,
+          { step: state.step, code: 'not-sent' },
+          message,
+          {},
+        ),
     );
   },
 };

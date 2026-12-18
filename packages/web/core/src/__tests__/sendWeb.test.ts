@@ -9,7 +9,6 @@ type BodyMethod<K extends keyof Response> = ReturnType<
 class FakeResponse implements Response {
   readonly headers = new Headers();
   readonly redirected = false;
-  readonly type: ResponseType = 'basic';
   readonly url = '';
   readonly body = null;
   readonly bodyUsed = false;
@@ -19,12 +18,18 @@ class FakeResponse implements Response {
     private readonly content: string,
     readonly status = 200,
     readonly statusText = '',
+    readonly type: ResponseType = 'basic',
   ) {
     this.ok = status >= 200 && status < 300;
   }
 
   clone(): Response {
-    return new FakeResponse(this.content, this.status, this.statusText);
+    return new FakeResponse(
+      this.content,
+      this.status,
+      this.statusText,
+      this.type,
+    );
   }
   text(): Promise<string> {
     return Promise.resolve(this.content);
@@ -101,6 +106,24 @@ describe('sendWeb', () => {
     expect(response).toStrictEqual({ data: dataStringified });
   });
 
+  test('fetch takes a referrerPolicy; credentials stay same-origin by default', async () => {
+    await sendWeb(url, data, { transport: 'fetch' });
+    expect(mockFetch.mock.lastCall?.[1]).toMatchObject({
+      credentials: 'same-origin',
+      referrerPolicy: undefined,
+    });
+
+    await sendWeb(url, data, {
+      transport: 'fetch',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+    expect(mockFetch.mock.lastCall?.[1]).toMatchObject({
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+  });
+
   test('a noCors fetch resolves once the request completes (opaque counts as sent)', async () => {
     mockFetch.mockResolvedValueOnce(new FakeResponse('', 0));
     const response = await sendWeb(url, data, {
@@ -113,6 +136,24 @@ describe('sendWeb', () => {
       expect.objectContaining({ mode: 'no-cors' }),
     );
     expect(response).toStrictEqual({ data: '' });
+  });
+
+  test('a redirected cors fetch fails as transport, not retryable', async () => {
+    mockFetch.mockResolvedValueOnce(
+      new FakeResponse('', 0, '', 'opaqueredirect'),
+    );
+    await expect(
+      sendWeb(url, data, { transport: 'fetch' }),
+    ).rejects.toMatchObject({ code: 'transport', retryable: false });
+    expect(mockFetch.mock.lastCall?.[1]).toMatchObject({ redirect: 'manual' });
+  });
+
+  test('a noCors fetch keeps the default redirect mode', async () => {
+    mockFetch.mockResolvedValueOnce(new FakeResponse('', 0, '', 'opaque'));
+    await expect(
+      sendWeb(url, data, { transport: 'fetch', noCors: true }),
+    ).resolves.toStrictEqual({ data: '' });
+    expect(mockFetch.mock.lastCall?.[1]).not.toHaveProperty('redirect');
   });
 
   test('fetch credentials', async () => {

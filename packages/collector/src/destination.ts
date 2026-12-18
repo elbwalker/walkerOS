@@ -402,6 +402,10 @@ export async function pushToDestinations(
   if (!event)
     return deliverToDestinations(collector, undefined, meta, destinations);
 
+  // Decided as the event arrives, before collector.next: a step that copies
+  // the event (a fork, a policy, validate) or a `walker consent` meanwhile
+  // must not turn the collector's floor into own consent.
+  const floored = event.consent === collector.consent;
   const next = await runCollectorNext(collector, event, meta);
   const failure = next.failure ? chainFailureResult(next.failure) : undefined;
   if (next.copies.length === 0)
@@ -421,7 +425,7 @@ export async function pushToDestinations(
       await deliverToDestinations(
         collector,
         copy.event,
-        { id: meta.id, ingest: copy.ingest, respond: next.respond },
+        { id: meta.id, ingest: copy.ingest, respond: next.respond, floored },
         destinations,
       ),
     );
@@ -456,6 +460,14 @@ const waiting = new WeakMap<
   Destination.Queued,
   (outcome: EntryOutcome) => void
 >();
+
+/**
+ * Entries judged by the state they were admitted with, never by a later
+ * collector state: queue entries whose event came with its producer's
+ * consent, so one person's grant never releases another person's event, and
+ * batch entries of those and of held events.
+ */
+const ownConsent = new WeakSet<Destination.Queued | Destination.BatchEntry>();
 
 /** Settle the pushes waiting for these entries, if any. */
 function settle(entries: Destination.Queued[], outcome: EntryOutcome): void {
@@ -585,6 +597,7 @@ async function deliverToDestinations(
     id?: string;
     ingest?: Ingest;
     respond?: RespondFn;
+    floored?: boolean;
   },
   destinations?: Collector.Destinations,
 ): Promise<Elb.PushResult> {
@@ -772,21 +785,41 @@ async function deliverToDestinations(
 
         // A queued entry goes out with the collector's current consent (full
         // replace: stale consent must not persist); the entry keeps its
-        // identity, the event inside is copied. An entry a push is waiting
-        // for, and a held entry, was admitted with its own event consent and
-        // keeps it: on a server the collector's consent is usually empty, and
-        // replacing it would deny an event whose consent was granted.
+        // identity, the event inside is copied. An entry with its producer's
+        // consent keeps the state it was admitted with. An entry a push is
+        // waiting for, and a held entry, was admitted with its own event
+        // consent and keeps it: on a server the collector's consent is usually
+        // empty, and replacing it would deny an event whose consent was
+        // granted.
         const refresh = (entry: Destination.Queued) => {
-          if (!waiting.has(entry) && entry.reason !== 'held')
+          if (
+            !waiting.has(entry) &&
+            entry.reason !== 'held' &&
+            !ownConsent.has(entry)
+          )
             entry.event = { ...entry.event, consent: collector.consent };
           return entry;
         };
 
         // This push's own event, wrapped once: selected before it enters any
-        // queue, then held, admitted or drained with its match.
+        // queue, then held, admitted or drained with its match. An event
+        // whose consent is the collector's own state (the floor `createEvent`
+        // gives an event pushed without consent; `meta.floored`, decided in
+        // pushToDestinations) follows the collector; one
+        // whose producer gave it consent carries, from here on, the state it
+        // is admitted with: its own consent over the collector's.
+        const selectingWith = collector.consent;
+        const floored = !!meta.floored;
         const arriving: Destination.Queued | undefined = event
           ? { event: clone(event) }
           : undefined;
+        if (arriving && !floored) {
+          arriving.event.consent = {
+            ...selectingWith,
+            ...arriving.event.consent,
+          };
+          ownConsent.add(arriving);
+        }
         const pass: SelectPass = {
           collector,
           destination,
@@ -835,10 +868,15 @@ async function deliverToDestinations(
             if (pass.failed.has(entry)) continue;
             const queuedEvent = entry.event;
             const result = currentMatch(entry, destination.config);
+            // The current collector state, or the state an entry with its
+            // producer's consent was admitted with, alone.
+            const judgedBy = ownConsent.has(entry)
+              ? queuedEvent.consent
+              : consent;
             // Every entry must hold: the destination's consent, then its rule's.
             const check = checkConsent(
               getRequiredConsent(destination.config, result?.eventMapping),
-              consent, // Current collector state
+              judgedBy,
               queuedEvent.consent, // Individual event state
             );
 
@@ -872,7 +910,7 @@ async function deliverToDestinations(
               destIngest,
               (state) => {
                 state.skipReason = 'consent';
-                if (consent) state.consent = { ...consent };
+                if (judgedBy) state.consent = { ...judgedBy };
                 state.meta = { required: { ...unmet } };
                 // A rule's own consent names its rule; a destination's own denial carries no mappingKey.
                 if (result?.mappingKey && unmet !== destination.config.consent)
@@ -918,13 +956,8 @@ async function deliverToDestinations(
           await catchUpDestinationState(collector, destination, id);
 
         // The arriving entry as a round or the gate reads it: a consent
-        // command that ran while a selection awaited applies to it, as to the
-        // events in hand after init. Only to an event whose consent is the
-        // collector's own state (the floor `createEvent` gives an event
-        // pushed without consent): consent a producer put on the event is
-        // the event's own and is kept.
-        const selectingWith = collector.consent;
-        const floored = event?.consent === selectingWith;
+        // command that ran since this push started applies to a floored
+        // event, as to the events in hand after init.
         const arrivalNow = (): Destination.Queued | undefined => {
           const arrival = live();
           return arrival && floored && collector.consent !== selectingWith
@@ -1522,6 +1555,7 @@ async function deliverToDestinations(
                 selected,
                 childIngest,
                 destRespond,
+                ownConsent.has(entry) || entry.reason === 'held',
               );
               totalDuration += Date.now() - pushStart;
 
@@ -1988,12 +2022,16 @@ export async function destinationPush<Destination extends Destination.Instance>(
     undefined,
     ingest,
     respond,
+    true, // the caller decided consent: a batched event goes out as pushed
   );
 }
 
 /**
  * The push body. `selected` is the rule the destination selected as the
- * event entered it (`{}`: no rule); `undefined` selects it here.
+ * event entered it (`{}`: no rule); `undefined` selects it here. A batch
+ * sends an event `asAdmitted` (it came with its producer's consent, or was
+ * held with the consent it was pushed with); any other batched event is
+ * checked against the collector's consent at the flush.
  */
 async function pushMapped<Destination extends Destination.Instance>(
   collector: Collector.Instance,
@@ -2003,6 +2041,7 @@ async function pushMapped<Destination extends Destination.Instance>(
   selected: Mapping.Result | undefined,
   ingest?: Ingest,
   respond?: RespondFn,
+  asAdmitted = false,
 ): Promise<unknown> {
   const { config } = destination;
 
@@ -2112,15 +2151,50 @@ async function pushMapped<Destination extends Destination.Instance>(
         const currentBatched = batchState.batched;
         if (currentBatched.entries.length === 0) return undefined;
 
-        const snapshot: Destination.Batch<unknown> = {
-          key: currentBatched.key,
-          entries: currentBatched.entries,
-          events: currentBatched.events,
-          data: currentBatched.data,
-        };
+        const destIdResolved = destination.config.id || destId;
+        const destStatus = ensureDestStatus(collector, destIdResolved);
+
+        // An entry sent as admitted goes out; any other follows the
+        // collector's consent as it is now: a denied one leaves the batch as
+        // a consent skip.
+        const entries = currentBatched.entries.filter((entry) => {
+          if (ownConsent.has(entry)) return true;
+          const check = checkConsent(
+            getRequiredConsent(destination.config, entry.rule),
+            collector.consent,
+          );
+          if ('granted' in check) return true;
+          emitDestinationState(
+            collector,
+            destId,
+            'skip',
+            entry.event,
+            entry.ingest,
+            (state) => {
+              state.skipReason = 'consent';
+              state.consent = { ...collector.consent };
+              state.meta = { required: { ...check.unmet } };
+            },
+          );
+          recordSkip(collector, destination, destId, entry.event, 'consent');
+          return false;
+        });
+        destStatus.inFlightBatch = Math.max(
+          0,
+          (destStatus.inFlightBatch ?? 0) -
+            (currentBatched.entries.length - entries.length),
+        );
         currentBatched.entries = [];
         currentBatched.events = [];
         currentBatched.data = [];
+        if (!entries.length) return { delivered: 0, failed: 0 };
+
+        const snapshot: Destination.Batch<unknown> = {
+          key: currentBatched.key,
+          entries,
+          events: entries.map((entry) => entry.event),
+          data: entries.map((entry) => entry.data).filter(isDefined),
+        };
 
         const rep = snapshot.entries[0];
         const batchContext: Destination.PushBatchContext = {
@@ -2145,9 +2219,6 @@ async function pushMapped<Destination extends Destination.Instance>(
         };
 
         destLogger.debug('push batch', { events: snapshot.entries.length });
-
-        const destIdResolved = destination.config.id || destId;
-        const destStatus = ensureDestStatus(collector, destIdResolved);
 
         const flushStarted = Date.now();
 
@@ -2359,13 +2430,15 @@ async function pushMapped<Destination extends Destination.Instance>(
 
     // Add per-event entry into the batch.
     const batchState = destination.batches[mappingKey];
-    batchState.batched.entries.push({
+    const batchEntry: Destination.BatchEntry = {
       event: processed.event,
       ingest,
       respond,
       rule: eventMapping,
       data: processed.data,
-    });
+    };
+    if (asAdmitted) ownConsent.add(batchEntry);
+    batchState.batched.entries.push(batchEntry);
     batchState.batched.events.push(processed.event);
     if (isDefined(processed.data)) batchState.batched.data.push(processed.data);
 

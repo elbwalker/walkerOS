@@ -51,12 +51,19 @@ async function send(
 }
 
 describe('LinkedIn email hashing', () => {
+  // normalization-em: lowercase, without any whitespace
   it.each<[string, string, HashKey[], string]>([
     [
       'the email is trimmed and lowercased',
       ' User@Example.com ',
       [],
       'b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514',
+    ],
+    [
+      'the email loses every whitespace',
+      ' Jane .Doe@Example.com',
+      [],
+      '86e0b9e56c17cc4d12387e1949b85053fbe73bc3ce5a1188713a9d300cc6133d',
     ],
     [
       'a doNotHash email is sent as mapped',
@@ -87,9 +94,9 @@ describe('LinkedIn email hashing', () => {
     expect(errors).toEqual([
       [
         expect.stringContaining(
-          'LinkedIn user_data email left out: LinkedIn takes one value, not a list',
+          'LinkedIn user data values left out: email (a list under a key that takes one value)',
         ),
-        { step: 'destination.linkedin', code: 'mapping', event: 'page view' },
+        { step: 'destination.linkedin', code: 'not-sent', event: 'page view' },
       ],
     ]);
   });

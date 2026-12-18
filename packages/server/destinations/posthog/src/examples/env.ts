@@ -36,14 +36,6 @@ function createMockPostHog() {
     async shutdown() {
       this.calls.push({ method: 'shutdown', args: [] });
     }
-
-    enable() {
-      this.calls.push({ method: 'enable', args: [] });
-    }
-
-    disable() {
-      this.calls.push({ method: 'disable', args: [] });
-    }
   };
 }
 

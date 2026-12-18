@@ -36,13 +36,6 @@ describe('file conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
-      pending: [
-        { item: 1, example: 'csvObjectCell' },
-        { item: 1, example: 'jsonlDailyRotation' },
-        { item: 1, example: 'jsonlDefault' },
-        { item: 1, example: 'jsonlTenantShardKey' },
-        { item: 1, example: 'tsvLog' },
-      ],
     });
     // An example's own relative filename lands in the temp dir, not here.
     expect(listing()).toEqual(before);

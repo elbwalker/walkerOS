@@ -5,6 +5,7 @@ import type {
   RedisClientOptions,
 } from './types';
 import { StepError } from '@walkeros/core';
+import { retryBudget } from '@walkeros/server-core';
 import { getConfig, isRedisEnv } from './config';
 import { push } from './push';
 
@@ -51,11 +52,39 @@ export const destinationRedis: Destination = {
         code: 'not-ready',
       });
 
-    let client: RedisClientMock;
-    if (redis.url) {
-      client = new Constructor(redis.url);
-    } else {
-      client = new Constructor(redis.options ?? ({} as RedisClientOptions));
+    // A command ends within config.timeout: a quarter of it, then it fails.
+    // Nothing waits in a queue or is sent again after its push failed: no
+    // offline queue, no resend of unanswered commands at a reconnect. A value
+    // set in redis.options wins.
+    const budget = retryBudget(partialConfig.timeout);
+    const options: RedisClientOptions = {
+      commandTimeout: budget.attempt,
+      maxRetriesPerRequest: budget.retries,
+      enableOfflineQueue: false,
+      autoResendUnfulfilledCommands: false,
+    };
+    const client: RedisClientMock = redis.url
+      ? new Constructor(redis.url, options)
+      : new Constructor({ ...options, ...redis.options });
+
+    // Without the offline queue a command before `ready` fails: wait for it.
+    // A failed connection is a network failure, retryable as any other, and
+    // the next push's init connects anew.
+    if (client.status && client.status !== 'ready') {
+      try {
+        await new Promise((resolve, reject) => {
+          client.on?.('ready', resolve);
+          client.on?.('error', reject);
+          // An operator's lazyConnect leaves the client in `wait`.
+          if (client.status === 'wait') client.connect?.().catch(reject);
+        });
+      } catch (err) {
+        client.disconnect?.();
+        throw new StepError('Redis connection failed', {
+          code: 'transport',
+          cause: err,
+        });
+      }
     }
 
     // ioredis reports a lost connection as an `error` event; without a

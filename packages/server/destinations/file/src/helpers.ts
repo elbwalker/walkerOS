@@ -1,21 +1,22 @@
 import { createWriteStream as nodeCreateWriteStream } from 'node:fs';
 import { mkdir as nodeMkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { getByPath, isObject, isThenable, StepError } from '@walkeros/core';
-import type { WalkerOS } from '@walkeros/core';
-import type { Env, FileWriteStream, Format } from './types';
+import type { Env, FileWriteStream, Format, State } from './types';
 
-/**
- * State held per destination instance. Created in init(), reused by
- * push() and destroy(). Keyed by a stable instance id so tests and
- * hot-swap do not share handles across instances.
- */
-export interface State {
-  handles: Map<string, FileWriteStream>;
-  fs: NonNullable<Env['fs']>;
-  /** Receives a stream's `error` event (a failed open or write). */
-  onError?: (error: unknown) => void;
-}
+/** Open streams one instance keeps; past it the least recently used ends. */
+const MAX_OPEN_FILES = 256;
+
+/** Failures of the file system that the same name meets again on a retry. */
+const PERMANENT_CODES = [
+  'EISDIR',
+  'ENOTDIR',
+  'EROFS',
+  'EACCES',
+  'EPERM',
+  'ENAMETOOLONG',
+  'ERR_INVALID_ARG_VALUE',
+];
 
 /** The code of a failed file operation (`EACCES`, `ENOSPC`), duck-typed. */
 function errorCode(error: unknown): string | undefined {
@@ -29,8 +30,21 @@ export function fileError(operation: string, error: unknown): StepError {
   const code = errorCode(error);
   return new StepError(
     `file destination: ${operation} failed${code ? ` (${code})` : ''}`,
-    { code: 'transport', cause: error },
+    {
+      code: 'transport',
+      retryable: !(code && PERMANENT_CODES.includes(code)),
+      cause: error,
+    },
   );
+}
+
+/**
+ * The file a mapped name opens: `name` joined to `base`, or undefined when
+ * the name resolves outside `base` (or to `base` itself).
+ */
+export function confine(base: string, name: string): string | undefined {
+  const inside = join(resolve(base), sep);
+  return resolve(base, name).startsWith(inside) ? join(base, name) : undefined;
 }
 
 export function createState(
@@ -56,14 +70,24 @@ export function createState(
  * Idempotent open-or-cache. Ensures the parent directory exists and
  * appends to the file via flag 'a' (creates the file if missing).
  * Used by both init() (eager static open) and push() (lazy per-event open).
+ * At MAX_OPEN_FILES a new name ends the least recently used stream.
  */
 export async function ensureHandle(
   state: State,
   filename: string,
 ): Promise<FileWriteStream> {
   const cached = state.handles.get(filename);
-  if (cached) return cached;
+  if (cached) {
+    state.handles.delete(filename);
+    state.handles.set(filename, cached);
+    return cached;
+  }
   await state.fs.mkdir(dirname(filename) || '.', { recursive: true });
+  const [oldest] = state.handles;
+  if (oldest && state.handles.size >= MAX_OPEN_FILES) {
+    state.handles.delete(oldest[0]);
+    oldest[1].end();
+  }
   const handle = state.fs.createWriteStream(filename, {
     flags: 'a',
   });
@@ -95,27 +119,26 @@ export function writeLine(
 }
 
 /**
- * Format an event into a single output line (with trailing newline).
- * One implementation, used by push() for all three formats.
+ * Format a payload, the event or its mapped data, into a single output line
+ * (with trailing newline). One implementation, used by push() for all three
+ * formats.
  */
 export function serialize(
-  event: WalkerOS.Event,
+  payload: unknown,
   format: Format,
   fields: string[] | undefined,
 ): string {
   if (format === 'jsonl') {
-    return JSON.stringify(event) + '\n';
+    return JSON.stringify(payload) + '\n';
   }
   if (!fields || fields.length === 0) {
     throw new Error(
       `file destination: format '${format}' requires non-empty 'fields' setting`,
     );
   }
-  const cells = fields.map((path) =>
-    formatCell(getByPath(event as unknown as WalkerOS.Properties, path)),
-  );
+  const cells = fields.map((path) => formatCell(getByPath(payload, path)));
   if (format === 'tsv') {
-    return cells.join('\t') + '\n';
+    return cells.map(tsvEscape).join('\t') + '\n';
   }
   // csv
   return cells.map(csvEscape).join(',') + '\n';
@@ -130,6 +153,15 @@ function formatCell(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** TSV escaping: backslash, tab, LF and CR as `\\`, `\t`, `\n`, `\r`. */
+function tsvEscape(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\t/g, '\\t')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r');
+}
+
 /**
  * RFC 4180 CSV escaping: wrap in quotes if the value contains
  * comma, quote, CR, or LF; double up internal quotes.
@@ -139,23 +171,4 @@ function csvEscape(value: string): string {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
-}
-
-/**
- * Module-level state map keyed by destination instance id. Plan Task 5
- * documents this as the fallback to config-attached symbols. Each
- * destination instance has a unique id; destroy() removes its entry.
- */
-const states = new Map<string, State>();
-
-export function registerState(id: string, state: State): void {
-  states.set(id, state);
-}
-
-export function getState(id: string): State | undefined {
-  return states.get(id);
-}
-
-export function removeState(id: string): void {
-  states.delete(id);
 }

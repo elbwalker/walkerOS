@@ -81,7 +81,7 @@ describe('rudderstack send failures', () => {
     await collector.command('shutdown');
   });
 
-  it('fails a call the SDK refuses at once with its own StepError', async () => {
+  it('fails a call the SDK refuses at once as missing-input, not retried', async () => {
     const refusing: RudderStackAnalyticsMock = {
       ...analyticsFailing(() => false),
       track: () => {
@@ -102,8 +102,9 @@ describe('rudderstack send failures', () => {
     const result = await collector.push(getEvent('product view'));
 
     expect(result.failed?.rudderstack?.reason).toMatchObject({
-      code: 'transport',
+      code: 'missing-input',
       message: 'RudderStack track failed',
+      retryable: false,
     });
 
     await collector.command('shutdown');

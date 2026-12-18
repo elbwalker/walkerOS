@@ -22,7 +22,13 @@ export const SettingsSchema = z
       .array(z.string())
       .optional()
       .describe(
-        'Event paths used as columns for tsv/csv formats. Object values are JSON-stringified. Required when format is tsv or csv.',
+        'Event paths used as columns for tsv/csv formats. Object values are JSON-stringified. Required when format is tsv or csv, refused with jsonl.',
+      ),
+    basePath: z
+      .string()
+      .optional()
+      .describe(
+        'Folder a mapped filename resolves in and must stay inside. Default: the working folder. A static filename is used as given.',
       ),
   })
   .strict();

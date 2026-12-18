@@ -17,3 +17,38 @@
   white-space: nowrap;
   border: 0;
 }
+
+// A table of words in the page theme (FlowView's parts, FlowProof's rows).
+// `display: table` and the row rules outrank the docs theme's block and
+// striped tables.
+.elb-explorer-table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: var(--type-product-small-size);
+  line-height: var(--type-product-small-line-height);
+  color: var(--fg);
+
+  th,
+  td {
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: top;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tr,
+  tr:nth-child(2n) {
+    background: transparent;
+    border: 0;
+  }
+
+  thead th {
+    color: var(--fg-2);
+    font-size: var(--type-product-caption-size);
+    font-weight: 600;
+  }
+}

@@ -1,6 +1,5 @@
 import type {
   CommerceEventData,
-  ConsentState,
   CustomEventType,
   Environment,
   MParticleBatch,
@@ -8,6 +7,37 @@ import type {
   Pod,
   ScreenViewEventData,
 } from './types';
+
+/**
+ * The keys of mParticle's user_identities, a closed object in its Events API
+ * schema: https://docs.mparticle.com/schema/mparticle.inbound.eventsapi.schema.json
+ */
+export const USER_IDENTITY_KEYS = [
+  'other',
+  'customer_id',
+  'facebook',
+  'twitter',
+  'google',
+  'microsoft',
+  'yahoo',
+  'email',
+  'alias',
+  'facebook_custom_audience_id',
+  'other_id_2',
+  'other_id_3',
+  'other_id_4',
+  'other_id_5',
+  'other_id_6',
+  'other_id_7',
+  'other_id_8',
+  'other_id_9',
+  'other_id_10',
+  'mobile_number',
+  'phone_number_2',
+  'phone_number_3',
+] as const;
+
+export type UserIdentityKey = (typeof USER_IDENTITY_KEYS)[number];
 
 /**
  * Returns the mParticle Events API endpoint for the given pod.
@@ -57,7 +87,7 @@ export function buildCustomEvent(
  * Builds a screen_view event payload.
  */
 export function buildScreenViewEvent(
-  screenName: string | undefined,
+  screenName: unknown,
   customAttributes: Record<string, unknown> | undefined,
   timestamp: number | undefined,
   sourceMessageId: string | undefined,
@@ -96,9 +126,9 @@ export function buildCommerceEvent(
 }
 
 export interface BuildBatchOptions {
-  ip?: string;
-  sourceRequestId?: string;
-  consent?: ConsentState;
+  deviceId?: unknown;
+  ip?: unknown;
+  sourceRequestId?: unknown;
   context?: Record<string, unknown>;
 }
 
@@ -107,7 +137,7 @@ export interface BuildBatchOptions {
  */
 export function buildBatch(
   events: MParticleEvent[],
-  userIdentities: Record<string, string | number> | undefined,
+  userIdentities: Record<string, unknown> | undefined,
   userAttributes: Record<string, unknown> | undefined,
   environment: Environment,
   options: BuildBatchOptions = {},
@@ -120,10 +150,10 @@ export function buildBatch(
     batch.user_identities = userIdentities;
   if (userAttributes && Object.keys(userAttributes).length > 0)
     batch.user_attributes = userAttributes;
+  if (options.deviceId) batch.mp_deviceid = options.deviceId;
   if (options.ip) batch.ip = options.ip;
   if (options.sourceRequestId)
     batch.source_request_id = options.sourceRequestId;
-  if (options.consent) batch.consent_state = options.consent;
   if (options.context) batch.context = options.context;
   return batch;
 }

@@ -1,0 +1,50 @@
+---
+id: keep-broken-events-from-vendors
+title: "How do I keep broken events away from GA4 and other vendors without losing them?"
+sidebar_label: Keep broken events from vendors
+description: "In a walkerOS server flow, a validate step in pass mode on collector.next writes each event's verdict to source.valid; each vendor's before stops a false verdict, and your own warehouse keeps every event with it."
+---
+
+## Why it matters {#why}
+
+In your walkerOS server flow, check every event once and let each vendor skip the broken ones. Your warehouse still gets every event, flagged, so you can count the breaks and fix their cause. Without this, GA4 and other vendors take broken events as they come, or dropping them removes the evidence.
+
+## At a glance {#at-a-glance}
+
+<RecipeFacts id="keep-broken-events-from-vendors" />
+
+## The flow {#flow}
+
+<RecipeFlow id="keep-broken-events-from-vendors" />
+
+The validate step judges each event once, and every destination reads the same verdict from `source.valid`. Each destination then decides on its own: a vendor with the stop in its `before` skips a broken event, and your warehouse, which has no stop, stores it with the verdict.
+
+<FlowSlice recipe="keep-broken-events-from-vendors" part="vendor-stop" />
+
+It goes first because a `before` made only of routes runs the first entry that matches and none after it, so behind a matching entry the stop would never run ([Route operators](/docs/getting-started/flow/routing#route-operators)).
+
+## Proof {#proof}
+
+<RecipeProof id="keep-broken-events-from-vendors" />
+
+Read each row as one event, one cell per step: in pass mode GA4 sends only the order that keeps the plan and the warehouse stores both, and the strict mode row shows the validate step dropping the broken order instead.
+
+To check your own flow, run `walkeros validate --strict flow.json`, or call `flow_validate` with `strict: true` on the walkerOS MCP. Strict validation judges the validate step's examples against your contract, so give the step one example that breaks your contract and one that passes it.
+
+## What to watch in production {#watch}
+
+- Nothing alerts anyone. Chart `source.valid` in your warehouse to see how many events break.
+- Only the events your contract lists are checked. An event without a rule passes.
+- The warehouse gets the verdict, not the reason: the step's list of issues stays off the event ([Settings](/docs/getting-started/flow/validate#settings)).
+- A new vendor keeps broken events until you add the stop to its `before`.
+
+## Next steps {#next}
+
+- [Validate transformer](/docs/transformers/validate)
+- [Contract](/docs/getting-started/flow/contract)
+- [Routing](/docs/getting-started/flow/routing)
+- [Validate](/docs/getting-started/flow/validate)
+
+More in the docs: [Flow](/docs/getting-started/flow), [Transformers](/docs/transformers), [Destinations](/docs/destinations) and [What is walkerOS](/docs/) for everything else.
+
+Questions about this recipe: [GitHub Discussions](https://github.com/elbwalker/walkerOS/discussions).

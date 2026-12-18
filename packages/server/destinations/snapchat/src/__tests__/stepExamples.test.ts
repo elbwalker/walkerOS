@@ -17,7 +17,10 @@ describe('Step Examples', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSendServer.mockResolvedValue({
-      data: JSON.stringify({ status: 'OK', request_id: 'req-1' }),
+      data: {
+        status: 'VALID',
+        reason: 'Events have been processed successfully.',
+      },
     });
   });
 

@@ -3,10 +3,48 @@ import { createEvent, getEvent } from '@walkeros/core';
 
 /**
  * Output convention:
- *   - Single SDK call: out = [['pintrk', 'track', 'checkout', { ... }]]
- *   - Multiple SDK calls: out = [['pintrk', ...], ['pintrk', ...]]
+ *   - Single SDK call: out = [['window.pintrk', 'track', 'checkout', { ... }]]
+ *   - Multiple SDK calls: out = [['window.pintrk', ...], ['window.pintrk', ...]]
  *   - Zero SDK calls: out = []
  */
+
+/**
+ * The tag's privacy options at init: the first-party switches on load, the
+ * Limited Data Processing flag before the page call.
+ */
+export const initPrivacyOptions: Flow.StepExample = {
+  title: 'Privacy options',
+  description:
+    "With settings.loadOptions switching off first-party cookies and localStorage and settings.ldp with the hashed state and country, init loads the tag with the switches and sets Pinterest's Limited Data Processing flag before the page call.",
+  settings: {
+    apiKey: '2612345678901',
+    loadOptions: { fp_cookie: false, fp_localStorage: false },
+    ldp: {
+      st: '4b650e5c4785025dee7bd65e3c5c527356717d7a1c0bfef5b4ada8ca1e9cbe17',
+      country:
+        '9b202ecbc6d45c6d8901d989a918878397a3eb9d00e8f48022fc051b19d21a1d',
+    },
+  },
+  out: [
+    [
+      'window.pintrk',
+      'load',
+      '2612345678901',
+      { fp_cookie: false, fp_localStorage: false },
+    ],
+    [
+      'window.pintrk',
+      'set',
+      {
+        opt_out_type: 'LDP',
+        st: '4b650e5c4785025dee7bd65e3c5c527356717d7a1c0bfef5b4ada8ca1e9cbe17',
+        country:
+          '9b202ecbc6d45c6d8901d989a918878397a3eb9d00e8f48022fc051b19d21a1d',
+      },
+    ],
+    ['window.pintrk', 'page'],
+  ],
+};
 
 /**
  * Default event forwarding - no rule. Without a mapping.name, the walkerOS
@@ -19,7 +57,7 @@ export const defaultForward: Flow.StepExample = {
     'Without a mapping the walker event name is forwarded as-is to pintrk track with an event_id for dedup.',
   in: getEvent('page view', { timestamp: 1700000100000, id: 'ev-1700000100' }),
   mapping: undefined,
-  out: [['pintrk', 'track', 'page view', { event_id: 'ev-1700000100' }]],
+  out: [['window.pintrk', 'track', 'page view', { event_id: 'ev-1700000100' }]],
 };
 
 /**
@@ -44,7 +82,7 @@ export const pageViewRename: Flow.StepExample = {
     'A mapping renames the walker event to the Pinterest standard pagevisit event for conversion tracking.',
   in: getEvent('page view', { timestamp: 1700000102000, id: 'ev-1700000102' }),
   mapping: { name: 'pagevisit' },
-  out: [['pintrk', 'track', 'pagevisit', { event_id: 'ev-1700000102' }]],
+  out: [['window.pintrk', 'track', 'pagevisit', { event_id: 'ev-1700000102' }]],
 };
 
 /**
@@ -71,7 +109,7 @@ export const siteSearch: Flow.StepExample = {
   },
   out: [
     [
-      'pintrk',
+      'window.pintrk',
       'track',
       'search',
       {
@@ -115,7 +153,7 @@ export const productViewContent: Flow.StepExample = {
   },
   out: [
     [
-      'pintrk',
+      'window.pintrk',
       'track',
       'viewcontent',
       {
@@ -169,7 +207,7 @@ export const productAddToCart: Flow.StepExample = {
   },
   out: [
     [
-      'pintrk',
+      'window.pintrk',
       'track',
       'addtocart',
       {
@@ -234,7 +272,7 @@ export const orderCompleteCheckout: Flow.StepExample = {
   },
   out: [
     [
-      'pintrk',
+      'window.pintrk',
       'track',
       'checkout',
       {
@@ -294,9 +332,13 @@ export const userLoginLead: Flow.StepExample = {
     },
   },
   out: [
-    ['pintrk', 'set', { em: 'jane@example.com', external_id: 'usr_123' }],
     [
-      'pintrk',
+      'window.pintrk',
+      'set',
+      { em: 'jane@example.com', external_id: 'usr_123' },
+    ],
+    [
+      'window.pintrk',
       'track',
       'lead',
       {
@@ -335,7 +377,9 @@ export const identifyOnlySilent: Flow.StepExample = {
       },
     },
   },
-  out: [['pintrk', 'set', { em: 'new@example.com', external_id: 'usr_456' }]],
+  out: [
+    ['window.pintrk', 'set', { em: 'new@example.com', external_id: 'usr_456' }],
+  ],
 };
 
 /**

@@ -45,7 +45,7 @@ export const Default: Story = {
     footer: (
       <Footer
         links={[{ label: 'About', href: '#' }]}
-        copyright="© 2024 Your Company, Inc. All rights reserved."
+        copyright="© Your Company, Inc. All rights reserved."
       />
     ),
     children: sections.map(({ id, title }) => (

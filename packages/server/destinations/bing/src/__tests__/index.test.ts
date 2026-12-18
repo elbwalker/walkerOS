@@ -1,4 +1,4 @@
-import type { WalkerOS, Collector } from '@walkeros/core';
+import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
 import type { Config, Destination, Settings } from '../types';
 import {
   clone,
@@ -7,10 +7,12 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { destinationBing } from '..';
+import { examples, schemas } from '../dev';
 
 const { env } = examples;
 
@@ -450,6 +452,13 @@ describe('Server Destination Bing', () => {
         getEvent(),
         createMockContext({
           config: { settings: { accessToken, tagId } },
+          rule: {
+            data: {
+              map: {
+                userData: { map: { clientIpAddress: { value: '10.0.0.1' } } },
+              },
+            },
+          },
           data: { userData: { clientIpAddress: '10.0.0.1' } },
           env: testEnv,
           ingest,
@@ -457,5 +466,183 @@ describe('Server Destination Bing', () => {
       );
       expect(sent().data[0].userData.clientIpAddress).toBe('10.0.0.1');
     });
+  });
+});
+
+describe('Bing userData key table', () => {
+  /** One form submit through a real collector: the body sent and the ERROR lines. */
+  async function push(config: Config) {
+    const bodies: string[] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        bing: {
+          code: destinationBing,
+          config,
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(
+      createEvent({
+        name: 'form submit',
+        user: { email: 'person@example.com' },
+      }),
+    );
+    await collector.command('shutdown');
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(1);
+    return { body: bodies[0], errors };
+  }
+
+  const settings: Settings = {
+    accessToken: 's3cr3t',
+    tagId: 'UET-12345',
+    ip: false,
+    userAgent: false,
+  };
+
+  it('drops a user key outside its key table and reports it once at ERROR', async () => {
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { email: 'user.email' };
+    const { body, errors } = await push({
+      settings: { ...settings, user_data },
+    });
+
+    expect(body).not.toContain('person@example.com');
+    expect(body).not.toContain('"email"');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Bing user data keys dropped, not in its key table: email',
+        ),
+        { step: 'destination.bing', code: 'not-sent', event: 'form submit' },
+      ],
+    ]);
+  });
+
+  it.each(['user_data', 'userData'])(
+    'reads a %s object in the data as userData and hashes it, never as customData',
+    async (key) => {
+      const { body, errors } = await push({
+        settings,
+        data: { map: { [key]: { map: { em: 'user.email' } } } },
+      });
+      const sent = JSON.parse(body).data[0];
+
+      expect(body).not.toContain('person@example.com');
+      expect(sent.customData).toBeUndefined();
+      // sha256('person@example.com')
+      expect(sent.userData).toEqual({
+        em: '542d240129883c019e106e3b1b2d3f3cb3537c43c425364de8e951d5a3083345',
+      });
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it('accepts a mapping object or a set array as a user_data value and refuses an unknown key', () => {
+    const parses = (user_data: unknown) =>
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        user_data,
+      }).success;
+
+    expect([
+      parses({ em: { key: 'user.email' } }),
+      parses({ em: { set: ['user.email'] } }),
+      parses({ email: 'user.email' }),
+    ]).toEqual([true, true, false]);
+  });
+});
+
+describe('Bing user_data order and rule data', () => {
+  const settings: Settings = { accessToken: 's3cr3t', tagId: 'UET-12345' };
+
+  /** One product view through a real collector: the calls sent and the ERROR lines. */
+  async function push(config: Config) {
+    const calls: [string, string][] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        bing: {
+          code: destinationBing,
+          config,
+          env: {
+            sendServer: async (url: string, body: string) => {
+              calls.push([url, body]);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(getEvent('product view'));
+    await collector.command('shutdown');
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    return { calls, errors };
+  }
+
+  const msclkid = (value: Mapping.Value): Mapping.Value => ({
+    map: { user_data: { map: { msclkid: value } } },
+  });
+
+  it.each([
+    ['settings alone', undefined, undefined, 's'],
+    ['config.data over settings', 'c', undefined, 'c'],
+    ['the rule over config.data', 'c', 'r', 'r'],
+  ])('user_data merge order: %s', async (_, configValue, ruleValue, sent) => {
+    let runs = 0;
+    const { calls } = await push({
+      settings: { ...settings, user_data: { msclkid: { value: 's' } } },
+      data: configValue
+        ? msclkid({
+            fn: () => {
+              runs += 1;
+              return configValue;
+            },
+          })
+        : undefined,
+      mapping: {
+        product: {
+          view: ruleValue ? { data: msclkid({ value: ruleValue }) } : {},
+        },
+      },
+    });
+
+    expect(JSON.parse(calls[0][1]).data[0].userData.msclkid).toBe(sent);
+    // config.data is resolved once, by the collector
+    expect(runs).toBe(configValue ? 1 : 0);
+  });
+
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const sent = await push({
+      settings,
+      mapping: { product: { view: { data: 'data.id' } } },
+    });
+    const plain = await push({ settings, mapping: { product: { view: {} } } });
+
+    expect(sent.calls).toEqual(plain.calls);
+    expect(sent.errors).toEqual([
+      [
+        'Mapped data is not an object and is not sent',
+        expect.objectContaining({ code: 'not-sent' }),
+      ],
+    ]);
   });
 });

@@ -78,14 +78,22 @@ describe('snowplow trackers on one page', () => {
   test.each<[string, Settings, Settings, string]>([
     [
       'another collector',
-      { collectorUrl: 'https://a.example.com' },
-      { collectorUrl: 'https://b.example.com' },
+      { collectorUrl: 'https://a.example.com', trackerName: 'sp' },
+      { collectorUrl: 'https://b.example.com', trackerName: 'sp' },
       'snowplow:sp already runs on this page for https://a.example.com, not https://b.example.com',
     ],
     [
       'another tracker option',
-      { collectorUrl: 'https://a.example.com', appId: 'shop' },
-      { collectorUrl: 'https://a.example.com', appId: 'blog' },
+      {
+        collectorUrl: 'https://a.example.com',
+        trackerName: 'sp',
+        appId: 'shop',
+      },
+      {
+        collectorUrl: 'https://a.example.com',
+        trackerName: 'sp',
+        appId: 'blog',
+      },
       'snowplow:sp already runs on this page for https://a.example.com with other options',
     ],
   ])(
@@ -117,6 +125,7 @@ describe('snowplow trackers on one page', () => {
       env,
       {
         collectorUrl: 'https://a.example.com',
+        trackerName: 'sp',
         tracker,
         plugins: [
           {
@@ -125,7 +134,7 @@ describe('snowplow trackers on one page', () => {
           },
         ],
       },
-      { collectorUrl: 'https://b.example.com' },
+      { collectorUrl: 'https://b.example.com', trackerName: 'sp' },
     );
 
     const result = await elb(event);
@@ -136,7 +145,11 @@ describe('snowplow trackers on one page', () => {
 
   test('a second destination with the same tracker setup sends too', async () => {
     const { env } = page();
-    const setup = { collectorUrl: 'https://a.example.com', appId: 'shop' };
+    const setup = {
+      collectorUrl: 'https://a.example.com',
+      trackerName: 'sp',
+      appId: 'shop',
+    };
     const { elb } = await flow(env, setup, setup);
 
     const result = await elb(event);

@@ -1,4 +1,4 @@
-import type { WalkerOS, Collector } from '@walkeros/core';
+import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
 import type { Config, Destination, Rule, Rules, Settings } from '../types';
 import {
   clone,
@@ -7,9 +7,11 @@ import {
   createIngest,
   createMockContext,
   createMockLogger,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
+import { destinationMeta } from '..';
 import { examples } from '../dev';
 
 const { env } = examples;
@@ -149,7 +151,7 @@ describe('Server Destination Meta', () => {
     );
   });
 
-  test('drops unknown user_data keys with a warning that omits values', async () => {
+  test('drops a user key outside its key table and reports it once at ERROR', async () => {
     const logger = createMockLogger();
     const event = getEvent('entity action', {
       user: { id: 'us3r', email: 'private@example.com' },
@@ -184,10 +186,12 @@ describe('Server Destination Meta', () => {
 
     expect(report).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith(
-      { step: 'destination.test-meta', code: 'mapping' },
-      expect.stringContaining('dropped'),
-      { event: 'entity action', keys: ['email'] },
-      'warn',
+      { step: 'destination.test-meta', code: 'not-sent' },
+      expect.stringContaining(
+        'Meta user data keys dropped, not in its key table: email',
+      ),
+      { event: 'entity action' },
+      'error',
     );
     expect(JSON.stringify(report.mock.calls)).not.toContain(
       'private@example.com',
@@ -278,12 +282,56 @@ describe('Server Destination Meta', () => {
         getEvent(),
         createMockContext({
           config: { settings: { accessToken, pixelId } },
+          rule: {
+            data: {
+              map: {
+                user_data: {
+                  map: { client_ip_address: { value: '10.0.0.1' } },
+                },
+              },
+            },
+          },
           data: { user_data: { client_ip_address: '10.0.0.1' } },
           env: testEnv,
           ingest,
         }),
       );
       expect(sentUserData().client_ip_address).toBe('10.0.0.1');
+    });
+
+    test("gates the ip setting on the event's own consent, never the collector's", async () => {
+      const { collector, elb } = await startFlow({
+        destinations: {
+          meta: {
+            code: destination,
+            env: testEnv,
+            config: {
+              settings: {
+                accessToken,
+                pixelId,
+                ip: { key: 'ingest.ip', consent: { marketing: true } },
+              },
+            },
+          },
+        },
+      });
+      const sentIp = (call: number) =>
+        JSON.parse(mockSendServer.mock.calls[call][1]).data[0].user_data
+          .client_ip_address;
+
+      await collector.push(
+        getEvent('order complete', { consent: { marketing: true } }),
+        { ingest: { ...ingest, ip: '192.0.2.1' } },
+      );
+      await elb('walker consent', { marketing: true });
+      await collector.push(
+        getEvent('order complete', { consent: { marketing: false } }),
+        { ingest: { ...ingest, ip: '192.0.2.2' } },
+      );
+
+      expect(mockSendServer).toHaveBeenCalledTimes(2);
+      expect(sentIp(0)).toBe('192.0.2.1');
+      expect(sentIp(1)).toBeUndefined();
     });
   });
 
@@ -387,7 +435,7 @@ describe('Server Destination Meta', () => {
               map: {
                 user_data: {
                   map: {
-                    ph: { value: '123' },
+                    ph: { value: '+49 170 1234567' },
                   },
                 },
               },
@@ -493,5 +541,180 @@ describe('Server Destination Meta', () => {
     expect((await pushed).done?.meta).toBeDefined();
     fetch.mockRestore();
     jest.useRealTimers();
+  });
+});
+
+describe('Meta event root', () => {
+  const settings: Settings = { accessToken: 's3cr3t', pixelId: 'p1x3l1d' };
+
+  /** One product add mapped by `map`: the bodies sent and the ERROR lines. */
+  async function push(map: Mapping.Map) {
+    const bodies: string[] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        meta: {
+          code: destinationMeta,
+          config: {
+            settings,
+            mapping: { product: { add: { data: { map } } } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(
+      getEvent('product add', { user: { email: 'person@example.com' } }),
+    );
+    return { result, bodies, errors };
+  }
+
+  it.each<[string, Mapping.Value]>([
+    ['opt_out', { value: 'yes' }],
+    ['data_processing_options', { value: 'LDU' }],
+    ['data_processing_options_country', { value: '1' }],
+  ])(
+    'fails a protection field of the wrong type before the send: %s',
+    async (field, value) => {
+      const { result, bodies } = await push({ [field]: value });
+
+      expect(bodies).toEqual([]);
+      const reason = result.failed?.meta?.reason;
+      expect(reason).toMatchObject({ code: 'mapping', retryable: false });
+      expect(reason?.message).toContain(field);
+      expect(reason?.message).not.toMatch(/yes|LDU|'1'|"1"/);
+    },
+  );
+
+  it('sends protection fields of their documented type at the root', async () => {
+    const { result, bodies } = await push({
+      opt_out: { value: true },
+      data_processing_options: { set: [{ value: 'LDU' }] },
+      data_processing_options_country: { value: 1 },
+      data_processing_options_state: { value: 1000 },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(bodies[0]).data[0]).toMatchObject({
+      opt_out: true,
+      data_processing_options: ['LDU'],
+      data_processing_options_country: 1,
+      data_processing_options_state: 1000,
+    });
+  });
+
+  it('leaves out mapped root keys Meta does not define and names them in one ERROR line', async () => {
+    const { result, bodies, errors } = await push({
+      custom_data: { map: { value: 'data.price' } },
+      value: 'data.price',
+      email: 'user.email',
+      opt_out: { value: true },
+    });
+
+    expect(result.ok).toBe(true);
+    const [sent] = JSON.parse(bodies[0]).data;
+    expect(sent).toMatchObject({ custom_data: { value: 420 }, opt_out: true });
+    expect(sent).not.toHaveProperty('value');
+    expect(sent).not.toHaveProperty('email');
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Meta event keys value, email left out: map business data under custom_data and identity under user_data',
+        ),
+        { step: 'destination.meta', code: 'not-sent', event: 'product add' },
+      ],
+    ]);
+    expect(JSON.stringify(errors)).not.toContain('person@example.com');
+  });
+});
+
+describe('Meta user_data order and rule data', () => {
+  const settings: Settings = { accessToken: 's3cr3t', pixelId: 'p1x3l1d' };
+
+  /** One product view through a real collector: the calls sent and the ERROR lines. */
+  async function push(config: Config) {
+    const calls: [string, string][] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        meta: {
+          code: destinationMeta,
+          config,
+          env: {
+            sendServer: async (url: string, body: string) => {
+              calls.push([url, body]);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(getEvent('product view'));
+    await collector.command('shutdown');
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    return { calls, errors };
+  }
+
+  const fbp = (value: Mapping.Value): Mapping.Value => ({
+    map: { user_data: { map: { fbp: value } } },
+  });
+
+  it.each([
+    ['settings alone', undefined, undefined, 's'],
+    ['config.data over settings', 'c', undefined, 'c'],
+    ['the rule over config.data', 'c', 'r', 'r'],
+  ])('user_data merge order: %s', async (_, configValue, ruleValue, sent) => {
+    let runs = 0;
+    const { calls } = await push({
+      settings: { ...settings, user_data: { fbp: { value: 's' } } },
+      data: configValue
+        ? fbp({
+            fn: () => {
+              runs += 1;
+              return configValue;
+            },
+          })
+        : undefined,
+      mapping: {
+        product: { view: ruleValue ? { data: fbp({ value: ruleValue }) } : {} },
+      },
+    });
+
+    expect(JSON.parse(calls[0][1]).data[0].user_data.fbp).toBe(sent);
+    // config.data is resolved once, by the collector
+    expect(runs).toBe(configValue ? 1 : 0);
+  });
+
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const sent = await push({
+      settings,
+      mapping: { product: { view: { data: 'data.id' } } },
+    });
+    const plain = await push({ settings, mapping: { product: { view: {} } } });
+
+    expect(sent.calls).toEqual(plain.calls);
+    expect(sent.errors).toEqual([
+      [
+        'Mapped data is not an object and is not sent',
+        expect.objectContaining({ code: 'not-sent' }),
+      ],
+    ]);
   });
 });

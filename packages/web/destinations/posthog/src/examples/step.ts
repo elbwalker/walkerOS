@@ -4,15 +4,42 @@ import type { Config, Settings } from '../types';
 
 /**
  * Default event forwarding - every walkerOS event becomes
- * posthog.capture(event.name, properties). With no mapping and no
- * destination-level include, properties is `{}`.
+ * posthog.capture(event.name, properties, { timestamp }), in the event's own
+ * time. With no mapping and no destination-level include, properties is `{}`.
  */
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default capture',
   description:
     'A walker event becomes a PostHog capture call with the event name and empty properties.',
   in: getEvent('product view', { timestamp: 1700000100000 }),
-  out: [['posthog.capture', 'product view', {}]],
+  out: [
+    [
+      'posthog.capture',
+      'product view',
+      {},
+      { timestamp: new Date(1700000100000) },
+    ],
+  ],
+};
+
+/**
+ * A page view as PostHog's $pageview, which its web analytics reads;
+ * posthog-js adds the page's $current_url.
+ */
+export const pageViewAsPageview: Flow.StepExample<Partial<Settings>> = {
+  title: 'Page view as $pageview',
+  description:
+    'A rule named $pageview sends walkerOS page views as PostHog pageviews, so its web analytics fills.',
+  in: getEvent('page view', { timestamp: 1700000110000 }),
+  mapping: { name: '$pageview' },
+  out: [
+    [
+      'posthog.capture',
+      '$pageview',
+      {},
+      { timestamp: new Date(1700000110000) },
+    ],
+  ],
 };
 
 /**
@@ -51,6 +78,7 @@ export const destinationLevelInclude: Flow.StepExample<
         data_price: 420,
         data_currency: 'EUR',
       },
+      { timestamp: new Date(1700000102000) },
     ],
   ],
 };
@@ -79,6 +107,7 @@ export const ruleIncludeReplaces: Flow.StepExample<
       {
         globals_pagegroup: 'shop',
       },
+      { timestamp: new Date(1700000103000) },
     ],
   ],
 };
@@ -106,7 +135,12 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     ['posthog.identify', 'us3r'],
-    ['posthog.capture', 'page view', {}],
+    [
+      'posthog.capture',
+      'page view',
+      {},
+      { timestamp: new Date(1700000104000) },
+    ],
   ],
 };
 
@@ -127,7 +161,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     timestamp: 1700000105000,
     data: { plan: 'premium', company: 'Acme', source: 'organic' },
-    user: { id: 'new-user-123', email: 'user@acme.com' },
+    user: { id: 'new-user-123' },
   }),
   mapping: {
     silent: true,
@@ -137,7 +171,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
           distinctId: 'user.id',
           $set: {
             map: {
-              email: 'user.email',
               plan: 'data.plan',
               company: 'data.company',
             },
@@ -157,7 +190,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
       'posthog.identify',
       'new-user-123',
       {
-        email: 'user@acme.com',
         plan: 'premium',
         company: 'Acme',
       },
@@ -213,7 +245,12 @@ export const userIdentifySetPersonProperties: Flow.StepExample<
       },
       undefined,
     ],
-    ['posthog.capture', 'user identify', {}],
+    [
+      'posthog.capture',
+      'user identify',
+      {},
+      { timestamp: new Date(1700000106000) },
+    ],
   ],
 };
 
@@ -319,6 +356,7 @@ export const orderCompleteWithInclude: Flow.StepExample<Partial<Settings>> = {
         data_total: 467.22,
         globals_pagegroup: 'shop',
       },
+      { timestamp: new Date(1700000109000) },
     ],
   ],
 };
@@ -360,6 +398,21 @@ export const consentGrantOptIn: Flow.StepExample<
   command: 'consent',
   in: { analytics: true } as WalkerOS.Consent,
   config: { consent: { analytics: true } },
+  out: [['posthog.opt_in_capturing']],
+};
+
+/**
+ * cookieless_mode 'on_reject' waits for an opt-in or opt-out call. An
+ * ungated destination makes it from optIn: a grant opts in, a denial opts
+ * out and PostHog captures cookieless.
+ */
+export const cookielessOnRejectOptIn: Flow.StepExample<Partial<Settings>> = {
+  title: 'Cookieless until consent',
+  description:
+    "With cookieless_mode 'on_reject' and optIn: { analytics: true } in the settings of a destination without config.consent, a walker consent command that grants analytics calls posthog.opt_in_capturing; a denial calls opt_out_capturing and PostHog captures cookieless.",
+  command: 'consent',
+  in: { analytics: true } as WalkerOS.Consent,
+  settings: { cookieless_mode: 'on_reject', optIn: { analytics: true } },
   out: [['posthog.opt_in_capturing']],
 };
 

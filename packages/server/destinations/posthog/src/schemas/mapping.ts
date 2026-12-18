@@ -4,7 +4,7 @@ export const MappingSchema = z.object({
   identify: z
     .unknown()
     .describe(
-      'Per-event identity mapping. Resolves to { distinctId, $set?, $set_once? }. Fires client.identify() when $set/$set_once present.',
+      'Per-event identity mapping, used instead of settings.identify. Resolves to { distinctId, $set?, $set_once? }. Fires client.identify() when $set/$set_once present and the event has a distinctId.',
     )
     .optional(),
   group: z

@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import { getEvent } from '@walkeros/core';
+import { createEvent, getEvent } from '@walkeros/core';
 import { applyCommands, resolveDimensionMap, sequence } from './dimensions';
 
 describe('dimensions', () => {
@@ -12,8 +12,23 @@ describe('dimensions', () => {
       collector,
     );
 
-    expect(values).toEqual({ '1': '420', '2': 'l', '3': undefined });
+    expect(values).toEqual({ '1': 420, '2': 'l', '3': undefined });
     expect(Object.keys(values)).toEqual(['1', '2', '3']);
+  });
+
+  test('resolveDimensionMap keeps values as resolved and names those past their type', async () => {
+    const { collector } = await startFlow();
+    const crossed: string[] = [];
+
+    const values = await resolveDimensionMap(
+      { '1': 'data.obj', '2': 'data.list', '3': 'data.name' },
+      createEvent({ data: { obj: { a: 1 }, list: ['a', 'b'], name: 'x' } }),
+      collector,
+      crossed,
+    );
+
+    expect(values).toEqual({ '1': { a: 1 }, '2': ['a', 'b'], '3': 'x' });
+    expect(crossed).toEqual(['customDimensions.1', 'customDimensions.2']);
   });
 
   test('resolveDimensionMap without a map is empty', async () => {

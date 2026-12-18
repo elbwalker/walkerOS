@@ -1,37 +1,53 @@
-import type { WalkerOS, Logger } from '@walkeros/core';
-import type { AdsSettings, AdsMapping } from '../types';
+import type { WalkerOS } from '@walkeros/core';
+import type { AdsSettings, ReportParam } from '../types';
 import type { DestinationWeb } from '@walkeros/web-core';
-import { isObject, StepError } from '@walkeros/core';
+import { isObject } from '@walkeros/core';
 import { getEnv } from '@walkeros/web-core';
 
+/**
+ * Sends the conversion for `label` as configured: `transaction_id` is the
+ * event id unless mapped, `currency` only as set or mapped. A value without
+ * currency and a phone number without its leading + each get one WARN.
+ */
 export function pushAdsEvent(
   event: WalkerOS.Event,
   settings: AdsSettings,
-  mapping: AdsMapping = {},
+  label: string,
   data: unknown,
-  mappingName: string | undefined,
   env: DestinationWeb.Env | undefined,
-  _logger: Logger.Instance,
+  report: ReportParam,
   userData?: Record<string, unknown>,
 ): unknown[] {
   const { conversionId, currency } = settings;
-  const eventData = isObject(data) ? data : {};
-
-  // Use label from mapping settings, fallback to mappingName for backward compatibility
-  const conversionLabel = mapping.label || mappingName;
-  if (!conversionLabel)
-    throw new StepError('Config mapping ads.label missing', { code: 'config' });
 
   const params: Gtag.CustomParams = {
-    send_to: `${conversionId}/${conversionLabel}`,
-    currency: currency || 'EUR',
-    ...eventData,
+    send_to: `${conversionId}/${label}`,
+    transaction_id: event.id,
+    ...(currency ? { currency } : {}),
+    ...(isObject(data) ? data : {}),
   };
+
+  if (params.value !== undefined && params.currency === undefined)
+    report(
+      'Google Ads conversion has a value but no currency',
+      { mappingKey: 'currency' },
+      'warn',
+    );
+  const phone = userData?.phone_number;
+  if (
+    phone !== undefined &&
+    !(typeof phone === 'string' && phone.startsWith('+'))
+  )
+    report(
+      'Enhanced conversions phone_number is not E.164 (no leading +)',
+      { mappingKey: 'phone_number' },
+      'warn',
+    );
 
   const { window } = getEnv(env);
   const gtag = window.gtag as Gtag.Gtag;
 
-  // Set user data for enhanced conversions (must be before conversion event)
+  // user_data is page-wide, so it is set before every enhanced conversion
   const calls: unknown[] = [];
   if (userData) calls.push(gtag('set', 'user_data', userData));
 

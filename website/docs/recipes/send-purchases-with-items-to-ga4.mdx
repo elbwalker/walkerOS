@@ -1,0 +1,49 @@
+---
+id: send-purchases-with-items-to-ga4
+title: "How do I send each order to GA4 as a purchase with its items, from my server?"
+sidebar_label: GA4 purchases with items
+description: "In a walkerOS server flow, one mapping rule on the GA4 destination turns order complete into a purchase with its id, value, currency and one item per product, reading only fields your contract defines."
+---
+
+## Why it matters {#why}
+
+In your walkerOS server flow, one mapping rule on the GA4 destination sends each `order complete` to GA4 as a purchase: the order's id, value and currency, and one item per product. The rule reads the fields your tracking plan names for an order, and the proof below shows the request the destination sends for one.
+
+## At a glance {#at-a-glance}
+
+<RecipeFacts id="send-purchases-with-items-to-ga4" />
+
+## The flow {#flow}
+
+<RecipeFlow id="send-purchases-with-items-to-ga4" />
+
+Every path the rule reads is a field your plan defines for `order complete`, on the order itself or, inside the `items` loop, on each product in `nested`. The rule names these fields; it does not read the plan, so the two stay equal only as long as you keep them equal.
+
+<FlowSlice recipe="send-purchases-with-items-to-ga4" part="purchase-rule" />
+
+In `quantity`, the `value` 1 is the fallback for a product without a quantity ([Value](/docs/mapping/value#options)).
+
+## Proof {#proof}
+
+<RecipeProof id="send-purchases-with-items-to-ga4" />
+
+Open the GA4 cell for the request the destination sends: the purchase with its two items, and a `client_id` converted from the event's `user.device`.
+
+To check your own flow, run `walkeros validate --strict flow.json`, or call `flow_validate` with `strict: true` on the walkerOS MCP.
+
+## What to watch in production {#watch}
+
+- The rule leaves `client_id` at the destination's default, converted from `user.device`, and Google treats an event as valid only when its tag already used that client id ([Identity](/docs/destinations/server/ga4#joining-the-visitors-session)).
+- GA4 answers a request with 2xx even when it does not process the data. While you set up, turn on `validateOnly` ([Validate before going live](/docs/destinations/server/ga4#testing)).
+- Nothing in this flow checks an order against your plan, at runtime or in `walkeros validate`: a contract binds only through a validate step. To keep events that break your plan away from GA4, see [Keep broken events away from vendors](/docs/recipes/keep-broken-events-from-vendors).
+
+## Next steps {#next}
+
+- [GA4 server destination](/docs/destinations/server/ga4)
+- [Data Manager server destination](/docs/destinations/server/datamanager)
+- [Loop over a list in a mapping](/docs/mapping/value#loop)
+- [Contract](/docs/getting-started/flow/contract)
+
+More in the docs: [Flow](/docs/getting-started/flow), [Mapping](/docs/mapping), [Destinations](/docs/destinations) and [What is walkerOS](/docs/) for everything else.
+
+Questions about this recipe: [GitHub Discussions](https://github.com/elbwalker/walkerOS/discussions).

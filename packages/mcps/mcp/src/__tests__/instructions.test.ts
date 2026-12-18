@@ -6,6 +6,17 @@ describe('local server instructions', () => {
     expect(SERVER_INSTRUCTIONS).toContain('## Two walkerOS MCP servers');
   });
 
+  it('send a common task to a recipe, its needs matched by role', () => {
+    expect(SERVER_INSTRUCTIONS).toContain(
+      '`https://www.walkeros.io/docs/recipes/`',
+    );
+    expect(SERVER_INSTRUCTIONS).toContain(
+      '`https://www.walkeros.io/docs/recipes/<id>.md`',
+    );
+    expect(SERVER_INSTRUCTIONS).toContain('Each need is a role');
+    expect(SERVER_INSTRUCTIONS).toContain('chain placement');
+  });
+
   it.each([
     'auth(',
     'project_manage',

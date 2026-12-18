@@ -14,7 +14,8 @@ async function setup(answer?: Answer) {
   return { recording, settings: resolveSettings(config.settings) };
 }
 
-const items = (count: number) => events(count).map((event) => ({ event }));
+const items = (count: number) =>
+  events(count).map((event) => ({ event, mapped: { set: false } }));
 
 function rejected(...local: number[]) {
   return (input: Parameters<Answer>[0]) => ({
@@ -170,7 +171,11 @@ describe('deliver', () => {
     const { recording, settings } = await setup();
     const list = items(3);
     const failures = await deliver(
-      [list[0], { event: list[1].event, data: cyclic }, list[2]],
+      [
+        list[0],
+        { event: list[1].event, mapped: { set: true, data: cyclic } },
+        list[2],
+      ],
       settings,
       recording.env,
       createMockLogger(),

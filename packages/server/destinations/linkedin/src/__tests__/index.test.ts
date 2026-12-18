@@ -6,10 +6,12 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { destinationLinkedIn } from '..';
+import { examples, schemas } from '../dev';
 
 const { env } = examples;
 
@@ -396,5 +398,71 @@ describe('Server Destination LinkedIn', () => {
 
     const calledUrl = mockSendServer.mock.calls[0][0];
     expect(calledUrl).toBe('https://custom.api.com/rest/conversionEvents');
+  });
+});
+
+describe('LinkedIn user data key table', () => {
+  it('drops a user key outside its key table and reports it once at ERROR', async () => {
+    const bodies: string[] = [];
+    const errors: unknown[] = [];
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { em: 'user.email' };
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        linkedin: {
+          code: destinationLinkedIn,
+          config: { settings: { ...examples.minimal.settings, user_data } },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+
+    const result = await collector.push(
+      createEvent({
+        name: 'form submit',
+        user: { email: 'person@example.com' },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(bodies[0]).not.toContain('"em"');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'LinkedIn user data keys dropped, not in its key table: em',
+        ),
+        {
+          step: 'destination.linkedin',
+          code: 'not-sent',
+          event: 'form submit',
+        },
+      ],
+    ]);
+  });
+
+  it('accepts a mapping object or a set array as a user_data value and refuses an unknown key', () => {
+    const parses = (user_data: unknown) =>
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        user_data,
+      }).success;
+
+    expect([
+      parses({ email: { key: 'user.email' } }),
+      parses({ email: { set: ['user.email'] } }),
+      parses({ em: 'user.email' }),
+    ]).toEqual([true, true, false]);
   });
 });

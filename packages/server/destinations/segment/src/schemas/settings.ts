@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 
 export const SettingsSchema = z
   .object({
@@ -6,7 +6,7 @@ export const SettingsSchema = z
       .string()
       .min(1)
       .describe(
-        'Segment source write key. Find it in your Segment workspace under Connections > Sources > Settings > API Keys.',
+        'Segment source write key. Find it in your Segment workspace under Connections > Sources > Settings > API Keys. Segment answers 200 to a wrong write key and drops its events, so every push reports delivered: check the source Debugger after the first events.',
       ),
     userId: z
       .string()
@@ -15,18 +15,14 @@ export const SettingsSchema = z
       )
       .optional(),
     anonymousId: z
-      .string()
+      .union([z.string(), z.array(z.string())])
       .describe(
-        'walkerOS mapping value path to resolve anonymousId from each event (like user.session).',
+        'walkerOS mapping value path to resolve anonymousId from each event, or a list of paths, the first that resolves. Default: ["user.device", "user.session"].',
       )
       .optional(),
-    host: z
-      .string()
-      .url()
-      .describe(
-        'Base URL of Segment API. Set to https://events.eu1.segmentapis.com for EU endpoint.',
-      )
-      .optional(),
+    host: schemas.SecureUrlSchema.describe(
+      'Base URL of Segment API. Set to https://events.eu1.segmentapis.com for EU endpoint. A workspace in another region than its host answers 200 and drops every event, so every push reports delivered.',
+    ).optional(),
     path: z.string().describe('API path route (like /v1/batch).').optional(),
     flushAt: z
       .number()
@@ -67,25 +63,31 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to { userId?, traits? }. identify() fires when the userId or traits differ from the previous identify call this destination sent; the anonymousId is not compared.',
+        'Destination-level identity mapping. Resolves to { userId?, traits? }. identify() fires when the visitor (userId or anonymousId) or the traits differ from the previous identify call this destination sent.',
       )
       .optional(),
     group: z
       .unknown()
       .describe(
-        'Destination-level group mapping. Resolves to { groupId, traits? }. group() fires when the groupId or traits differ from the previous group call this destination sent; the user is not compared.',
+        'Destination-level group mapping. Resolves to { groupId, traits? }. group() fires when the groupId, the visitor (userId or anonymousId) or the traits differ from the previous group call this destination sent.',
       )
       .optional(),
     consent: z
       .record(z.string(), z.string())
       .describe(
-        'Mapping from walkerOS consent keys to Segment categoryPreferences keys. Example: { "marketing": "Advertising", "analytics": "Analytics" }.',
+        'Mapping from walkerOS consent keys to Segment categoryPreferences keys, sent as context.consent on every call: each mapped category is true where the event\'s consent grants its key, else false. Example: { "marketing": "Advertising", "analytics": "Analytics" }.',
       )
       .optional(),
     integrations: z
       .record(z.string(), z.unknown())
       .describe(
-        'Has no effect: the destination does not add integrations to its calls.',
+        'Which Segment destinations receive the calls, sent on every call. Example: { "All": false, "Mixpanel": true }.',
+      )
+      .optional(),
+    context: z
+      .unknown()
+      .describe(
+        'Mapping for every call\'s context, resolved against { ingest, event }. Example: { "map": { "ip": ["ingest.ip", "event.user.ip"] } }. Nothing is filled unless mapped; a rule\'s context is merged over it.',
       )
       .optional(),
   })

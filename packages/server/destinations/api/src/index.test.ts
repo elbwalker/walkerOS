@@ -7,6 +7,7 @@ import {
   createMockContext,
   createMockLogger,
 } from '@walkeros/core';
+import { startFlow } from '@walkeros/collector';
 import { examples } from './dev';
 
 describe('Destination API', () => {
@@ -188,6 +189,47 @@ describe('Destination API', () => {
     );
   });
 
+  test.each(['GET', 'head'])(
+    'refuses method %s, which carries no body',
+    async (method) => {
+      const sendServer = jest.fn().mockResolvedValue({});
+      const error = {
+        code: 'config',
+        message: `API destination cannot send the event with method ${method.toUpperCase()}: use POST, PUT, PATCH or DELETE`,
+      };
+      const { collector } = await startFlow({
+        destinations: {
+          api: {
+            code: destination,
+            config: { settings: { url, method } },
+            env: { sendServer },
+          },
+        },
+      });
+
+      const result = await collector.push(getEvent('product view'));
+      const context = createMockContext({
+        config: { settings: { url, method } },
+        env: { sendServer },
+        logger: mockLogger,
+        id: 'test-api',
+      });
+
+      expect(result.failed?.api?.reason).toMatchObject(error);
+      await expect(destination.push(event, context)).rejects.toMatchObject(
+        error,
+      );
+      await expect(
+        destination.pushBatch!(
+          { key: '* *', entries: [{ event }], events: [event], data: [] },
+          context,
+        ),
+      ).rejects.toMatchObject(error);
+      expect(sendServer).not.toHaveBeenCalled();
+      await collector.command('shutdown');
+    },
+  );
+
   test('logging', async () => {
     const testLogger = createMockLogger();
 
@@ -250,7 +292,10 @@ describe('Destination API', () => {
       const mapped = { custom: 'data' };
 
       await destination.pushBatch!(
-        batchOf([{ event: first, data: mapped }, { event: second }]),
+        batchOf([
+          { event: first, rule: { data: 'data' }, data: mapped },
+          { event: second },
+        ]),
         createMockContext({
           config: { settings: { url } },
           env: testEnv,
@@ -263,6 +308,90 @@ describe('Destination API', () => {
       const [, calledData] = mockSendServer.mock.calls[0];
       expect(JSON.parse(calledData)).toEqual([mapped, second]);
     });
+
+    test('leaves out an entry whose data mapping resolved to nothing', async () => {
+      const sendServer = jest.fn().mockResolvedValue({});
+      const { collector } = await startFlow({
+        destinations: {
+          api: {
+            code: destination,
+            config: {
+              settings: { url },
+              batch: { size: 10, wait: 60_000 },
+              mapping: {
+                product: {
+                  view: {
+                    data: {
+                      map: {
+                        email: {
+                          key: 'user.email',
+                          consent: { marketing: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            env: { sendServer },
+          },
+        },
+      });
+
+      await collector.push(
+        getEvent('product view', {
+          consent: { marketing: true },
+          user: { email: 'a@example.com' },
+        }),
+      );
+      await collector.push(
+        getEvent('product view', {
+          consent: { functional: true },
+          user: { email: 'b@example.com' },
+        }),
+      );
+      await collector.command('flush');
+
+      expect(sendServer).toHaveBeenCalledTimes(1);
+      expect(sendServer.mock.calls[0][1]).toBe(
+        JSON.stringify([{ email: 'a@example.com' }]),
+      );
+      await collector.command('shutdown');
+    });
+
+    test.each([
+      ['push', undefined],
+      ['batch', { size: 10, wait: 60_000 }],
+    ])(
+      'leaves a removed field out of the event it sends (%s)',
+      async (_, batch) => {
+        const sendServer = jest.fn().mockResolvedValue({});
+        const { collector } = await startFlow({
+          destinations: {
+            api: {
+              code: destination,
+              config: {
+                settings: { url },
+                batch,
+                mapping: { product: { view: { remove: ['user.email'] } } },
+              },
+              env: { sendServer },
+            },
+          },
+        });
+
+        await collector.push(
+          getEvent('product view', { user: { email: 'person@example.com' } }),
+        );
+        await collector.command('flush');
+
+        expect(sendServer).toHaveBeenCalledTimes(1);
+        const body: string = sendServer.mock.calls[0][1];
+        expect(body).toContain('product view');
+        expect(body).not.toContain('person@example.com');
+        await collector.command('shutdown');
+      },
+    );
 
     test('applies transform to each batch item', async () => {
       const events = [getEvent('product view'), getEvent('order complete')];
@@ -286,6 +415,27 @@ describe('Destination API', () => {
       const [, calledData] = mockSendServer.mock.calls[0];
       expect(JSON.parse(calledData)).toEqual(
         events.map((e) => `wrapped:${JSON.stringify(e)}`),
+      );
+    });
+
+    test("joins a transform's JSON body as its value", async () => {
+      const events = [getEvent('product view'), getEvent('order complete')];
+      const transform: DestinationAPI.Transform = (data) =>
+        JSON.stringify({ wrapped: data });
+
+      await destination.pushBatch!(
+        batchOf(events.map((e) => ({ event: e }))),
+        createMockContext({
+          config: { settings: { url, transform } },
+          env: testEnv,
+          logger: mockLogger,
+          id: 'test-api',
+        }),
+      );
+
+      const [, calledData] = mockSendServer.mock.calls[0];
+      expect(JSON.parse(calledData)).toEqual(
+        events.map((e) => ({ wrapped: e })),
       );
     });
 

@@ -12,12 +12,17 @@ import {
   getMappingValue,
   isObject,
   isString,
+  mappedData,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 
 const STANDARD_TRACKING_TYPES: ReadonlySet<TrackingType> =
   new Set<TrackingType>([
@@ -48,10 +53,8 @@ export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
 };
 
-const send: PushFn = async function (
-  event,
-  { config, data, ingest, env, logger, collector, id },
-) {
+const send: PushFn = async function (event, context) {
+  const { config, ingest, env, logger, collector, id } = context;
   const {
     accessToken,
     pixelId,
@@ -64,15 +67,11 @@ const send: PushFn = async function (
     userAgent,
   } = config.settings!;
 
-  const eventData = isObject(data) ? data : {};
-  const configData = config.data
-    ? await getMappingValue(event, config.data, { collector })
-    : {};
+  const { data: eventData = {} } = mappedData(context, { object: true });
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Merge user data from config.data, settings.user_data, and event mapping
   // Client IP and user agent auto-fill, overridden by any mapped value
   const root = createMappingRoot(ingest, event);
   const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
@@ -86,30 +85,30 @@ const send: PushFn = async function (
   const userData: UserData = {
     ...(clientIp !== undefined ? { ip_address: clientIp } : {}),
     ...(clientUserAgent !== undefined ? { user_agent: clientUserAgent } : {}),
-    ...(isObject(configData) && isObject(configData.user)
-      ? configData.user
-      : {}),
     ...(isObject(userDataCustom) ? userDataCustom : {}),
+    // config.data, then the rule's, as the collector layered them
+    ...(isObject(eventData.user_data) ? eventData.user_data : {}),
     ...(isObject(eventData.user) ? eventData.user : {}),
   };
 
-  const { userData: user, dropped } = await hashUserData(
-    userData,
-    normalizers,
-    doNotHash,
-    oneValue,
-  );
-  if (dropped.length)
+  const {
+    userData: user,
+    dropped,
+    unknown,
+  } = await hashUserData(userData, normalizers, doNotHash, oneValue, clear);
+  const leftOut = leftOutMessage('Reddit', { unknown, dropped });
+  if (leftOut)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `Reddit user ${dropped.join(', ')} left out: Reddit takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
       { event: event.name },
     );
 
   const {
     user: _u,
+    user_data: _ud,
     event_metadata: eventMetadata,
     click_id: eventClickId,
     ...restEventData

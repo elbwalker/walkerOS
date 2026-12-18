@@ -207,3 +207,39 @@ export const silentRule: Flow.StepExample<Partial<Settings>> = {
   mapping: { silent: true },
   out: [],
 };
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};
+
+/**
+ * The data rule of mappedData on an order without data: it resolves to
+ * nothing, so no message is produced. A declared skip: an unmet mapping, not
+ * a failure.
+ */
+export const orderCompleteWithoutData: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping that finds no data produces nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: {
+    name: 'order complete',
+    entity: 'order',
+    action: 'complete',
+    timestamp: 1700000102000,
+  },
+  mapping: mappedData.mapping,
+  out: [],
+};

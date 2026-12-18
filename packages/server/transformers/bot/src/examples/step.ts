@@ -1,4 +1,12 @@
 import type { Flow } from '@walkeros/core';
+import type { BotSettings } from '../types';
+
+type Example = Flow.StepExample<BotSettings>;
+
+/** One instance for every transport; an unannotated request is a fetch. */
+const contextFromTransport: BotSettings = {
+  context: [{ key: 'ingest.transport' }, { value: 'fetch' }],
+};
 
 const baseEvent = {
   name: 'page view',
@@ -12,7 +20,7 @@ const baseEvent = {
 };
 
 /** Real Chrome, nothing to report. */
-export const humanChrome: Flow.StepExample = {
+export const humanChrome: Example = {
   title: 'Human visitor (Chrome)',
   description: 'Modern Chrome UA. No bot signals.',
   in: { ...baseEvent },
@@ -30,7 +38,7 @@ export const humanChrome: Flow.StepExample = {
 };
 
 /** GPTBot, an AI training crawler. */
-export const gptBotCrawler: Flow.StepExample = {
+export const gptBotCrawler: Example = {
   title: 'GPTBot training crawler',
   description:
     'OpenAI training crawler. The category says what it is, the product says which one.',
@@ -54,7 +62,7 @@ export const gptBotCrawler: Flow.StepExample = {
 };
 
 /** ChatGPT-User, an AI agent acting for a person. */
-export const chatgptUserAgent: Flow.StepExample = {
+export const chatgptUserAgent: Example = {
   title: 'ChatGPT-User (AI agent)',
   description:
     'A person routed an AI to fetch this page. Same score as a crawler because it is still software; the category is what lets a destination keep this traffic.',
@@ -78,7 +86,7 @@ export const chatgptUserAgent: Flow.StepExample = {
 };
 
 /** Googlebot, a search crawler: the one named bot that renders JavaScript. */
-export const searchCrawler: Flow.StepExample = {
+export const searchCrawler: Example = {
   title: 'Googlebot (search crawler)',
   description:
     'Correlates with organic discoverability, so it is worth separating from both AI crawlers and unnamed automation.',
@@ -101,14 +109,11 @@ export const searchCrawler: Flow.StepExample = {
   ],
 };
 
-/**
- * The same request, twice, through one instance configured
- * `context: [{ key: "ingest.transport" }, { value: "beacon" }]`.
- */
-export const pixelWildcardAccept: Flow.StepExample = {
+export const pixelWildcardAccept: Example = {
   title: 'Wildcard Accept on an annotated pixel',
   description:
     'The pixel embed URL carries ?transport=pixel and the source lifts it into ingest, so this request is scored against the pixel profile. Browsers send a typed image Accept when they load an image, so the wildcard is worth 25.',
+  settings: contextFromTransport,
   in: { ...baseEvent, id: 'ev-1700000608' },
   out: [
     [
@@ -124,11 +129,12 @@ export const pixelWildcardAccept: Flow.StepExample = {
   ],
 };
 
-/** Byte-identical headers, no annotation: the fallback entry decides. */
-export const unannotatedBeaconFallback: Flow.StepExample = {
-  title: 'Unannotated request falls back to beacon',
+/** The web API destination at its defaults: no annotation, the fallback decides. */
+export const unannotatedFetchFallback: Example = {
+  title: 'Unannotated request falls back to fetch',
   description:
-    'Same instance, same headers, no ?transport= on the request, so the trailing { value: "beacon" } pins beacon. A wildcard Accept is exactly what navigator.sendBeacon sends, and the identical request now scores 0. This is what pinning per request buys: one header, two correct readings.',
+    'No ?transport= on the request, so the trailing { value: "fetch" } pins fetch. The web API destination posts this way by default, with a wildcard Accept and Content-Type application/json, and both are what a browser fetch sends, so it scores 0. Under a beacon pin the same request would score 75, because the beacon profile accepts only text/plain.',
+  settings: contextFromTransport,
   in: { ...baseEvent, id: 'ev-1700000609' },
   out: [
     [
@@ -145,7 +151,7 @@ export const unannotatedBeaconFallback: Flow.StepExample = {
 };
 
 /** A Chromium UA whose client hints disagree with it. */
-export const headerMismatch: Flow.StepExample = {
+export const headerMismatch: Example = {
   title: 'Client hints contradict the UA',
   description:
     'The UA claims Chrome 124, Sec-CH-UA says Chromium 98. Graded evidence, not proof: frozen WebView UAs and enterprise UA-reduction policies produce the same mismatch, so the outcome is "suspicious" and never "automation".',
@@ -165,7 +171,7 @@ export const headerMismatch: Flow.StepExample = {
 };
 
 /** curl, caught by isbot but not named. */
-export const curlClient: Flow.StepExample = {
+export const curlClient: Example = {
   public: false,
   description:
     'curl. isbot recognises it as automated without naming a product, so it sits a rung below the UA maps.',
@@ -185,7 +191,7 @@ export const curlClient: Flow.StepExample = {
 };
 
 /** No User-Agent on an otherwise wired request. */
-export const missingUA: Flow.StepExample = {
+export const missingUA: Example = {
   public: false,
   description:
     'No User-Agent, but the pipeline is delivering other signals. UA stripping is overwhelmingly bots or hardened privacy tools.',
@@ -205,7 +211,7 @@ export const missingUA: Flow.StepExample = {
 };
 
 /** Nothing in ingest at all: not measured, which is not the same as human. */
-export const unwiredPipeline: Flow.StepExample = {
+export const unwiredPipeline: Example = {
   public: false,
   description:
     'No signal resolved, so the score is null rather than 0. Writing null overwrites any client-supplied value and still evaluates false under a "botScore > 50" filter. ingest.bot.reasons names the missing mappings.',

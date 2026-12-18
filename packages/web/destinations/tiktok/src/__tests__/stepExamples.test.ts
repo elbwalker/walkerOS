@@ -5,7 +5,7 @@ import type {
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import type { Logger } from '@walkeros/core';
-import { clone, createEvent, isObject, Level } from '@walkeros/core';
+import { clone, createEvent, getEvent, isObject, Level } from '@walkeros/core';
 import { applyExample } from '@walkeros/core/dev';
 import { destinationTikTok } from '..';
 import { examples } from '../dev';
@@ -35,11 +35,13 @@ function spyTtq(env: Env): {
     calls.push(['ttq.instance', pixelId]);
     return {
       track: (...args) => calls.push(['ttq.instance.track', ...args]),
+      page: (...args) => calls.push(['ttq.instance.page', ...args]),
       identify: (...args) => calls.push(['ttq.instance.identify', ...args]),
     };
   };
-  ttq.enableCookie = record('enableCookie');
-  ttq.disableCookie = record('disableCookie');
+  ttq.holdConsent = record('holdConsent');
+  ttq.revokeConsent = record('revokeConsent');
+  ttq.grantConsent = record('grantConsent');
   return { env, collected: () => calls, reset: () => (calls.length = 0) };
 }
 
@@ -123,6 +125,96 @@ describe('tiktok destination: step examples', () => {
 
     expect(actual).toEqual(expected);
   });
+
+  it.each<[Partial<Settings>, Record<string, unknown>]>([
+    [{}, { historyObserver: false }],
+    [
+      { historyObserver: true, limited_data_use: true },
+      { historyObserver: true, limited_data_use: true },
+    ],
+  ])('loads the pixel with %j as %j', async (settings, options) => {
+    const { env, collected } = spyTtq(clone(examples.env.push));
+    const { elb } = await startFlow({
+      destinations: {
+        tiktok: {
+          code: { ...destinationTikTok, env },
+          config: { settings: { apiKey: 'k', ...settings } },
+        },
+      },
+    });
+
+    await elb(getEvent('product view'));
+
+    expect(collected().filter(([path]) => path === 'ttq.load')).toEqual([
+      ['ttq.load', 'k', options],
+    ]);
+  });
+
+  it('warns once that auto_config is no load option and loads without it', async () => {
+    const lines: unknown[] = [];
+    const handler: Logger.Handler = (level, message) => {
+      if (level === Level.WARN) lines.push(message);
+    };
+    const { env, collected } = spyTtq(clone(examples.env.push));
+    const { elb } = await startFlow({
+      logger: { level: 'WARN', handler },
+      destinations: {
+        tiktok: {
+          code: { ...destinationTikTok, env },
+          config: { settings: { apiKey: 'k', auto_config: false } },
+        },
+      },
+    });
+
+    await elb(getEvent('product view'));
+    await elb(getEvent('product view'));
+
+    expect(lines).toEqual([
+      expect.stringContaining(
+        'TikTok has no auto_config load option: Automatic Advanced Matching is switched in Events Manager',
+      ),
+    ]);
+    expect(collected().filter(([path]) => path === 'ttq.load')).toEqual([
+      ['ttq.load', 'k', { historyObserver: false }],
+    ]);
+  });
+
+  it.each<[string, WalkerOS.Event, Partial<Settings>]>([
+    ['track', getEvent('product view'), {}],
+    ['page', getEvent('page view'), {}],
+    [
+      'identify',
+      getEvent('product view'),
+      { identify: { map: { external_id: 'user.id' } } },
+    ],
+  ])(
+    'fails the push without a retry when the Pixel %s throws',
+    async (method, event, settings) => {
+      const env = clone(examples.env.push);
+      const pixel = { track: () => {}, page: () => {}, identify: () => {} };
+      env.window.ttq.instance = () => ({
+        ...pixel,
+        [method]: () => {
+          throw new Error('Pixel failed');
+        },
+      });
+      const { elb } = await startFlow({
+        destinations: {
+          tiktok: {
+            code: { ...destinationTikTok, env },
+            config: { settings: { apiKey: 'k', ...settings } },
+          },
+        },
+      });
+
+      const result = await elb(event);
+
+      expect(result.failed?.tiktok?.reason).toMatchObject({
+        code: 'transport',
+        retryable: false,
+      });
+    },
+  );
 
   it('writes one DEBUG line naming the event and the mapping key for a declared skip', async () => {
     const lines: Array<[Level, string, unknown]> = [];

@@ -11,14 +11,19 @@ export function collectKnownSecrets(
   flow: Flow.Json,
   env: NodeJS.ProcessEnv = process.env,
 ): string[] {
-  const names = new Set<string>();
-  collectSecretNames(flow, names);
   const values = new Set<string>();
-  for (const name of names) {
+  for (const name of secretNames(flow)) {
     const value = env[name];
     if (value) values.add(value);
   }
   return [...values];
+}
+
+/** The name of every `$secret.NAME` a value references as a whole string, once. */
+export function secretNames(value: unknown): string[] {
+  const names = new Set<string>();
+  collectSecretNames(value, names);
+  return [...names];
 }
 
 function collectSecretNames(value: unknown, names: Set<string>): void {

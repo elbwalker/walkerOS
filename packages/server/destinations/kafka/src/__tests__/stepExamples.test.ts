@@ -13,7 +13,7 @@ jest.mock('kafkajs', () => ({
 }));
 
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
-import { isObject } from '@walkeros/core';
+import { getEvent, isObject } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
 import type {
@@ -177,6 +177,30 @@ describe('kafka server destination -- step examples', () => {
       expected.map((c) => [c[0], normalizeExpected(c[1])]),
     );
   });
+});
+
+it('leaves a removed field out of the event it produces', async () => {
+  const { env, collected } = spyEnv();
+  const { elb } = await startFlow();
+  elb('walker destination', {
+    code: { ...jest.requireActual('../').default, env },
+    config: {
+      settings: {
+        kafka: { brokers: ['localhost:9092'], topic: 'walkeros-events' },
+      },
+      mapping: { product: { view: { remove: ['user.email'] } } },
+    },
+  });
+
+  await elb(
+    getEvent('product view', { user: { email: 'person@example.com' } }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const sent = JSON.stringify(collected());
+  expect(collected()).toHaveLength(1);
+  expect(sent).toContain('product view');
+  expect(sent).not.toContain('person@example.com');
 });
 
 it('declares simulation paths that resolve', () =>

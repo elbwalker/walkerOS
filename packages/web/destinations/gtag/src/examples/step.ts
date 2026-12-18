@@ -8,13 +8,58 @@ declare const __VERSION__: string;
 
 /**
  * gtag step examples. The four standard events are the GA4 recommended
- * events from Google's reference, run with the settings
- * `{ ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false } }`. Each out is
- * the call recorded on `window.gtag` or `window.dataLayer.push`.
+ * events from Google's reference. Each example carries the settings of the
+ * tools it shows; each out is the call recorded on `window.gtag` or
+ * `window.dataLayer.push`.
  *
  * Functions in mappings are published as source code, so they must not use
  * imported helpers.
  */
+
+const ga4 = { measurementId: 'G-XXXXXXXXXX', pageview: false };
+const ads = { conversionId: 'AW-123456789', currency: 'EUR' };
+
+/** GA4's ecommerce data of one product: value is price times quantity. */
+const productData = {
+  map: {
+    currency: { key: 'data.currency', value: 'EUR' },
+    value: {
+      fn: (event: unknown) => {
+        const data =
+          typeof event === 'object' &&
+          event !== null &&
+          'data' in event &&
+          typeof event.data === 'object' &&
+          event.data !== null
+            ? event.data
+            : {};
+        const price =
+          'price' in data && typeof data.price === 'number'
+            ? data.price
+            : undefined;
+        const quantity =
+          'quantity' in data && typeof data.quantity === 'number'
+            ? data.quantity
+            : 1;
+        return price === undefined ? undefined : price * quantity;
+      },
+    },
+    items: {
+      loop: [
+        'this',
+        {
+          map: {
+            item_id: 'data.id',
+            item_name: 'data.name',
+            item_variant: 'data.color',
+            price: 'data.price',
+            quantity: { key: 'data.quantity', value: 1 },
+          },
+        },
+      ],
+    },
+  },
+};
 
 /**
  * GA4 destination bootstrap: configures the measurementId. gtag already
@@ -24,10 +69,24 @@ export const ga4Init: Flow.StepExample = {
   title: 'GA4 init',
   description:
     'Configures a GA4 property with pageview false, so gtag sends no page_view of its own next to the walkerOS page view.',
-  settings: {
-    ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false },
-  },
+  settings: { ga4 },
   out: [['window.gtag', 'config', 'G-XXXXXXXXXX', { send_page_view: false }]],
+};
+
+/**
+ * The privacy settings go out as gtag set calls before any config, as
+ * Google requires.
+ */
+export const privacyInit: Flow.StepExample = {
+  title: 'Privacy settings',
+  description:
+    'ads_data_redaction and url_passthrough are each set before the GA4 config.',
+  settings: { ga4, ads_data_redaction: true, url_passthrough: true },
+  out: [
+    ['window.gtag', 'set', 'ads_data_redaction', true],
+    ['window.gtag', 'set', 'url_passthrough', true],
+    ['window.gtag', 'config', 'G-XXXXXXXXXX', { send_page_view: false }],
+  ],
 };
 
 /**
@@ -38,9 +97,7 @@ export const adsInit: Flow.StepExample = {
   title: 'Google Ads init',
   description:
     'Configures a Google Ads account via its conversionId. gtag already exists here, so no `js` is sent.',
-  settings: {
-    ads: { conversionId: 'AW-123456789', currency: 'EUR' },
-  },
+  settings: { ads },
   out: [['window.gtag', 'config', 'AW-123456789']],
 };
 
@@ -73,6 +130,7 @@ export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
     'A page view becomes the GA4 page_view event; gtag adds the page location and title itself, and pageview false keeps it from counting twice.',
+  settings: { ga4 },
   in: getEvent('page view'),
   out: [['window.gtag', 'event', 'page_view', { send_to: 'G-XXXXXXXXXX' }]],
 };
@@ -81,30 +139,44 @@ export const productView: Flow.StepExample = {
   title: 'View item',
   description:
     'A product view becomes the GA4 view_item event with currency, value and the product as its one item.',
+  settings: { ga4 },
   in: getEvent('product view'),
-  mapping: {
-    name: 'view_item',
-    data: {
-      map: {
-        currency: { key: 'data.currency', value: 'EUR' },
-        value: 'data.price',
-        items: {
-          loop: [
-            'this',
-            {
-              map: {
-                item_id: 'data.id',
-                item_name: 'data.name',
-                item_variant: 'data.color',
-                price: 'data.price',
-                quantity: { key: 'data.quantity', value: 1 },
-              },
-            },
-          ],
-        },
+  mapping: { name: 'view_item', data: productData },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'view_item',
+      {
+        currency: 'EUR',
+        value: 420,
+        items: [
+          {
+            item_id: 'ers',
+            item_name: 'Everyday Ruck Snack',
+            item_variant: 'black',
+            price: 420,
+            quantity: 1,
+          },
+        ],
+        send_to: 'G-XXXXXXXXXX',
       },
-    },
-  },
+    ],
+  ],
+};
+
+/**
+ * Google Ads beside GA4 converts only for a rule with an ads.label: a rule
+ * named for GA4 sends the GA4 event alone.
+ */
+export const ga4OnlyRuleWithAds: Flow.StepExample = {
+  public: false,
+  title: 'GA4 rule beside Google Ads',
+  description:
+    'With GA4 and Google Ads configured, a product view named view_item without ads.label sends only the GA4 event, no conversion.',
+  settings: { ga4, ads },
+  in: getEvent('product view'),
+  mapping: { name: 'view_item', data: productData },
   out: [
     [
       'window.gtag',
@@ -131,31 +203,10 @@ export const productView: Flow.StepExample = {
 export const addToCart: Flow.StepExample = {
   title: 'Add to cart',
   description:
-    'A product add becomes the GA4 add_to_cart event with currency, value and the added product as its item.',
+    'A product add becomes the GA4 add_to_cart event with currency, the added product as its item and value, its price times its quantity (1 when the event has none).',
+  settings: { ga4 },
   in: getEvent('product add'),
-  mapping: {
-    name: 'add_to_cart',
-    data: {
-      map: {
-        currency: { key: 'data.currency', value: 'EUR' },
-        value: 'data.price',
-        items: {
-          loop: [
-            'this',
-            {
-              map: {
-                item_id: 'data.id',
-                item_name: 'data.name',
-                item_variant: 'data.color',
-                price: 'data.price',
-                quantity: { key: 'data.quantity', value: 1 },
-              },
-            },
-          ],
-        },
-      },
-    },
-  },
+  mapping: { name: 'add_to_cart', data: productData },
   out: [
     [
       'window.gtag',
@@ -179,10 +230,53 @@ export const addToCart: Flow.StepExample = {
   ],
 };
 
+/** Two units added: value is twice the price. */
+export const addToCartTwoUnits: Flow.StepExample = {
+  public: false,
+  title: 'Add to cart, two units',
+  description:
+    'A product add with quantity 2 sends add_to_cart with value 840, the price times the quantity.',
+  settings: { ga4 },
+  in: getEvent('product add', {
+    data: {
+      id: 'ers',
+      name: 'Everyday Ruck Snack',
+      color: 'black',
+      size: 'l',
+      price: 420,
+      currency: 'EUR',
+      quantity: 2,
+    },
+  }),
+  mapping: { name: 'add_to_cart', data: productData },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'add_to_cart',
+      {
+        currency: 'EUR',
+        value: 840,
+        items: [
+          {
+            item_id: 'ers',
+            item_name: 'Everyday Ruck Snack',
+            item_variant: 'black',
+            price: 420,
+            quantity: 2,
+          },
+        ],
+        send_to: 'G-XXXXXXXXXX',
+      },
+    ],
+  ],
+};
+
 export const purchase: Flow.StepExample = {
   title: 'Purchase',
   description:
     'An order complete becomes the GA4 purchase event with transaction id, value, tax, shipping, currency and one item per product.',
+  settings: { ga4 },
   in: getEvent('order complete'),
   mapping: {
     name: 'purchase',
@@ -285,23 +379,23 @@ export const consentModeV2: Flow.StepExample = {
 };
 
 /**
- * Google Ads conversion tracking, with the settings
- * `{ ads: { conversionId: 'AW-123456789', currency: 'EUR' } }`.
- * The Ads push produces gtag('event', 'conversion', { send_to, currency, ...data }).
+ * Google Ads conversion tracking: a rule with ads.label sends
+ * gtag('event', 'conversion', { send_to, transaction_id, currency, ...data }).
  */
 export const googleAdsConversion: Flow.StepExample = {
   public: false,
   title: 'Ads conversion',
   description:
-    'An order complete event is sent as a Google Ads conversion with a configured label and transaction value.',
+    'An order complete event is sent as a Google Ads conversion with a configured label, the order id as transaction_id and the order value.',
+  settings: { ads },
   in: getEvent('order complete'),
   mapping: {
-    name: 'PURCHASE_CONV',
     settings: {
       ads: { label: 'PURCHASE_CONV' },
     },
     data: {
       map: {
+        transaction_id: 'data.id',
         value: 'data.value',
       },
     },
@@ -313,6 +407,7 @@ export const googleAdsConversion: Flow.StepExample = {
       'conversion',
       {
         send_to: 'AW-123456789/PURCHASE_CONV',
+        transaction_id: '0rd3r1d',
         currency: 'EUR',
         value: 462,
       },
@@ -321,17 +416,21 @@ export const googleAdsConversion: Flow.StepExample = {
 };
 
 /**
- * Google Ads conversion with Enhanced Conversions, with
- * `enhancedConversions: { email: 'user.email', phone_number: 'user.phone' }`
- * on the Ads settings. The destination resolves each
- * mapping value and calls gtag('set', 'user_data', {...}) before
- * gtag('event', 'conversion', {...}).
+ * Google Ads conversion with Enhanced Conversions: the destination resolves
+ * each enhancedConversions mapping value and calls
+ * gtag('set', 'user_data', {...}) before every conversion.
  */
 export const adsEnhancedConversions: Flow.StepExample = {
   public: false,
   title: 'Enhanced conversions',
   description:
     'enhancedConversions maps event fields into a gtag set user_data call sent immediately before the conversion event.',
+  settings: {
+    ads: {
+      ...ads,
+      enhancedConversions: { email: 'user.email', phone_number: 'user.phone' },
+    },
+  },
   in: getEvent('order complete', {
     data: {
       id: '0rd3r1d',
@@ -344,12 +443,12 @@ export const adsEnhancedConversions: Flow.StepExample = {
     user: { email: 'buyer@example.com', phone: '+1234567890' },
   }),
   mapping: {
-    name: 'PURCHASE_EC2',
     settings: {
       ads: { label: 'PURCHASE_EC2' },
     },
     data: {
       map: {
+        transaction_id: 'data.id',
         value: 'data.value',
       },
     },
@@ -370,6 +469,7 @@ export const adsEnhancedConversions: Flow.StepExample = {
       'conversion',
       {
         send_to: 'AW-123456789/PURCHASE_EC2',
+        transaction_id: '0rd3r1d',
         currency: 'EUR',
         value: 462,
       },
@@ -378,34 +478,46 @@ export const adsEnhancedConversions: Flow.StepExample = {
 };
 
 /**
- * GTM dataLayer push, with the settings `{ gtm: { containerId:
- * 'GTM-XXXXXXX' } }`: window.dataLayer.push({ event: mappedName, ...mappedData }).
+ * GTM dataLayer push: window.dataLayer.push({ event: mappedName, ...mappedData }),
+ * after a push that clears each object or array key, as GTM merges them.
  */
 export const gtmDataLayerPush: Flow.StepExample = {
   public: false,
   title: 'GTM dataLayer push',
   description:
-    'A page view event is pushed to window.dataLayer for GTM with the mapped event name and parameters.',
-  in: getEvent('page view'),
+    'A product view is pushed to window.dataLayer for GTM as view_item with its ecommerce object, after a push that clears the previous ecommerce.',
+  settings: { gtm: { containerId: 'GTM-XXXXXXX' } },
+  in: getEvent('product view'),
   mapping: {
-    name: 'page_view',
+    name: 'view_item',
     settings: {
       gtm: {},
     },
     data: {
       map: {
-        page_title: 'data.title',
-        page_location: 'data.domain',
+        ecommerce: productData,
       },
     },
   },
   out: [
+    ['window.dataLayer.push', { ecommerce: null }],
     [
       'window.dataLayer.push',
       {
-        event: 'page_view',
-        page_title: 'walkerOS documentation',
-        page_location: 'www.example.com',
+        event: 'view_item',
+        ecommerce: {
+          currency: 'EUR',
+          value: 420,
+          items: [
+            {
+              item_id: 'ers',
+              item_name: 'Everyday Ruck Snack',
+              item_variant: 'black',
+              price: 420,
+              quantity: 1,
+            },
+          ],
+        },
       },
     ],
   ],
@@ -424,6 +536,7 @@ export const ga4WithIncludeAll: Flow.StepExample = {
   title: 'GA4 include all',
   description:
     'Include flattens every event section into prefixed GA4 params, exposing data, context, user, source, and event fields.',
+  settings: { ga4 },
   in: getEvent('page view', {
     id: 'ev-1700000106',
     timestamp: 1700000106000,
@@ -454,9 +567,9 @@ export const ga4WithIncludeAll: Flow.StepExample = {
         context_dev: 'test',
         // globals_* params from event.globals
         globals_pagegroup: 'docs',
-        // user_* params from event.user. `user_id` is absent on purpose: GA4
-        // reserves the name for identity set via gtag config and ignores it as
-        // an event parameter, so the destination drops it.
+        // user_* params from event.user. GA4 reserves `user_id` for identity
+        // set via gtag config; it is sent as mapped, with a WARN naming it.
+        user_id: 'us3r',
         user_device: 'c00k13',
         user_session: 's3ss10n',
         // source_* params from event.source
@@ -486,7 +599,8 @@ export const ga4WithIncludeAll: Flow.StepExample = {
  * execution order:
  *
  * - GA4: gtag('event', eventName, { ...params, send_to })
- * - Ads: gtag('event', 'conversion', { send_to, currency, ...data })
+ * - Ads: gtag('event', 'conversion', { send_to, transaction_id, currency, ...data }),
+ *   transaction_id being the event id where the rule maps none
  * - GTM: window.dataLayer.push({ event: eventName, ...data })
  */
 export const multipleToolsSimultaneous: Flow.StepExample = {
@@ -494,7 +608,8 @@ export const multipleToolsSimultaneous: Flow.StepExample = {
   title: 'Multi-tool push',
   description:
     'A single order event fans out to GA4, Google Ads, and GTM from one mapping rule with per-tool settings.',
-  in: getEvent('order complete'),
+  settings: { ga4, ads, gtm: { containerId: 'GTM-XXXXXXX' } },
+  in: getEvent('order complete', { id: 'ev-1700000107' }),
   mapping: {
     name: 'purchase',
     include: ['data'],
@@ -534,6 +649,7 @@ export const multipleToolsSimultaneous: Flow.StepExample = {
       'conversion',
       {
         send_to: 'AW-123456789/PURCHASE_CONV',
+        transaction_id: 'ev-1700000107',
         currency: 'EUR',
         value: 462,
         data_id: '0rd3r1d',
@@ -557,6 +673,27 @@ export const multipleToolsSimultaneous: Flow.StepExample = {
         data_shipping: 5.22,
         data_total: 467.22,
       },
+    ],
+  ],
+};
+
+/**
+ * GA4's documented debug switch: debug_mode true on the event (gtag answers
+ * nothing; the event shows in DebugView and is recorded as usual).
+ */
+export const testModeAnswer: Flow.StepExample = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With ga4.debug on, every GA4 event carries debug_mode: true; GA4 records it and also shows it in DebugView. The push counts as done.',
+  settings: { ga4: { ...ga4, debug: true } },
+  in: getEvent('page view'),
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'page_view',
+      { send_to: 'G-XXXXXXXXXX', debug_mode: true },
     ],
   ],
 };

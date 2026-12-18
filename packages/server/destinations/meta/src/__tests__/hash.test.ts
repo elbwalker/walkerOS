@@ -7,11 +7,12 @@ import type { Env, Settings } from '../types';
 
 /**
  * The user_data Meta receives when each key of the event data is mapped to
- * the user_data key of the same name, and the WARN lines written.
+ * the user_data key of the same name, and the WARN and ERROR lines written.
  */
 async function send(data: WalkerOS.Properties, doNotHash?: HashKey[]) {
   const bodies: string[] = [];
   const warnings: unknown[] = [];
+  const errors: unknown[] = [];
   const env: Env = {
     sendServer: async (_url, body) => {
       bodies.push(String(body));
@@ -33,6 +34,7 @@ async function send(data: WalkerOS.Properties, doNotHash?: HashKey[]) {
       level: 'WARN',
       handler: (level, message, context) => {
         if (level === Logger.Level.WARN) warnings.push([message, context]);
+        if (level === Logger.Level.ERROR) errors.push([message, context]);
       },
     },
     destinations: {
@@ -44,11 +46,18 @@ async function send(data: WalkerOS.Properties, doNotHash?: HashKey[]) {
   await collector.command('shutdown');
 
   expect(result.ok).toBe(true);
-  return { userData: JSON.parse(bodies[0]).data[0].user_data, warnings };
+  return {
+    userData: JSON.parse(bodies[0]).data[0].user_data,
+    warnings,
+    errors,
+  };
 }
 
 describe('Meta user_data hashing', () => {
-  // The em and fn rows are Meta's published examples:
+  // The em, fn and ph rows are Meta's published examples (vendor record
+  // example cip-page-example-hashes: ph '16505551212' -> e323ec62...); ph
+  // follows normalize-ph ("Phone numbers must include a country code to be
+  // used for matching"):
   // https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters
   it.each<[string, WalkerOS.Properties, HashKey[], Record<string, unknown>]>([
     [
@@ -84,7 +93,15 @@ describe('Meta user_data hashing', () => {
       },
     ],
     [
-      'ph drops leading zeros',
+      'ph takes digits as carrying the country code',
+      { ph: '16505551212' },
+      [],
+      {
+        ph: 'e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176',
+      },
+    ],
+    [
+      'ph drops the 00 prefix',
       { ph: '0049 170 1234567' },
       [],
       {
@@ -97,6 +114,15 @@ describe('Meta user_data hashing', () => {
       [],
       {
         ph: '8b47a52ed04d068c3a9c5632b98cec18780a9f9f4099d4f8afe233970ce116fe',
+      },
+    ],
+    // sha256('4915123456789')
+    [
+      'ph drops a (0) trunk',
+      { ph: '+49 (0)151 23456789' },
+      [],
+      {
+        ph: 'c0f8f0bebbbac96451ee8d8def84a02ae9e34c877775437cb9d458328315afa7',
       },
     ],
     [
@@ -122,6 +148,34 @@ describe('Meta user_data hashing', () => {
       [],
       {
         ge: '252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111',
+      },
+    ],
+    [
+      'ge maps Girl and Woman to f',
+      { ge: ['Girl', 'Woman'] },
+      [],
+      {
+        ge: [
+          '252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111',
+          '252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111',
+        ],
+      },
+    ],
+    [
+      'ge maps Boy to m',
+      { ge: 'Boy' },
+      [],
+      {
+        ge: '62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a',
+      },
+    ],
+    [
+      'country keeps only letters and digits',
+      { country: 'United States' },
+      [],
+      {
+        country:
+          'fd7321c405f8af43810a6723bbaf6fb5c9461aee273bc3693ee7903becc4e6ea',
       },
     ],
     [
@@ -191,6 +245,26 @@ describe('Meta user_data hashing', () => {
     expect((await send(data, doNotHash)).userData).toEqual(expected);
   });
 
+  it.each<[string, WalkerOS.Property]>([
+    ['national form', '0151 23456789'],
+    ['national form after a stray 0', '0 0151 23456789'],
+  ])(
+    'leaves out a national phone (%s) and reports it in one ERROR line',
+    async (_, ph) => {
+      const { userData, errors } = await send({ ph, fbp: 'fb.1.2.3' });
+
+      expect(userData).toEqual({ fbp: 'fb.1.2.3' });
+      expect(errors).toEqual([
+        [
+          expect.stringContaining(
+            'Meta user data values left out: ph (a national number without country code, or not E.164)',
+          ),
+          { step: 'destination.meta', code: 'not-sent', event: 'page view' },
+        ],
+      ]);
+    },
+  );
+
   it('warns when db is not YYYYMMDD after normalization without logging it', async () => {
     const { warnings } = await send({ db: ['1997-02-16', ' 02/16/1997 '] });
 
@@ -201,5 +275,24 @@ describe('Meta user_data hashing', () => {
       ],
     ]);
     expect(JSON.stringify(warnings)).not.toContain('1997');
+  });
+
+  it('warns when ge or country cannot match without logging the value', async () => {
+    const { warnings } = await send({
+      ge: 'Unknown',
+      country: 'United States',
+    });
+
+    expect(warnings).toEqual([
+      [
+        'Meta user_data ge is neither f nor m after normalization and cannot match',
+        expect.anything(),
+      ],
+      [
+        'Meta user_data country is not a 2-letter code after normalization and cannot match',
+        expect.anything(),
+      ],
+    ]);
+    expect(JSON.stringify(warnings)).not.toMatch(/unknown|united/i);
   });
 });

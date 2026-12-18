@@ -3,7 +3,8 @@ import type { Flow } from '@walkeros/core';
 /**
  * The setting the Data Manager API needs to deliver: one destination
  * account with its conversion action. Authentication comes from the
- * environment's Google credentials.
+ * environment's Google credentials. Google Ads needs a transaction ID, so the
+ * mapping sends orders with the order ID as transactionId and skips the rest.
  */
 export const minimal: Flow.MinimalExample = {
   settings: {
@@ -17,5 +18,11 @@ export const minimal: Flow.MinimalExample = {
       },
     ],
   },
-  config: { consent: { marketing: true } },
+  config: {
+    consent: { marketing: true },
+    mapping: {
+      '*': { '*': { ignore: true } },
+      order: { complete: { data: { map: { transactionId: 'data.id' } } } },
+    },
+  },
 };

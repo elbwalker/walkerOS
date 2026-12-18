@@ -74,7 +74,7 @@ const _sourceDriftGuard: [UnstrippedSourceCollision] extends [never]
   : false = true;
 
 describe('GA4 reserved parameter guard', () => {
-  const dropped = jest.fn();
+  const report = jest.fn();
   const mockGtag = jest.fn();
   const mockEnv = clone(examples.env.push);
   mockEnv.window.gtag = mockGtag;
@@ -112,9 +112,10 @@ describe('GA4 reserved parameter guard', () => {
     expect(_sourceDriftGuard).toBe(true);
   });
 
-  // The invariant, asserted end to end rather than by key enumeration: whatever
-  // include produces, nothing reaching gtag may carry a reserved name.
-  it('should emit no reserved parameter name from include all', () => {
+  // The invariant, asserted end to end rather than by key enumeration: of
+  // what include produces, only source_platform stays out, and the reserved
+  // name that is sent is named in the WARN.
+  it('sends user_id from include all and leaves out only source_platform, each with a WARN', () => {
     const event = fullEvent();
     const included = flattenIncludeSections(event, ['all']);
 
@@ -124,7 +125,7 @@ describe('GA4 reserved parameter guard', () => {
       included,
       mockEnv,
       createMockLogger(),
-      dropped,
+      report,
     );
 
     const emitted = Object.keys(mockGtag.mock.calls[0][2]);
@@ -132,7 +133,18 @@ describe('GA4 reserved parameter guard', () => {
       GA4_RESERVED_VOCABULARY.some((reserved) => reserved === name),
     );
 
-    expect(collisions).toEqual([]);
+    expect(collisions).toEqual(['user_id']);
+    expect(report).toHaveBeenCalledWith(
+      'GA4 source_platform left out: GA4 reads it as a manual traffic source',
+      { mappingKey: 'source_platform' },
+      'warn',
+      'not-sent',
+    );
+    expect(report).toHaveBeenCalledWith(
+      expect.stringContaining('params.user_id (reserved by GA4)'),
+      {},
+      'warn',
+    );
   });
 
   // Guards the other half: stripping must not become over-eager and start
@@ -147,7 +159,7 @@ describe('GA4 reserved parameter guard', () => {
       included,
       mockEnv,
       createMockLogger(),
-      dropped,
+      report,
     );
 
     expect(mockGtag.mock.calls[0][2]).toMatchObject({

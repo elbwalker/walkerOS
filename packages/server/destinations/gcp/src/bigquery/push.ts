@@ -1,5 +1,5 @@
 import type { PushFn } from './types';
-import { isObject, StepError } from '@walkeros/core';
+import { mappedData, StepError, withoutRemoved } from '@walkeros/core';
 import { eventToRow } from './eventToRow';
 import { appendError, ensureWriter } from './writer';
 
@@ -8,12 +8,21 @@ export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await append(event, context);
 };
 
-const append: PushFn = async function (event, { config, data, logger }) {
+const append: PushFn = async function (event, context) {
+  const { config, logger } = context;
   const settings = config.settings;
   if (!settings)
     throw new StepError('BigQuery settings missing, init() not run', {
       code: 'not-ready',
     });
+
+  const mapped = mappedData(context, { object: true });
+  if (mapped.set && !mapped.data) {
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: event.name,
+    });
+    return;
+  }
 
   // Open the writer at the first push, or self-heal one that the connection's
   // `'error'` handler flagged broken: exactly one (re-)open attempt before
@@ -28,7 +37,7 @@ const append: PushFn = async function (event, { config, data, logger }) {
   if (!writer)
     throw new StepError('BigQuery writer is missing', { code: 'not-ready' });
 
-  const row = isObject(data) ? data : eventToRow(event);
+  const row = mapped.data ?? eventToRow(withoutRemoved(event, context.rule));
   const rows = [row];
 
   logger.debug('Calling BigQuery Storage Write API', {

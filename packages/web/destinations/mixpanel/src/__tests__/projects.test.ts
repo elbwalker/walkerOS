@@ -108,7 +108,10 @@ describe('mixpanel projects', () => {
 
     expect(reports).toEqual({
       PROJECT_A: [['opt_in_tracking']],
-      PROJECT_B: [['opt_in_tracking'], ['opt_out_tracking']],
+      PROJECT_B: [
+        ['opt_in_tracking'],
+        ['opt_out_tracking', { delete_user: false }],
+      ],
     });
   });
 

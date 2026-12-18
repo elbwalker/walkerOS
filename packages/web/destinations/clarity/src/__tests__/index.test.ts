@@ -1,9 +1,9 @@
 import { startFlow } from '@walkeros/collector';
-import type { Logger } from '@walkeros/core';
+import type { Logger, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { createEvent, getEvent, Level } from '@walkeros/core';
 import { destinationClarity } from '..';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
-import type { ClaritySDK } from '../types';
+import type { ClaritySDK, Mapping } from '../types';
 
 function recordingClarity(calls: unknown[][]): ClaritySDK {
   const record =
@@ -21,7 +21,28 @@ function recordingClarity(calls: unknown[][]): ClaritySDK {
   };
 }
 
+/** The lines a flow's logger writes, from DEBUG up. */
+function lineLogger() {
+  const lines: Array<[Level, string]> = [];
+  const handler: Logger.Handler = (level, message) => {
+    lines.push([level, message]);
+  };
+  return {
+    logger: { level: 'DEBUG' as const, handler },
+    lines,
+    warns: () =>
+      lines.filter(([level]) => level === Level.WARN).map(([, line]) => line),
+  };
+}
+
+const startsWith = (text: string) =>
+  expect.stringMatching(new RegExp(`^${text}`));
+
 describe('clarity destination', () => {
+  beforeEach(() => {
+    delete window.clarity;
+  });
+
   it('passes a revocation to Clarity without settings.consent when the destination is consent-gated', async () => {
     const calls: unknown[][] = [];
     const { elb } = await startFlow({
@@ -82,6 +103,170 @@ describe('clarity destination', () => {
     expect(consentCalls.length).toBeGreaterThan(0);
     for (const [, v2] of consentCalls)
       expect(v2).not.toMatchObject({ ad_Storage: 'granted' });
+  });
+
+  it('writes one WARN that Clarity keeps recording after a revocation of the required consent', async () => {
+    const calls: unknown[][] = [];
+    const { logger, warns } = lineLogger();
+    const { elb } = await startFlow({
+      logger,
+      destinations: {
+        clarity: {
+          code: {
+            ...destinationClarity,
+            env: {
+              clarity: recordingClarity(calls),
+              document: mockScriptDocument(),
+            },
+          },
+          config: { consent: { marketing: true }, settings: { apiKey: 'rec' } },
+        },
+      },
+    });
+
+    await elb('walker consent', { marketing: true });
+    await elb(getEvent('page view'));
+    await elb('walker consent', { marketing: false });
+
+    expect(calls[calls.length - 1]).toEqual([
+      'consentV2',
+      { analytics_Storage: 'denied', ad_Storage: 'denied' },
+    ]);
+    expect(warns()).toEqual([
+      'Clarity keeps recording without cookies until the page unloads',
+    ]);
+  });
+
+  it.each<[string, WalkerOSMapping.Rule<Mapping>, unknown[], string]>([
+    [
+      'a tag of 255 characters',
+      { settings: { set: { map: { long: 'data.long' } } } },
+      ['setTag', 'long', 'x'.repeat(255)],
+      'Clarity tag long has 255 characters or more',
+    ],
+    [
+      'a nested tag',
+      { settings: { set: { map: { nested: 'data.nested' } } } },
+      ['setTag', 'nested', { a: 1 }],
+      'Clarity tag nested is no string or list of strings',
+    ],
+    [
+      'an identify customId that is a number',
+      { settings: { identify: { map: { customId: 'data.number' } } } },
+      ['identify', 42],
+      'Clarity identify customId is no string',
+    ],
+  ])(
+    'reports a Clarity value it cannot take: %s',
+    async (_, rule, call, warning) => {
+      const calls: unknown[][] = [];
+      const { logger, warns } = lineLogger();
+      const { elb } = await startFlow({
+        logger,
+        destinations: {
+          clarity: {
+            code: {
+              ...destinationClarity,
+              env: {
+                clarity: recordingClarity(calls),
+                document: mockScriptDocument(),
+              },
+            },
+            config: {
+              settings: { apiKey: 'values' },
+              mapping: { product: { view: { ...rule, silent: true } } },
+            },
+          },
+        },
+      });
+
+      const result = await elb(
+        createEvent({
+          name: 'product view',
+          data: { long: 'x'.repeat(255), nested: { a: 1 }, number: 42 },
+        }),
+      );
+
+      expect(result.ok).toBe(true);
+      expect(calls.slice(1)).toEqual([call]);
+      expect(warns()).toEqual([startsWith(warning)]);
+    },
+  );
+
+  it.each<[string, () => void, string[]]>([
+    [
+      "the page's own Clarity",
+      () => {
+        window.clarity = Object.assign(() => {}, { q: [] });
+      },
+      ['Clarity already runs on this page: project two adds no recording'],
+    ],
+    ['nothing', () => {}, []],
+  ])(
+    'warns once when Clarity already runs on the page: %s',
+    async (_, page, expected) => {
+      page();
+      const { logger, warns } = lineLogger();
+      const document = mockScriptDocument();
+      const { elb } = await startFlow({
+        logger,
+        destinations: {
+          one: {
+            code: { ...destinationClarity, env: { document } },
+            config: { settings: { apiKey: 'two' } },
+          },
+          other: {
+            code: { ...destinationClarity, env: { document } },
+            config: { settings: { apiKey: 'two' } },
+          },
+        },
+      });
+
+      await elb(getEvent('page view'));
+      await elb(getEvent('page view'));
+
+      expect(warns()).toEqual(expected);
+    },
+  );
+
+  it.each<[string, WalkerOSMapping.Value, [Level, string]]>([
+    [
+      'a string',
+      { value: 'vip' },
+      [Level.ERROR, 'Clarity settings.set is not an object and sets no tag'],
+    ],
+    [
+      'nothing',
+      'data.missing',
+      [Level.DEBUG, 'Clarity skipped setTag: set resolved to nothing'],
+    ],
+  ])('reports settings.set that resolves to %s', async (_, set, line) => {
+    const calls: unknown[][] = [];
+    const { logger, lines } = lineLogger();
+    const { elb } = await startFlow({
+      logger,
+      destinations: {
+        clarity: {
+          code: {
+            ...destinationClarity,
+            env: {
+              clarity: recordingClarity(calls),
+              document: mockScriptDocument(),
+            },
+          },
+          config: {
+            settings: { apiKey: 'set' },
+            mapping: { product: { view: { silent: true, settings: { set } } } },
+          },
+        },
+      },
+    });
+
+    expect((await elb(getEvent('product view'))).ok).toBe(true);
+    expect(calls.slice(1)).toEqual([]);
+    expect(
+      lines.filter(([, message]) => message.startsWith('Clarity')),
+    ).toEqual([line]);
   });
 
   it('fails pushes with vendor-not-loaded once the Clarity script failed to load', async () => {

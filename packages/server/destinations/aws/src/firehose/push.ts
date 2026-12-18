@@ -1,4 +1,5 @@
 import type { PushFn } from './types';
+import { isDefined, mappedData } from '@walkeros/core';
 import { resolveSettings } from './config';
 import { deliver } from './lib/deliver';
 
@@ -7,11 +8,23 @@ import { deliver } from './lib/deliver';
  * A silent rule has no record of its own: nothing to send.
  */
 export const push: PushFn = async function (event, context) {
-  const { config, data, env, logger, rule } = context;
+  const { config, env, logger, rule } = context;
   const settings = resolveSettings(config.settings);
 
   if (!rule?.silent) {
-    const [failure] = await deliver([{ event, data }], settings, env, logger);
-    if (failure) throw failure.error;
+    const mapped = mappedData(context);
+    if (mapped.set && !isDefined(mapped.data))
+      logger.debug('Data mapping resolved to nothing, nothing written', {
+        event: event.name,
+      });
+    else {
+      const [failure] = await deliver(
+        [{ event, mapped, rule }],
+        settings,
+        env,
+        logger,
+      );
+      if (failure) throw failure.error;
+    }
   }
 };

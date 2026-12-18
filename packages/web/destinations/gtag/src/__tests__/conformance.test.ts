@@ -27,11 +27,34 @@ const GTM = { gtm: { containerId: 'GTM-XXXXXXX' } } satisfies Settings;
 
 const env = { push: examples.env.push, simulation: examples.env.simulation };
 
+/** Only Date is frozen (gtm.js stamps the time); timers stay real. */
+const PIN_DATE_ONLY: Parameters<typeof jest.useFakeTimers>[0] = {
+  now: 1700000000000,
+  doNotFake: [
+    'hrtime',
+    'nextTick',
+    'performance',
+    'queueMicrotask',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'requestIdleCallback',
+    'cancelIdleCallback',
+    'setImmediate',
+    'clearImmediate',
+    'setInterval',
+    'clearInterval',
+    'setTimeout',
+    'clearTimeout',
+  ],
+};
+
 // Init examples run below, the rest by the tool settings they need.
 const {
   ga4Init,
+  privacyInit,
   adsInit,
   gtmInit,
+  ga4OnlyRuleWithAds,
   consentModeV2,
   consentRevoke,
   googleAdsConversion,
@@ -47,29 +70,20 @@ describe('gtag conformance', () => {
     jest.useRealTimers();
   });
 
+  // Google Ads converts only for a labelled rule, so on these settings each
+  // example sends what its own settings add.
   it('conforms', async () => {
+    jest.useFakeTimers(PIN_DATE_ONLY);
     await conformance('destination', destinationGtag, {
       profile: 'vendor-global',
       page,
       examples: examples.step,
       schema: schemas.settings,
-      settings: { ga4: { measurementId: 'G-XXXXXX-1' } },
+      settings: { ads: { conversionId: 'AW-123456789' } },
       env,
       root: path.join(__dirname, '..', '..'),
       withoutMinimal:
         'one package with one export serves four pages (index, GA4, Ads, GTM): one minimal example cannot serve them all',
-      pending: [
-        { item: 1, example: 'addToCart' },
-        { item: 1, example: 'adsEnhancedConversions' },
-        { item: 1, example: 'ga4WithIncludeAll' },
-        { item: 1, example: 'googleAdsConversion' },
-        { item: 1, example: 'gtmDataLayerPush' },
-        { item: 1, example: 'gtmInit' },
-        { item: 1, example: 'multipleToolsSimultaneous' },
-        { item: 1, example: 'pageView' },
-        { item: 1, example: 'productView' },
-        { item: 1, example: 'purchase' },
-      ],
     });
   });
 
@@ -101,6 +115,7 @@ describe('gtag conformance', () => {
       { adsEnhancedConversions },
     ],
     ['GTM', GTM, { gtmDataLayerPush }],
+    ['GA4 and Ads', { ...GA4, ...ADS }, { ga4OnlyRuleWithAds }],
     ['all tools', { ...GA4, ...ADS, ...GTM }, { multipleToolsSimultaneous }],
   ])('runs the %s examples', async (_, settings, group) => {
     await runExamples('destination', destinationGtag, group, {
@@ -128,6 +143,13 @@ describe('gtag init examples', () => {
 
   it.each<[string, Flow.StepExample, Config]>([
     ['ga4Init', ga4Init, { settings: GA4 }],
+    [
+      'privacyInit',
+      privacyInit,
+      {
+        settings: { ...GA4, ads_data_redaction: true, url_passthrough: true },
+      },
+    ],
     ['adsInit', adsInit, { settings: ADS }],
     ['gtmInit', gtmInit, { loadScript: true, settings: GTM }],
   ])('%s', async (_, example, config) => {

@@ -33,7 +33,7 @@ Server-side event delivery to Mixpanel for product analytics, people profiles, a
 
 ## Identity
 
-Without `settings.identify` the track calls carry no `distinct_id`, so the quickstart's events are tied to no user. Map `distinctId` in `settings.identify`, for example to `user.id` as the examples above do, or per rule. People operations run only when a `distinctId` resolves.
+Without `identify`, in the settings or the rule, every track and import call carries the event's `user.device` as `$device_id` and its `user.id` as `$user_id`, and Mixpanel's Simplified ID Merge derives the `distinct_id` from them. An empty value is left out, and a property your mapping sets under the same name wins. An event with neither value carries no id: Mixpanel ties it to no user, or, with `geolocate` or `useImport`, to one user made from the server's IP that every such visitor shares. A project on Mixpanel's original ID merge needs `distinctId` mapped in `settings.identify`, for example to `user.id` as the examples above do, or per rule; once `identify` is set, the two ids are not sent. People operations run only when a `distinctId` resolves.
 
 ## Consent and delivery
 

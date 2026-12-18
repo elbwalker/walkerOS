@@ -69,10 +69,9 @@ describe('segment server destination -- step examples', () => {
     const dest = jest.requireActual('../').default;
     const { elb } = await startFlow();
 
+    // The package's own identity defaults apply.
     const baseSettings: Partial<Settings> & { writeKey: string } = {
       writeKey: 'test-write-key',
-      userId: 'user.id',
-      anonymousId: 'user.session',
     };
 
     const event = example.in as WalkerOS.Event;

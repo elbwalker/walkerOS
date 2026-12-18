@@ -1,5 +1,11 @@
-import { StepError } from '@walkeros/core';
-import { sendServer } from '@walkeros/server-core';
+import {
+  mappedData,
+  reportCause,
+  resolveDestinationTimeout,
+  StepError,
+  stepId,
+} from '@walkeros/core';
+import { retryBudget, sendServer } from '@walkeros/server-core';
 import type {
   Mapping,
   PartialConfig,
@@ -8,7 +14,8 @@ import type {
   SlackBlock,
   SlackClientMock,
 } from './types';
-import { buildMessage } from './message';
+import { buildMessage, MAX_FIELD_TEXT } from './message';
+import { rethrow } from './errors';
 
 /** What a message carries: the text, the blocks, or both. */
 type Content =
@@ -26,11 +33,26 @@ export const push: PushFn = async function (event, context) {
 };
 
 const send: PushFn = async function (event, ctx) {
-  const { config, rule, env } = ctx;
+  const { config, rule, env, collector, logger, id } = ctx;
   const settings = config.settings!;
   const ruleSettings: Partial<Mapping> = rule?.settings || {};
 
-  const message = buildMessage(event, settings, ruleSettings);
+  const mapped = mappedData(ctx, { object: true });
+  const message = buildMessage(
+    event,
+    settings,
+    ruleSettings,
+    mapped.set ? (mapped.data ?? {}) : undefined,
+  );
+  if (message.long?.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'mapping' },
+      `Slack fields over ${MAX_FIELD_TEXT} characters`,
+      { event: event.name, error: message.long.join(', ') },
+      'warn',
+    );
 
   // A message without text and blocks has nothing to show in Slack.
   const content: Content | undefined = message.blocks
@@ -45,16 +67,24 @@ const send: PushFn = async function (event, ctx) {
 
   // Webhook mode
   if (settings.webhookUrl) {
-    await pushWebhook(content, settings, settings.webhookUrl, env, config);
+    await pushWebhook(
+      content,
+      settings,
+      ruleSettings,
+      settings.webhookUrl,
+      env,
+      config,
+    );
   } else {
     // Web API mode
-    await pushWebApi(content, settings, ruleSettings, env);
+    await pushWebApi(content, settings, ruleSettings, env, config);
   }
 };
 
 async function pushWebhook(
   message: Content,
   settings: Settings,
+  rule: Partial<Mapping>,
   webhookUrl: string,
   env: { sendServer?: typeof sendServer } | undefined,
   config: Pick<PartialConfig, 'timeout'>,
@@ -65,6 +95,7 @@ async function pushWebhook(
     unfurl_links: settings.unfurlLinks ?? false,
     unfurl_media: settings.unfurlMedia ?? false,
     mrkdwn: settings.mrkdwn ?? true,
+    ...thread(rule, settings),
   };
 
   const send = env?.sendServer || sendServer;
@@ -76,10 +107,13 @@ async function pushWebApi(
   settings: Settings,
   rule: Partial<Mapping>,
   env: { slackClient?: SlackClientMock } | undefined,
+  config: Pick<PartialConfig, 'timeout'>,
 ): Promise<void> {
-  const client = env?.slackClient || settings._client;
+  let client = env?.slackClient || settings._client;
+  const clientOnce = env?.slackClient || settings._clientOnce;
+  const deadline = Date.now() + resolveDestinationTimeout(config.timeout);
 
-  if (!client)
+  if (!client || !clientOnce)
     throw new StepError('Slack WebClient not initialized', {
       code: 'not-ready',
     });
@@ -93,7 +127,9 @@ async function pushWebApi(
       throw new StepError('Slack DM requires `mapping.settings.user`', {
         code: 'config',
       });
-    const opened = await client.conversations.open({ users: rule.user });
+    const opened = await client.conversations
+      .open({ users: rule.user })
+      .catch(rethrow);
     const dmChannel = opened.channel?.id;
     if (!dmChannel)
       throw new StepError('Slack conversations.open returned no channel id', {
@@ -101,6 +137,17 @@ async function pushWebApi(
         retryable: false,
       });
     channel = dmChannel;
+    // The post must end inside config.timeout: with the whole retry while
+    // it fits, else with one attempt, else not at all.
+    const left = deadline - Date.now();
+    const budget = callBudget(config.timeout, settings);
+    if (left < budget.total) {
+      if (left < budget.attempt)
+        throw new StepError('Slack DM: no time left to post', {
+          code: 'timeout',
+        });
+      client = clientOnce;
+    }
   }
 
   if (!channel)
@@ -109,20 +156,13 @@ async function pushWebApi(
       { code: 'config' },
     );
 
-  const threadTs = rule.threadTs ?? settings.threadTs;
-  // A broadcast only means something on a thread reply.
-  const thread: Thread = threadTs
-    ? rule.replyBroadcast
-      ? { thread_ts: threadTs, reply_broadcast: true }
-      : { thread_ts: threadTs }
-    : {};
   const baseArgs = {
     channel,
     ...message,
     unfurl_links: settings.unfurlLinks ?? false,
     unfurl_media: settings.unfurlMedia ?? false,
     mrkdwn: settings.mrkdwn ?? true,
-    ...thread,
+    ...thread(rule, settings),
   };
 
   // Ephemeral path
@@ -131,11 +171,30 @@ async function pushWebApi(
       throw new StepError('Slack ephemeral requires `mapping.settings.user`', {
         code: 'config',
       });
-    await client.chat.postEphemeral({
-      ...baseArgs,
-      user: rule.user,
-    });
+    await client.chat
+      .postEphemeral({ ...baseArgs, user: rule.user })
+      .catch(rethrow);
   } else {
-    await client.chat.postMessage(baseArgs);
+    await client.chat.postMessage(baseArgs).catch(rethrow);
   }
+}
+
+/** The thread a message replies in; a broadcast only on a reply. */
+function thread(rule: Partial<Mapping>, settings: Settings): Thread {
+  const threadTs = rule.threadTs ?? settings.threadTs;
+  if (!threadTs) return {};
+  return rule.replyBroadcast
+    ? { thread_ts: threadTs, reply_broadcast: true }
+    : { thread_ts: threadTs };
+}
+
+/** The retry of the full WebClient: per attempt, retries, wait, and total. */
+export function callBudget(
+  timeout: number | undefined,
+  settings: Pick<Settings, 'retryConfig'>,
+): { attempt: number; retries: number; wait: number; total: number } {
+  const budget = retryBudget(timeout);
+  const retries = settings.retryConfig === 'none' ? 0 : budget.retries;
+  const total = (retries + 1) * budget.attempt + retries * budget.wait;
+  return { ...budget, retries, total };
 }

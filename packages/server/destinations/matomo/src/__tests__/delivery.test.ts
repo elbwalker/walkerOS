@@ -3,6 +3,7 @@ import type { Credentials, PartialConfig, Settings } from '../types';
 import { getEvent, Level, StepError } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { destinationMatomo } from '..';
+import { toVisitorId } from '../context';
 import { examples } from '../dev';
 
 const BASE: Settings = { url: 'https://matomo.example.com/', siteId: '1' };
@@ -180,16 +181,39 @@ describe('delivery on a real collector', () => {
     });
   });
 
+  /** The cid each hit carries, from its event's id. */
+  type Cid = (eventId: string) => Promise<string> | string | null;
+  const DEVICE_CID = () => 'cc8e27118413234d';
+  const NO_CID = () => null;
+
   it.each<
-    [string, Partial<Settings>, Credentials | undefined, WalkerOS.User, number]
+    [
+      string,
+      Partial<Settings>,
+      Credentials | undefined,
+      WalkerOS.User,
+      number,
+      number,
+      Cid,
+    ]
   >([
-    ['no visitor id, no ip or userAgent', {}, undefined, { id: 'us3r' }, 1],
+    [
+      'no visitor id, no ip or userAgent',
+      {},
+      undefined,
+      { id: 'us3r' },
+      0,
+      1,
+      toVisitorId,
+    ],
     [
       'userAgent without ip',
       { userAgent: 'event.user.userAgent' },
       undefined,
       { userAgent: 'Mozilla/5.0' },
+      0,
       1,
+      toVisitorId,
     ],
     [
       'a user id beside the visitor id, no ip',
@@ -197,6 +221,8 @@ describe('delivery on a real collector', () => {
       undefined,
       { id: 'us3r', device: 'c00k13' },
       1,
+      0,
+      DEVICE_CID,
     ],
     [
       'ip, credentials.token and userAgent',
@@ -204,6 +230,8 @@ describe('delivery on a real collector', () => {
       { token: 'T' },
       { ip: '192.0.2.1', userAgent: 'Mozilla/5.0' },
       0,
+      0,
+      NO_CID,
     ],
     [
       'ip, credentials.token, userAgent and userId',
@@ -215,19 +243,35 @@ describe('delivery on a real collector', () => {
       { token: 'T' },
       { id: 'us3r', ip: '192.0.2.1', userAgent: 'Mozilla/5.0' },
       0,
+      0,
+      NO_CID,
     ],
-    ['a visitor id without a user id', {}, undefined, { device: 'c00k13' }, 0],
-  ])('visitor merge: %s', async (_, settings, credentials, user, expected) => {
-    await setup(settings, credentials ? { credentials } : {});
+    [
+      'a visitor id without a user id',
+      {},
+      undefined,
+      { device: 'c00k13' },
+      0,
+      0,
+      DEVICE_CID,
+    ],
+  ])(
+    'visitor merge: %s',
+    async (_, settings, credentials, user, merge, split, cid) => {
+      await setup(settings, credentials ? { credentials } : {});
+      const events = [event({ user }), event({ user })];
 
-    const first = await collector.push(event({ user }));
-    const second = await collector.push(event({ user }));
+      for (const pushed of events)
+        expect((await collector.push(pushed)).done?.matomo).toBeDefined();
 
-    expect(first.done?.matomo).toBeDefined();
-    expect(second.done?.matomo).toBeDefined();
-    expect(linesOf(Level.ERROR, 'visitor-merge')).toHaveLength(expected);
-    expect(linesOf(Level.ERROR)).toHaveLength(expected);
-  });
+      expect(requests().map((request) => request.get('cid'))).toEqual(
+        await Promise.all(events.map(({ id }) => cid(id))),
+      );
+      expect(linesOf(Level.ERROR, 'visitor-merge')).toHaveLength(merge);
+      expect(linesOf(Level.ERROR, 'visitor-split')).toHaveLength(split);
+      expect(linesOf(Level.ERROR)).toHaveLength(merge + split);
+    },
+  );
 
   it('names the values it did not send in one ERROR line', async () => {
     await setup(
@@ -248,6 +292,82 @@ describe('delivery on a real collector', () => {
         }),
       }),
     ]);
+  });
+
+  it.each<[string, Partial<Settings>, string | null, string | null]>([
+    ['without userAgent carries bots=1', {}, '1', null],
+    [
+      'with a userAgent that resolves nothing carries bots=1',
+      { userAgent: 'ingest.userAgent' },
+      '1',
+      null,
+    ],
+    [
+      'with a resolved userAgent carries ua and no bots',
+      { userAgent: { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } },
+      null,
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    ],
+  ])('a hit %s', async (_, settings, bots, ua) => {
+    await setup(settings);
+
+    await collector.push(event());
+
+    const [request] = requests();
+    expect(request.get('bots')).toBe(bots);
+    expect(request.get('ua')).toBe(ua);
+  });
+
+  it.each([
+    ['a URL the event names', 'https://elsewhere.example/'],
+    ['a key urls only inherits', 'constructor'],
+  ])('sends the token to no host from %s', async (_, resolved) => {
+    await setup(
+      { url: { fn: () => resolved }, urls: { a: 'https://a.matomo.example/' } },
+      { credentials: { token: 'S3CRET' } },
+    );
+
+    const result = await collector.push(event());
+
+    expect(sendServer).not.toHaveBeenCalled();
+    expect(result.failed?.matomo?.reason).toMatchObject({
+      code: 'missing-input',
+      message:
+        'Matomo cannot send the event: url resolved to no key of settings.urls',
+    });
+  });
+
+  it('sends values past their documented types as text with one WARN line', async () => {
+    await setup(
+      { pageUrl: 'event.data', customDimensions: { '1': 'globals' } },
+      {
+        mapping: {
+          page: {
+            view: { settings: { goalId: 3, goalValue: { value: '12,5' } } },
+          },
+        },
+      },
+    );
+    sendServer.mockResolvedValue({
+      data: { status: 'success', tracked: 2, invalid: 0 },
+    });
+    const pushed = event({ user: { device: 'c00k13' } });
+
+    const result = await collector.push(pushed);
+
+    expect(result.done?.matomo).toBeDefined();
+    const [view, goal] = requests();
+    expect(view.get('url')).toBe(JSON.stringify(pushed.data));
+    expect(view.get('dimension1')).toBe(JSON.stringify(pushed.globals));
+    expect(goal.get('revenue')).toBe('12,5');
+    expect(linesOf(Level.WARN, 'mapping')).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({
+          mappingKey: 'trackGoal: customRevenue, customDimensions.1, pageUrl',
+        }),
+      }),
+    ]);
+    expect(linesOf(Level.ERROR)).toHaveLength(0);
   });
 
   it('two visitors at first use stay two', async () => {
@@ -291,6 +411,64 @@ describe('delivery on a real collector', () => {
     expect(JSON.stringify(result.failed?.matomo?.reason)).not.toContain(
       'S3CRET',
     );
+  });
+
+  const HTTP_URL = { url: 'http://matomo.internal/' };
+  const HTTP_URLS = {
+    url: { fn: () => 'a' },
+    urls: { a: 'http://matomo.internal/' },
+  };
+
+  it.each<[string, Partial<Settings>, boolean]>([
+    ['a url', HTTP_URL, false],
+    ['a urls entry', HTTP_URLS, false],
+    ['a url when init is skipped', HTTP_URL, true],
+    ['a urls entry when init is skipped', HTTP_URLS, true],
+  ])(
+    'sends to plain http on another host from %s without a token',
+    async (_, settings, init) => {
+      await setup(settings, { init });
+
+      expect((await collector.push(event())).done?.matomo).toBeDefined();
+      expect(sendServer.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+        'http://matomo.internal/matomo.php',
+      ]);
+    },
+  );
+
+  it.each<[string, Partial<Settings>, boolean, string]>([
+    ['a url at init', HTTP_URL, false, 'settings.url'],
+    ['a urls entry at init', HTTP_URLS, false, 'settings.urls.a'],
+    ['a url when init is skipped', HTTP_URL, true, 'settings.url'],
+    ['a urls entry when init is skipped', HTTP_URLS, true, 'settings.urls.a'],
+  ])(
+    'refuses plain http on another host with a token from %s',
+    async (_, settings, init, name) => {
+      await setup(settings, { init, credentials: { token: 'S3CRET' } });
+
+      const result = await collector.push(event());
+
+      expect(sendServer).not.toHaveBeenCalled();
+      expect(result.failed?.matomo?.reason).toMatchObject({
+        code: 'config',
+        message: `${name} receives credentials.token: https, or http to a loopback host, like https://matomo.example.com/`,
+      });
+    },
+  );
+
+  it('refuses a urls entry changed to plain http after init with a token', async () => {
+    const urls = { a: 'https://a.matomo.example/' };
+    await setup(
+      { url: { fn: () => 'a' }, urls },
+      { credentials: { token: 'S3CRET' } },
+    );
+    expect((await collector.push(event())).done?.matomo).toBeDefined();
+
+    urls.a = 'http://matomo.internal/';
+    const result = await collector.push(event());
+
+    expect(sendServer).toHaveBeenCalledTimes(1);
+    expect(result.failed?.matomo?.reason).toMatchObject({ code: 'config' });
   });
 
   it('refuses ip without a token when init is skipped', async () => {

@@ -25,7 +25,7 @@ const MappingValueSchema = z.union([
 // what `walkeros validate` and the MCP catalog actually check against.
 const DottedPathSchema = z.string().regex(/\./, {
   message:
-    'A string context is either a BotContext literal or a dot-path lookup like "ingest.transport"; to pin a literal inside a fallback chain use {"value": "beacon"}',
+    'A string context is either a BotContext literal or a dot-path lookup like "ingest.transport"; to pin a literal inside a fallback chain use {"value": "fetch"}',
 });
 
 const ContextObjectSchema = z.object({
@@ -93,7 +93,7 @@ export const SettingsSchema = z
       ])
       .optional()
       .describe(
-        'How the request reaches the collector. An enum literal ("beacon") pins one context for every request. Any other form is a Mapping.Value resolved per request against { event, ingest }: a dot-path string ("ingest.transport"), a {key}/{value}/{fn} object, or a fallback array tried in order ([{key: "ingest.transport"}, {value: "beacon"}]). Wire transport truth in via the source config, e.g. express ingest map transport: {key: "query.transport"} with a ?transport= param on the collect URL. A result that is not a valid context falls back to "auto" (context-independent checks only, reported as "context_undetermined"): scored less, never scored wrong.',
+        'How the request reaches the collector. An enum literal ("fetch") pins one context for every request. Any other form is a Mapping.Value resolved per request against { event, ingest }: a dot-path string ("ingest.transport"), a {key}/{value}/{fn} object, or a fallback array tried in order ([{key: "ingest.transport"}, {value: "fetch"}]). Pin the transport the sender uses: the web API destination posts with fetch and Content-Type application/json by default, which the beacon profile reads as impossible. Wire transport truth in via the source config, e.g. express ingest map transport: {key: "query.transport"} with a ?transport= param on the collect URL. A result that is not a valid context falls back to "auto" (context-independent checks only, reported as "context_undetermined"): scored less, never scored wrong.',
       ),
     suspiciousAt: z
       .number()

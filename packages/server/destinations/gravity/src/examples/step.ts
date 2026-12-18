@@ -1,5 +1,6 @@
 import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * Gravity Conversions API step examples.
@@ -32,16 +33,37 @@ const EMAIL_SHA256 =
 const PHONE_SHA256 =
   'c0f8f0bebbbac96451ee8d8def84a02ae9e34c877775437cb9d458328315afa7';
 
+// Gravity's click parameters as stored from the landing page URL: every one
+// goes back, since grsig signs the others.
+const STORED_CLICKS = {
+  grclid: 'grc_7f3a',
+  grcpid: 'cmp_2',
+  grpuid: 'pub_5',
+  gradid: 'ad_3',
+  grsig: 'sig_9b1e',
+  graid: 'gra_4',
+  oppref: 'opp_6',
+};
+const CLICK_MAP = {
+  grclid: 'globals.grclid',
+  grcpid: 'globals.grcpid',
+  grpuid: 'globals.grpuid',
+  gradid: 'globals.gradid',
+  grsig: 'globals.grsig',
+  graid: 'globals.graid',
+  oppref: 'globals.oppref',
+};
+
 export const purchase: Flow.StepExample = {
   title: 'Purchase',
   description:
-    'A completed order is sent to Gravity as a Purchase with value, currency, the hashed email, the Gravity click id and the order id, also as event id for deduplication.',
+    'A completed order is sent to Gravity as a Purchase with value, currency, the hashed email, every Gravity click parameter stored on the landing page and the order id, also as event id for deduplication.',
   in: getEvent('order complete', {
     id: 'ev-1700000900',
     timestamp: 1700000900000,
     data: { id: 'ORD-300', value: 249.99, currency: 'eur' },
     user: { email: 'Jane@Example.com' },
-    globals: { grclid: 'grc_7f3a' },
+    globals: STORED_CLICKS,
     source: {
       type: 'express',
       platform: 'server',
@@ -53,7 +75,7 @@ export const purchase: Flow.StepExample = {
     data: {
       map: {
         email: 'user.email',
-        grclid: 'globals.grclid',
+        ...CLICK_MAP,
         value: 'data.value',
         currency: 'data.currency',
         order_id: 'data.id',
@@ -73,7 +95,7 @@ export const purchase: Flow.StepExample = {
             event_id: 'ORD-300',
             action_source: 'website',
             event_source_url: 'https://shop.example.com/checkout/complete',
-            user_data: { em: [EMAIL_SHA256], grclid: 'grc_7f3a' },
+            user_data: { em: [EMAIL_SHA256], ...STORED_CLICKS },
             custom_data: {
               value: 249.99,
               currency: 'EUR',
@@ -96,18 +118,11 @@ export const lead: Flow.StepExample = {
     timestamp: 1700000901000,
     data: { type: 'demo' },
     user: { phone: '+49 151 23456789' },
-    globals: { grclid: 'grc_1', grcpid: 'cmp_2', gradid: 'ad_3' },
+    globals: STORED_CLICKS,
   }),
   mapping: {
     name: 'Lead',
-    data: {
-      map: {
-        phone: 'user.phone',
-        grclid: 'globals.grclid',
-        grcpid: 'globals.grcpid',
-        gradid: 'globals.gradid',
-      },
-    },
+    data: { map: { phone: 'user.phone', ...CLICK_MAP } },
   },
   out: [
     [
@@ -120,12 +135,7 @@ export const lead: Flow.StepExample = {
             event_time: 1700000901,
             event_id: 'ev-1700000901',
             action_source: 'website',
-            user_data: {
-              ph: [PHONE_SHA256],
-              grclid: 'grc_1',
-              grcpid: 'cmp_2',
-              gradid: 'ad_3',
-            },
+            user_data: { ph: [PHONE_SHA256], ...STORED_CLICKS },
           },
         ],
       }),
@@ -170,7 +180,7 @@ export const custom: Flow.StepExample = {
 };
 
 // What the Gravity pixel's getCAPIData() returns in the browser, sent along
-// with the event.
+// with the event, fbp from Meta's cookie included.
 const CAPI_USER_DATA = {
   grclid: 'grc_7f3a',
   grcpid: 'cmp_2',
@@ -178,9 +188,11 @@ const CAPI_USER_DATA = {
   gradid: 'ad_3',
   grsig: 'sig_9b1e',
   graid: 'gra_4',
+  oppref: 'opp_6',
   visitor_id: 'vis_81c2',
   session_id: 'ses_42',
   client_user_agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+  fbp: 'fb.1.1700000903000.1098765432',
 };
 const CAPI_CLIENT_CONTEXT = {
   timezone: 'Europe/Berlin',
@@ -250,6 +262,42 @@ export const silentRule: Flow.StepExample = {
   in: getEvent('page view', { timestamp: 1700000990000 }),
   mapping: { silent: true },
   out: [],
+};
+
+/** A mapped opt_out of true: Gravity is to store nothing, so nothing is sent. */
+export const optedOut: Flow.StepExample = {
+  public: false,
+  title: 'Opted out',
+  description:
+    'A mapped opt_out of true sends no request to Gravity: the push counts as done, with a DEBUG line. false is sent as opt_out: false.',
+  in: getEvent('order complete', {
+    id: 'ev-1700000995',
+    timestamp: 1700000995000,
+    globals: { opted_out: true },
+  }),
+  mapping: {
+    name: 'Purchase',
+    data: { map: { opt_out: 'globals.opted_out' } },
+  },
+  out: [],
+};
+
+/** An opt_out that is neither true nor false is not sent. */
+export const optOutNotBoolean: Flow.StepExample = {
+  public: false,
+  title: 'opt_out not true or false',
+  description:
+    'A mapped opt_out that is not true or false fails the push with mapping, not retryable, and nothing is sent: the value is never read as true or false.',
+  in: getEvent('order complete', {
+    id: 'ev-1700000996',
+    timestamp: 1700000996000,
+  }),
+  mapping: {
+    name: 'Purchase',
+    data: { map: { opt_out: { value: 'yes' } } },
+  },
+  out: [],
+  outcome: { status: 'failed', code: 'mapping', retryable: false },
 };
 
 /** Gravity rejects the event in an HTTP 200 answer. */
@@ -334,4 +382,51 @@ export const invalidActionSource: Flow.StepExample = {
   },
   out: [],
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
+};
+
+/** Gravity's answer while test_event_code is set: checked, not stored. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With test_event_code set, the request carries it at the top level; Gravity checks the event at once and answers test_ok with test_mode true. The push counts as done, and Gravity stores nothing.',
+  settings: { test_event_code: 'TEST123' },
+  in: custom.in,
+  mapping: custom.mapping,
+  respond: {
+    status: 200,
+    body: {
+      events_received: 1,
+      events_processed: 1,
+      events_errored: 0,
+      results: [
+        {
+          event_id: 'ev-1700000902',
+          status: 'test_ok',
+          attributed: false,
+          error: null,
+        },
+      ],
+      test_mode: true,
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      URL,
+      JSON.stringify({
+        test_event_code: 'TEST123',
+        data: [
+          {
+            event_name: 'demo_booked',
+            event_time: 1700000902,
+            event_id: 'ev-1700000902',
+            action_source: 'website',
+            user_data: { external_id: ['user-42'] },
+          },
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
 };

@@ -25,10 +25,10 @@ type CallRecord = [string, ...unknown[]];
 
 /**
  * Replaces every method on the mock env.mixpanel with a spy that appends
- * to a shared `calls` array. Handles the nested `people` namespace and
- * the factory-returning `get_group(key, id)` method specially — a call
- * to `get_group('company', 'acme').set({...})` produces:
- *   ['mixpanel.get_group.set', 'company', 'acme', {...}]
+ * to a shared `calls` array, as the simulation records them: a call to
+ * `get_group('company', 'acme').set({...})` produces
+ *   ['mixpanel.get_group', 'company', 'acme'], ['mixpanel.get_group.set', {...}]
+ * Opt-in state answers the last opt call.
  */
 function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
   const calls: CallRecord[] = [];
@@ -36,34 +36,30 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
     calls.push([path, ...args]);
   };
 
-  // Group handle factory — each call to get_group returns a handle whose
-  // methods record tuples tagged with the key+id.
   const get_group = (groupKey: string, groupId: string): MixpanelGroup => {
-    const handle: MixpanelGroup = {
+    push('mixpanel.get_group', [groupKey, groupId]);
+    return {
       set: (...args: unknown[]) => {
-        push('mixpanel.get_group.set', [groupKey, groupId, ...args]);
+        push('mixpanel.get_group.set', args);
       },
       set_once: (...args: unknown[]) => {
-        push('mixpanel.get_group.set_once', [groupKey, groupId, ...args]);
+        push('mixpanel.get_group.set_once', args);
       },
       unset: (...args: unknown[]) => {
-        push('mixpanel.get_group.unset', [groupKey, groupId, ...args]);
+        push('mixpanel.get_group.unset', args);
       },
       union: (...args: unknown[]) => {
-        push('mixpanel.get_group.union', [groupKey, groupId, ...args]);
+        push('mixpanel.get_group.union', args);
       },
       remove: (...args: unknown[]) => {
-        push('mixpanel.get_group.remove', [groupKey, groupId, ...args]);
+        push('mixpanel.get_group.remove', args);
       },
       delete: () => {
-        push('mixpanel.get_group.delete', [groupKey, groupId]);
+        push('mixpanel.get_group.delete', []);
       },
-    } as MixpanelGroup;
-    // Also record the get_group call itself (filtered out unless an
-    // example explicitly expects it).
-    push('mixpanel.get_group', [groupKey, groupId]);
-    return handle;
+    };
   };
+  let optedIn = false;
 
   env.mixpanel = {
     init: (...args: unknown[]) => {
@@ -81,12 +77,15 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
     set_group: (groupKey: string, groupIds: string | string[]) => {
       push('mixpanel.set_group', [groupKey, groupIds]);
     },
-    get_group: get_group as NonNullable<Env['mixpanel']>['get_group'],
+    get_group,
+    has_opted_in_tracking: () => optedIn,
     opt_in_tracking: () => {
+      optedIn = true;
       push('mixpanel.opt_in_tracking', []);
     },
-    opt_out_tracking: () => {
-      push('mixpanel.opt_out_tracking', []);
+    opt_out_tracking: (options) => {
+      optedIn = false;
+      push('mixpanel.opt_out_tracking', options ? [options] : []);
     },
     stop_batch_senders: () => {
       push('mixpanel.stop_batch_senders', []);
@@ -170,21 +169,11 @@ describe('mixpanel destination — step examples', () => {
       await elb(event);
     }
 
-    // Drop init + bookkeeping — every example triggers init once; the
-    // synthetic 'mixpanel.get_group' marker is also dropped unless an
-    // example explicitly expects it.
+    // Drop init — every example triggers init once; it's not part of `out`.
     const expected = (example.out ?? []) as ReadonlyArray<CallRecord>;
-    const expectsGetGroupMarker = expected.some(
-      ([path]) => path === 'mixpanel.get_group',
-    );
     const actual = collected()
       .slice(before)
-      .filter(([path]) => {
-        if (path === 'mixpanel.init') return false;
-        if (path === 'mixpanel.get_group' && !expectsGetGroupMarker)
-          return false;
-        return true;
-      });
+      .filter(([path]) => path !== 'mixpanel.init');
 
     expect(actual).toEqual(expected);
   });

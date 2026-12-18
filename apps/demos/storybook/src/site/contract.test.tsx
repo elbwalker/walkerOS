@@ -19,9 +19,17 @@ import {
   Triggers,
 } from '@walkeros/web-source-browser';
 import { sourceSession } from '@walkeros/web-source-session';
+import { CareersPage } from '../demos/careers';
+import { extras as careersExtras } from '../demos/careers/extras';
+import { LeadgenPage } from '../demos/leadgen';
+import { extras as leadgenExtras } from '../demos/leadgen/extras';
 import { MediaPage } from '../demos/media';
 import { extras as mediaExtras } from '../demos/media/extras';
+import { SaasPage, subscription } from '../demos/saas';
+import { extras as saasExtras } from '../demos/saas/extras';
 import { extras as shopExtras } from '../demos/shop/extras';
+import { TravelPage } from '../demos/travel';
+import { extras as travelExtras } from '../demos/travel/extras';
 import type { DemoPageProps } from '../shared/controls';
 import { bootDemo } from './boot';
 import { ShopSitePage } from './pages';
@@ -332,6 +340,34 @@ async function watch(root: HTMLElement) {
   await flush();
 }
 
+// Clicks "Start subscription" in Billing, which reveals the subscription and
+// its cancel form.
+async function subscribe(root: HTMLElement) {
+  const button = within(root).queryByRole('button', {
+    name: 'Start subscription',
+  });
+  if (button) await click(button);
+  await flush();
+}
+
+// Clicks "Book now" on the offer the page shows, then "Confirm booking".
+async function book(root: HTMLElement) {
+  const bookNow = within(root).queryByRole('link', { name: 'Book now' });
+  if (bookNow) await click(bookNow);
+  const confirm = within(root).queryByRole('button', {
+    name: 'Confirm booking',
+  });
+  if (confirm) await click(confirm);
+  await flush();
+}
+
+// Clicks "Apply now" on the job the ad shows.
+async function apply(root: HTMLElement) {
+  const applyNow = within(root).queryByRole('link', { name: 'Apply now' });
+  if (applyNow) await click(applyNow);
+  await flush();
+}
+
 /** Picks a persona from a group of the user menu; the search it navigates to. */
 async function choosePersona(
   life: PageLife,
@@ -377,6 +413,55 @@ const mediaRow: PageRow = {
   },
 };
 
+const careersRow: PageRow = {
+  page: 'Careers',
+  Page: CareersPage,
+  path: '/careers/',
+  contract: contracts.recruiting,
+  extras: careersExtras,
+  reducedMotion: false,
+  interact: async (root) => {
+    await search(root);
+    await apply(root);
+  },
+};
+
+const leadgenRow: PageRow = {
+  page: 'Lead gen',
+  Page: LeadgenPage,
+  path: '/leadgen/',
+  contract: contracts.leadgen,
+  extras: leadgenExtras,
+  reducedMotion: false,
+  interact: search,
+};
+
+const saasRow: PageRow = {
+  page: 'SaaS',
+  Page: SaasPage,
+  path: '/saas/',
+  contract: contracts.saas,
+  extras: saasExtras,
+  reducedMotion: false,
+  interact: async (root) => {
+    await search(root);
+    await subscribe(root);
+  },
+};
+
+const travelRow: PageRow = {
+  page: 'Travel',
+  Page: TravelPage,
+  path: '/travel/',
+  contract: contracts.travel,
+  extras: travelExtras,
+  reducedMotion: false,
+  interact: async (root) => {
+    await search(root);
+    await book(root);
+  },
+};
+
 // jsdom has no matchMedia; this one answers the reduced-motion query.
 const reducedMotion = (media: string): MediaQueryList => ({
   matches: media.includes('prefers-reduced-motion: reduce'),
@@ -387,6 +472,11 @@ const reducedMotion = (media: string): MediaQueryList => ({
   addEventListener: () => {},
   removeEventListener: () => {},
   dispatchEvent: () => false,
+});
+
+// jsdom does not scroll; an in-page link calls window.scrollTo.
+beforeEach(() => {
+  jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -401,6 +491,10 @@ it.each([
   shopRow,
   mediaRow,
   { ...mediaRow, page: 'Media with reduced motion', reducedMotion: true },
+  careersRow,
+  leadgenRow,
+  saasRow,
+  travelRow,
 ])(
   '$page sends every contract event, each valid, and only its declared extras',
   async (row) => {
@@ -434,5 +528,274 @@ it.each([
       undeclaredExtras: [],
       unsentExtras: [],
     });
+  },
+);
+
+// The ids of the events of one name, each once.
+const idsOf = (
+  events: WalkerOS.Event[],
+  name: string,
+  idOf: (event: WalkerOS.Event) => WalkerOS.Property | undefined,
+) => [...new Set(events.filter((event) => event.name === name).map(idOf))];
+
+const nestedApplication = (event: WalkerOS.Event) =>
+  event.nested.find(({ entity }) => entity === 'application')?.data;
+
+it('Careers hands one application reference to job apply, application start and application submit', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(careersRow, '', events);
+  await apply(life.root);
+  await resolveTags(life.root, []);
+  const field = life.root.querySelector('input[name="reference"]');
+  const reference = field instanceof HTMLInputElement ? field.value : undefined;
+  await endLife(life);
+
+  // A reference of digits would arrive as a number and miss the join.
+  expect(reference).toEqual(expect.stringMatching(/^ap_[0-9a-z]{8}$/));
+  expect({
+    apply: idsOf(events, 'job apply', (event) => nestedApplication(event)?.id),
+    start: idsOf(events, 'application start', (event) => event.data.id),
+    submit: idsOf(events, 'application submit', (event) => event.data.id),
+  }).toEqual({ apply: [reference], start: [reference], submit: [reference] });
+});
+
+it('job view nests no application', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(careersRow, '', events);
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  const views = events.filter((event) => event.name === 'job view');
+  expect(views).not.toHaveLength(0);
+  expect(
+    views.flatMap((view) => view.nested.map(({ entity }) => entity)),
+  ).not.toContain('application');
+});
+
+it('job share carries method link and job view no method', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(careersRow, '', events);
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  const methodOf = (event: WalkerOS.Event) => event.data.method;
+  expect({
+    share: idsOf(events, 'job share', methodOf),
+    view: idsOf(events, 'job view', methodOf),
+  }).toEqual({ share: ['link'], view: [undefined] });
+});
+
+it('ATS jobs hand over the reference and send no form events', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(careersRow, '', events);
+  const card = within(life.root)
+    .getByRole('heading', { name: 'Medical Technician' })
+    .closest('li');
+  if (!card) throw new Error('The job board has no Medical Technician card.');
+  await click(within(card).getByRole('link', { name: 'View job' }));
+  const applyNow = within(life.root).getByRole('link', { name: 'Apply now' });
+  // jsdom never leaves the page for another site, so the proof that the
+  // browser stays is the cancelled click.
+  let followed: boolean | undefined;
+  await act(async () => {
+    followed = fireEvent.click(applyNow);
+  });
+  await flush();
+  const caption = within(life.root).queryByText(
+    /^Simulates the hand-over to a form the applicant tracking system hosts/,
+  );
+  await endLife(life);
+
+  const applies = events.filter((event) => event.name === 'job apply');
+  const handedOver = applies.map(nestedApplication);
+  expect(applies.map((event) => event.data.id)).toEqual(['J-1008']);
+  expect(handedOver).toEqual([
+    { id: expect.stringMatching(/^ap_/), method: 'ats' },
+  ]);
+  expect(applyNow.getAttribute('href')).toBe(
+    `https://ats.example.com/apply/J-1008?ref=${handedOver[0]?.id}`,
+  );
+  expect(followed).toBe(false);
+  expect(caption).not.toBeNull();
+  expect(events.map((event) => event.name)).not.toContain('application start');
+});
+
+it('Lead gen hands one lead id to lead submit and the hidden reference field', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(leadgenRow, '', events);
+  await resolveTags(life.root, []);
+  const field = life.root.querySelector('input[name="reference"]');
+  const leadId = field instanceof HTMLInputElement ? field.value : undefined;
+  await endLife(life);
+
+  // An id of digits would arrive as a number and miss the join with the CRM.
+  expect(leadId).toEqual(expect.stringMatching(/^lead_[0-9a-z]{8}$/));
+  expect(idsOf(events, 'lead submit', (event) => event.data.id)).toEqual([
+    leadId,
+  ]);
+});
+
+// One page load per search, as the site opens it; not deduplicated, so a
+// second account create on one load shows.
+it.each([
+  { search: '', created: [] },
+  { search: '?user=lisa&auth=login', created: [] },
+  { search: '?user=nina&auth=signup', created: ['acc_4x7k2m9q'] },
+  { search: '?user=nina', created: [] },
+])(
+  'Lead gen on $search creates the accounts $created, once each',
+  async ({ search, created }) => {
+    const events: WalkerOS.Event[] = [];
+    const life = await startLife(leadgenRow, search, events);
+    await endLife(life);
+
+    expect(
+      events
+        .filter((event) => event.name === 'account create')
+        .map((event) => event.data.id),
+    ).toEqual(created);
+  },
+);
+
+it.each([
+  { search: '', accounts: [undefined] },
+  { search: '?user=lisa&auth=login', accounts: [undefined] },
+  { search: '?user=nina&auth=signup', accounts: ['acc_4x7k2m9q'] },
+  { search: '?user=nina', accounts: ['acc_4x7k2m9q'] },
+])(
+  'the company account rides every page view of its user, from the signup on ($search)',
+  async ({ search, accounts }) => {
+    const events: WalkerOS.Event[] = [];
+    const life = await startLife(leadgenRow, search, events);
+    await endLife(life);
+
+    expect(idsOf(events, 'page view', (event) => event.user.account)).toEqual(
+      accounts,
+    );
+  },
+);
+
+// The page sends the billing system's own id, so start and cancel join it.
+it('SaaS hands one subscription id to subscription start and subscription cancel', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(saasRow, '', events);
+  await subscribe(life.root);
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  const idOf = (event: WalkerOS.Event) => event.data.id;
+  expect({
+    start: idsOf(events, 'subscription start', idOf),
+    cancel: idsOf(events, 'subscription cancel', idOf),
+  }).toEqual({ start: [subscription.id], cancel: [subscription.id] });
+});
+
+it('SaaS sends no subscription event before Start subscription', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(saasRow, '', events);
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  expect(events.map((event) => event.entity)).not.toContain('subscription');
+});
+
+it('subscription start nests its plan and nothing else', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(saasRow, '', events);
+  await subscribe(life.root);
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  const starts = events.filter((event) => event.name === 'subscription start');
+  expect(starts).not.toHaveLength(0);
+  expect(
+    starts.map((start) => start.nested.map(({ entity }) => entity)),
+  ).toEqual(starts.map(() => ['plan']));
+});
+
+it('the picked plan and its price reach trial start and subscription start', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(saasRow, '', events);
+  const card = within(life.root)
+    .getByRole('heading', { name: 'Starter' })
+    .closest('li');
+  if (!card) throw new Error('The pricing table has no Starter card.');
+  await click(within(card).getByRole('link', { name: 'Start free trial' }));
+  await subscribe(life.root);
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  const planOf = (event: WalkerOS.Event) =>
+    event.nested.find(({ entity }) => entity === 'plan')?.data.id;
+  expect(idsOf(events, 'trial start', planOf)).toEqual(['starter']);
+  expect(
+    events
+      .filter((event) => event.name === 'subscription start')
+      .map((event) => ({ plan: planOf(event), value: event.data.value })),
+  ).toEqual([{ plan: 'starter', value: 9 }]);
+});
+
+// Lisa and Sam share one company account; Nina's is new. Every load counts,
+// not only the one after the switch.
+it.each([
+  { search: '', accounts: [undefined] },
+  {
+    search: '?user=lisa&auth=login',
+    accounts: ['0e8c78ea9d97a7b8185e8632'],
+  },
+  { search: '?user=sam', accounts: ['0e8c78ea9d97a7b8185e8632'] },
+  {
+    search: '?user=nina&auth=signup',
+    accounts: ['a3f9c2e71b4d8065f2c9e1d7'],
+  },
+  { search: '?user=nina', accounts: ['a3f9c2e71b4d8065f2c9e1d7'] },
+])(
+  'SaaS sends the company account on every page view of its persona ($search)',
+  async ({ search, accounts }) => {
+    const events: WalkerOS.Event[] = [];
+    const life = await startLife(saasRow, search, events);
+    await endLife(life);
+
+    expect(idsOf(events, 'page view', (event) => event.user.account)).toEqual(
+      accounts,
+    );
+  },
+);
+
+it('Travel hands one booking number to booking start, the booking form and booking complete', async () => {
+  const events: WalkerOS.Event[] = [];
+  const life = await startLife(travelRow, '', events);
+  await click(within(life.root).getByRole('link', { name: 'Book now' }));
+  const field = life.root.querySelector('input[name="booking"]');
+  const bookingNumber =
+    field instanceof HTMLInputElement ? field.value : undefined;
+  await click(
+    within(life.root).getByRole('button', { name: 'Confirm booking' }),
+  );
+  await resolveTags(life.root, []);
+  await endLife(life);
+
+  // A booking number of digits would arrive as a number and miss the join.
+  expect(bookingNumber).toEqual(expect.stringMatching(/^bk_[0-9a-z]{8}$/));
+  const idOf = (event: WalkerOS.Event) => event.data.id;
+  expect({
+    start: idsOf(events, 'booking start', idOf),
+    complete: idsOf(events, 'booking complete', idOf),
+  }).toEqual({ start: [bookingNumber], complete: [bookingNumber] });
+});
+
+// The action box is a sibling of the offer's body and holds its two scopes
+// side by side, so no event around it carries another's entity.
+it.each(['offer view', 'itinerary add', 'booking start'])(
+  '%s nests no entity',
+  async (name) => {
+    const events: WalkerOS.Event[] = [];
+    const life = await startLife(travelRow, '', events);
+    await resolveTags(life.root, []);
+    await endLife(life);
+
+    const sent = events.filter((event) => event.name === name);
+    expect(sent).not.toHaveLength(0);
+    expect(sent.flatMap((event) => event.nested)).toEqual([]);
   },
 );

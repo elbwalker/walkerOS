@@ -43,8 +43,9 @@ separation.
 
 **Standard events:** before naming an event, look it up in `defaultContracts`
 from `@walkeros/core` (`default` plus `ecommerce`, `leadgen`, `saas`,
-`publisher`, `travel` and `app`, each extending `default`); `getEvent(name)`
-returns its first example.
+`publisher`, `travel`, `app` and `recruiting`, each extending `default`;
+`sales`, extending `leadgen`; and `hiring`, extending `recruiting`);
+`getEvent(name)` returns its first example.
 
 ## Event Properties
 

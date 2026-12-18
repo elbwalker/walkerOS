@@ -29,8 +29,3 @@ export const userDataKeys = [
   'ig_sid',
   'fbclid',
 ] as const;
-
-export function getUnknownUserDataKeys(userData: object): string[] {
-  const known: readonly string[] = userDataKeys;
-  return Object.keys(userData).filter((key) => !known.includes(key));
-}

@@ -18,7 +18,10 @@ describe('schemas', () => {
   });
 
   it('claims no TikTok default value for the forwarded load options', () => {
-    expect(described('auto_config')).not.toMatch(/default: (true|false)/);
     expect(described('limited_data_use')).not.toMatch(/default: (true|false)/);
+  });
+
+  it('offers no auto_config: TikTok switches it in Events Manager', () => {
+    expect(described('auto_config')).toBeUndefined();
   });
 });

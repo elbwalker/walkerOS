@@ -1,15 +1,18 @@
-import type { WalkerOS, Collector } from '@walkeros/core';
+import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
 import type { Config, Destination, Rules, Settings } from '../types';
 import {
   clone,
+  createEvent,
   createIngest,
   getEvent,
   createMockContext,
   createMockLogger,
+  Logger,
   StepError,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { examples } from '../dev';
+import { destinationPinterest } from '..';
+import { examples, schemas } from '../dev';
 
 const { env } = examples;
 
@@ -143,6 +146,76 @@ describe('Server Destination Pinterest', () => {
     });
   });
 
+  test('drops a user key outside its key table and reports it once at ERROR', async () => {
+    const bodies: string[] = [];
+    const errors: unknown[][] = [];
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { email: 'user.email' };
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        pinterest: {
+          code: destinationPinterest,
+          config: { settings: { accessToken, adAccountId, user_data } },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return {
+                data: {
+                  num_events_received: 1,
+                  num_events_processed: 1,
+                  events: [{ status: 'processed' }],
+                },
+              };
+            },
+          },
+        },
+      },
+    });
+
+    const result = await collector.push(
+      createEvent({
+        name: 'form submit',
+        user: { email: 'person@example.com' },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(bodies[0]).not.toContain('"email"');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Pinterest user data keys dropped, not in its key table: email',
+        ),
+        {
+          step: 'destination.pinterest',
+          code: 'not-sent',
+          event: 'form submit',
+        },
+      ],
+    ]);
+  });
+
+  test('accepts a mapping object or a set array as a user_data value and refuses an unknown key', () => {
+    const parses = (user_data: unknown) =>
+      schemas.SettingsSchema.safeParse({
+        ...examples.minimal.settings,
+        user_data,
+      }).success;
+
+    expect([
+      parses({ em: { key: 'user.email' } }),
+      parses({ em: { set: ['user.email'] } }),
+      parses({ email: 'user.email' }),
+    ]).toEqual([true, true, false]);
+  });
+
   test('environment customization', async () => {
     const customSendServer = jest.fn();
     customSendServer.mockResolvedValue({ data: {} });
@@ -232,7 +305,7 @@ describe('Server Destination Pinterest', () => {
               map: {
                 user_data: {
                   map: {
-                    ph: { value: '123' },
+                    ph: { value: '+49 170 1234567' },
                   },
                 },
               },
@@ -309,7 +382,7 @@ describe('Server Destination Pinterest', () => {
     expect(requestBody.data[0].custom_data).toBeDefined();
     expect(requestBody.data[0].custom_data.order_id).toBe('0rd3r1d');
     expect(requestBody.data[0].custom_data.currency).toBe('EUR');
-    expect(requestBody.data[0].custom_data.value).toBe(462);
+    expect(requestBody.data[0].custom_data.value).toBe('462');
     expect(requestBody.data[0].custom_data.contents).toEqual([
       {
         id: 'ers',
@@ -320,6 +393,121 @@ describe('Server Destination Pinterest', () => {
       { id: 'cc', item_name: 'Cool Cap', item_price: 42, quantity: 1 },
     ]);
     expect(requestBody.data[0].custom_data.num_items).toBe(2);
+  });
+
+  describe('values outside the documented type', () => {
+    // sha256('person@example.com')
+    const EM =
+      '542d240129883c019e106e3b1b2d3f3cb3537c43c425364de8e951d5a3083345';
+
+    /** One order through a real collector under the rule checkout. */
+    async function push(map: Mapping.Map) {
+      const bodies: string[] = [];
+      const warnings: unknown[] = [];
+      const { collector } = await startFlow({
+        logger: {
+          level: 'WARN',
+          handler: (level, message, context) => {
+            if (level === Logger.Level.WARN) warnings.push([message, context]);
+          },
+        },
+        destinations: {
+          pinterest: {
+            code: destinationPinterest,
+            config: {
+              settings: { accessToken, adAccountId },
+              mapping: {
+                order: { complete: { name: 'checkout', data: { map } } },
+              },
+            },
+            env: {
+              sendServer: async (_url: string, body: string) => {
+                bodies.push(body);
+                return { data: { events: [{ status: 'processed' }] } };
+              },
+            },
+          },
+        },
+      });
+      const result = await collector.push(
+        getEvent('order complete', {
+          data: { id: 'ORD-300', value: 249.99, currency: 'EUR' },
+          nested: [
+            { entity: 'product', data: { id: 'SKU-A1', price: 129.99 } },
+          ],
+          user: { email: 'person@example.com' },
+        }),
+      );
+      expect(result.ok).toBe(true);
+      return { sent: JSON.parse(bodies[0]).data[0], warnings };
+    }
+
+    it.each<[string, Mapping.Map, Record<string, unknown>, string | undefined]>(
+      [
+        [
+          'em as a string',
+          { user_data: { map: { em: 'user.email' } } },
+          { user_data: { em: EM } },
+          'em (not a list)',
+        ],
+        [
+          'value as a number',
+          { custom_data: { map: { value: 'data.value' } } },
+          { custom_data: { value: 249.99 } },
+          'value (not a string)',
+        ],
+        [
+          'predicted_ltv as a number',
+          { custom_data: { map: { predicted_ltv: 'data.value' } } },
+          { custom_data: { predicted_ltv: 249.99 } },
+          'predicted_ltv (not a string)',
+        ],
+        [
+          'an item_price as a number',
+          {
+            custom_data: {
+              map: {
+                contents: {
+                  loop: ['nested', { map: { item_price: 'data.price' } }],
+                },
+              },
+            },
+          },
+          { custom_data: { contents: [{ item_price: 129.99 }] } },
+          'contents[].item_price (not a string)',
+        ],
+        [
+          'a list and a string',
+          {
+            user_data: { map: { em: { set: ['user.email'] } } },
+            custom_data: { map: { value: { value: '249.99' } } },
+          },
+          { user_data: { em: [EM] }, custom_data: { value: '249.99' } },
+          undefined,
+        ],
+      ],
+    )(
+      'sends %s as mapped and names it in one WARN',
+      async (_, map, expected, named) => {
+        const { sent, warnings } = await push(map);
+
+        expect(sent).toMatchObject(expected);
+        expect(warnings).toEqual(
+          named
+            ? [
+                [
+                  expect.stringContaining(named),
+                  expect.objectContaining({
+                    step: 'destination.pinterest',
+                    code: 'mapping',
+                  }),
+                ],
+              ]
+            : [],
+        );
+        expect(JSON.stringify(warnings)).not.toMatch(/person|249/);
+      },
+    );
   });
 
   describe('client IP and user agent auto-fill', () => {
@@ -376,7 +564,10 @@ describe('Server Destination Pinterest', () => {
       await destination.push(
         getEvent(),
         createMockContext({
-          config: { settings: { accessToken, adAccountId } },
+          config: {
+            settings: { accessToken, adAccountId },
+            data: { map: {} },
+          },
           data: { user_data: { client_ip_address: '10.0.0.1' } },
           env: testEnv,
           ingest,

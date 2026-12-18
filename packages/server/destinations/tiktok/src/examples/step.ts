@@ -1,5 +1,6 @@
 import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * TikTok Events API step examples.
@@ -225,7 +226,7 @@ export const addToCart: Flow.StepExample = {
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
-    'A page view is forwarded to TikTok as a page view event with the source URL in the page context.',
+    'A page view is sent to TikTok as the custom event page_view, named by its rule, with the source URL in the page context.',
   in: getEvent('page view', {
     id: 'd1e2f3a4b5c60003',
     timestamp: 1700000902000,
@@ -235,7 +236,7 @@ export const pageView: Flow.StepExample = {
       url: 'https://example.com/docs/',
     },
   }),
-  mapping: undefined,
+  mapping: { name: 'page_view' },
   out: [
     [
       'sendServer',
@@ -246,7 +247,7 @@ export const pageView: Flow.StepExample = {
         partner_name: 'walkerOS',
         data: [
           {
-            event: 'page view',
+            event: 'page_view',
             event_time: 1700000902,
             event_id: 'd1e2f3a4b5c60003',
             page: {
@@ -362,4 +363,46 @@ export const busy: Flow.StepExample = {
   }),
   respond: { status: 200, body: { code: 50000, message: 'System error' } },
   outcome: { status: 'failed', code: 'transport', retryable: true },
+};
+
+/** TikTok's answer while test_event_code is set: shown under Test Events. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    "With test_event_code set, the request carries it at the top level; TikTok answers code 0 as for any event and shows it under the pixel's Test Events. The push counts as done.",
+  settings: { test_event_code: 'TEST123' },
+  in: pageView.in,
+  mapping: pageView.mapping,
+  respond: {
+    status: 200,
+    body: {
+      message: 'OK',
+      code: 0,
+      request_id: '2023112309182401C0A8E0F1A2B3C4D5E6',
+      data: {},
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        event_source: 'web',
+        event_source_id: 'PIXEL_CODE',
+        partner_name: 'walkerOS',
+        data: [
+          {
+            event: 'page_view',
+            event_time: 1700000902,
+            event_id: 'd1e2f3a4b5c60003',
+            page: { url: 'https://example.com/docs/' },
+            properties: {},
+          },
+        ],
+        test_event_code: 'TEST123',
+      }),
+      HEADERS,
+    ],
+  ],
 };

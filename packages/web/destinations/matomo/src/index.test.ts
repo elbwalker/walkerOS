@@ -70,18 +70,20 @@ async function runInit(config: DestinationMatomo.Config) {
   const page = mockScriptDocument();
   const env: DestinationMatomo.Env = { window: { _paq: paq }, document: page };
   const { collector } = await startFlow();
+  const logger = createMockLogger();
 
   await init({
     id: 'matomo',
     config,
     env,
-    logger: createMockLogger(),
+    logger,
     collector,
   });
 
   return {
     paq,
     scripts: page.querySelectorAll('script').map((script) => script.src),
+    logger,
   };
 }
 
@@ -94,6 +96,8 @@ function warnings(logs: LogEntry[], text: string): LogEntry[] {
 describe('Destination Matomo', () => {
   const pageView = getEvent('page view');
   const title = 'walkerOS documentation';
+  // A page view's referrer, set before each trackPageView
+  const referrer = ['setReferrerUrl', 'https://www.walkeros.io/'];
 
   describe('push', () => {
     test('page view default pushes trackPageView with the title', async () => {
@@ -101,7 +105,26 @@ describe('Destination Matomo', () => {
 
       await elb(pageView);
 
-      expect(paq).toEqual([['trackPageView', title]]);
+      expect(paq).toEqual([referrer, ['trackPageView', title]]);
+    });
+
+    test('a page view sets its referrer and its source.url before trackPageView', async () => {
+      const { elb, paq } = await setup();
+
+      await elb(
+        getEvent('page view', {
+          source: {
+            type: 'browser',
+            url: 'https://www.example.com/docs/route',
+          },
+        }),
+      );
+
+      expect(paq).toEqual([
+        ['setReferrerUrl', 'https://www.walkeros.io/'],
+        ['setCustomUrl', 'https://www.example.com/docs/route'],
+        ['trackPageView', title],
+      ]);
     });
 
     test('page view rule with a goal keeps the page view', async () => {
@@ -112,6 +135,7 @@ describe('Destination Matomo', () => {
       await elb(pageView);
 
       expect(paq).toEqual([
+        referrer,
         ['trackPageView', title],
         ['trackGoal', '1', undefined],
       ]);
@@ -124,7 +148,7 @@ describe('Destination Matomo', () => {
 
       await elb(pageView);
 
-      expect(paq).toEqual([['trackPageView', '/docs/']]);
+      expect(paq).toEqual([referrer, ['trackPageView', '/docs/']]);
     });
 
     test('unmapped event pushes nothing and fails with missing-input', async () => {
@@ -286,6 +310,7 @@ describe('Destination Matomo', () => {
       const group = (id: string) => [
         ['setCustomDimension', 1, 'docs'],
         ['setCustomDimension', 2, id],
+        referrer,
         ['trackPageView', title],
         ['trackGoal', '1', 'www.example.com'],
         ['deleteCustomDimension', 2],
@@ -321,6 +346,7 @@ describe('Destination Matomo', () => {
 
       expect(paq).toEqual([
         ['setConsentGiven'],
+        referrer,
         ['trackPageView', title],
         ['forgetConsentGiven'],
       ]);
@@ -353,8 +379,10 @@ describe('Destination Matomo', () => {
 
       expect(paq).toEqual([
         ['setCustomDimension', 1, '/a/'],
+        referrer,
         ['trackPageView', title],
         ['setCustomDimension', 1, '/b/'],
+        referrer,
         ['trackPageView', title],
       ]);
     });
@@ -378,6 +406,7 @@ describe('Destination Matomo', () => {
       expect(paq).toEqual([
         ['setCustomDimension', 1, '/docs/'],
         ['setCustomDimension', 2, 'www.example.com'],
+        referrer,
         ['trackPageView', title],
         ['deleteCustomDimension', 2],
         ['setCustomDimension', 1, 'docs'],
@@ -398,6 +427,7 @@ describe('Destination Matomo', () => {
 
       expect(paq).toEqual([
         ['deleteCustomDimension', 1],
+        referrer,
         ['trackPageView', title],
         ['setCustomDimension', 1, 'docs'],
       ]);
@@ -430,6 +460,28 @@ describe('Destination Matomo', () => {
         ['trackSiteSearch', 'shoes', 'products'],
         ['deleteCustomDimension', 3],
       ]);
+    });
+
+    test('sends dimension values past their type as mapped, with one WARN naming them', async () => {
+      const { elb, paq, logs } = await setup({
+        settings: {
+          customDimensions: { '1': 'data.obj', '2': 'data.list' },
+        },
+      });
+
+      await elb(
+        getEvent('page view', {
+          data: { ...pageView.data, obj: { a: 1 }, list: ['a', 'b'] },
+        }),
+      );
+
+      expect(paq.slice(0, 2)).toEqual([
+        ['setCustomDimension', 1, { a: 1 }],
+        ['setCustomDimension', 2, ['a', 'b']],
+      ]);
+      expect(
+        warnings(logs, 'Matomo sends mapped values past its documented types'),
+      ).toHaveLength(1);
     });
 
     test('the goal is sent inside the dimension block', async () => {
@@ -519,6 +571,31 @@ describe('Destination Matomo', () => {
 
       expect(paq).toEqual([]);
     });
+
+    test('disableBrowserFeatureDetection is pushed before enableLinkTracking', async () => {
+      const { paq } = await runInit({
+        settings: { disableBrowserFeatureDetection: true },
+      });
+
+      expect(paq).toEqual([
+        ['disableBrowserFeatureDetection'],
+        ['enableLinkTracking'],
+      ]);
+    });
+
+    test.each<[string, DestinationMatomo.Settings]>([
+      ['siteId', { siteId }],
+      ['url', { url }],
+    ])(
+      'without loadScript settings.%s writes one WARN',
+      async (key, settings) => {
+        const { logger } = await runInit({ settings });
+
+        expect(logger.warn.mock.calls).toEqual([
+          [`Matomo settings.${key} has no effect without loadScript`],
+        ]);
+      },
+    );
 
     test('disableCookies and enableHeartBeatTimer configure the tracker', async () => {
       const { paq } = await runInit({

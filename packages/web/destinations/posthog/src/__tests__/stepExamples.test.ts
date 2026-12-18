@@ -25,14 +25,17 @@ type CallRecord = [string, ...unknown[]];
 
 function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
   const calls: CallRecord[] = [];
+  // Opt-in state answers the last opt call.
+  let optedIn = false;
   const sdk: PostHogSDK = {
     init: ((token: string, config?: unknown) => {
       calls.push(['posthog.init', token, config]);
       return sdk;
     }) as PostHogSDK['init'],
-    capture: ((eventName: string, properties?: Record<string, unknown>) => {
-      calls.push(['posthog.capture', eventName, properties ?? {}]);
-    }) as PostHogSDK['capture'],
+    capture: (eventName, properties, options) => {
+      calls.push(['posthog.capture', eventName, properties ?? {}, options]);
+      return { event: eventName };
+    },
     identify: ((
       distinctId?: string,
       userPropertiesToSet?: Record<string, unknown>,
@@ -66,12 +69,15 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
     reset: (() => {
       calls.push(['posthog.reset']);
     }) as PostHogSDK['reset'],
-    opt_in_capturing: (() => {
+    has_opted_in_capturing: () => optedIn,
+    opt_in_capturing: () => {
+      optedIn = true;
       calls.push(['posthog.opt_in_capturing']);
-    }) as PostHogSDK['opt_in_capturing'],
-    opt_out_capturing: (() => {
+    },
+    opt_out_capturing: () => {
+      optedIn = false;
       calls.push(['posthog.opt_out_capturing']);
-    }) as PostHogSDK['opt_out_capturing'],
+    },
   };
   env.posthog = sdk;
   return { env, collected: () => calls };

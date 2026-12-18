@@ -1,7 +1,8 @@
 jest.mock('kafkajs');
 
 import { createMockLogger } from '@walkeros/core';
-import { setup } from '../setup';
+import { setup, SETUP_KEYS } from '../setup';
+import { SetupSchema } from '../schemas/setup';
 import type { Config, Env, Setup } from '../types';
 import {
   __setKafkaSetupHarness,
@@ -101,6 +102,22 @@ describe('kafka setup', () => {
     await expect(setup({ id: 'kafka', config, env, logger })).rejects.toThrow(
       /replicationFactor/,
     );
+  });
+
+  test('refuses an unknown setup option, naming it', async () => {
+    const options = { numPartitions: 6, replicationFactor: 3, partitionz: 1 };
+    const config: Config = {
+      settings: { kafka: { brokers: ['b:9092'], topic: 't' } },
+      setup: options,
+    };
+    await expect(
+      setup({ id: 'kafka', config, env, logger: createMockLogger() }),
+    ).rejects.toThrow(/partitionz/);
+    expect(__getAdminCalls()).toEqual([]);
+  });
+
+  test('checks the keys of SetupSchema', () => {
+    expect(SETUP_KEYS).toEqual(Object.keys(SetupSchema.shape));
   });
 
   test('creates topic with explicit options', async () => {

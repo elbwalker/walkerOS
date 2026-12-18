@@ -14,6 +14,12 @@ export const destinationDataManager: DestinationInterface = {
   async init({ config: partialConfig, env, logger }) {
     // getConfig validates required fields and returns ValidatedConfig
     const config = getConfig(partialConfig);
+    // testMode of datamanager/vendor.server.json: "the request is validated
+    // but not executed"
+    if (config.settings.validateOnly)
+      logger.warn(
+        'Data Manager validateOnly is on: Google validates these requests and ingests nothing',
+      );
 
     // Keep an injected client (tests, simulate); create one only when none is given.
     if (env?.authClient) return { ...config, env };

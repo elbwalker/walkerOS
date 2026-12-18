@@ -1,2 +1,2 @@
-export { OnePager } from './OnePager';
-export type { OnePagerProps } from './OnePager';
+export { OnePager, VirtualPage } from './OnePager';
+export type { OnePagerProps, VirtualPageProps } from './OnePager';

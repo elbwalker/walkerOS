@@ -8,8 +8,12 @@ const EC_ITEMS = '[["ers","Everyday Ruck Snack","",420,1]]';
 
 describe('methodParams', () => {
   it.each<Row>([
-    ['trackPageView', [], { params: [] }],
-    ['trackPageView', ['Home'], { params: [['action_name', 'Home']] }],
+    ['trackPageView', [], { params: [], warned: [] }],
+    [
+      'trackPageView',
+      ['Home'],
+      { params: [['action_name', 'Home']], warned: [] },
+    ],
 
     [
       'trackEvent',
@@ -21,6 +25,7 @@ describe('methodParams', () => {
           ['e_n', 'Intro'],
           ['e_v', '30'],
         ],
+        warned: [],
       },
     ],
     [
@@ -31,8 +36,28 @@ describe('methodParams', () => {
     ['trackEvent', ['video', ''], { invalid: 'trackEvent: action missing' }],
     [
       'trackEvent',
-      ['video', 'play', 'Intro', 'long'],
-      { invalid: 'trackEvent: value not a number' },
+      ['video', 'play', 'Intro', 'x'],
+      {
+        params: [
+          ['e_c', 'video'],
+          ['e_a', 'play'],
+          ['e_n', 'Intro'],
+          ['e_v', 'x'],
+        ],
+        warned: ['trackEvent: value'],
+      },
+    ],
+    [
+      'trackEvent',
+      ['video', 'play', { title: 'Intro' }],
+      {
+        params: [
+          ['e_c', 'video'],
+          ['e_a', 'play'],
+          ['e_n', '{"title":"Intro"}'],
+        ],
+        warned: ['trackEvent: name'],
+      },
     ],
 
     [
@@ -43,9 +68,10 @@ describe('methodParams', () => {
           ['idgoal', '3'],
           ['revenue', '9.5'],
         ],
+        warned: [],
       },
     ],
-    ['trackGoal', ['4'], { params: [['idgoal', '4']] }],
+    ['trackGoal', ['4'], { params: [['idgoal', '4']], warned: [] }],
     ['trackGoal', [], { invalid: 'trackGoal: idGoal missing' }],
     ['trackGoal', [0], { invalid: 'trackGoal: idGoal not a positive integer' }],
     [
@@ -56,7 +82,13 @@ describe('methodParams', () => {
     [
       'trackGoal',
       [3, 'a lot'],
-      { invalid: 'trackGoal: customRevenue not a number' },
+      {
+        params: [
+          ['idgoal', '3'],
+          ['revenue', 'a lot'],
+        ],
+        warned: ['trackGoal: customRevenue'],
+      },
     ],
 
     [
@@ -68,29 +100,42 @@ describe('methodParams', () => {
           ['search_cat', 'bags'],
           ['search_count', '12'],
         ],
+        warned: [],
       },
     ],
     ['trackSiteSearch', [], { invalid: 'trackSiteSearch: keyword missing' }],
     [
       'trackSiteSearch',
       ['rucksack', undefined, 'many'],
-      { invalid: 'trackSiteSearch: resultsCount not a number' },
+      {
+        params: [
+          ['search', 'rucksack'],
+          ['search_count', 'many'],
+        ],
+        warned: ['trackSiteSearch: resultsCount'],
+      },
     ],
     [
       'trackSiteSearch',
       ['rucksack', undefined, 1.5],
-      { invalid: 'trackSiteSearch: resultsCount not an integer' },
+      {
+        params: [
+          ['search', 'rucksack'],
+          ['search_count', '1.5'],
+        ],
+        warned: ['trackSiteSearch: resultsCount'],
+      },
     ],
 
     [
       'trackLink',
       ['https://github.com/', 'link'],
-      { params: [['link', 'https://github.com/']] },
+      { params: [['link', 'https://github.com/']], warned: [] },
     ],
     [
       'trackLink',
       ['https://www.example.com/a.pdf', 'download'],
-      { params: [['download', 'https://www.example.com/a.pdf']] },
+      { params: [['download', 'https://www.example.com/a.pdf']], warned: [] },
     ],
     ['trackLink', [undefined, 'link'], { invalid: 'trackLink: url missing' }],
     [
@@ -113,6 +158,7 @@ describe('methodParams', () => {
           ['c_p', 'banner'],
           ['c_t', 'https://www.example.com/sale'],
         ],
+        warned: [],
       },
     ],
     [
@@ -129,6 +175,7 @@ describe('methodParams', () => {
           ['c_n', 'Sale'],
           ['c_p', 'banner'],
         ],
+        warned: [],
       },
     ],
     [
@@ -149,11 +196,22 @@ describe('methodParams', () => {
           ['ping', '1'],
           ['pv_time', '43'],
         ],
+        warned: [],
       },
     ],
-    ['ping', [400], { params: [['ping', '1']] }],
-    ['ping', [], { params: [['ping', '1']] }],
-    ['ping', ['soon'], { invalid: 'ping: totalMs not a number' }],
+    ['ping', [400], { params: [['ping', '1']], warned: [] }],
+    ['ping', [], { params: [['ping', '1']], warned: [] }],
+    [
+      'ping',
+      ['soon'],
+      {
+        params: [
+          ['ping', '1'],
+          ['pv_time', 'soon'],
+        ],
+        warned: ['ping: totalMs'],
+      },
+    ],
   ])('%s %j', (method, args, expected) => {
     expect(methodParams(method, args)).toEqual(expected);
   });
@@ -174,6 +232,7 @@ describe('methodParams', () => {
           ['ec_dt', '10'],
           ['ec_items', EC_ITEMS],
         ],
+        warned: [],
       },
     ],
     [
@@ -186,6 +245,7 @@ describe('methodParams', () => {
           ['ec_id', '0rd3r1d'],
           ['revenue', '467.22'],
         ],
+        warned: [],
       },
     ],
     [
@@ -204,7 +264,22 @@ describe('methodParams', () => {
       'trackEcommerceOrder',
       ['0rd3r1d', 467.22, 'n/a'],
       ITEMS,
-      { invalid: 'trackEcommerceOrder: subTotal not a number' },
+      {
+        params: [
+          ['idgoal', '0'],
+          ['ec_id', '0rd3r1d'],
+          ['revenue', '467.22'],
+          ['ec_st', 'n/a'],
+          ['ec_items', EC_ITEMS],
+        ],
+        warned: ['trackEcommerceOrder: subTotal'],
+      },
+    ],
+    [
+      'trackEcommerceOrder',
+      ['0rd3r1d', 'free'],
+      ITEMS,
+      { invalid: 'trackEcommerceOrder: grandTotal not a number' },
     ],
     [
       'trackEcommerceOrder',
@@ -222,6 +297,7 @@ describe('methodParams', () => {
           ['revenue', '840'],
           ['ec_items', EC_ITEMS],
         ],
+        warned: [],
       },
     ],
     [

@@ -1,6 +1,9 @@
-import type { Flow } from '@walkeros/core';
+import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Format } from '../types';
+
+// Build-time version define: the collector stamps it as source.release.
+declare const __VERSION__: string;
 
 /**
  * Raw filename-config shape accepted in step examples and flow.json.
@@ -18,34 +21,32 @@ export interface FileSettingsJson {
       };
   format?: Format;
   fields?: string[];
+  basePath?: string;
+}
+
+/** An event as its JSONL line: the collector appends the release to source. */
+function jsonl(event: WalkerOS.Event): string {
+  const release = { [event.source.platform ?? 'default']: __VERSION__ };
+  return (
+    JSON.stringify({ ...event, source: { ...event.source, release } }) + '\n'
+  );
 }
 
 /*
- * `out` is modeled at intent level as a single `['fs.writeFile', path, line]`
- * tuple per event (even though the destination internally uses a persistent
- * createWriteStream + write). This matches the design doc's preference for
- * readable intent-level callable tuples over stream-chain fidelity.
- *
- * Dropped / ignored events produce `out: []`.
+ * `out` holds the write of each line. The file it goes to is the example's
+ * `filename` (a mapped one resolved from the event), opened once and kept.
  */
+
+const pageView = getEvent('page view', { timestamp: 1700000000000 });
 
 /** Default JSONL append. Static filename, all defaults. */
 export const jsonlDefault: Flow.StepExample<FileSettingsJson> = {
   title: 'JSONL append',
   description:
     'An event is appended as a single JSON line to a static filename using default JSONL formatting.',
-  in: getEvent('page view', { timestamp: 1700000000000 }),
+  in: pageView,
   settings: { filename: 'events.jsonl' },
-  out: [
-    [
-      'fs.writeFile',
-      'events.jsonl',
-      // JSONL framework contract: JSON.stringify(event) + '\n'.
-      // The test recomputes this from example.in for the jsonl default to
-      // avoid duplicating the full event shape here.
-      'jsonl:event',
-    ],
-  ],
+  out: [['fs.createWriteStream.write', jsonl(pageView)]],
 };
 
 /** Compact TSV access log with selected fields. */
@@ -78,29 +79,97 @@ export const tsvLog: Flow.StepExample<FileSettingsJson> = {
   },
   out: [
     [
-      'fs.writeFile',
-      'logs/access.tsv',
+      'fs.createWriteStream.write',
       '1700000000000\tsess-1\tpage view\thttps://example.com/docs\tDocs\thttps://example.com/\n',
     ],
   ],
 };
+
+/** TSV escapes a backslash, tab and line break inside a value. */
+export const tsvEscapedValue: Flow.StepExample<FileSettingsJson> = {
+  title: 'TSV escaped value',
+  description:
+    'A value holding a tab, a line break or a backslash is written escaped (\\t, \\n, \\r, \\\\), so the row keeps its columns.',
+  in: getEvent('page view', {
+    timestamp: 1700000000000,
+    data: { title: 'a\tb\nc\\d' },
+  }),
+  settings: {
+    filename: 'events.tsv',
+    format: 'tsv',
+    fields: ['name', 'data.title'],
+  },
+  out: [['fs.createWriteStream.write', 'page view\ta\\tb\\nc\\\\d\n']],
+};
+
+const tenantEvent = createEvent({
+  name: 'custom event',
+  timestamp: 1700000000000,
+  data: { tenant: 'acme' },
+});
 
 /** Tenant sharding via plain key extraction. */
 export const jsonlTenantShardKey: Flow.StepExample<FileSettingsJson> = {
   title: 'Tenant sharding',
   description:
     'The filename is resolved from an event field so events are partitioned into per-tenant JSONL files.',
-  in: createEvent({
-    name: 'custom event',
-    timestamp: 1700000000000,
-    data: { tenant: 'acme' },
-  }),
+  in: tenantEvent,
   settings: {
     filename: { key: 'data.tenant' },
     format: 'jsonl',
   },
-  out: [['fs.writeFile', 'acme', 'jsonl:event']],
+  out: [['fs.createWriteStream.write', jsonl(tenantEvent)]],
 };
+
+/** Tenant sharding into a base folder. */
+export const jsonlTenantShardBase: Flow.StepExample<FileSettingsJson> = {
+  title: 'Tenant sharding in a folder',
+  description:
+    'The tenant value names the file inside basePath; a name that leaves the folder is refused.',
+  in: tenantEvent,
+  settings: {
+    filename: { key: 'data.tenant' },
+    basePath: 'tenants',
+  },
+  out: [['fs.createWriteStream.write', jsonl(tenantEvent)]],
+};
+
+/** A mapped filename that climbs out of basePath is refused. */
+export const filenameLeavesBase: Flow.StepExample<FileSettingsJson> = {
+  public: false,
+  title: 'Mapped filename leaves basePath',
+  description:
+    'A mapped filename that resolves outside basePath fails the event with missing-input; no folder is created and nothing is written.',
+  in: createEvent({
+    name: 'custom event',
+    timestamp: 1700000000000,
+    data: { tenant: '../outside' },
+  }),
+  settings: { filename: { key: 'data.tenant' }, basePath: 'tenants' },
+  out: [],
+  outcome: { status: 'failed', code: 'missing-input', retryable: false },
+};
+
+/** An absolute mapped filename is refused. */
+export const filenameAbsolute: Flow.StepExample<FileSettingsJson> = {
+  public: false,
+  title: 'Mapped filename is absolute',
+  description:
+    'An absolute mapped filename outside the working folder fails the event with missing-input; no folder is created and nothing is written.',
+  in: createEvent({
+    name: 'custom event',
+    timestamp: 1700000000000,
+    data: { tenant: '/outside/events.jsonl' },
+  }),
+  settings: { filename: { key: 'data.tenant' } },
+  out: [],
+  outcome: { status: 'failed', code: 'missing-input', retryable: false },
+};
+
+const orderComplete = getEvent('order complete', {
+  timestamp: Date.UTC(2026, 3, 15, 12, 34, 56),
+  data: { id: 'ORD-1' },
+});
 
 /**
  * Daily rotation via a mapping fn. In flow.json this is authored as a
@@ -112,10 +181,7 @@ export const jsonlDailyRotation: Flow.StepExample<FileSettingsJson> = {
   title: 'Daily rotation',
   description:
     'A mapping function derives a date-stamped filename from the event timestamp to rotate JSONL files daily.',
-  in: getEvent('order complete', {
-    timestamp: Date.UTC(2026, 3, 15, 12, 34, 56),
-    data: { id: 'ORD-1' },
-  }),
+  in: orderComplete,
   settings: {
     filename: {
       fn: (value) => {
@@ -126,7 +192,7 @@ export const jsonlDailyRotation: Flow.StepExample<FileSettingsJson> = {
     },
     format: 'jsonl',
   },
-  out: [['fs.writeFile', 'events-2026-04-15.jsonl', 'jsonl:event']],
+  out: [['fs.createWriteStream.write', jsonl(orderComplete)]],
 };
 
 /** CSV with an object cell. data is JSON-stringified, properly quoted. */
@@ -145,8 +211,7 @@ export const csvObjectCell: Flow.StepExample<FileSettingsJson> = {
   },
   out: [
     [
-      'fs.writeFile',
-      'events.csv',
+      'fs.createWriteStream.write',
       '1700000000000,page view,"{""id"":""/"",""title"":""Hello, \\""World\\"""",""count"":3}"\n',
     ],
   ],
@@ -159,5 +224,23 @@ export const silentRule: Flow.StepExample<FileSettingsJson> = {
   in: getEvent('page view', { timestamp: 1700000000000 }),
   settings: { filename: 'events.jsonl' },
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample<FileSettingsJson> = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  settings: { filename: 'events.jsonl' },
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
   out: [],
 };

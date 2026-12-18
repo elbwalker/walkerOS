@@ -1,7 +1,7 @@
 import { initAds, pushAdsEvent } from '../ads';
 import { examples } from '../dev';
 import { clone, createMockLogger, getEvent } from '@walkeros/core';
-import type { AdsSettings, AdsMapping } from '../types';
+import type { AdsSettings } from '../types';
 
 describe('Google Ads Implementation', () => {
   const mockGtag = jest.fn();
@@ -52,23 +52,12 @@ describe('Google Ads Implementation', () => {
       expect(mockGtag).toHaveBeenCalledWith('config', 'AW-XXXXXXXXX');
     });
 
-    it('should set default currency to EUR', () => {
+    it('writes no currency into the settings', () => {
       const settings: AdsSettings = { conversionId: 'AW-XXXXXXXXX' };
 
       initAds(settings, true, mockEnv, createMockLogger());
 
-      expect(settings.currency).toBe('EUR');
-    });
-
-    it('should not override existing currency', () => {
-      const settings: AdsSettings = {
-        conversionId: 'AW-XXXXXXXXX',
-        currency: 'EUR',
-      };
-
-      initAds(settings, true, mockEnv, createMockLogger());
-
-      expect(settings.currency).toBe('EUR');
+      expect(settings).toEqual({ conversionId: 'AW-XXXXXXXXX' });
     });
 
     it('should still initialize gtag when loadScript is false', () => {
@@ -104,6 +93,7 @@ describe('Google Ads Implementation', () => {
 
   describe('pushAdsEvent', () => {
     const mockEvent = getEvent('order complete', {
+      id: 'ev-1',
       data: { id: 'order-123', value: 99.99 },
     });
 
@@ -111,234 +101,86 @@ describe('Google Ads Implementation', () => {
       conversionId: 'AW-XXXXXXXXX',
       currency: 'EUR',
     };
+    const report = jest.fn();
 
-    const typedEvent = mockEvent;
-
-    it('should throw error if no mapping name', () => {
-      const logger = createThrowingLogger();
-
-      expect(() =>
-        pushAdsEvent(mockEvent, settings, {}, {}, undefined, mockEnv, logger),
-      ).toThrow('Config mapping ads.label missing');
-    });
-
-    it('should push conversion event with correct parameters', () => {
-      const mappingName = 'PURCHASE_CONVERSION';
-
-      pushAdsEvent(
-        mockEvent,
-        settings,
-        {},
-        {},
-        mappingName,
-        mockEnv,
-        createMockLogger(),
-      );
+    it('sends the label, the event id as transaction_id and the set currency', () => {
+      pushAdsEvent(mockEvent, settings, 'PURCHASE', {}, mockEnv, report);
 
       expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/PURCHASE_CONVERSION',
+        send_to: 'AW-XXXXXXXXX/PURCHASE',
+        transaction_id: 'ev-1',
         currency: 'EUR',
       });
     });
 
-    it('should merge event data with conversion parameters', () => {
-      const mappingName = 'PURCHASE_CONVERSION';
-      const additionalData = {
-        value: 99.99,
-        transaction_id: 'order-123',
-      };
-
+    it('lets the mapped data replace transaction_id and currency', () => {
       pushAdsEvent(
         mockEvent,
         settings,
-        {},
-        additionalData,
-        mappingName,
+        'PURCHASE',
+        { value: 99.99, transaction_id: 'order-123', currency: 'USD' },
         mockEnv,
-        createMockLogger(),
+        report,
       );
 
       expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/PURCHASE_CONVERSION',
-        currency: 'EUR',
-        value: 99.99,
+        send_to: 'AW-XXXXXXXXX/PURCHASE',
         transaction_id: 'order-123',
-      });
-    });
-
-    it('should use default EUR currency if not set', () => {
-      const settingsWithoutCurrency: AdsSettings = {
-        conversionId: 'AW-XXXXXXXXX',
-      };
-      const mappingName = 'PURCHASE_CONVERSION';
-
-      pushAdsEvent(
-        mockEvent,
-        settingsWithoutCurrency,
-        {},
-        {},
-        mappingName,
-        mockEnv,
-        createMockLogger(),
-      );
-
-      expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/PURCHASE_CONVERSION',
-        currency: 'EUR',
+        currency: 'USD',
+        value: 99.99,
       });
     });
 
     it('should handle non-object data gracefully', () => {
-      const mappingName = 'PURCHASE_CONVERSION';
-
       pushAdsEvent(
         mockEvent,
-        settings,
-        {},
+        { conversionId: 'AW-XXXXXXXXX' },
+        'PURCHASE',
         'invalid-data',
-        mappingName,
         mockEnv,
-        createMockLogger(),
+        report,
       );
 
       expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/PURCHASE_CONVERSION',
-        currency: 'EUR',
+        send_to: 'AW-XXXXXXXXX/PURCHASE',
+        transaction_id: 'ev-1',
       });
-    });
-
-    it('should use mapping.label when provided', () => {
-      const mapping: AdsMapping = { label: 'MAPPED_LABEL' };
-      const mappingName = 'FALLBACK_LABEL';
-
-      pushAdsEvent(
-        mockEvent,
-        settings,
-        mapping,
-        {},
-        mappingName,
-        mockEnv,
-        createMockLogger(),
-      );
-
-      expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/MAPPED_LABEL',
-        currency: 'EUR',
-      });
-    });
-
-    it('should fallback to mappingName when mapping.label is not provided', () => {
-      const mapping: AdsMapping = {};
-      const mappingName = 'FALLBACK_LABEL';
-
-      pushAdsEvent(
-        mockEvent,
-        settings,
-        mapping,
-        {},
-        mappingName,
-        mockEnv,
-        createMockLogger(),
-      );
-
-      expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/FALLBACK_LABEL',
-        currency: 'EUR',
-      });
-    });
-
-    it('should throw error when neither mapping.label nor mappingName is provided', () => {
-      const mapping: AdsMapping = {};
-      const logger = createThrowingLogger();
-
-      expect(() =>
-        pushAdsEvent(
-          mockEvent,
-          settings,
-          mapping,
-          {},
-          undefined,
-          mockEnv,
-          logger,
-        ),
-      ).toThrow('Config mapping ads.label missing');
+      expect(report).not.toHaveBeenCalled();
     });
 
     it('should call gtag set user_data before conversion when userData is provided', () => {
-      const mappingName = 'PURCHASE_CONVERSION';
       const userData = {
         email: 'user@example.com',
         phone_number: '+1234567890',
+        address: { city: 'Hamburg', country: 'DE' },
       };
 
       pushAdsEvent(
-        typedEvent,
+        mockEvent,
         settings,
+        'PURCHASE',
         {},
-        {},
-        mappingName,
         mockEnv,
-        createMockLogger(),
+        report,
         userData,
       );
 
-      // Verify set user_data is called BEFORE conversion event
       expect(mockGtag).toHaveBeenNthCalledWith(1, 'set', 'user_data', userData);
       expect(mockGtag).toHaveBeenNthCalledWith(2, 'event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/PURCHASE_CONVERSION',
+        send_to: 'AW-XXXXXXXXX/PURCHASE',
+        transaction_id: 'ev-1',
         currency: 'EUR',
       });
     });
 
     it('should not call gtag set user_data when userData is undefined', () => {
-      const mappingName = 'PURCHASE_CONVERSION';
-
-      pushAdsEvent(
-        typedEvent,
-        settings,
-        {},
-        {},
-        mappingName,
-        mockEnv,
-        createMockLogger(),
-        undefined,
-      );
+      pushAdsEvent(mockEvent, settings, 'PURCHASE', {}, mockEnv, report);
 
       expect(mockGtag).not.toHaveBeenCalledWith(
         'set',
         'user_data',
         expect.any(Object),
       );
-      expect(mockGtag).toHaveBeenCalledWith('event', 'conversion', {
-        send_to: 'AW-XXXXXXXXX/PURCHASE_CONVERSION',
-        currency: 'EUR',
-      });
-    });
-
-    it('should include address in user_data when provided', () => {
-      const mappingName = 'PURCHASE_CONVERSION';
-      const userData = {
-        email: 'user@example.com',
-        address: {
-          city: 'Hamburg',
-          region: 'HH',
-          postal_code: '20354',
-          country: 'DE',
-        },
-      };
-
-      pushAdsEvent(
-        typedEvent,
-        settings,
-        {},
-        {},
-        mappingName,
-        mockEnv,
-        createMockLogger(),
-        userData,
-      );
-
-      expect(mockGtag).toHaveBeenCalledWith('set', 'user_data', userData);
     });
   });
 });

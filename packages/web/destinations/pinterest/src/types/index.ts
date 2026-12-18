@@ -11,7 +11,7 @@ import type { DestinationWeb } from '@walkeros/web-core';
  * implementation. Both shapes accept the same argument signatures.
  */
 export interface Pintrk {
-  (command: 'load', tagId: string, identify?: IdentifyFields): void;
+  (command: 'load', tagId: string, data?: IdentifyFields & LoadOptions): void;
   (command: 'page'): void;
   (
     command: 'track',
@@ -19,7 +19,7 @@ export interface Pintrk {
     eventData?: EventData,
     callback?: (didInit: boolean, error?: unknown) => void,
   ): void;
-  (command: 'set', userData: IdentifyFields): void;
+  (command: 'set', data: IdentifyFields | LdpFlag): void;
   queue?: unknown[][];
   version?: string;
 }
@@ -75,11 +75,28 @@ export interface IdentifyFields {
   external_id?: string;
 }
 
+/** The tag's first-party switches on pintrk('load', tagId, data). */
+export interface LoadOptions {
+  fp_cookie?: boolean;
+  fp_localStorage?: boolean;
+}
+
+/** State and country of the Limited Data Processing flag, SHA-256 hashed. */
+export interface Ldp {
+  st?: string;
+  country?: string;
+}
+
+/** The Limited Data Processing flag, set before all event code. */
+export interface LdpFlag extends Ldp {
+  opt_out_type: 'LDP';
+}
+
 /**
  * Event data payload for pintrk('track', ...). Pinterest has a prescribed
  * set of parameter names. Common parameters across events plus an open
  * `[key: string]: unknown` for event-specific fields (search_query,
- * video_title, lead_type, opt_out_type, custom properties, etc.).
+ * video_title, lead_type, custom properties, etc.).
  */
 export interface EventData {
   value?: number;
@@ -101,7 +118,6 @@ export interface EventData {
   search_query?: string;
   video_title?: string;
   lead_type?: string;
-  opt_out_type?: 'LDP';
   [key: string]: unknown;
 }
 
@@ -127,8 +143,13 @@ export interface LineItem {
  *   Set false when walkerOS sources already emit page view events and
  *   you would otherwise get a duplicate initial fire.
  * @property identify — walkerOS mapping value resolving to IdentifyFields.
- *   Enhanced matching data for pintrk('load', tagId, data) and subsequent
- *   pintrk('set', data) calls when the resolved identity changes.
+ *   Enhanced matching data for pintrk('set', data) calls when the resolved
+ *   identity changes.
+ * @property loadOptions — the tag's first-party switches, passed to
+ *   pintrk('load', tagId, loadOptions).
+ * @property ldp — the Limited Data Processing flag's state and country,
+ *   set with pintrk('set', { opt_out_type: 'LDP', ...ldp }) before the page
+ *   call.
  * @property include — walkerOS event sections forwarded as prefixed
  *   properties in the track event data. Pinterest strongly prefers
  *   explicit mapping.data over include — include is a fallback for
@@ -138,6 +159,8 @@ export interface Settings {
   apiKey: string;
   pageview?: boolean;
   identify?: WalkerOSMapping.Value;
+  loadOptions?: LoadOptions;
+  ldp?: Ldp;
   /**
    * Runtime-only state. Not serialized to schema, not configurable by users.
    * The destination uses this to diff enhanced matching across pushes and

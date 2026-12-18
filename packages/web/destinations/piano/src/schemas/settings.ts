@@ -12,7 +12,9 @@ export const SettingsSchema = z
       .describe('Collection domain endpoint, like https://xxxxxxx.pa-cd.com'),
     options: z
       .record(z.string(), z.unknown())
-      .describe('Additional Piano setConfigurations options merged on init')
+      .describe(
+        "Piano configuration options (like privacyDefaultMode or cookieDomain). With loadScript they go into the script's data-config, read when the SDK starts; the first push also passes them to setConfigurations. Without loadScript, keys read only at the SDK start belong in window._pac before the SDK loads.",
+      )
       .optional(),
   })
   .strict();

@@ -47,39 +47,144 @@ async function send(data: WalkerOS.Properties, doNotHash?: HashKey[]) {
 }
 
 describe('Snapchat user_data hashing', () => {
-  // Values are hashed as mapped. The em, ph, fn, ln, ge, ct, st, zp and
-  // country rows are Snapchat's published examples:
+  // Snap's published pairs from its Parameters page, each cited by the vendor
+  // record example it is (hash-*) and the fact it proves (normalize-*):
   // https://developers.snap.com/api/marketing-api/Conversions-API/Parameters
-  it.each<[string, WalkerOS.Properties, HashKey[], Record<string, unknown>]>([
+  it.each<[string, WalkerOS.Properties, Record<string, unknown>]>([
+    // hash-em-person, normalize-email
     [
-      'em, ph, fn and ln match Snapchat examples',
-      {
-        em: 'person@example.com',
-        ph: '448444124653',
-        fn: 'john',
-        ln: 'andrews',
-      },
-      [],
+      'em',
+      { em: 'Person@Example.com' },
       {
         em: '542d240129883c019e106e3b1b2d3f3cb3537c43c425364de8e951d5a3083345',
+      },
+    ],
+    // normalize-email: sha256('john.doe@example.com')
+    [
+      'em trimmed',
+      { em: ' John.Doe@Example.COM ' },
+      {
+        em: '836f82db99121b3481011f16b49dfa5fbc714a0d1b1b9f784a1ebbbf5b39577f',
+      },
+    ],
+    // hash-ph-uk, normalize-phone
+    [
+      'ph',
+      { ph: '+44 844 412 4653' },
+      {
         ph: 'dc008fda46e2e64002cf2f82a4906236282d431c4f75e5b60bfe79fc48546383',
+      },
+    ],
+    // normalize-phone: the 00 before the country code removed
+    [
+      'ph with a 00 prefix',
+      { ph: '0044 844 412 4653' },
+      {
+        ph: 'dc008fda46e2e64002cf2f82a4906236282d431c4f75e5b60bfe79fc48546383',
+      },
+    ],
+    // normalize-phone: a number's own leading 0 removed, sha256('4915123456789')
+    [
+      'ph with a (0) trunk',
+      { ph: '+49 (0)151 23456789' },
+      {
+        ph: 'c0f8f0bebbbac96451ee8d8def84a02ae9e34c877775437cb9d458328315afa7',
+      },
+    ],
+    // hash-fn-john, normalize-names
+    [
+      'fn',
+      { fn: 'John' },
+      {
         fn: '96d9632f363564cc3032521409cf22a852f2032eec099ed5967c0d000cec607a',
+      },
+    ],
+    // hash-fn-raphael, normalize-names
+    [
+      'fn in UTF-8',
+      { fn: 'Raphaël' },
+      {
+        fn: 'e74bb89e718fe1e19c422a48382870399f8bf7ca8dfa008739e75b0be76627b7',
+      },
+    ],
+    // hash-ln-andrews, normalize-names
+    [
+      'ln',
+      { ln: 'Andrews' },
+      {
         ln: '90aa2608758d2bc747d65079720aba7eef76ccb1b48166a3605908939aa835cd',
       },
     ],
+    // hash-ln-kim, normalize-names
     [
-      'ge, ct, st, zp and country match Snapchat examples',
-      { ge: 'f', ct: 'newyork', st: 'ca', zp: '94035', country: 'us' },
-      [],
+      'ln without case',
+      { ln: '김' },
+      {
+        ln: 'a0d5f241aa6fb544e5d26431e2f40a310f0fc260803053038e5c6012ddaa6ce6',
+      },
+    ],
+    // normalize-names: punctuation removed, sha256('obrien')
+    [
+      'ln with punctuation',
+      { ln: "O'Brien" },
+      {
+        ln: 'b4cb6cb33fe4b865868de825023a1e2790dc12ac01ecc8d7c5afe8254071c8ba',
+      },
+    ],
+    // hash-ge-f
+    [
+      'ge',
+      { ge: 'f' },
       {
         ge: '252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111',
+      },
+    ],
+    // hash-ct-new-york, normalize-city
+    [
+      'ct',
+      { ct: 'New York' },
+      {
         ct: '350c754ba4d38897693aa077ef43072a859d23f613443133fecbbd90a3512ca5',
+      },
+    ],
+    // hash-st-ca, normalize-state
+    [
+      'st',
+      { st: 'CA' },
+      {
         st: '6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126',
+      },
+    ],
+    // hash-zp-94035, normalize-zip
+    [
+      'zp',
+      { zp: '94035' },
+      {
         zp: '1794327a4d443904421f5ca1f3d72d0a62ba2f0770d80755ec2220fc0efb052e',
+      },
+    ],
+    // normalize-zip: a U.S. ZIP+4 cut to its first five digits
+    [
+      'zp as ZIP+4',
+      { zp: '94035-1234' },
+      {
+        zp: '1794327a4d443904421f5ca1f3d72d0a62ba2f0770d80755ec2220fc0efb052e',
+      },
+    ],
+    // hash-country-us, normalize-country
+    [
+      'country',
+      { country: 'US' },
+      {
         country:
           '79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621',
       },
     ],
+  ])('normalizes as Snapchat publishes: %s', async (_, data, expected) => {
+    expect((await send(data)).user_data).toEqual(expected);
+  });
+
+  it.each<[string, WalkerOS.Properties, HashKey[], Record<string, unknown>]>([
     [
       'db and external_id are hashed as mapped',
       { db: '19970216', external_id: 'Cust-42' },
@@ -103,11 +208,11 @@ describe('Snapchat user_data hashing', () => {
     ],
     [
       'empty values under hashed keys are left out, others are sent as mapped',
-      { em: '', ph: ['', 'person@example.com'], sc_click_id: '' },
+      { em: '', ph: ['', '+44 844 412 4653'], sc_click_id: '' },
       [],
       {
         ph: [
-          '542d240129883c019e106e3b1b2d3f3cb3537c43c425364de8e951d5a3083345',
+          'dc008fda46e2e64002cf2f82a4906236282d431c4f75e5b60bfe79fc48546383',
         ],
         sc_click_id: '',
       },
@@ -128,9 +233,11 @@ describe('Snapchat user_data hashing', () => {
     expect((await send(data, doNotHash)).user_data).toEqual(expected);
   });
 
-  it('leaves out a list under external_id and reports it in one ERROR line', async () => {
+  it('leaves out an unknown key, a list under external_id and a phone without its country code, reported in one ERROR line', async () => {
     const { user_data, errors } = await send({
+      email: 'person@example.com',
       external_id: ['Cust-42', 'Cust-43'],
+      ph: '0151 23456789',
       em: 'person@example.com',
     });
 
@@ -140,9 +247,9 @@ describe('Snapchat user_data hashing', () => {
     expect(errors).toEqual([
       [
         expect.stringContaining(
-          'Snapchat user_data external_id left out: Snapchat takes one value, not a list',
+          'Snapchat user data keys dropped, not in its key table: email; values left out: external_id (a list under a key that takes one value), ph (a national number without country code, or not E.164)',
         ),
-        { step: 'destination.snapchat', code: 'mapping', event: 'page view' },
+        { step: 'destination.snapchat', code: 'not-sent', event: 'page view' },
       ],
     ]);
   });

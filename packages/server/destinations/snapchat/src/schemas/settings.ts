@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -15,26 +15,26 @@ export const SettingsSchema = z
         'Long-lived Conversions API access token from Snapchat Ads Manager',
       ),
     pixelId: z.string().min(1).describe('Snap Pixel ID'),
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom Conversions API base URL, ending in / (default https://tr.snapchat.com/v3/)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom Conversions API base URL, ending in / (default https://tr.snapchat.com/v3/)',
+    ).optional(),
     action_source: z
       .enum(['WEB', 'MOBILE_APP', 'OFFLINE'])
-      .describe('Event action source (default WEB)')
+      .describe(
+        'Event action source (default WEB). MOBILE_APP needs app_data mapped at the event root and the Snap App ID as pixelId',
+      )
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     user_data: z
-      .record(z.string(), z.string())
-      .describe("Mapping for user data fields (like { em: 'user.email' })")
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
+      .describe(
+        "Mapping of Snapchat user_data parameters to event values, applied to every event. Keys must be the user_data parameter names of Snapchat's Conversions API, such as em and ph; any other key is left out (like { em: 'user.email', ph: 'user.phone' })",
+      )
       .optional(),
     testMode: z
       .boolean()
       .describe(
-        'When true, sends events to /events/validate instead of /events for testing',
+        'Sends events to /events/validate instead of /events (like true). Test mode while on: Snap validates these events and records none',
       )
       .optional(),
     ip: InputSchema.describe(

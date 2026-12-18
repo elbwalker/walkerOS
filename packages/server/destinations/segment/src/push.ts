@@ -1,5 +1,12 @@
-import type { Collector, Destination, Logger, WalkerOS } from '@walkeros/core';
 import type {
+  Collector,
+  Destination,
+  Logger,
+  Mapping as WalkerOSMapping,
+  WalkerOS,
+} from '@walkeros/core';
+import type {
+  Mapping,
   PushFn,
   PushBatchFn,
   Settings,
@@ -9,21 +16,31 @@ import type {
   Rule,
 } from './types';
 import {
+  createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
+  type MappedDataContext,
   isString,
-  isArray,
   isThenable,
+  reportCause,
+  stepId,
   StepError,
 } from '@walkeros/core';
 import { batchOutcome } from '@walkeros/server-core';
+
+/** Segment's limit for one call. */
+const MAX_CALL_BYTES = 32 * 1024;
+
+type CallType = 'identify' | 'group' | 'page' | 'screen' | 'track';
 
 /**
  * Hand one call to the SDK. The promise settles once Segment delivered it:
  * the SDK answers through the callback, with the reason when the delivery
  * failed; an injected client may answer with a promise instead. A call the
- * SDK refuses at once fails the same way. The promise is marked handled at
- * once, since its event's outcome reads it only after the flush.
+ * SDK refuses at once (its validation) cannot be sent as it is and fails
+ * with missing-input. The promise is marked handled at once, since its
+ * event's outcome reads it only after the flush.
  */
 function call(
   message: string,
@@ -37,7 +54,7 @@ function call(
         error === undefined || error === null ? resolve() : fail(error),
       );
     } catch (error) {
-      fail(error);
+      reject(new StepError(message, { code: 'missing-input', cause: error }));
       return;
     }
     if (isThenable(answer)) answer.then(() => resolve(), fail);
@@ -48,7 +65,10 @@ function call(
 
 /**
  * A failed delivery: `timeout` when the SDK's last request timed out (it
- * aborts a request after `httpRequestTimeout`), else `transport`.
+ * aborts a request after `httpRequestTimeout`), `missing-input` for an event
+ * the SDK refuses as over 32 KB, else `transport` with the status the SDK
+ * names in its reason (`[400] Bad Request`), which decides whether a retry
+ * can help.
  */
 function failure(message: string, error: unknown): StepError {
   // A DOMException, from another realm in some runtimes: read by its name.
@@ -56,31 +76,32 @@ function failure(message: string, error: unknown): StepError {
     typeof error === 'object' && error !== null
       ? Reflect.get(error, 'name')
       : undefined;
-  const timedOut = name === 'AbortError' || name === 'TimeoutError';
+  if (name === 'AbortError' || name === 'TimeoutError')
+    return new StepError(message, { code: 'timeout', cause: error });
+  const reason = error instanceof Error ? error.message : String(error);
+  if (reason.startsWith('Event exceeds maximum event size'))
+    return new StepError(message, { code: 'missing-input', cause: error });
+  const status = /^\[(\d{3})\]/.exec(reason)?.[1];
   return new StepError(message, {
-    code: timedOut ? 'timeout' : 'transport',
+    code: 'transport',
+    ...(status && { status: Number(status) }),
     cause: error,
   });
 }
 
 /**
- * The id Segment deduplicates a call by: the event id for the track call,
- * the event id and the call type for the others, so a resent event is
- * dropped by Segment and the calls of one event are not.
+ * The id Segment deduplicates a call by, across every source of a workspace:
+ * the event id for the track call, the event id and the call type for the
+ * others, each scoped to the write key, so a resent event is dropped and
+ * the calls of one event, or one event sent to two sources, are not.
  */
-function messageIdOf(event: WalkerOS.Event, type?: string): string | undefined {
-  if (!event.id) return undefined;
-  return type ? `${event.id}-${type}` : event.id;
-}
-
-/** The identity of one call, with the call's own messageId. */
-function withMessageId(
-  identity: Record<string, unknown>,
+function messageIdOf(
   event: WalkerOS.Event,
-  type: string,
-): Record<string, unknown> {
-  const messageId = messageIdOf(event, type);
-  return messageId ? { ...identity, messageId } : identity;
+  scope: string,
+  type?: string,
+): string | undefined {
+  if (!event.id) return undefined;
+  return [event.id, type, scope].filter(Boolean).join('-');
 }
 
 /**
@@ -126,132 +147,155 @@ async function delivered(calls: Promise<PromiseSettledResult<void>[]>) {
 async function enqueue(
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  dataContext: MappedDataContext,
   settings: Partial<Settings>,
   sdk: SegmentAnalyticsMock,
   collector: Collector.Instance,
   logger: Logger.Instance,
+  ingest: Record<string, unknown> | undefined,
 ): Promise<Promise<void>[]> {
   const state: RuntimeState = settings._state || {};
   settings._state = state;
-  const mappingSettings = rule?.settings || {};
-  const timestamp = new Date(event.timestamp || Date.now());
+  const mappingSettings: Mapping = rule?.settings || {};
+  const warned: string[] = [];
+  const resolve = async (value: WalkerOSMapping.Data | undefined) =>
+    value === undefined
+      ? undefined
+      : getMappingValue(event, value, { collector });
 
   // 1. Resolve identity from event
-  const userId = settings.userId
-    ? resolveString(
-        await getMappingValue(event, settings.userId, { collector }),
-      )
-    : undefined;
-  const anonymousId = settings.anonymousId
-    ? resolveString(
-        await getMappingValue(event, settings.anonymousId, { collector }),
-      )
-    : undefined;
+  const userId = resolveValue(await resolve(settings.userId), 'userId', warned);
+  const anonymousId = resolveValue(
+    await resolve(settings.anonymousId),
+    'anonymousId',
+    warned,
+  );
 
-  if (!userId && !anonymousId)
+  if (userId === undefined && anonymousId === undefined)
     throw new StepError('Segment needs a userId or anonymousId for the event', {
       code: 'missing-input',
     });
 
-  // Build identity object for every SDK call
-  const identity: Record<string, unknown> = {};
-  if (userId) identity.userId = userId;
-  if (anonymousId) identity.anonymousId = anonymousId;
+  // What every call carries: the visitor, the time, routing and context.
+  const shared: Record<string, unknown> = {
+    timestamp: new Date(event.timestamp || Date.now()),
+  };
+  if (userId !== undefined) shared.userId = userId;
+  if (anonymousId !== undefined) shared.anonymousId = anonymousId;
+  if (settings.integrations) shared.integrations = settings.integrations;
+  const context = await buildContext(
+    event,
+    ingest,
+    settings,
+    mappingSettings,
+    collector,
+    logger,
+    dataContext.id,
+  );
+  if (context) shared.context = context;
+  const params = (type?: string): Record<string, unknown> => {
+    const messageId = messageIdOf(event, settings._scope ?? '', type);
+    return messageId ? { ...shared, messageId } : { ...shared };
+  };
+  const step = stepId('destination', dataContext.id);
+  const calls: Promise<void>[] = [];
 
-  // Build consent context
-  const context = buildConsentContext(event, settings);
-  const calls: Array<Promise<void> | undefined> = [];
+  // One call handed to the SDK, delivered at the flush. A call over 32 KB
+  // goes in a request of its own, with one WARN: Segment answers 400 for it,
+  // which fails every call of its request.
+  const send = async (
+    type: CallType,
+    params: Record<string, unknown>,
+    forget?: () => void,
+  ) => {
+    const alone =
+      Buffer.byteLength(JSON.stringify(params), 'utf8') > MAX_CALL_BYTES;
+    if (alone) {
+      reportCause(
+        collector,
+        logger,
+        { step, code: 'mapping' },
+        'Segment call over 32 KB',
+        { event: event.name, error: type },
+        'warn',
+      );
+      await flush(settings, sdk);
+    }
+    const sent = call(`Segment ${type} failed`, (done) =>
+      sdk[type](params, done),
+    ).catch((error: unknown) => {
+      forget?.();
+      throw error;
+    });
+    sent.catch(() => undefined);
+    calls.push(sent);
+    if (alone) await flush(settings, sdk);
+  };
 
   // 2. Identify -- rule-level overrides destination-level
   const identifyMapping = mappingSettings.identify ?? settings.identify;
   if (identifyMapping !== undefined) {
-    const resolved = await getMappingValue(event, identifyMapping, {
-      collector,
-    });
-    if (isObject(resolved))
-      calls.push(
-        applyIdentify(
-          sdk,
-          resolved,
-          withMessageId(identity, event, 'identify'),
-          state,
-          timestamp,
-          context,
-        ),
-      );
-    else skipped(logger, event, 'identify', 'identify');
+    const resolved = await resolve(identifyMapping);
+    if (isObject(resolved)) {
+      const identify = params('identify');
+      // Per-event identify can override userId
+      const identifyUserId = resolveValue(resolved.userId, 'userId', warned);
+      if (identifyUserId !== undefined) identify.userId = identifyUserId;
+      const traits = resolveValue(resolved.traits, 'traits', warned, isObject);
+      const forget = remember(state, 'lastIdentity', identify, traits);
+      if (forget) await send('identify', identify, forget);
+    } else skipped(logger, event, 'identify', 'identify');
   }
 
   // 3. Group -- rule-level overrides destination-level
   const groupMapping = mappingSettings.group ?? settings.group;
   if (groupMapping !== undefined) {
-    const resolved = await getMappingValue(event, groupMapping, {
+    const resolved = await resolve(groupMapping);
+    const groupId = isObject(resolved)
+      ? resolveValue(resolved.groupId, 'groupId', warned)
+      : undefined;
+    if (isObject(resolved) && groupId !== undefined) {
+      const group = { ...params('group'), groupId };
+      const traits = resolveValue(resolved.traits, 'traits', warned, isObject);
+      const forget = remember(state, 'lastGroup', group, traits);
+      if (forget) await send('group', group, forget);
+    } else skipped(logger, event, 'group', 'group');
+  }
+
+  // 4. Page and screen
+  for (const type of ['page', 'screen'] as const) {
+    const mapping = mappingSettings[type];
+    if (mapping === undefined) continue;
+    const view = await viewParams(
+      event,
+      mapping,
+      params(type),
       collector,
+      warned,
+    );
+    if (view) await send(type, view);
+    else skipped(logger, event, type, type);
+  }
+
+  // 5. Track (unless silent: true)
+  if (rule?.silent !== true)
+    await send('track', {
+      ...params(),
+      event: isString(rule?.name) ? rule.name : event.name,
+      properties: mappedData(dataContext, { object: true }).data ?? {},
     });
-    if (isObject(resolved) && isString(resolved.groupId))
-      calls.push(
-        applyGroup(
-          sdk,
-          resolved,
-          withMessageId(identity, event, 'group'),
-          state,
-          timestamp,
-          context,
-        ),
-      );
-    else skipped(logger, event, 'group', 'group');
-  }
 
-  // 4. Page (the call is not awaited here: it is delivered at the flush)
-  if (mappingSettings.page !== undefined) {
-    const { sent } = await applyPage(
-      sdk,
-      mappingSettings.page,
-      event,
-      withMessageId(identity, event, 'page'),
+  if (warned.length)
+    reportCause(
       collector,
-      timestamp,
-      context,
+      logger,
+      { step, code: 'mapping' },
+      'Segment got mapped values outside its documented type',
+      { event: event.name, error: [...new Set(warned)].join(', ') },
+      'warn',
     );
-    if (sent) calls.push(sent);
-    else skipped(logger, event, 'page', 'page');
-  }
 
-  // 5. Screen
-  if (mappingSettings.screen !== undefined) {
-    const { sent } = await applyScreen(
-      sdk,
-      mappingSettings.screen,
-      event,
-      withMessageId(identity, event, 'screen'),
-      collector,
-      timestamp,
-      context,
-    );
-    if (sent) calls.push(sent);
-    else skipped(logger, event, 'screen', 'screen');
-  }
-
-  // 6. Track (unless silent: true)
-  if (rule?.silent !== true) {
-    const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data) ? (data as Record<string, unknown>) : {};
-
-    const params: Record<string, unknown> = {
-      ...identity,
-      event: eventName,
-      properties,
-      timestamp,
-    };
-    const messageId = messageIdOf(event);
-    if (messageId) params.messageId = messageId;
-    if (context) params.context = context;
-
-    calls.push(call('Segment track failed', (done) => sdk.track(params, done)));
-  }
-
-  return calls.filter((sent): sent is Promise<void> => sent !== undefined);
+  return calls;
 }
 
 /** The SDK the destination sends through, or a StepError. */
@@ -270,18 +314,19 @@ function sdkOf(
 /** One event: its calls handed to the SDK, sent, and their deliveries awaited. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env, logger },
+  { config, rule, data, collector, env, logger, id, ingest },
 ) {
   const settings = config.settings ?? {};
   const sdk = sdkOf(config.settings, env);
   const calls = await enqueue(
     event,
     rule,
-    data,
+    { config, rule, data, collector, logger, id },
     settings,
     sdk,
     collector,
     logger,
+    ingest,
   );
   if (calls.length) {
     const settled = Promise.allSettled(calls);
@@ -297,7 +342,7 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, env, logger },
+  { config, collector, env, logger, id },
 ) {
   const settings = config.settings ?? {};
   const sdk = sdkOf(config.settings, env);
@@ -312,11 +357,12 @@ export const pushBatch: PushBatchFn = async function (
       const calls = await enqueue(
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         sdk,
         collector,
         logger,
+        entry.ingest,
       );
       outcomes.push({ settled: Promise.allSettled(calls) });
     } catch (error) {
@@ -338,214 +384,150 @@ export const pushBatch: PushBatchFn = async function (
   return batchOutcome(batch.entries.length, failed);
 };
 
-function resolveString(value: unknown): string | undefined {
-  if (isString(value) && value.length > 0) return value;
-  return undefined;
+/**
+ * A mapped value as resolved, or undefined when it resolved to nothing. A
+ * value outside the type Segment documents for its field is sent as it is
+ * and its field named in `warned`.
+ */
+function resolveValue(
+  value: unknown,
+  field: string,
+  warned: string[],
+  fits: (value: unknown) => boolean = isString,
+): unknown {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (!fits(value)) warned.push(field);
+  return value;
 }
 
-function hashTraits(traits: Record<string, unknown> | undefined): string {
-  if (!traits) return '';
+function hashTraits(traits: unknown): string {
   try {
-    return JSON.stringify(traits);
+    return JSON.stringify(traits) ?? '';
   } catch {
     return '';
   }
 }
 
-function buildConsentContext(
+/**
+ * The calls' context: settings.context with the rule's context merged over
+ * it, both resolved against { ingest, event }, and, with settings.consent,
+ * the event's consent as Segment's categoryPreferences. A mapped context that
+ * is no object is reported and left out.
+ */
+async function buildContext(
+  event: WalkerOS.Event,
+  ingest: Record<string, unknown> | undefined,
+  settings: Partial<Settings>,
+  mappingSettings: Mapping,
+  collector: Collector.Instance,
+  logger: Logger.Instance,
+  id: string,
+): Promise<Record<string, unknown> | undefined> {
+  const context: Record<string, unknown> = {};
+  const consent = consentOf(event, settings);
+  if (consent) context.consent = consent;
+
+  const root = createMappingRoot(ingest, event);
+  for (const value of [settings.context, mappingSettings.context]) {
+    if (value === undefined) continue;
+    const resolved = await getMappingValue(root, value, { collector });
+    if (isObject(resolved)) Object.assign(context, resolved);
+    else if (resolved !== undefined)
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'not-sent' },
+        'Mapped context is not an object and is not sent',
+        { event: event.name },
+      );
+  }
+
+  return Object.keys(context).length ? context : undefined;
+}
+
+/**
+ * With settings.consent, every mapped Segment category, true only where the
+ * event's consent grants its walkerOS key, as Segment asks of every event.
+ */
+function consentOf(
   event: WalkerOS.Event,
   settings: Partial<Settings>,
 ): Record<string, unknown> | undefined {
   const map = settings.consent;
   if (!map || Object.keys(map).length === 0) return undefined;
 
-  const consentState = event.consent;
-  if (!isObject(consentState)) return undefined;
-
+  const state: Record<string, unknown> = isObject(event.consent)
+    ? event.consent
+    : {};
   const categoryPreferences: Record<string, boolean> = {};
-  for (const [walkerKey, segmentKey] of Object.entries(map)) {
-    if (walkerKey in consentState) {
-      categoryPreferences[segmentKey] = consentState[walkerKey] === true;
-    }
-  }
+  for (const [walkerKey, segmentKey] of Object.entries(map))
+    categoryPreferences[segmentKey] = state[walkerKey] === true;
 
-  if (Object.keys(categoryPreferences).length === 0) return undefined;
-
-  return { consent: { categoryPreferences } };
+  return { categoryPreferences };
 }
 
-function applyIdentify(
-  sdk: SegmentAnalyticsMock,
-  resolved: Record<string, unknown>,
-  identity: Record<string, unknown>,
+/** Whether a call repeats the last one of its type, value for value. */
+function repeats(
+  last: Record<string, unknown> | undefined,
+  current: Record<string, unknown>,
+): boolean {
+  return (
+    last !== undefined &&
+    Object.entries(current).every(([key, value]) => last[key] === value)
+  );
+}
+
+/**
+ * Remember an identify or group call, unless it repeats the last one of its
+ * type: the same visitor (userId and anonymousId), groupId and traits, then
+ * it is skipped. Remembered at once, so a batch sends it once; the answer
+ * forgets it again, for a failed delivery, so the next event sends it again.
+ */
+function remember(
   state: RuntimeState,
-  timestamp: Date,
-  context?: Record<string, unknown>,
-): Promise<void> | undefined {
-  const last = state.lastIdentity || {};
-
-  // Per-event identify can override userId
-  const identifyUserId = isString(resolved.userId)
-    ? resolved.userId
-    : (identity.userId as string | undefined);
-  const traits =
-    isObject(resolved.traits) && !isArray(resolved.traits)
-      ? (resolved.traits as Record<string, unknown>)
-      : undefined;
-
-  const traitsHash = hashTraits(traits);
-  const userIdChanged = identifyUserId !== last.userId;
-  const traitsChanged = traitsHash !== (last.traitsHash ?? '');
-
-  if (!userIdChanged && !traitsChanged) return undefined;
-
-  const params: Record<string, unknown> = {
-    ...identity,
-    timestamp,
-  };
-  if (identifyUserId) params.userId = identifyUserId;
-  if (traits) params.traits = traits;
-  if (context) params.context = context;
-
-  // Remembered at once, so a batch identifies a user once; forgotten again
-  // when the delivery fails, so the next event identifies again.
+  key: 'lastIdentity' | 'lastGroup',
+  params: Record<string, unknown>,
+  traits: unknown,
+): (() => void) | undefined {
   const current = {
-    userId: identifyUserId,
-    anonymousId: identity.anonymousId as string | undefined,
-    traitsHash,
+    userId: params.userId,
+    anonymousId: params.anonymousId,
+    groupId: params.groupId,
+    traitsHash: hashTraits(traits),
   };
-  state.lastIdentity = current;
-  return call('Segment identify failed', (done) =>
-    sdk.identify(params, done),
-  ).catch((error: unknown) => {
-    if (state.lastIdentity === current) state.lastIdentity = undefined;
-    throw error;
-  });
+  if (repeats(state[key], current)) return undefined;
+  if (traits !== undefined) params.traits = traits;
+  state[key] = current;
+  return () => {
+    if (state[key] === current) state[key] = undefined;
+  };
 }
 
-function applyGroup(
-  sdk: SegmentAnalyticsMock,
-  resolved: Record<string, unknown>,
-  identity: Record<string, unknown>,
-  state: RuntimeState,
-  timestamp: Date,
-  context?: Record<string, unknown>,
-): Promise<void> | undefined {
-  const groupId = isString(resolved.groupId) ? resolved.groupId : undefined;
-  if (!groupId) return undefined;
-
-  const last = state.lastGroup || {};
-  const traits =
-    isObject(resolved.traits) && !isArray(resolved.traits)
-      ? (resolved.traits as Record<string, unknown>)
-      : undefined;
-
-  const traitsHash = hashTraits(traits);
-  const groupIdChanged = groupId !== last.groupId;
-  const traitsChanged = traitsHash !== (last.traitsHash ?? '');
-  if (!groupIdChanged && !traitsChanged) return undefined;
-
-  const params: Record<string, unknown> = {
-    ...identity,
-    groupId,
-    timestamp,
-  };
-  if (traits) params.traits = traits;
-  if (context) params.context = context;
-
-  // Remembered at once, forgotten again when the delivery fails.
-  const current = { groupId, traitsHash };
-  state.lastGroup = current;
-  return call('Segment group failed', (done) => sdk.group(params, done)).catch(
-    (error: unknown) => {
-      if (state.lastGroup === current) state.lastGroup = undefined;
-      throw error;
-    },
-  );
-}
-
-/** The page call, handed to the SDK; its delivery settles at the flush. */
-async function applyPage(
-  sdk: SegmentAnalyticsMock,
-  pageMapping: unknown,
+/**
+ * A page or screen call's params: `true` sends the call bare; a mapping that
+ * resolves to no object sends none.
+ */
+async function viewParams(
   event: WalkerOS.Event,
-  identity: Record<string, unknown>,
-  collector: unknown,
-  timestamp: Date,
-  context?: Record<string, unknown>,
-): Promise<{ sent?: Promise<void> }> {
-  const params: Record<string, unknown> = { ...identity, timestamp };
-
-  if (pageMapping === true) {
-    if (context) params.context = context;
-    return {
-      sent: call('Segment page failed', (done) => sdk.page(params, done)),
-    };
+  mapping: WalkerOSMapping.Value | boolean,
+  params: Record<string, unknown>,
+  collector: Collector.Instance,
+  warned: string[],
+): Promise<Record<string, unknown> | undefined> {
+  if (mapping === true) return params;
+  if (mapping === false) return undefined;
+  const resolved = await getMappingValue(event, mapping, { collector });
+  if (!isObject(resolved)) return undefined;
+  for (const field of ['category', 'name']) {
+    const value = resolveValue(resolved[field], field, warned);
+    if (value !== undefined) params[field] = value;
   }
-
-  const resolved = await getMappingValue(
-    event,
-    pageMapping as Parameters<typeof getMappingValue>[1],
-    { collector } as Parameters<typeof getMappingValue>[2],
+  const properties = resolveValue(
+    resolved.properties,
+    'properties',
+    warned,
+    isObject,
   );
-  if (!isObject(resolved)) return {};
-
-  const r = resolved as {
-    category?: unknown;
-    name?: unknown;
-    properties?: unknown;
-  };
-  if (isString(r.category)) params.category = r.category;
-  if (isString(r.name)) params.name = r.name;
-  if (isObject(r.properties) && !isArray(r.properties)) {
-    params.properties = r.properties;
-  }
-  if (context) params.context = context;
-
-  return {
-    sent: call('Segment page failed', (done) => sdk.page(params, done)),
-  };
-}
-
-/** The screen call, handed to the SDK; its delivery settles at the flush. */
-async function applyScreen(
-  sdk: SegmentAnalyticsMock,
-  screenMapping: unknown,
-  event: WalkerOS.Event,
-  identity: Record<string, unknown>,
-  collector: unknown,
-  timestamp: Date,
-  context?: Record<string, unknown>,
-): Promise<{ sent?: Promise<void> }> {
-  const params: Record<string, unknown> = { ...identity, timestamp };
-
-  if (screenMapping === true) {
-    if (context) params.context = context;
-    return {
-      sent: call('Segment screen failed', (done) => sdk.screen(params, done)),
-    };
-  }
-
-  const resolved = await getMappingValue(
-    event,
-    screenMapping as Parameters<typeof getMappingValue>[1],
-    { collector } as Parameters<typeof getMappingValue>[2],
-  );
-  if (!isObject(resolved)) return {};
-
-  const r = resolved as {
-    category?: unknown;
-    name?: unknown;
-    properties?: unknown;
-  };
-  if (isString(r.category)) params.category = r.category;
-  if (isString(r.name)) params.name = r.name;
-  if (isObject(r.properties) && !isArray(r.properties)) {
-    params.properties = r.properties;
-  }
-  if (context) params.context = context;
-
-  return {
-    sent: call('Segment screen failed', (done) => sdk.screen(params, done)),
-  };
+  if (properties !== undefined) params.properties = properties;
+  return params;
 }

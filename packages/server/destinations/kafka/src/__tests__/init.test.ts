@@ -1,7 +1,11 @@
+const mockKafkaConfigs: unknown[] = [];
+
 jest.mock('kafkajs', () => ({
   __esModule: true,
   Kafka: class {
-    constructor(_config: unknown) {}
+    constructor(config: unknown) {
+      mockKafkaConfigs.push(config);
+    }
     producer() {
       return {
         connect: () => Promise.resolve(),
@@ -67,6 +71,60 @@ describe('init', () => {
 
     const settings = (result as { settings: Settings }).settings;
     expect(settings.kafka._producer).toBeDefined();
+  });
+
+  it.each([
+    [10000, { requestTimeout: 2500, wait: 1000 }],
+    [4000, { requestTimeout: 1000, wait: 400 }],
+  ])(
+    'retries only inside config.timeout %i',
+    async (timeout, { requestTimeout, wait }) => {
+      mockKafkaConfigs.length = 0;
+      await destinationKafka.init!({
+        config: {
+          timeout,
+          settings: {
+            kafka: { brokers: ['localhost:9092'], topic: 'walkeros-events' },
+          },
+        },
+        logger: makeLogger(),
+        id: 'test',
+      } as never);
+
+      expect(mockKafkaConfigs[0]).toMatchObject({
+        requestTimeout,
+        retry: {
+          retries: 2,
+          initialRetryTime: wait,
+          maxRetryTime: wait,
+          factor: 0,
+          multiplier: 1,
+        },
+      });
+    },
+  );
+
+  it('passes a set retry and requestTimeout unchanged', async () => {
+    mockKafkaConfigs.length = 0;
+    const retry = { retries: 7, initialRetryTime: 100 };
+    await destinationKafka.init!({
+      config: {
+        settings: {
+          kafka: {
+            brokers: ['localhost:9092'],
+            topic: 'walkeros-events',
+            requestTimeout: 30000,
+            retry,
+          },
+        },
+      },
+      logger: makeLogger(),
+      id: 'test',
+    } as never);
+
+    expect(mockKafkaConfigs[0]).toEqual(
+      expect.objectContaining({ requestTimeout: 30000, retry }),
+    );
   });
 });
 

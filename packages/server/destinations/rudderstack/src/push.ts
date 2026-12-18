@@ -1,5 +1,12 @@
-import type { Collector, Destination, Logger, WalkerOS } from '@walkeros/core';
 import type {
+  Collector,
+  Destination,
+  Logger,
+  Mapping as WalkerOSMapping,
+  WalkerOS,
+} from '@walkeros/core';
+import type {
+  Mapping,
   PushFn,
   PushBatchFn,
   Settings,
@@ -9,22 +16,32 @@ import type {
   Rule,
 } from './types';
 import {
+  createMappingRoot,
   getMappingValue,
+  isNumber,
   isObject,
+  mappedData,
+  type MappedDataContext,
   isString,
-  isArray,
   isThenable,
+  reportCause,
+  stepId,
   StepError,
 } from '@walkeros/core';
 import { batchOutcome } from '@walkeros/server-core';
+
+/** RudderStack's limit for one call; its SDK sends a larger one anyway. */
+const MAX_CALL_BYTES = 32 * 1024;
+
+type CallType = 'identify' | 'group' | 'page' | 'screen' | 'alias' | 'track';
 
 /**
  * Hand one call to the SDK. The promise settles once RudderStack sent it: the
  * SDK answers through the callback, with the error when the send failed; an
  * injected client may answer with a promise instead. A call the SDK refuses
- * at once (it validates each message) fails the same way. The promise is
- * marked handled at once, since its event's outcome reads it only after the
- * flush.
+ * at once (it validates each message) cannot be sent as it is and fails with
+ * missing-input. The promise is marked handled at once, since its event's
+ * outcome reads it only after the flush.
  */
 function call(
   message: string,
@@ -36,7 +53,7 @@ function call(
     try {
       answer = send((error) => (error ? fail(error) : resolve()));
     } catch (error) {
-      fail(error);
+      reject(new StepError(message, { code: 'missing-input', cause: error }));
       return;
     }
     if (isThenable(answer)) answer.then(() => resolve(), fail);
@@ -47,16 +64,21 @@ function call(
 
 /**
  * A failed send: `timeout` when the SDK's last request timed out (axios
- * answers `ECONNABORTED`, or `ETIMEDOUT`), else `transport`.
+ * answers `ECONNABORTED`, or `ETIMEDOUT`), else `transport` with the answer's
+ * status, which decides whether a retry can help.
  */
 function failure(message: string, error: unknown): StepError {
-  const code: unknown =
-    typeof error === 'object' && error !== null
-      ? Reflect.get(error, 'code')
+  const read = (from: unknown, key: string): unknown =>
+    typeof from === 'object' && from !== null
+      ? Reflect.get(from, key)
       : undefined;
-  const timedOut = code === 'ECONNABORTED' || code === 'ETIMEDOUT';
+  const code = read(error, 'code');
+  if (code === 'ECONNABORTED' || code === 'ETIMEDOUT')
+    return new StepError(message, { code: 'timeout', cause: error });
+  const status = read(read(error, 'response'), 'status');
   return new StepError(message, {
-    code: timedOut ? 'timeout' : 'transport',
+    code: 'transport',
+    ...(isNumber(status) && { status }),
     cause: error,
   });
 }
@@ -69,16 +91,6 @@ function failure(message: string, error: unknown): StepError {
 function messageIdOf(event: WalkerOS.Event, type?: string): string | undefined {
   if (!event.id) return undefined;
   return type ? `${event.id}-${type}` : event.id;
-}
-
-/** The identity of one call, with the call's own messageId. */
-function withMessageId(
-  identity: Record<string, unknown>,
-  event: WalkerOS.Event,
-  type: string,
-): Record<string, unknown> {
-  const messageId = messageIdOf(event, type);
-  return messageId ? { ...identity, messageId } : identity;
 }
 
 /**
@@ -118,36 +130,43 @@ async function delivered(calls: Promise<PromiseSettledResult<void>[]>) {
 
 /**
  * Hand the calls of one event to the SDK (identify, group, page, screen,
- * track) and answer their deliveries. An event without userId or anonymousId
- * cannot be sent and fails with missing-input.
+ * alias, track) and answer their deliveries. An event without userId or
+ * anonymousId cannot be sent and fails with missing-input.
  */
 async function enqueue(
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  dataContext: MappedDataContext,
   settings: Partial<Settings>,
   sdk: RudderStackAnalyticsMock,
   collector: Collector.Instance,
   logger: Logger.Instance,
+  ingest: Record<string, unknown> | undefined,
 ): Promise<Promise<void>[]> {
   const state: RuntimeState = settings._state || {};
   settings._state = state;
-  const mappingSettings = rule?.settings || {};
-  const timestamp = new Date(event.timestamp || Date.now());
+  const mappingSettings: Mapping = rule?.settings || {};
+  const warned: string[] = [];
+  const resolve = async (value: WalkerOSMapping.Data | undefined) =>
+    value === undefined
+      ? undefined
+      : getMappingValue(event, value, { collector });
 
   // 1. Resolve identity from event
-  const userId = settings.userId
-    ? resolveString(
-        await getMappingValue(event, settings.userId, { collector }),
-      )
-    : undefined;
-  const anonymousId = settings.anonymousId
-    ? resolveString(
-        await getMappingValue(event, settings.anonymousId, { collector }),
-      )
-    : undefined;
+  const userId = resolveValue(
+    await resolve(settings.userId),
+    'userId',
+    warned,
+    isId,
+  );
+  const anonymousId = resolveValue(
+    await resolve(settings.anonymousId),
+    'anonymousId',
+    warned,
+    isId,
+  );
 
-  if (!userId && !anonymousId)
+  if (userId === undefined && anonymousId === undefined)
     throw new StepError(
       'RudderStack needs a userId or anonymousId for the event',
       {
@@ -155,113 +174,148 @@ async function enqueue(
       },
     );
 
-  // Build identity object for every SDK call
-  const identity: Record<string, unknown> = {};
-  if (userId) identity.userId = userId;
-  if (anonymousId) identity.anonymousId = anonymousId;
+  // What every call carries: the visitor, the time, routing and context.
+  const shared: Record<string, unknown> = {
+    timestamp: new Date(event.timestamp || Date.now()),
+  };
+  if (userId !== undefined) shared.userId = userId;
+  if (anonymousId !== undefined) shared.anonymousId = anonymousId;
+  if (settings.integrations) shared.integrations = settings.integrations;
+  const context = await buildContext(
+    event,
+    ingest,
+    settings,
+    mappingSettings,
+    collector,
+    logger,
+    dataContext.id,
+  );
+  if (context) shared.context = context;
+  const params = (type?: string): Record<string, unknown> => {
+    const messageId = messageIdOf(event, type);
+    return messageId ? { ...shared, messageId } : { ...shared };
+  };
+  const step = stepId('destination', dataContext.id);
+  const calls: Promise<void>[] = [];
 
-  const calls: Array<Promise<void> | undefined> = [];
+  // One call handed to the SDK, sent at the flush. A call over 32 KB goes in
+  // a request of its own, with one WARN: RudderStack answers 400 for it,
+  // which fails every call of its request.
+  const send = async (
+    type: CallType,
+    params: Record<string, unknown>,
+    forget?: () => void,
+  ) => {
+    const alone =
+      Buffer.byteLength(JSON.stringify(params), 'utf8') >= MAX_CALL_BYTES;
+    if (alone) {
+      reportCause(
+        collector,
+        logger,
+        { step, code: 'mapping' },
+        'RudderStack call over 32 KB',
+        { event: event.name, error: type },
+        'warn',
+      );
+      await flush(settings, sdk);
+    }
+    const sent = call(`RudderStack ${type} failed`, (done) =>
+      sdk[type](params, done),
+    ).catch((error: unknown) => {
+      forget?.();
+      throw error;
+    });
+    sent.catch(() => undefined);
+    calls.push(sent);
+    if (alone) await flush(settings, sdk);
+  };
 
   // 2. Identify -- rule-level overrides destination-level
   const identifyMapping = mappingSettings.identify ?? settings.identify;
   if (identifyMapping !== undefined) {
-    const resolved = await getMappingValue(event, identifyMapping, {
-      collector,
-    });
-    if (isObject(resolved))
-      calls.push(
-        applyIdentify(
-          sdk,
-          resolved,
-          withMessageId(identity, event, 'identify'),
-          state,
-          timestamp,
-        ),
+    const resolved = await resolve(identifyMapping);
+    if (isObject(resolved)) {
+      const identify = params('identify');
+      // Per-event identify can override userId
+      const identifyUserId = resolveValue(
+        resolved.userId,
+        'userId',
+        warned,
+        isId,
       );
-    else skipped(logger, event, 'identify', 'identify');
+      if (identifyUserId !== undefined) identify.userId = identifyUserId;
+      const traits = resolveValue(resolved.traits, 'traits', warned, isObject);
+      const forget = remember(state, 'lastIdentity', identify, traits);
+      if (forget) await send('identify', identify, forget);
+    } else skipped(logger, event, 'identify', 'identify');
   }
 
   // 3. Group -- rule-level overrides destination-level
   const groupMapping = mappingSettings.group ?? settings.group;
   if (groupMapping !== undefined) {
-    const resolved = await getMappingValue(event, groupMapping, {
-      collector,
-    });
-    if (isObject(resolved) && isString(resolved.groupId))
-      calls.push(
-        applyGroup(
-          sdk,
-          resolved,
-          withMessageId(identity, event, 'group'),
-          state,
-          timestamp,
-        ),
-      );
-    else skipped(logger, event, 'group', 'group');
+    const resolved = await resolve(groupMapping);
+    const groupId = isObject(resolved)
+      ? resolveValue(resolved.groupId, 'groupId', warned, isId)
+      : undefined;
+    if (isObject(resolved) && groupId !== undefined) {
+      const group = { ...params('group'), groupId };
+      const traits = resolveValue(resolved.traits, 'traits', warned, isObject);
+      const forget = remember(state, 'lastGroup', group, traits);
+      if (forget) await send('group', group, forget);
+    } else skipped(logger, event, 'group', 'group');
   }
 
-  // 4. Page (the call is not awaited here: it is delivered at the flush)
-  if (mappingSettings.page !== undefined) {
-    const { sent } = await applyPage(
-      sdk,
-      mappingSettings.page,
+  // 4. Page and screen
+  for (const type of ['page', 'screen'] as const) {
+    const mapping = mappingSettings[type];
+    if (mapping === undefined) continue;
+    const view = await viewParams(
       event,
-      withMessageId(identity, event, 'page'),
+      mapping,
+      params(type),
       collector,
-      timestamp,
+      warned,
     );
-    if (sent) calls.push(sent);
-    else skipped(logger, event, 'page', 'page');
+    if (view) await send(type, view);
+    else skipped(logger, event, type, type);
   }
 
-  // 5. Screen
-  if (mappingSettings.screen !== undefined) {
-    const { sent } = await applyScreen(
-      sdk,
-      mappingSettings.screen,
-      event,
-      withMessageId(identity, event, 'screen'),
-      collector,
-      timestamp,
-    );
-    if (sent) calls.push(sent);
-    else skipped(logger, event, 'screen', 'screen');
-  }
-
-  // 6. Alias
+  // 5. Alias: links the previous id to the userId, which it needs
   if (mappingSettings.alias !== undefined) {
-    const { sent } = await applyAlias(
-      sdk,
-      mappingSettings.alias,
-      event,
-      withMessageId(identity, event, 'alias'),
+    const resolved = await resolve(mappingSettings.alias);
+    const previousId = isObject(resolved)
+      ? resolveValue(resolved.previousId, 'previousId', warned, isId)
+      : undefined;
+    if (previousId === undefined) skipped(logger, event, 'alias', 'alias');
+    else if (userId === undefined)
+      throw new StepError('RudderStack alias needs a userId', {
+        code: 'missing-input',
+      });
+    else {
+      const { anonymousId: _anonymous, ...alias } = params('alias');
+      await send('alias', { ...alias, previousId });
+    }
+  }
+
+  // 6. Track (unless silent: true)
+  if (rule?.silent !== true)
+    await send('track', {
+      ...params(),
+      event: isString(rule?.name) ? rule.name : event.name,
+      properties: mappedData(dataContext, { object: true }).data ?? {},
+    });
+
+  if (warned.length)
+    reportCause(
       collector,
-      timestamp,
+      logger,
+      { step, code: 'mapping' },
+      'RudderStack got mapped values outside its documented type',
+      { event: event.name, error: [...new Set(warned)].join(', ') },
+      'warn',
     );
-    if (sent) calls.push(sent);
-    else skipped(logger, event, 'alias', 'alias');
-  }
 
-  // 7. Track (unless silent: true)
-  if (rule?.silent !== true) {
-    const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data) ? (data as Record<string, unknown>) : {};
-
-    const params: Record<string, unknown> = {
-      ...identity,
-      event: eventName,
-      properties,
-      timestamp,
-    };
-    const messageId = messageIdOf(event);
-    if (messageId) params.messageId = messageId;
-
-    calls.push(
-      call('RudderStack track failed', (done) => sdk.track(params, done)),
-    );
-  }
-
-  return calls.filter((sent): sent is Promise<void> => sent !== undefined);
+  return calls;
 }
 
 /** The SDK the destination sends through, or a StepError. */
@@ -280,18 +334,19 @@ function sdkOf(
 /** One event: its calls handed to the SDK, sent, and their deliveries awaited. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env, logger },
+  { config, rule, data, collector, env, logger, id, ingest },
 ) {
   const settings = config.settings ?? {};
   const sdk = sdkOf(config.settings, env);
   const calls = await enqueue(
     event,
     rule,
-    data,
+    { config, rule, data, collector, logger, id },
     settings,
     sdk,
     collector,
     logger,
+    ingest,
   );
   if (calls.length) {
     const settled = Promise.allSettled(calls);
@@ -307,7 +362,7 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, env, logger },
+  { config, collector, env, logger, id },
 ) {
   const settings = config.settings ?? {};
   const sdk = sdkOf(config.settings, env);
@@ -322,11 +377,12 @@ export const pushBatch: PushBatchFn = async function (
       const calls = await enqueue(
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         sdk,
         collector,
         logger,
+        entry.ingest,
       );
       outcomes.push({ settled: Promise.allSettled(calls) });
     } catch (error) {
@@ -348,217 +404,127 @@ export const pushBatch: PushBatchFn = async function (
   return batchOutcome(batch.entries.length, failed);
 };
 
-function resolveString(value: unknown): string | undefined {
-  if (isString(value) && value.length > 0) return value;
-  return undefined;
+/** RudderStack takes an id as a string or a number. */
+const isId = (value: unknown) => isString(value) || isNumber(value);
+
+/**
+ * A mapped value as resolved, or undefined when it resolved to nothing. A
+ * value outside the type RudderStack documents for its field is sent as it
+ * is and its field named in `warned`.
+ */
+function resolveValue(
+  value: unknown,
+  field: string,
+  warned: string[],
+  fits: (value: unknown) => boolean = isString,
+): unknown {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (!fits(value)) warned.push(field);
+  return value;
 }
 
-function hashTraits(traits: Record<string, unknown> | undefined): string {
-  if (!traits) return '';
+function hashTraits(traits: unknown): string {
   try {
-    return JSON.stringify(traits);
+    return JSON.stringify(traits) ?? '';
   } catch {
     return '';
   }
 }
 
-function applyIdentify(
-  sdk: RudderStackAnalyticsMock,
-  resolved: Record<string, unknown>,
-  identity: Record<string, unknown>,
+/**
+ * The calls' context: settings.context with the rule's context merged over
+ * it, both resolved against { ingest, event }. A mapped context that is no
+ * object is reported and left out.
+ */
+async function buildContext(
+  event: WalkerOS.Event,
+  ingest: Record<string, unknown> | undefined,
+  settings: Partial<Settings>,
+  mappingSettings: Mapping,
+  collector: Collector.Instance,
+  logger: Logger.Instance,
+  id: string,
+): Promise<Record<string, unknown> | undefined> {
+  const context: Record<string, unknown> = {};
+  const root = createMappingRoot(ingest, event);
+  for (const value of [settings.context, mappingSettings.context]) {
+    if (value === undefined) continue;
+    const resolved = await getMappingValue(root, value, { collector });
+    if (isObject(resolved)) Object.assign(context, resolved);
+    else if (resolved !== undefined)
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'not-sent' },
+        'Mapped context is not an object and is not sent',
+        { event: event.name },
+      );
+  }
+  return Object.keys(context).length ? context : undefined;
+}
+
+/** Whether a call repeats the last one of its type, value for value. */
+function repeats(
+  last: Record<string, unknown> | undefined,
+  current: Record<string, unknown>,
+): boolean {
+  return (
+    last !== undefined &&
+    Object.entries(current).every(([key, value]) => last[key] === value)
+  );
+}
+
+/**
+ * Remember an identify or group call, unless it repeats the last one of its
+ * type: the same visitor (userId and anonymousId), groupId and traits, then
+ * it is skipped. Remembered at once, so a batch sends it once; the answer
+ * forgets it again, for a failed send, so the next event sends it again.
+ */
+function remember(
   state: RuntimeState,
-  timestamp: Date,
-): Promise<void> | undefined {
-  const last = state.lastIdentity || {};
-
-  // Per-event identify can override userId
-  const identifyUserId = isString(resolved.userId)
-    ? resolved.userId
-    : (identity.userId as string | undefined);
-  const traits =
-    isObject(resolved.traits) && !isArray(resolved.traits)
-      ? (resolved.traits as Record<string, unknown>)
-      : undefined;
-
-  const traitsHash = hashTraits(traits);
-  const userIdChanged = identifyUserId !== last.userId;
-  const traitsChanged = traitsHash !== (last.traitsHash ?? '');
-
-  if (!userIdChanged && !traitsChanged) return undefined;
-
-  const params: Record<string, unknown> = {
-    ...identity,
-    timestamp,
-  };
-  if (identifyUserId) params.userId = identifyUserId;
-  if (traits) params.traits = traits;
-
-  // Remembered at once, so a batch identifies a user once; forgotten again
-  // when the delivery fails, so the next event identifies again.
+  key: 'lastIdentity' | 'lastGroup',
+  params: Record<string, unknown>,
+  traits: unknown,
+): (() => void) | undefined {
   const current = {
-    userId: identifyUserId,
-    anonymousId: identity.anonymousId as string | undefined,
-    traitsHash,
+    userId: params.userId,
+    anonymousId: params.anonymousId,
+    groupId: params.groupId,
+    traitsHash: hashTraits(traits),
   };
-  state.lastIdentity = current;
-  return call('RudderStack identify failed', (done) =>
-    sdk.identify(params, done),
-  ).catch((error: unknown) => {
-    if (state.lastIdentity === current) state.lastIdentity = undefined;
-    throw error;
-  });
+  if (repeats(state[key], current)) return undefined;
+  if (traits !== undefined) params.traits = traits;
+  state[key] = current;
+  return () => {
+    if (state[key] === current) state[key] = undefined;
+  };
 }
 
-function applyGroup(
-  sdk: RudderStackAnalyticsMock,
-  resolved: Record<string, unknown>,
-  identity: Record<string, unknown>,
-  state: RuntimeState,
-  timestamp: Date,
-): Promise<void> | undefined {
-  const groupId = isString(resolved.groupId) ? resolved.groupId : undefined;
-  if (!groupId) return undefined;
-
-  const last = state.lastGroup || {};
-  const traits =
-    isObject(resolved.traits) && !isArray(resolved.traits)
-      ? (resolved.traits as Record<string, unknown>)
-      : undefined;
-
-  const traitsHash = hashTraits(traits);
-  const groupIdChanged = groupId !== last.groupId;
-  const traitsChanged = traitsHash !== (last.traitsHash ?? '');
-  if (!groupIdChanged && !traitsChanged) return undefined;
-
-  const params: Record<string, unknown> = {
-    ...identity,
-    groupId,
-    timestamp,
-  };
-  if (traits) params.traits = traits;
-
-  // Remembered at once, forgotten again when the delivery fails.
-  const current = { groupId, traitsHash };
-  state.lastGroup = current;
-  return call('RudderStack group failed', (done) =>
-    sdk.group(params, done),
-  ).catch((error: unknown) => {
-    if (state.lastGroup === current) state.lastGroup = undefined;
-    throw error;
-  });
-}
-
-/** The page call, handed to the SDK; its delivery settles at the flush. */
-async function applyPage(
-  sdk: RudderStackAnalyticsMock,
-  pageMapping: unknown,
+/**
+ * A page or screen call's params: `true` sends the call bare; a mapping that
+ * resolves to no object sends none.
+ */
+async function viewParams(
   event: WalkerOS.Event,
-  identity: Record<string, unknown>,
-  collector: unknown,
-  timestamp: Date,
-): Promise<{ sent?: Promise<void> }> {
-  const params: Record<string, unknown> = { ...identity, timestamp };
-
-  if (pageMapping === true) {
-    return {
-      sent: call('RudderStack page failed', (done) => sdk.page(params, done)),
-    };
+  mapping: WalkerOSMapping.Value | boolean,
+  params: Record<string, unknown>,
+  collector: Collector.Instance,
+  warned: string[],
+): Promise<Record<string, unknown> | undefined> {
+  if (mapping === true) return params;
+  if (mapping === false) return undefined;
+  const resolved = await getMappingValue(event, mapping, { collector });
+  if (!isObject(resolved)) return undefined;
+  for (const field of ['category', 'name']) {
+    const value = resolveValue(resolved[field], field, warned);
+    if (value !== undefined) params[field] = value;
   }
-
-  const resolved = await getMappingValue(
-    event,
-    pageMapping as Parameters<typeof getMappingValue>[1],
-    { collector } as Parameters<typeof getMappingValue>[2],
+  const properties = resolveValue(
+    resolved.properties,
+    'properties',
+    warned,
+    isObject,
   );
-  if (!isObject(resolved)) return {};
-
-  const r = resolved as {
-    category?: unknown;
-    name?: unknown;
-    properties?: unknown;
-  };
-  if (isString(r.category)) params.category = r.category;
-  if (isString(r.name)) params.name = r.name;
-  if (isObject(r.properties) && !isArray(r.properties)) {
-    params.properties = r.properties;
-  }
-
-  return {
-    sent: call('RudderStack page failed', (done) => sdk.page(params, done)),
-  };
-}
-
-/** The screen call, handed to the SDK; its delivery settles at the flush. */
-async function applyScreen(
-  sdk: RudderStackAnalyticsMock,
-  screenMapping: unknown,
-  event: WalkerOS.Event,
-  identity: Record<string, unknown>,
-  collector: unknown,
-  timestamp: Date,
-): Promise<{ sent?: Promise<void> }> {
-  const params: Record<string, unknown> = { ...identity, timestamp };
-
-  if (screenMapping === true) {
-    return {
-      sent: call('RudderStack screen failed', (done) =>
-        sdk.screen(params, done),
-      ),
-    };
-  }
-
-  const resolved = await getMappingValue(
-    event,
-    screenMapping as Parameters<typeof getMappingValue>[1],
-    { collector } as Parameters<typeof getMappingValue>[2],
-  );
-  if (!isObject(resolved)) return {};
-
-  const r = resolved as {
-    category?: unknown;
-    name?: unknown;
-    properties?: unknown;
-  };
-  if (isString(r.category)) params.category = r.category;
-  if (isString(r.name)) params.name = r.name;
-  if (isObject(r.properties) && !isArray(r.properties)) {
-    params.properties = r.properties;
-  }
-
-  return {
-    sent: call('RudderStack screen failed', (done) => sdk.screen(params, done)),
-  };
-}
-
-/** The alias call, handed to the SDK; its delivery settles at the flush. */
-async function applyAlias(
-  sdk: RudderStackAnalyticsMock,
-  aliasMapping: unknown,
-  event: WalkerOS.Event,
-  identity: Record<string, unknown>,
-  collector: unknown,
-  timestamp: Date,
-): Promise<{ sent?: Promise<void> }> {
-  const resolved = await getMappingValue(
-    event,
-    aliasMapping as Parameters<typeof getMappingValue>[1],
-    { collector } as Parameters<typeof getMappingValue>[2],
-  );
-  if (!isObject(resolved)) return {};
-
-  const r = resolved as { previousId?: unknown };
-  const previousId = isString(r.previousId) ? r.previousId : undefined;
-  if (!previousId) return {};
-
-  const params: Record<string, unknown> = {
-    previousId,
-    timestamp,
-  };
-  // Alias uses userId (the new canonical ID) -- not full identity spread
-  if (identity.userId) params.userId = identity.userId;
-  if (identity.messageId) params.messageId = identity.messageId;
-
-  return {
-    sent: call('RudderStack alias failed', (done) => sdk.alias(params, done)),
-  };
+  if (properties !== undefined) params.properties = properties;
+  return params;
 }

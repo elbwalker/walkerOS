@@ -32,9 +32,18 @@ npm install @walkeros/server-destination-twitter
         "twitter": {
           "package": "@walkeros/server-destination-twitter",
           "config": {
+            "mapping": {
+              "order": {
+                "complete": {
+                  "settings": {
+                    "value": "data.value"
+                  }
+                }
+              }
+            },
             "settings": {
-              "pixelId": "YOUR_PIXEL_ID",
-              "eventId": "tw-xxxxx-xxxxx",
+              "pixelId": "o8z6j",
+              "eventId": "tw-o8z6j-o8z21",
               "consumerKey": "$secret.TWITTER_CONSUMER_KEY",
               "consumerSecret": "$secret.TWITTER_CONSUMER_SECRET",
               "accessToken": "$secret.TWITTER_ACCESS_TOKEN",
@@ -47,6 +56,13 @@ npm install @walkeros/server-destination-twitter
   }
 }
 ```
+
+It sends the order complete as the conversion, which needs the event's
+`user.email` or `user.phone`, or a mapped click ID.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
 ## Documentation
 

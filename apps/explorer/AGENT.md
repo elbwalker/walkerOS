@@ -142,11 +142,14 @@ The codebase strictly follows **Atomic Design** principles:
 2. **Molecules** (`src/components/molecules/`): Component combinations
    - Code: `code-box.tsx` (Monaco editor with formatting controls),
      `code-diff-box.tsx`, `code-snippet.tsx`, `code-view.tsx`
-   - Docs blocks: `property-table`, `step-example`
+   - Docs blocks: `property-table`, `step-example`, `flow-view` (a flow as a
+     canvas or its code, the parts it adds below) and `flow-proof` (its step
+     examples as one row per event)
    - `view-source.tsx`: wraps one element of a page; its toolbar switches it to
      its live HTML, editable in place, then re-registers the edit's triggers
      with `elb('walker init', element)`
-   - Visualization: `flow-map/`
+   - Visualization: `flow-map/`; `fromFlow.ts` reads a flow file into FlowMap
+     props (`flowMapProps`) and proof rows (`proofRows`)
 
 3. **Organisms** (`src/components/organisms/`): Complex integrated components
    - `live-code.tsx` - Generic live code execution (input/config/output panels)

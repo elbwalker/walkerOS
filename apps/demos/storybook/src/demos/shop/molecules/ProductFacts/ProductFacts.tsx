@@ -2,7 +2,7 @@ import { Link } from '../../../../shared/atoms/Link';
 import { Text } from '../../../../shared/atoms/Text';
 import { useText } from '../../../../shared/language';
 import type { Labelled } from '../../data';
-import { propertyProps } from '../../tagging';
+import { propertyProps } from '../../../../shared/tagger';
 
 const headings = { 3: 'h3', 4: 'h4' } satisfies Record<3 | 4, 'h3' | 'h4'>;
 

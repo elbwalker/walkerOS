@@ -1,7 +1,12 @@
 import type { PushFn, Mapping } from './types';
 import type { Mapping as WalkerOSMapping, Collector } from '@walkeros/core';
 import { PublishCommand } from '@aws-sdk/client-sns';
-import { getMappingValue, isObject } from '@walkeros/core';
+import {
+  getMappingValue,
+  isDefined,
+  isObject,
+  mappedData,
+} from '@walkeros/core';
 import { resolveSettings } from './config';
 import type { DeliveryTarget } from '../lib/errors';
 import { fromSdkError, localError } from '../lib/errors';
@@ -67,9 +72,17 @@ export const push: PushFn = async function (event, context) {
 };
 
 const publish: PushFn = async function (event, context) {
-  const { config, data, env, rule, collector, logger, id } = context;
+  const { config, env, rule, collector, logger, id } = context;
   const settings = resolveSettings(config.settings);
   const { runtime } = settings;
+
+  const mapped = mappedData(context);
+  if (mapped.set && !isDefined(mapped.data)) {
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: event.name,
+    });
+    return;
+  }
 
   // Tracked, so destroy waits for a first-publish account lookup too.
   const topicArn = await runtime.inflight.track(runtime.topicArn());
@@ -113,7 +126,7 @@ const publish: PushFn = async function (event, context) {
 
   let message: string;
   try {
-    message = JSON.stringify(toPayload(event, data));
+    message = JSON.stringify(toPayload(event, mapped, rule));
   } catch (error) {
     throw localError(
       target,

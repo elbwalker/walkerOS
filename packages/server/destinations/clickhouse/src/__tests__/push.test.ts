@@ -22,8 +22,10 @@ function bootstrap(config?: PartialConfig) {
   return initialized(logger, config);
 }
 
+/** A push context; mapped `data` comes with the data mapping that produced it. */
 function pushContext(config: PartialConfig, data?: unknown) {
-  return createMockContext({ config, env, id, logger, data });
+  const rule = data === undefined ? undefined : { data: 'data' };
+  return createMockContext({ config, env, id, logger, rule, data });
 }
 
 beforeEach(() => {
@@ -72,20 +74,44 @@ describe('mapped row', () => {
     expect(insertedRows()).toEqual([mapped]);
   });
 
-  // Everything that is not an object means no mapping produced a row.
+  // A data mapping that produced no row writes none, never the event: the
+  // mapping may have held back the values a converted event would carry.
   it.each([
-    ['nothing', undefined],
+    ['an empty object', {}],
     ['a string', 'mapped'],
     ['a number', 1],
     ['a boolean', true],
     ['an array', [{ customer: 'acme' }]],
-  ])('converts the event when the mapping produced %s', async (_case, data) => {
-    const event = getEvent('page view');
+  ])('writes no row when the data mapping produced %s', async (_case, data) => {
     const config = await bootstrap();
 
-    await destination.push(event, pushContext(config, data));
+    await destination.push(getEvent('page view'), pushContext(config, data));
 
-    expect(insertedRows()).toEqual([eventToRow(event)]);
+    expect(insertCalls()).toHaveLength(0);
+  });
+});
+
+describe('removed field', () => {
+  it('leaves a removed field out of the event row', async () => {
+    const event = getEvent('page view', {
+      user: { email: 'person@example.com' },
+    });
+    const config = await bootstrap();
+
+    await destination.push(
+      event,
+      createMockContext({
+        config,
+        env,
+        id,
+        logger,
+        rule: { remove: ['user.email'] },
+      }),
+    );
+
+    const rows = JSON.stringify(insertedRows());
+    expect(rows).toContain(event.id);
+    expect(rows).not.toContain('person@example.com');
   });
 });
 

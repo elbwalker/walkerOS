@@ -1,68 +1,93 @@
 import type { Env, IdentifyInstance, RevenueInstance } from '../types';
 
-const noop = () => {};
 const noopPromise = () => ({ promise: Promise.resolve() });
 
+/** Records its operations; its JSON form is what the examples' outs show. */
 class MockIdentify implements IdentifyInstance {
-  set() {
+  private ops: Record<string, Record<string, unknown>> = {};
+  private unsets: string[] = [];
+  private cleared = false;
+  private op(name: string, property: string, value: unknown) {
+    this.ops[name] = { ...this.ops[name], [property]: value };
     return this;
   }
-  setOnce() {
-    return this;
+  set(property: string, value: unknown) {
+    return this.op('set', property, value);
   }
-  add() {
-    return this;
+  setOnce(property: string, value: unknown) {
+    return this.op('setOnce', property, value);
   }
-  append() {
-    return this;
+  add(property: string, value: number) {
+    return this.op('add', property, value);
   }
-  prepend() {
-    return this;
+  append(property: string, value: unknown) {
+    return this.op('append', property, value);
   }
-  preInsert() {
-    return this;
+  prepend(property: string, value: unknown) {
+    return this.op('prepend', property, value);
   }
-  postInsert() {
-    return this;
+  preInsert(property: string, value: unknown) {
+    return this.op('preInsert', property, value);
   }
-  remove() {
-    return this;
+  postInsert(property: string, value: unknown) {
+    return this.op('postInsert', property, value);
   }
-  unset() {
+  remove(property: string, value: unknown) {
+    return this.op('remove', property, value);
+  }
+  unset(property: string) {
+    this.unsets.push(property);
     return this;
   }
   clearAll() {
+    this.cleared = true;
     return this;
+  }
+  toJSON() {
+    return {
+      ...this.ops,
+      ...(this.unsets.length ? { unset: this.unsets } : {}),
+      ...(this.cleared ? { clearAll: true } : {}),
+    };
   }
 }
 
+/** Records its fields; its JSON form is what the examples' outs show. */
 class MockRevenue implements RevenueInstance {
-  setProductId() {
+  private fields: Record<string, unknown> = {};
+  private field(name: string, value: unknown) {
+    this.fields[name] = value;
     return this;
   }
-  setPrice() {
-    return this;
+  setProductId(id: string) {
+    return this.field('productId', id);
   }
-  setQuantity() {
-    return this;
+  setPrice(price: number) {
+    return this.field('price', price);
   }
-  setRevenueType() {
-    return this;
+  setQuantity(quantity: number) {
+    return this.field('quantity', quantity);
   }
-  setCurrency() {
-    return this;
+  setRevenueType(type: string) {
+    return this.field('revenueType', type);
   }
-  setRevenue() {
-    return this;
+  setCurrency(currency: string) {
+    return this.field('currency', currency);
   }
-  setReceipt() {
-    return this;
+  setRevenue(revenue: number) {
+    return this.field('revenue', revenue);
   }
-  setReceiptSig() {
-    return this;
+  setReceipt(receipt: string) {
+    return this.field('receipt', receipt);
   }
-  setEventProperties() {
-    return this;
+  setReceiptSig(signature: string) {
+    return this.field('receiptSig', signature);
+  }
+  setEventProperties(properties: Record<string, unknown>) {
+    return this.field('eventProperties', properties);
+  }
+  toJSON() {
+    return this.fields;
   }
 }
 
@@ -72,7 +97,6 @@ export const init: Env | undefined = {
     track: noopPromise,
     identify: noopPromise,
     revenue: noopPromise,
-    setOptOut: noop,
     setGroup: noopPromise,
     groupIdentify: noopPromise,
     flush: noopPromise,
@@ -87,7 +111,6 @@ export const push: Env = {
     track: noopPromise,
     identify: noopPromise,
     revenue: noopPromise,
-    setOptOut: noop,
     setGroup: noopPromise,
     groupIdentify: noopPromise,
     flush: noopPromise,
@@ -101,7 +124,6 @@ export const simulation = [
   'call:amplitude.track',
   'call:amplitude.identify',
   'call:amplitude.revenue',
-  'call:amplitude.setOptOut',
   'call:amplitude.setGroup',
   'call:amplitude.groupIdentify',
 ];

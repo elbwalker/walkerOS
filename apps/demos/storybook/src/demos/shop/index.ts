@@ -23,7 +23,6 @@ export * from './organisms/Recommendations';
 // Pages
 export * from './pages/ShopPage';
 
-// Catalog data, the property tag helper and the "Add product" state
+// Catalog data and the "Add product" state
 export * from './data';
-export * from './tagging';
 export * from './useDemoProducts';

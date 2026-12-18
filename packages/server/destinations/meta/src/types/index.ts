@@ -71,7 +71,7 @@ export interface BodyParameters {
  * Represents the top‑level parameters for a server event sent via Meta's Conversions API.
  * https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/server-event
  */
-export interface ServerEventParameters extends StandardParameters {
+export interface ServerEventParameters {
   /** The event name or custom event identifier. Required for deduplication. */
   event_name: EventName;
 
@@ -82,7 +82,7 @@ export interface ServerEventParameters extends StandardParameters {
   user_data: CustomerInformationParameters;
 
   /** Additional business data about the event. */
-  custom_data?: Record<string, unknown>;
+  custom_data?: StandardParameters & Record<string, unknown>;
 
   /** URL of the page where the event occurred. */
   event_source_url?: string;

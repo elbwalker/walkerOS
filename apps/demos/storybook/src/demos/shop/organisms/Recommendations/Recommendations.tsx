@@ -1,12 +1,16 @@
-import { Fragment, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { assign } from '@walkeros/core';
 import { Button } from '../../../../shared/atoms/Button';
 import { Heading } from '../../../../shared/atoms/Heading';
 import { useText } from '../../../../shared/language';
+import { FilterChips, toggle } from '../../../../shared/molecules/FilterChips';
 import { ProductCard } from '../../molecules/ProductCard';
-import { recommendations, type Product } from '../../data';
-import { propertyProps } from '../../tagging';
-import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
+import { priceOptions, recommendations, type Product } from '../../data';
+import {
+  createTrackingProps,
+  propertyProps,
+  type DataElb,
+} from '../../../../shared/tagger';
 
 export interface RecommendationsProps {
   title?: string;
@@ -28,6 +32,9 @@ export const Recommendations = ({
   wrapProduct,
 }: RecommendationsProps) => {
   const t = useText();
+  const [prices, setPrices] = useState<readonly string[]>([]);
+  const filteredOut = ({ price }: Product) =>
+    prices.includes('under 100') && price >= 100;
   const trackingProps = createTrackingProps(
     assign({ context: { module: 'recommendations' } }, dataElb),
   );
@@ -40,6 +47,15 @@ export const Recommendations = ({
       <Heading level={2} variant="title-plan">
         {t(title)}
       </Heading>
+      <div className="mt-6">
+        <FilterChips
+          label="Price"
+          type="price"
+          options={priceOptions}
+          selected={prices}
+          onToggle={(value) => setPrices((current) => toggle(current, value))}
+        />
+      </div>
       {/* data-elbobserve has no tagger method: it makes the walker register
           cards appended later. The list's name, the English title, is a
           property of every card in it. */}
@@ -57,10 +73,17 @@ export const Recommendations = ({
               onAddToCart={onAddToCart && (() => onAddToCart(product))}
             />
           );
+          // A filtered card stays mounted, so walker.js never registers it
+          // again and its impression fires once; the one-column grid cell
+          // lets the card fill it as before.
           return (
-            <Fragment key={product.id}>
+            <div
+              key={product.id}
+              hidden={filteredOut(product)}
+              className="grid grid-cols-1"
+            >
               {wrapProduct ? wrapProduct(card) : card}
-            </Fragment>
+            </div>
           );
         })}
       </div>

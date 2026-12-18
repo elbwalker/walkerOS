@@ -7,7 +7,7 @@ import type { DestinationServer } from '@walkeros/server-core';
 /**
  * Amplitude SDK surface -- the subset of @amplitude/analytics-node the
  * destination actually uses. Tests provide a mock via env.amplitude;
- * production uses the real SDK import.
+ * production uses a client of its own from the SDK's createInstance().
  *
  * Key difference from web: no setUserId/setDeviceId/setSessionId.
  * Identity is per-event via EventOptions on every SDK call.
@@ -20,37 +20,38 @@ export interface AmplitudeReturn {
   promise: Promise<unknown>;
 }
 
+// Methods, as the SDK declares them, so a mapped value of another type is
+// handed to the SDK as mapped.
 export interface AmplitudeSDK {
-  init: (
+  init(
     apiKey: string,
     options?: Record<string, unknown>,
-  ) => { promise: Promise<void> };
-  track: (
+  ): { promise: Promise<void> };
+  track(
     eventType: string,
     eventProperties?: Record<string, unknown>,
     eventOptions?: EventOptions,
-  ) => AmplitudeReturn;
-  identify: (
+  ): AmplitudeReturn;
+  identify(
     identify: IdentifyInstance,
     eventOptions?: EventOptions,
-  ) => AmplitudeReturn;
-  revenue: (
+  ): AmplitudeReturn;
+  revenue(
     revenue: RevenueInstance,
     eventOptions?: EventOptions,
-  ) => AmplitudeReturn;
-  setGroup: (
+  ): AmplitudeReturn;
+  setGroup(
     groupType: string,
     groupName: string | string[],
     eventOptions?: EventOptions,
-  ) => AmplitudeReturn;
-  groupIdentify: (
+  ): AmplitudeReturn;
+  groupIdentify(
     groupType: string,
     groupName: string,
     identify: IdentifyInstance,
     eventOptions?: EventOptions,
-  ) => AmplitudeReturn;
-  setOptOut: (optOut: boolean) => void;
-  flush: () => { promise: Promise<void> };
+  ): AmplitudeReturn;
+  flush(): { promise: Promise<void> };
   Identify: new () => IdentifyInstance;
   Revenue: new () => RevenueInstance;
 }
@@ -60,9 +61,12 @@ export interface AmplitudeSDK {
  * Maps directly to Amplitude's EventOptions type from the Node SDK.
  */
 export interface EventOptions {
-  user_id?: string;
-  device_id?: string;
-  session_id?: number;
+  /** A string; a mapped value of another type is sent as mapped. */
+  user_id?: unknown;
+  /** A string; a mapped value of another type is sent as mapped. */
+  device_id?: unknown;
+  /** A number; a mapped value of another type is sent as mapped. */
+  session_id?: unknown;
   time?: number;
   insert_id?: string;
   ip?: string;
@@ -80,37 +84,37 @@ export interface EventOptions {
   carrier?: string;
   user_agent?: string;
   groups?: Record<string, unknown>;
-  plan?: Record<string, unknown>;
-  ingestion_metadata?: Record<string, unknown>;
+  plan?: { branch?: string; source?: string; version?: string };
+  ingestion_metadata?: { source_name?: string; source_version?: string };
   partner_id?: string;
   extra?: Record<string, unknown>;
 }
 
 /** Chainable Identify -- mirrors @amplitude/analytics-node Identify class. */
 export interface IdentifyInstance {
-  set: (property: string, value: unknown) => IdentifyInstance;
-  setOnce: (property: string, value: unknown) => IdentifyInstance;
-  add: (property: string, value: number) => IdentifyInstance;
-  append: (property: string, value: unknown) => IdentifyInstance;
-  prepend: (property: string, value: unknown) => IdentifyInstance;
-  preInsert: (property: string, value: unknown) => IdentifyInstance;
-  postInsert: (property: string, value: unknown) => IdentifyInstance;
-  remove: (property: string, value: unknown) => IdentifyInstance;
-  unset: (property: string) => IdentifyInstance;
-  clearAll: () => IdentifyInstance;
+  set(property: string, value: unknown): IdentifyInstance;
+  setOnce(property: string, value: unknown): IdentifyInstance;
+  add(property: string, value: number): IdentifyInstance;
+  append(property: string, value: unknown): IdentifyInstance;
+  prepend(property: string, value: unknown): IdentifyInstance;
+  preInsert(property: string, value: unknown): IdentifyInstance;
+  postInsert(property: string, value: unknown): IdentifyInstance;
+  remove(property: string, value: unknown): IdentifyInstance;
+  unset(property: string): IdentifyInstance;
+  clearAll(): IdentifyInstance;
 }
 
 /** Chainable Revenue -- mirrors @amplitude/analytics-node Revenue class. */
 export interface RevenueInstance {
-  setProductId: (id: string) => RevenueInstance;
-  setPrice: (price: number) => RevenueInstance;
-  setQuantity: (quantity: number) => RevenueInstance;
-  setRevenueType: (type: string) => RevenueInstance;
-  setCurrency: (currency: string) => RevenueInstance;
-  setRevenue: (revenue: number) => RevenueInstance;
-  setReceipt: (receipt: string) => RevenueInstance;
-  setReceiptSig: (signature: string) => RevenueInstance;
-  setEventProperties: (properties: Record<string, unknown>) => RevenueInstance;
+  setProductId(id: string): RevenueInstance;
+  setPrice(price: number): RevenueInstance;
+  setQuantity(quantity: number): RevenueInstance;
+  setRevenueType(type: string): RevenueInstance;
+  setCurrency(currency: string): RevenueInstance;
+  setRevenue(revenue: number): RevenueInstance;
+  setReceipt(receipt: string): RevenueInstance;
+  setReceiptSig(signature: string): RevenueInstance;
+  setEventProperties(properties: Record<string, unknown>): RevenueInstance;
 }
 
 /**
@@ -127,18 +131,21 @@ export interface Settings {
   minIdLength?: number;
   serverUrl?: string;
   logLevel?: number;
-  optOut?: boolean;
   offline?: boolean;
   enableRequestBodyCompression?: boolean;
   plan?: Record<string, unknown>;
   ingestionMetadata?: Record<string, unknown>;
 
-  /** walkerOS mapping value for per-event identity resolution. */
+  /**
+   * walkerOS mapping value for per-event identity resolution. Default:
+   * `{ map: { user_id: 'user.id', device_id: 'user.device' } }`.
+   */
   identify?: WalkerOSMapping.Value;
   /** walkerOS mapping value for per-event EventOptions (time, insert_id, ip, etc). */
   eventOptions?: WalkerOSMapping.Value;
-  /** Sections to include as event_properties (e.g., ['data', 'globals']). */
-  include?: string[];
+
+  /** The destination's own SDK client, set by init. */
+  _client?: AmplitudeSDK;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -153,12 +160,11 @@ export interface Mapping {
   group?: WalkerOSMapping.Value;
   groupIdentify?: WalkerOSMapping.Value;
   eventOptions?: WalkerOSMapping.Value;
-  include?: string[];
 }
 
 /**
  * Env -- optional SDK override. Production leaves this undefined and the
- * destination falls back to the real @amplitude/analytics-node import.
+ * destination creates its own @amplitude/analytics-node client.
  * Tests provide a mock via env.amplitude.
  */
 export interface Env extends DestinationServer.Env {

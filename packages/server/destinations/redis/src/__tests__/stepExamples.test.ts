@@ -21,7 +21,7 @@ jest.mock('ioredis', () => ({
 }));
 
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
-import { isObject } from '@walkeros/core';
+import { getEvent, isObject } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
 import type {
@@ -158,6 +158,31 @@ describe('redis server destination -- step examples', () => {
     expect(actual.map((c) => [c[0], normalize(c[1])])).toEqual(expected);
   });
 });
+
+it.each(['json', 'flat'] as const)(
+  'leaves a removed field out of the event it adds (%s)',
+  async (serialization) => {
+    const { env, collected } = spyEnv();
+    const { elb } = await startFlow();
+    elb('walker destination', {
+      code: { ...jest.requireActual('../').default, env },
+      config: {
+        settings: { redis: { streamKey: 'walkeros:events', serialization } },
+        mapping: { product: { view: { remove: ['user.email'] } } },
+      },
+    });
+
+    await elb(
+      getEvent('product view', { user: { email: 'person@example.com' } }),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const added = JSON.stringify(collected());
+    expect(collected()).toHaveLength(1);
+    expect(added).toContain('product view');
+    expect(added).not.toContain('person@example.com');
+  },
+);
 
 it('declares simulation paths that resolve', () =>
   expectSimulationResolves(examples.env));

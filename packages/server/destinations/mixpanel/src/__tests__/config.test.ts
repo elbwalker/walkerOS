@@ -1,4 +1,5 @@
 import { getConfig } from '../config';
+import { SettingsSchema } from '../schemas';
 import type { Env, MixpanelClient } from '../types';
 import { createMockLogger } from '@walkeros/core';
 
@@ -41,7 +42,7 @@ describe('getConfig', () => {
     expect(() => getConfig({}, mockEnv, logger)).toThrow();
   });
 
-  it('should return config with client when apiKey is provided', () => {
+  it('asks Mixpanel for its verbose answer by default', () => {
     const config = getConfig(
       { settings: { apiKey: 'test-token' } },
       mockEnv,
@@ -49,7 +50,9 @@ describe('getConfig', () => {
     );
     expect(config.settings.client).toBe(mockClient);
     expect(config.settings.apiKey).toBe('test-token');
-    expect(mockEnv.Mixpanel!.init).toHaveBeenCalledWith('test-token', {});
+    expect(mockEnv.Mixpanel!.init).toHaveBeenCalledWith('test-token', {
+      verbose: true,
+    });
   });
 
   it('should pass SDK options to init', () => {
@@ -70,6 +73,7 @@ describe('getConfig', () => {
       host: 'api-eu.mixpanel.com',
       secret: 'my-secret',
       debug: true,
+      verbose: true,
     });
   });
 
@@ -86,9 +90,26 @@ describe('getConfig', () => {
       logger,
     );
     expect(warnSpy).toHaveBeenCalledWith(
-      'useImport requires secret for /import authentication',
+      'Mixpanel useImport needs settings.secret for /import: the project token or the Project Secret',
     );
     warnSpy.mockRestore();
+  });
+});
+
+describe('settings schema', () => {
+  it.each<[string, Record<string, unknown>, boolean]>([
+    [
+      'takes group',
+      {
+        group: { map: { key: { value: 'company_id' }, id: 'data.company_id' } },
+      },
+      true,
+    ],
+    ['refuses include', { include: ['data'] }, false],
+  ])('%s', (_name, settings, success) => {
+    expect(
+      SettingsSchema.safeParse({ apiKey: 'token', ...settings }).success,
+    ).toBe(success);
   });
 });
 

@@ -1,5 +1,6 @@
+import type { Logger } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { clone } from '@walkeros/core';
+import { clone, Level } from '@walkeros/core';
 import { examples } from '../dev';
 import { destinationGtag, resetConsentState } from '../index';
 import type { Config, Env } from '../types';
@@ -134,6 +135,66 @@ describe('gtag Consent Mode update precedes the first event', () => {
     const update = seq.indexOf(UPDATE);
     expect(update).toBeGreaterThan(-1);
     expect(firstEvent).toBeGreaterThan(update);
+  });
+
+  test('a custom como still denies the four parameters first and names the unmapped ones once', async () => {
+    const { calls, env } = gtagEnv();
+    const warns: Array<[string, unknown]> = [];
+    const handler: Logger.Handler = (level, message, context) => {
+      if (level === Level.WARN) warns.push([message, context]);
+    };
+    const { elb } = await startFlow({
+      logger: { level: 'WARN', handler },
+      destinations: {
+        gtag: {
+          code: { ...destinationGtag, env },
+          config: gtagConfig({
+            settings: {
+              como: { marketing: ['ad_storage', 'ad_personalization'] },
+              ga4: { measurementId: 'G-X' },
+            },
+          }),
+        },
+      },
+    });
+    await elb('walker consent', { marketing: true });
+
+    expect(calls[0]).toEqual(['consent', 'default', DEFAULT_DENIED]);
+    expect(warns).toEqual([
+      [
+        'Consent Mode parameters no consent group maps stay denied',
+        expect.objectContaining({
+          parameters: ['ad_user_data', 'analytics_storage'],
+        }),
+      ],
+    ]);
+  });
+
+  test('a renamed GTM data layer gets the denied default before gtm.js and every update', async () => {
+    const myLayer: unknown[] = [];
+    const window = { dataLayer: [], myLayer };
+    const env: Env = { window };
+    const { elb } = await startFlow({
+      destinations: {
+        gtag: {
+          code: { ...destinationGtag, env },
+          config: {
+            consent: { marketing: true },
+            loadScript: true,
+            settings: {
+              gtm: { containerId: 'GTM-RENAMED', dataLayer: 'myLayer' },
+            },
+          },
+        },
+      },
+    });
+    await elb('walker consent', { marketing: true });
+
+    expect(myLayer).toMatchObject([
+      { 0: 'consent', 1: 'default', 2: DEFAULT_DENIED },
+      { event: 'gtm.js' },
+      { 0: 'consent', 1: 'update', 2: UPDATE_MARKETING },
+    ]);
   });
 
   test('a custom como object maps the granted key to its own parameter before the event', async () => {

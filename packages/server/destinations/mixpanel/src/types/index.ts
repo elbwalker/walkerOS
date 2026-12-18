@@ -14,41 +14,41 @@ export type MixpanelCallback = (err: Error | undefined) => void;
  */
 export interface MixpanelPeople {
   set(
-    distinctId: string,
+    distinctId: unknown,
     properties: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   set_once(
-    distinctId: string,
+    distinctId: unknown,
     properties: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   increment(
-    distinctId: string,
-    properties: Record<string, number>,
+    distinctId: unknown,
+    properties: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   append(
-    distinctId: string,
+    distinctId: unknown,
     properties: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   union(
-    distinctId: string,
+    distinctId: unknown,
     data: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   remove(
-    distinctId: string,
+    distinctId: unknown,
     data: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   unset(
-    distinctId: string,
+    distinctId: unknown,
     propertyName: string | string[],
     callback?: MixpanelCallback,
   ): void;
-  delete_user(distinctId: string, callback?: MixpanelCallback): void;
+  delete_user(distinctId: unknown, callback?: MixpanelCallback): void;
 }
 
 /**
@@ -57,38 +57,38 @@ export interface MixpanelPeople {
  */
 export interface MixpanelGroups {
   set(
-    groupKey: string,
-    groupId: string,
+    groupKey: unknown,
+    groupId: unknown,
     properties: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   set_once(
-    groupKey: string,
-    groupId: string,
+    groupKey: unknown,
+    groupId: unknown,
     properties: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   union(
-    groupKey: string,
-    groupId: string,
+    groupKey: unknown,
+    groupId: unknown,
     data: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   remove(
-    groupKey: string,
-    groupId: string,
+    groupKey: unknown,
+    groupId: unknown,
     data: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
   unset(
-    groupKey: string,
-    groupId: string,
+    groupKey: unknown,
+    groupId: unknown,
     propertyName: string | string[],
     callback?: MixpanelCallback,
   ): void;
   delete_group(
-    groupKey: string,
-    groupId: string,
+    groupKey: unknown,
+    groupId: unknown,
     callback?: MixpanelCallback,
   ): void;
 }
@@ -108,7 +108,7 @@ export interface MixpanelClient {
     properties?: Record<string, unknown>,
     callback?: MixpanelCallback,
   ): void;
-  alias(distinctId: string, alias: string, callback?: MixpanelCallback): void;
+  alias(distinctId: unknown, alias: unknown, callback?: MixpanelCallback): void;
   people: MixpanelPeople;
   groups: MixpanelGroups;
 }
@@ -125,7 +125,6 @@ export interface Settings {
   test?: boolean;
   identify?: WalkerOSMapping.Value;
   group?: WalkerOSMapping.Value;
-  include?: string[];
   useImport?: boolean;
   /** Initialized Mixpanel client instance — set during init(). */
   client?: MixpanelClient;

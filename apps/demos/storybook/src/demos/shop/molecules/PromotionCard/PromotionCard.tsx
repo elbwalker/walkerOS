@@ -4,9 +4,9 @@ import { Link } from '../../../../shared/atoms/Link';
 import { Text } from '../../../../shared/atoms/Text';
 import { useText } from '../../../../shared/language';
 import type { PromotionContent } from '../../data';
-import { propertyProps } from '../../tagging';
 import {
   createTrackingProps,
+  propertyProps,
   tagger,
   type DataElb,
 } from '../../../../shared/tagger';

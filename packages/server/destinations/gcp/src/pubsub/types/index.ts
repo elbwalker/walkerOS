@@ -6,7 +6,11 @@ import type {
   ServiceAccount,
 } from '@walkeros/core';
 import type { DestinationServer } from '@walkeros/server-core';
-import type { ClientConfig, TopicMetadata } from '@google-cloud/pubsub';
+import type {
+  ClientConfig,
+  PublishOptions,
+  TopicMetadata,
+} from '@google-cloud/pubsub';
 
 export interface ServiceAccountCredentials {
   client_email: string;
@@ -36,7 +40,7 @@ export interface TopicPublisher {
  * without a cast. `setup` needs the admin surface and uses the SDK client.
  */
 export interface PubSubPublisher {
-  topic(name: string, options?: { messageOrdering?: boolean }): TopicPublisher;
+  topic(name: string, options?: PublishOptions): TopicPublisher;
   close(): Promise<void>;
 }
 

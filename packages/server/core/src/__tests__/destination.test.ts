@@ -396,14 +396,20 @@ describe('Destination', () => {
       push: mockPushConsent,
     };
 
-    const { elb } = await getCollector({
+    const { elb, collector } = await getCollector({
       destinations: {
         mock: { code: mockDestination },
         destinationConsent: { code: destinationConsent },
       },
     });
 
+    // An event with its producer's consent is judged by that consent: a
+    // collector-wide grant never releases it (one person's grant is not
+    // another's). An event without own consent follows the collector's.
     result = await elb(mockEvent);
+    expect(result.queued!['destinationConsent']).toBeDefined();
+
+    result = await elb({ ...mockEvent, consent: undefined });
     expect(result.ok).toBe(true);
     expect(result.done).toBeDefined();
     expect(result.done!['mock']).toBeDefined();
@@ -418,6 +424,7 @@ describe('Destination', () => {
 
     result = await elb('walker consent', { test: true });
 
+    expect(mockPushConsent).toHaveBeenCalledTimes(1);
     expect(mockPushConsent.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         consent: { test: true },
@@ -426,7 +433,11 @@ describe('Destination', () => {
     expect(result.ok).toBe(true);
     expect(result.done).toBeDefined();
     expect(result.done!['destinationConsent']).toBeDefined();
-    expect(result.queued).toBeUndefined();
+    expect(collector.destinations['destinationConsent'].queuePush).toEqual([
+      expect.objectContaining({
+        event: expect.objectContaining({ consent: { client: true } }),
+      }),
+    ]);
   });
 
   test('policy', async () => {

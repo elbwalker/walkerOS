@@ -10,8 +10,14 @@ export const destinationSnapchat: Destination = {
 
   config: {},
 
-  async init({ config: partialConfig }) {
+  async init({ config: partialConfig, logger }) {
     const config = getConfig(partialConfig);
+    // testMode of snapchat/vendor.server.json: events/validate verifies events
+    // "without sending actual production events".
+    if (config.settings.testMode)
+      logger.warn(
+        'Snapchat testMode is on: Snap validates these events and records none',
+      );
     return config;
   },
 

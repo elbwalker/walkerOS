@@ -1,4 +1,10 @@
-import type { Collector, Destination, Logger, WalkerOS } from '@walkeros/core';
+import type {
+  Collector,
+  Destination,
+  Logger,
+  Mapping as WalkerOSMapping,
+  WalkerOS,
+} from '@walkeros/core';
 import type {
   PushFn,
   PushBatchFn,
@@ -14,13 +20,16 @@ import {
   isDefined,
   isNumber,
   isObject,
+  mappedData,
+  type MappedDataContext,
   isString,
   isThenable,
-  flattenIncludeSections,
+  reportCause,
   StepError,
+  stepId,
 } from '@walkeros/core';
 import { batchOutcome } from '@walkeros/server-core';
-import * as amplitudeSDK from '@amplitude/analytics-node';
+import { createInstance, Identify, Revenue } from '@amplitude/analytics-node';
 
 type IdentifyOpKey =
   | 'set'
@@ -42,6 +51,14 @@ const IDENTIFY_OP_KEYS: IdentifyOpKey[] = [
   'postInsert',
   'remove',
 ];
+
+/**
+ * The identity without an `identify` setting: Amplitude needs a user_id or a
+ * device_id on every event and answers 400 without both.
+ */
+export const DEFAULT_IDENTIFY: WalkerOSMapping.Value = {
+  map: { user_id: 'user.id', device_id: 'user.device' },
+};
 
 /** Identity keys that map to EventOptions fields (not Identify operations). */
 const IDENTITY_KEYS = ['user_id', 'device_id', 'session_id'] as const;
@@ -72,12 +89,16 @@ function isAmplitudeSDK(value: unknown): value is AmplitudeSDK {
   return isObject(value) && typeof value.track === 'function';
 }
 
-/** The client of `env.amplitude` when one is injected, else the SDK. */
-export function getAmplitude(env: unknown): AmplitudeSDK {
+/**
+ * The client of `env.amplitude` when one is injected, else a client of its
+ * own: the SDK's default client is one per process, so two destinations
+ * would share one apiKey.
+ */
+export function createAmplitude(env: unknown): AmplitudeSDK {
   const injected = isObject(env) ? env.amplitude : undefined;
   return isAmplitudeSDK(injected)
     ? injected
-    : (amplitudeSDK as unknown as AmplitudeSDK);
+    : { ...createInstance(), Identify, Revenue };
 }
 
 /**
@@ -172,28 +193,34 @@ function buildRevenue(
 }
 
 /**
- * Build EventOptions from resolved identity and eventOptions mappings.
+ * Build EventOptions from resolved identity and eventOptions mappings. Every
+ * defined id is sent as mapped; one outside Amplitude's documented type is
+ * named in `warned`.
  */
 function buildEventOptions(
-  identityResolved?: Record<string, unknown>,
-  eventOptionsResolved?: Record<string, unknown>,
+  identityResolved: Record<string, unknown> | undefined,
+  eventOptionsResolved: Record<string, unknown> | undefined,
+  warned: string[],
 ): EventOptions {
   const opts: EventOptions = {};
 
   if (identityResolved) {
-    if (isString(identityResolved.user_id))
-      opts.user_id = identityResolved.user_id;
-    if (isString(identityResolved.device_id))
-      opts.device_id = identityResolved.device_id;
-    if (identityResolved.session_id !== undefined) {
-      const session = identityResolved.session_id;
-      opts.session_id = isNumber(session)
+    const { user_id, device_id, session_id: session } = identityResolved;
+    if (isDefined(user_id)) {
+      if (!isString(user_id)) warned.push('user_id');
+      opts.user_id = user_id;
+    }
+    if (isDefined(device_id)) {
+      if (!isString(device_id)) warned.push('device_id');
+      opts.device_id = device_id;
+    }
+    if (isDefined(session)) {
+      if (!isNumber(session) && !isString(session)) warned.push('session_id');
+      opts.session_id = !isString(session)
         ? session
-        : isString(session) && /^\d+$/.test(session)
+        : /^\d+$/.test(session)
           ? Number(session)
-          : isString(session)
-            ? hashStringToInt(session)
-            : undefined;
+          : hashStringToInt(session);
     }
   }
 
@@ -248,7 +275,7 @@ async function enqueue(
   amp: AmplitudeSDK,
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  context: MappedDataContext,
   settings: Partial<Settings>,
   collector: Collector.Instance,
   logger: Logger.Instance,
@@ -256,17 +283,17 @@ async function enqueue(
   const mappingSettings = rule?.settings || {};
   const calls: Promise<void>[] = [];
 
-  // 1. Resolve identity -- rule-level override wins over destination-level.
-  const identifyMapping = mappingSettings.identify ?? settings.identify;
+  // 1. Resolve identity -- rule-level override wins over destination-level,
+  // which wins over the default.
+  const identifyMapping =
+    mappingSettings.identify ?? settings.identify ?? DEFAULT_IDENTIFY;
   let identifyResolved: Record<string, unknown> | undefined;
-  if (identifyMapping !== undefined) {
-    const resolved = await getMappingValue(event, identifyMapping, {
-      collector,
-    });
-    if (isObject(resolved)) {
-      identifyResolved = resolved as Record<string, unknown>;
-    } else skipped(logger, event, 'identify', 'identify');
-  }
+  const resolvedIdentity = await getMappingValue(event, identifyMapping, {
+    collector,
+  });
+  if (isObject(resolvedIdentity)) {
+    identifyResolved = resolvedIdentity as Record<string, unknown>;
+  } else skipped(logger, event, 'identify', 'identify');
 
   // 2. Resolve eventOptions -- rule-level override wins over destination-level.
   const eventOptionsMapping =
@@ -282,20 +309,32 @@ async function enqueue(
   }
 
   // 3. Build EventOptions from identity + eventOptions.
+  const warned: string[] = [];
   const eventOptions = buildEventOptions(
     identifyResolved,
     eventOptionsResolved,
+    warned,
   );
-  const hasEventOptions = Object.keys(eventOptions).length > 0;
+  if (warned.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', context.id), code: 'mapping' },
+      'Amplitude got mapped values outside its documented type',
+      { event: event.name, error: warned.join(', ') },
+      'warn',
+    );
 
-  // The id Amplitude deduplicates a call by (insert_id): the event id for
-  // the track call, the event id and the call type for the others, so a
-  // resent event is dropped and the calls of one event are not. A mapped
-  // insert_id wins.
-  const optionsFor = (type?: string): EventOptions | undefined => {
-    if (!event.id) return hasEventOptions ? eventOptions : undefined;
-    const insert_id = type ? `${event.id}-${type}` : event.id;
-    return { insert_id, ...eventOptions };
+  // The id Amplitude deduplicates a call by (insert_id): the mapped one or
+  // the event id for the track call, the event id and the call type for the
+  // others, so a resent event is dropped and the calls of one event are not.
+  // The time is the mapped one or the event's own.
+  const optionsFor = (type?: string): EventOptions => {
+    const { insert_id: mapped, time = event.timestamp, ...rest } = eventOptions;
+    const insert_id = type
+      ? event.id && `${event.id}-${type}`
+      : mapped || event.id;
+    return { ...rest, ...(insert_id ? { insert_id } : {}), time };
   };
 
   // 4. Identify operations -- fires amplitude.identify() if op keys are present.
@@ -386,13 +425,7 @@ async function enqueue(
   if (rule?.silent !== true) {
     const eventType = isString(rule?.name) ? rule.name : event.name;
 
-    // Resolve include: rule-level replaces destination-level.
-    const include = mappingSettings.include ?? settings.include;
-    const eventProperties: Record<string, unknown> = include
-      ? flattenIncludeSections(event, include)
-      : isObject(data)
-        ? (data as Record<string, unknown>)
-        : {};
+    const eventProperties = mappedData(context, { object: true }).data ?? {};
 
     calls.push(
       held(
@@ -411,29 +444,27 @@ async function flush(amp: AmplitudeSDK): Promise<void> {
   await amp.flush().promise;
 }
 
-/** The settings init resolved, or a StepError. */
-function settingsOf(
-  settings: Partial<Settings> | undefined,
-): Partial<Settings> {
-  if (!settings)
-    throw new StepError('Amplitude settings missing, init() not run', {
+/** The client init kept in the settings, or a StepError. */
+function clientOf(settings: Partial<Settings>): AmplitudeSDK {
+  if (!settings._client)
+    throw new StepError('Amplitude client missing, init() not run', {
       code: 'not-ready',
     });
-  return settings;
+  return settings._client;
 }
 
 /** One event: its calls handed to the SDK, sent, and their answers awaited. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env, logger },
+  { config, rule, data, collector, logger, id },
 ) {
-  const amp = getAmplitude(env);
-  const settings = settingsOf(config.settings);
+  const settings = config.settings ?? {};
+  const amp = clientOf(settings);
   const calls = await enqueue(
     amp,
     event,
     rule,
-    data,
+    { config, rule, data, collector, logger, id },
     settings,
     collector,
     logger,
@@ -452,10 +483,10 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, env, logger },
+  { config, collector, logger, id },
 ) {
-  const amp = getAmplitude(env);
-  const settings = settingsOf(config.settings);
+  const settings = config.settings ?? {};
+  const amp = clientOf(settings);
 
   // Each entry's answers, or why its calls could not be handed over.
   const outcomes: Array<{
@@ -468,7 +499,7 @@ export const pushBatch: PushBatchFn = async function (
         amp,
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         collector,
         logger,

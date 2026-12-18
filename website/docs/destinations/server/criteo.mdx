@@ -29,6 +29,12 @@ Server-side event delivery to Criteo's Events API (S2S v0) for retargeting. Send
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `viewPage` and orders as `trackTransaction`, with the order ID as `id` and its products as `item`. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Criteo lists a closed set of event names: add a rule with a Criteo `name` for each event you want to send (see [Event mapping](#event-mapping)). Criteo addresses a visitor only by `mapped_user_id` (GUM) or email in `settings.user_data`, which the quickstart leaves unset: Criteo takes its events but ties them to no visitor until you map one (see [User identity](#user-identity)).
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures

@@ -63,15 +63,13 @@ export const SettingsSchema = z
       ),
     validateOnly: z
       .boolean()
-      .describe('If true, validate request without ingestion (testing mode)')
-      .optional(),
-    url: z
-      .string()
-      .url()
       .describe(
-        'Override API endpoint for testing (like https://datamanager.googleapis.com/v1)',
+        'Sends validateOnly: true with every request (like true). Test mode while on: Google validates these requests and ingests nothing',
       )
       .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Override API endpoint for testing (like https://datamanager.googleapis.com/v1)',
+    ).optional(),
     como: ConsentModeSchema.describe(
       "Ad consent per event, as on the gtag destination: true or unset for the default map (marketing to ad_user_data and ad_personalization), an object of walkerOS consent keys to consent mode parameters (like { ads: ['ad_user_data', 'ad_personalization'] }), or false to send none. A field is CONSENT_GRANTED only when every key mapped to it is granted, otherwise CONSENT_DENIED. A mapped adUserData or adPersonalization boolean wins",
     ).optional(),

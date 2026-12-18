@@ -13,21 +13,24 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
   reportCause,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 
 // A silent rule has no bing call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
 };
 
-const send: PushFn = async function (
-  event,
-  { config, rule, data, ingest, env, logger, collector, id },
-) {
+const send: PushFn = async function (event, context) {
+  const { config, rule, ingest, env, logger, collector, id } = context;
   const {
     accessToken,
     tagId,
@@ -40,10 +43,7 @@ const send: PushFn = async function (
     userAgent,
   } = config.settings!;
 
-  const eventData = isObject(data) ? data : {};
-  const configData = config.data
-    ? await getMappingValue(event, config.data, { collector })
-    : {};
+  const { data: eventData = {} } = mappedData(context, { object: true });
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
@@ -52,11 +52,6 @@ const send: PushFn = async function (
   const ruleSettings = rule?.settings as { eventType?: EventType } | undefined;
   const eventType: EventType =
     ruleSettings?.eventType === 'pageLoad' ? 'pageLoad' : 'custom';
-
-  // Build user_data from merge sources (priority: later overrides earlier)
-  const eventMappedUserData = isObject(eventData.userData)
-    ? (eventData.userData as UserData)
-    : {};
 
   // Client IP and user agent auto-fill, overridden by any mapped value
   const root = createMappingRoot(ingest, event);
@@ -73,26 +68,25 @@ const send: PushFn = async function (
     ...(clientUserAgent !== undefined
       ? { clientUserAgent: clientUserAgent }
       : {}),
-    ...(isObject(configData) && isObject(configData.userData)
-      ? (configData.userData as UserData)
-      : {}),
-    ...(isObject(userDataCustom) ? (userDataCustom as UserData) : {}),
-    ...eventMappedUserData,
+    ...(isObject(userDataCustom) ? userDataCustom : {}),
+    // config.data, then the rule's, as the collector layered them; a
+    // user_data or userData object is user data, never customData
+    ...(isObject(eventData.user_data) ? eventData.user_data : {}),
+    ...(isObject(eventData.userData) ? eventData.userData : {}),
   };
 
-  // Hash identity fields (em, ph only; with Microsoft email normalization)
-  const { userData: hashedUserData, dropped } = await hashUserData(
-    userData,
-    normalizers,
-    doNotHash,
-    oneValue,
-  );
-  if (dropped.length)
+  const {
+    userData: hashedUserData,
+    dropped,
+    unknown,
+  } = await hashUserData(userData, normalizers, doNotHash, oneValue, clear);
+  const leftOut = leftOutMessage('Bing', { unknown, dropped });
+  if (leftOut)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `Bing userData ${dropped.join(', ')} left out: Microsoft takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
       { event: event.name },
     );
 
@@ -102,7 +96,8 @@ const send: PushFn = async function (
     Object.assign(customData, eventData.customData);
   }
   for (const [key, value] of Object.entries(eventData)) {
-    if (key === 'userData' || key === 'customData') continue;
+    if (key === 'userData' || key === 'user_data' || key === 'customData')
+      continue;
     customData[key] = value;
   }
 

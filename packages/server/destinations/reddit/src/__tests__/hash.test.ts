@@ -65,6 +65,8 @@ describe('Reddit user hashing', () => {
     ip: 'fec52565aa0cf18f57d7cf5b3ac728503b8992d2d6f7d46da1d1201090902b02',
     emailHashed:
       'ee4e1cb07a6cfa8be87450027c02f1a130ca327748860ae4a51028c0c99ad119',
+    // sha256('+4915123456789')
+    phoneDe: '663a4322addcdcc2be9435bfd2505066dc1048b89d33e48f363119f18bdd71e8',
   };
 
   it.each<[string, WalkerOS.Properties, HashKey[], Record<string, unknown>]>([
@@ -79,6 +81,18 @@ describe('Reddit user hashing', () => {
       { phone_number: '+1 (555) 444-1234 ext. 789' },
       [],
       { phone_number: digest.phone },
+    ],
+    [
+      'phone_number after + in E.164',
+      { phone_number: '+49 151 23456789' },
+      [],
+      { phone_number: digest.phoneDe },
+    ],
+    [
+      'phone_number as plain digits taken to carry the country code',
+      { phone_number: '4915123456789' },
+      [],
+      { phone_number: digest.phoneDe },
     ],
     [
       'idfa uppercased, dashes kept',
@@ -132,9 +146,10 @@ describe('Reddit user hashing', () => {
     expect((await send(data, doNotHash)).user).toEqual(expected);
   });
 
-  it('leaves out a list under email and reports it in one ERROR line', async () => {
+  it('leaves out a list under email and a value with nothing left after normalizing, reported in one ERROR line', async () => {
     const { user, errors } = await send({
       email: ['alice@example.com', 'bob@example.com'],
+      phone_number: 'n/a',
       external_id: 'customer12345',
     });
 
@@ -142,9 +157,26 @@ describe('Reddit user hashing', () => {
     expect(errors).toEqual([
       [
         expect.stringContaining(
-          'Reddit user email left out: Reddit takes one value, not a list',
+          'Reddit user data values left out: email (a list under a key that takes one value), phone_number (a national number without country code, or not E.164)',
         ),
-        { step: 'destination.reddit', code: 'mapping', event: 'page view' },
+        { step: 'destination.reddit', code: 'not-sent', event: 'page view' },
+      ],
+    ]);
+  });
+
+  it('leaves out a national phone_number and reports it in one ERROR line', async () => {
+    const { user, errors } = await send({
+      phone_number: '0151 23456789',
+      external_id: 'customer12345',
+    });
+
+    expect(user).toEqual({ external_id: digest.externalId });
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Reddit user data values left out: phone_number (a national number without country code, or not E.164)',
+        ),
+        { step: 'destination.reddit', code: 'not-sent', event: 'page view' },
       ],
     ]);
   });

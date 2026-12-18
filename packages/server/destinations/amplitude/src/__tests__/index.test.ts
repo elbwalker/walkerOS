@@ -92,7 +92,6 @@ describe('Server Destination Amplitude', () => {
           apiKey: 'test-key',
           identify: { map: { user_id: 'user.id' } },
           eventOptions: { map: { time: 'timestamp' } },
-          include: ['data'],
         } as Partial<Settings>,
       },
       collector: {} as Collector.Instance,
@@ -106,11 +105,10 @@ describe('Server Destination Amplitude', () => {
     >;
     expect(nodeOptions).not.toHaveProperty('identify');
     expect(nodeOptions).not.toHaveProperty('eventOptions');
-    expect(nodeOptions).not.toHaveProperty('include');
     expect(nodeOptions).not.toHaveProperty('apiKey');
   });
 
-  test('destroy calls flush', async () => {
+  test('destroy flushes the client init kept', async () => {
     const flushSpy = jest.fn(() => ({ promise: Promise.resolve() }));
     const env: Env = {
       amplitude: {
@@ -119,7 +117,7 @@ describe('Server Destination Amplitude', () => {
       },
     };
     await destination.destroy!({
-      config: { settings: { apiKey: 'test-key' } } as Config,
+      config: { settings: { apiKey: 'test-key', _client: env.amplitude } },
       env,
       logger: createMockLogger(),
       id: 'test-amplitude',

@@ -4,7 +4,7 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   accessToken: string;
@@ -13,7 +13,7 @@ export interface Settings extends HashSettings<HashKey> {
   action_source?: ActionSource;
   test_mode?: boolean;
   url?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   /**
    * Client IP, sent as user.ip_address (hashed). Resolves against { ingest, event }.
    * `false` switches it off.
@@ -27,6 +27,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of Reddit user parameters to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 

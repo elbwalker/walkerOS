@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import type { Logger } from '@walkeros/core';
+import type { Destination, Logger } from '@walkeros/core';
 import { clone, createEvent, getEvent, Level, StepError } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationAmplitude } from '..';
@@ -52,6 +52,37 @@ describe('amplitude destination', () => {
       ]);
     },
   );
+
+  it('quick start sets the device', async () => {
+    const calls: unknown[][] = [];
+    const env = { ...clone(examples.env.push), document: mockScriptDocument() };
+    if (!env.amplitude) throw new Error('env.amplitude missing');
+    env.amplitude.setDeviceId = (device) => {
+      calls.push(['setDeviceId', device]);
+    };
+    env.amplitude.track = (eventType) => {
+      calls.push(['track', eventType]);
+    };
+    // As published: the minimal example's config is not typed for this package.
+    const destinations: Destination.InitDestinations = {
+      quickstart: {
+        code: destinationAmplitude,
+        config: {
+          ...examples.minimal.config,
+          settings: examples.minimal.settings,
+          env,
+        },
+      },
+    };
+    const { elb } = await startFlow({ destinations });
+
+    await elb(getEvent('page view'));
+
+    expect(calls).toEqual([
+      ['setDeviceId', 'c00k13'],
+      ['track', 'page view'],
+    ]);
+  });
 
   it('writes one DEBUG line naming the event and the mapping key for a declared skip', async () => {
     const lines: Array<[Level, string, unknown]> = [];
@@ -234,5 +265,55 @@ describe('amplitude destination', () => {
       expect(error instanceof StepError ? error.code : undefined).toBe(code);
       expect(tracked).toEqual(code ? ['first'] : ['first', 'second']);
     });
+  });
+});
+
+describe('amplitude destination rule data', () => {
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const run = async (rule: object) => {
+      const calls: unknown[][] = [];
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        lines.push([level, message, context]);
+      };
+      const env = {
+        ...clone(examples.env.push),
+        document: mockScriptDocument(),
+      };
+      if (!env.amplitude) throw new Error('env.amplitude missing');
+      env.amplitude.track = (...args: unknown[]) => {
+        calls.push(args);
+        return { promise: Promise.resolve() };
+      };
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          amplitude: {
+            code: { ...destinationAmplitude, env },
+            config: {
+              settings: { apiKey: 'key' },
+              mapping: { product: { view: rule } },
+            },
+          },
+        },
+      });
+      await elb(getEvent('product view'));
+      return {
+        calls,
+        errors: lines.filter(([level]) => level === Level.ERROR),
+      };
+    };
+
+    const plain = await run({});
+    const bad = await run({ data: 'data.id' });
+
+    expect(bad.calls).toEqual(plain.calls);
+    expect(bad.calls).toHaveLength(1);
+    expect(plain.errors).toEqual([]);
+    expect(bad.errors).toHaveLength(1);
+    expect(bad.errors[0][1]).toBe(
+      'Mapped data is not an object and is not sent',
+    );
+    expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
   });
 });

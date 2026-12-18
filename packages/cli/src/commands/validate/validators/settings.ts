@@ -49,7 +49,7 @@ export interface SettingsContext {
   configDir?: string;
   /** Schemas fetched in this run, by package source. */
   cache: Map<string, Promise<PackageSchema>>;
-  /** Settings validators compiled in this run, by package source and export. */
+  /** Schema validators compiled in this run, by package source, export and kind. */
   compiled: Map<string, CompiledSettings | undefined>;
 }
 
@@ -70,14 +70,29 @@ export interface PackageSchema {
   version?: string;
   /** The default export's settings schema. */
   settings: unknown;
+  /** The default export's rule settings schema (`config.mapping.<entity>.<action>.settings`). */
+  mapping?: unknown;
+  /** The default export's `config.setup` schema. */
+  setup?: unknown;
   /** Schemas per export, keyed by export name (multi-export packages). */
   exportSchemas?: Record<string, unknown>;
   /** Export names the package declares. */
   exports?: string[];
 }
 
+/** The schemas of the export a step imports. */
+interface StepSchemas {
+  settings?: unknown;
+  /** Each rule's `settings` in `config.mapping`. */
+  mapping?: unknown;
+  /** An object `config.setup`. */
+  setup?: unknown;
+}
+
+type SchemaKind = keyof StepSchemas;
+
 export type SettingsSelection =
-  | { ok: true; settings: unknown }
+  | ({ ok: true } & StepSchemas)
   | { ok: false; reason: string };
 
 /** A settings schema compiled once per package source, export and run. */
@@ -90,7 +105,7 @@ export function createSettingsContext(configDir?: string): SettingsContext {
 }
 
 /**
- * The settings schema for the export a step imports, by the same rule
+ * The settings, mapping and setup schemas for the export a step imports, by the same rule
  * simulate uses for dev examples: no export named takes `settings`; a
  * per-export map takes that export's entry and never another export's; a
  * package declaring at most one export takes `settings` for its only step
@@ -102,7 +117,7 @@ export function selectSettingsSchema(
   packageLabel: string,
   exportName: string | undefined,
 ): SettingsSelection {
-  if (exportName === undefined) return { ok: true, settings: pkg.settings };
+  if (exportName === undefined) return selected(pkg);
   if (pkg.exportSchemas) {
     const entry = Object.prototype.hasOwnProperty.call(
       pkg.exportSchemas,
@@ -115,14 +130,21 @@ export function selectSettingsSchema(
         ok: false,
         reason: `${packageLabel} has no export "${exportName}"`,
       };
-    return { ok: true, settings: entry.settings };
+    return selected(entry);
   }
-  if (pkg.exports && pkg.exports.length < 2)
-    return { ok: true, settings: pkg.settings };
+  if (pkg.exports && pkg.exports.length < 2) return selected(pkg);
   return {
     ok: false,
     reason: `${packageLabel} predates per-export settings schemas; the step imports "${exportName}"`,
   };
+}
+
+function selected({
+  settings,
+  mapping,
+  setup,
+}: StepSchemas): SettingsSelection {
+  return { ok: true, settings, mapping, setup };
 }
 
 const SECTION_KIND: Record<EntrySection, ComponentKind> = {
@@ -238,6 +260,8 @@ async function loadSchema(
   return {
     version: info.version,
     settings: info.schemas.settings,
+    mapping: info.schemas.mapping,
+    setup: info.schemas.setup,
     ...(info.exportSchemas ? { exportSchemas: info.exportSchemas } : {}),
     ...(info.exports ? { exports: Object.keys(info.exports) } : {}),
   };
@@ -282,19 +306,21 @@ function cachedSchema(
 function cachedCompile(
   resolved: ResolvedStepPackage,
   exportName: string | undefined,
-  settings: unknown,
+  kind: SchemaKind,
+  schema: unknown,
   context: SettingsContext,
 ): CompiledSettings | undefined {
-  const key = `${sourceKey(resolved)}#${exportName ?? ''}`;
+  const key = `${sourceKey(resolved)}#${exportName ?? ''}#${kind}`;
   if (context.compiled.has(key)) return context.compiled.get(key);
-  const compiled = compileSettings(settings);
+  const compiled = compileSettings(schema);
   context.compiled.set(key, compiled);
   return compiled;
 }
 
 /**
- * Check one step's resolved `config.settings` against its package's
- * settings schema, at the version the bundle would install. Findings are
+ * Check one step's resolved `config.settings`, each rule's `settings` and an
+ * object `config.setup` against its package's settings, mapping and setup
+ * schemas, at the version the bundle would install. Findings are
  * returned for the caller to report as errors or warnings; a check that
  * cannot run is a skip; values known only at runtime are deferred.
  * `resolve` is the step package resolver of `resolvedFlow`, one per flow.
@@ -380,6 +406,7 @@ export async function checkStepSettings(
   const compiled = cachedCompile(
     resolved,
     exportName,
+    'settings',
     selection.settings,
     context,
   );
@@ -401,21 +428,66 @@ export async function checkStepSettings(
     });
     return outcome;
   }
-  const validate = compiled.validate;
-
   const step = stepOf(resolvedFlow, target.section, target.key);
   const config = isObject(step?.config) ? step.config : {};
-  const prepared = prepareSettings(config.settings ?? {});
-  const base = `${at}.config.settings`;
-  for (const { segments, reference } of prepared.deferred) {
-    outcome.deferred.push({
-      path: [base, ...segments].join('.'),
-      reference,
-    });
+  outcome.findings = checkValue(
+    compiled.validate,
+    config.settings ?? {},
+    `${at}.config.settings`,
+    outcome.deferred,
+  );
+
+  const checks: Array<[SchemaKind, Array<[string, unknown]>]> = [
+    ['mapping', ruleSettings(config.mapping, `${at}.config.mapping`)],
+    [
+      'setup',
+      isObject(config.setup) ? [[`${at}.config.setup`, config.setup]] : [],
+    ],
+  ];
+  for (const [kind, values] of checks) {
+    if (values.length === 0) continue;
+    const schema = cachedCompile(
+      resolved,
+      exportName,
+      kind,
+      selection[kind],
+      context,
+    );
+    // A package that publishes no such schema has nothing to check against.
+    if (!schema) continue;
+    if (!schema.ok) {
+      outcome.skipped.push({
+        path: at,
+        check,
+        reason: `The ${kind} schema of ${label} cannot be compiled: ${schema.message}`,
+        code: 'SCHEMA_UNAVAILABLE',
+      });
+      continue;
+    }
+    for (const [base, value] of values)
+      outcome.findings.push(
+        ...checkValue(schema.validate, value, base, outcome.deferred),
+      );
   }
+  return outcome;
+}
 
-  if (validate(prepared.value)) return outcome;
+/**
+ * Check one value against a compiled schema: findings at `base`, values
+ * known only at runtime added to `deferred` and never a finding.
+ */
+function checkValue(
+  validate: ValidateFunction,
+  value: unknown,
+  base: string,
+  deferred: ValidateDeferred[],
+): ValidationError[] {
+  const prepared = prepareSettings(value);
+  for (const { segments, reference } of prepared.deferred)
+    deferred.push({ path: [base, ...segments].join('.'), reference });
 
+  if (validate(prepared.value)) return [];
+  const findings: ValidationError[] = [];
   for (const e of validate.errors || []) {
     const segments = pointerSegments(e.instancePath);
     if (prepared.deferred.some((d) => isUnder(segments, d.segments))) continue;
@@ -426,9 +498,33 @@ export async function checkStepSettings(
       keyword: e.keyword,
     };
     if (segments.length > 0) finding.value = valueAt(prepared.value, segments);
-    outcome.findings.push(finding);
+    findings.push(finding);
   }
-  return outcome;
+  return findings;
+}
+
+/** Every rule's `settings` in `config.mapping`, with its path under `base`. */
+function ruleSettings(
+  mapping: unknown,
+  base: string,
+): Array<[string, unknown]> {
+  const found: Array<[string, unknown]> = [];
+  if (!isObject(mapping)) return found;
+  for (const [entity, actions] of Object.entries(mapping)) {
+    if (!isObject(actions)) continue;
+    for (const [action, rules] of Object.entries(actions)) {
+      const list: Array<[string, unknown]> = Array.isArray(rules)
+        ? rules.map((rule, index) => [
+            `${base}.${entity}.${action}.${index}`,
+            rule,
+          ])
+        : [[`${base}.${entity}.${action}`, rules]];
+      for (const [path, rule] of list)
+        if (isObject(rule) && rule.settings !== undefined)
+          found.push([`${path}.settings`, rule.settings]);
+    }
+  }
+  return found;
 }
 
 /** Ajv's message, naming the offending key where Ajv only reports it in params. */

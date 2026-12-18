@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -15,18 +15,14 @@ export const SettingsSchema = z
         'Long-lived Bing UET CAPI access token from Microsoft Advertising',
       ),
     tagId: z.string().min(1).describe('Microsoft Advertising UET tag ID'),
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom Bing UET CAPI base URL, ending in / (default https://capi.uet.microsoft.com/v1/)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom Bing UET CAPI base URL, ending in / (default https://capi.uet.microsoft.com/v1/)',
+    ).optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping for user data fields with Microsoft's key names (em, ph, anonymousId, externalId, msclkid, idfa, gaid), like { em: 'user.email' }. Only em and ph are hashed; any other key is sent unhashed",
+        "Mapping of Microsoft userData parameters to event values, applied to every event. Keys must be Microsoft's userData names: em and ph are hashed, msclkid, anonymousId, externalId, clientUserAgent, clientIpAddress, idfa and gaid sent as mapped; any other key is left out (like { em: 'user.email' })",
       )
       .optional(),
     dataProvider: z

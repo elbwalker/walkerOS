@@ -1,6 +1,14 @@
 import type { PushFn, Mapping, Settings } from './types';
 import type { Mapping as WalkerOSMapping, Collector } from '@walkeros/core';
-import { getMappingValue, isObject, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isDefined,
+  isObject,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
+import { retryBudget } from '@walkeros/server-core';
 
 const NOT_FOUND_GRPC = 5;
 const NOT_FOUND_HTTP = 404;
@@ -121,10 +129,8 @@ export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await publish(event, context);
 };
 
-const publish: PushFn = async function (
-  event,
-  { config, rule, data, collector, logger, id },
-) {
+const publish: PushFn = async function (event, context) {
+  const { config, rule, collector, logger, id } = context;
   const settings = config.settings;
   if (!isResolvedSettings(settings))
     throw new StepError(
@@ -133,6 +139,14 @@ const publish: PushFn = async function (
         code: 'not-ready',
       },
     );
+
+  const mapped = mappedData(context);
+  if (mapped.set && !isDefined(mapped.data)) {
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: event.name,
+    });
+    return;
+  }
 
   const { client, projectId, topic: defaultTopic } = settings;
 
@@ -160,13 +174,30 @@ const publish: PushFn = async function (
   }
 
   // Topic handle is constructed inline. Setting messageOrdering on the
-  // topic options enables per-key ordering for this publish.
+  // topic options enables per-key ordering for this publish. The SDK's own
+  // retry ends within config.timeout: a quarter of it per attempt, a tenth
+  // between attempts, and a total deadline the SDK stops retrying at.
+  const { attempt, retries, wait } = retryBudget(config.timeout);
   const topicHandle = client.topic(topicName, {
     messageOrdering: Boolean(orderingKey),
+    gaxOpts: {
+      timeout: attempt,
+      retry: {
+        backoffSettings: {
+          initialRetryDelayMillis: wait,
+          retryDelayMultiplier: 1,
+          maxRetryDelayMillis: wait,
+          initialRpcTimeoutMillis: attempt,
+          rpcTimeoutMultiplier: 1,
+          maxRpcTimeoutMillis: attempt,
+          totalTimeoutMillis: (retries + 1) * attempt + retries * wait,
+        },
+      },
+    },
   });
 
-  // Serialize the publish body: mapped data wins over the raw event.
-  const body = isObject(data) && Object.keys(data).length > 0 ? data : event;
+  // Serialize the publish body: the event, or the data a data mapping set.
+  const body = mapped.set ? mapped.data : withoutRemoved(event, rule);
   const payload = Buffer.from(JSON.stringify(body));
 
   // Merge attributes: settings default + per-rule overrides.

@@ -29,6 +29,12 @@ Server-side event delivery to Snapchat's Conversions API v3 for enhanced convers
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `PAGE_VIEW` and orders as `PURCHASE`, with the order's value, currency and ID in `custom_data`, and both with the walkerOS `user.id` as `external_id`, hashed. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Snapchat refuses an event name it does not define: add a rule with a Snapchat `name` for each event you want to send (see [Event mapping](#event-mapping)).
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures
@@ -60,7 +66,7 @@ Map walkerOS events to Snapchat standard event names via each rule's `name` fiel
             "map": {
               "value": "data.value",
               "currency": "data.currency",
-              "transaction_id": "data.id"
+              "order_id": "data.id"
             }
           }
         }
@@ -97,7 +103,7 @@ If a value is already hashed, add its key to `doNotHash`: it is sent as mapped, 
 
 ## Deduplication
 
-Each event is sent with `event_id` set to the walkerOS event `id`. If you also run the Snap Pixel in the browser, Snapchat deduplicates server and browser events that share the same `event_id` and `event_name`, so conversions are not double-counted.
+Each event is sent with `event_id` set to the walkerOS event `id`. If you also run the Snap Pixel in the browser, Snapchat pairs the server `event_id` with the Pixel's `client_dedup_id`, which the Pixel generates on its own unless you pass it. Give the Pixel the walkerOS event `id` as `client_dedup_id`, so both sides carry the same value and a conversion is not counted twice. For a `PURCHASE`, Snapchat also pairs the Pixel's `transaction_id` with the server's `custom_data.order_id`: map the order id to `order_id`, as above, and pass the same value as the Pixel's `transaction_id` (see [Deduplication](https://developers.snap.com/marketing-api/Conversions-API/Deduplication)).
 
 ## Test mode
 

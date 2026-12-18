@@ -32,12 +32,12 @@ function isRule(value: unknown): value is Rule {
 /**
  * Capture every Piano SDK method call by wrapping the example env with
  * `mockEnv`, which recurses into `window.pa` and records each call as
- * `[callable, ...args]` (e.g. `['pa.sendEvent', 'page.display', {...}]`).
+ * `[callable, ...args]` (e.g. `['window.pa.sendEvent', 'page.display', {...}]`).
  */
 function spyEnv(): { env: Env; calls: Effect[] } {
   const calls: Effect[] = [];
   const env = mockEnv(examples.env.push, (path, args) => {
-    calls.push([path.slice(1).join('.'), ...args]);
+    calls.push([path.join('.'), ...args]);
   });
   return { env, calls };
 }
@@ -45,7 +45,10 @@ function spyEnv(): { env: Env; calls: Effect[] } {
 const initExample = examples.step.init;
 const initOwn = applyExample(initExample);
 const initRun = { ...initOwn.config, settings: initOwn.settings };
-const initConfig: Config = isConfig(initRun) ? initRun : {};
+// The script never loads in jsdom: the examples run on the page's pa.
+const initConfig: Config = isConfig(initRun)
+  ? { ...initRun, loadScript: false }
+  : {};
 const initOut: Effect[] = [...(initExample.out ?? [])].map((effect) => [
   ...effect,
 ]);

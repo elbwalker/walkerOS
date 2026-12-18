@@ -13,13 +13,19 @@ import {
   createMappingRoot,
   getMappingValue,
   isObject,
+  mappedData,
   isString,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { getHashServer, hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import {
+  getHashServer,
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 import { DEFAULT_URL } from './config';
 
 const INTEGRATION_VERSION = 'walkeros_criteo_1.0.0';
@@ -115,7 +121,9 @@ const send: PushFn = async function (
       code: 'not-ready',
     });
 
-  const eventData = isObject(data) ? data : {};
+  const eventData =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
@@ -124,26 +132,31 @@ const send: PushFn = async function (
   // Build identity block
   const identity: CriteoIdentity = { mapping_key: callerId };
 
-  const mappedUserId = toStringOrUndef(resolvedUserData.mapped_user_id);
-  if (mappedUserId) identity.mapped_user_id = mappedUserId;
-
   const {
-    userData: { email: sha256 },
+    userData: user,
     dropped,
+    unknown,
   } = await hashUserData(
-    { email: resolvedUserData.email },
+    resolvedUserData,
     normalizers,
     doNotHash,
     oneValue,
+    clear,
   );
-  if (dropped.length)
+  const leftOut = leftOutMessage('Criteo', { unknown, dropped });
+  if (leftOut)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `Criteo user_data ${dropped.join(', ')} left out: Criteo takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
       { event: event.name },
     );
+
+  const mappedUserId = toStringOrUndef(user.mapped_user_id);
+  if (mappedUserId) identity.mapped_user_id = mappedUserId;
+
+  const sha256 = user.email;
   if (isString(sha256))
     identity.email = doNotHash?.includes('email')
       ? { sha256 }
@@ -179,9 +192,7 @@ const send: PushFn = async function (
   if (event.source?.url) body.full_url = event.source.url;
   if (event.source?.referrer) body.previous_url = event.source.referrer;
 
-  const retailerVisitorId = toStringOrUndef(
-    resolvedUserData.retailer_visitor_id,
-  );
+  const retailerVisitorId = toStringOrUndef(user.retailer_visitor_id);
   if (retailerVisitorId) body.retailer_visitor_id = retailerVisitorId;
 
   // Client IP and user agent: a mapped user_data value wins over the
@@ -194,11 +205,10 @@ const send: PushFn = async function (
     root,
     collector,
   );
-  const clientIpAddress = toStringOrUndef(resolvedUserData.ip) ?? clientIp;
+  const clientIpAddress = toStringOrUndef(user.ip) ?? clientIp;
   if (clientIpAddress) body.ip = clientIpAddress;
 
-  const useragent =
-    toStringOrUndef(resolvedUserData.useragent) ?? clientUserAgent;
+  const useragent = toStringOrUndef(user.useragent) ?? clientUserAgent;
   if (useragent) body.useragent = useragent;
 
   if (country) body.country = country;

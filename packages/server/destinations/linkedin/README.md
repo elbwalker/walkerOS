@@ -32,6 +32,20 @@ npm install @walkeros/server-destination-linkedin
         "linkedin": {
           "package": "@walkeros/server-destination-linkedin",
           "config": {
+            "mapping": {
+              "order": {
+                "complete": {
+                  "settings": {
+                    "conversion": {
+                      "map": {
+                        "value": "data.value",
+                        "currency": "data.currency"
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "accessToken": "$secret.LINKEDIN_ACCESS_TOKEN",
               "conversionRuleId": "12345678"
@@ -43,6 +57,9 @@ npm install @walkeros/server-destination-linkedin
   }
 }
 ```
+
+It sends the order complete as the conversion, which needs the event's
+`user.email` or a mapped click ID.
 
 ## Documentation
 

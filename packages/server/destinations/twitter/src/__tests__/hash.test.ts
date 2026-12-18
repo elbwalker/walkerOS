@@ -69,14 +69,27 @@ describe('X identifier hashing', () => {
         },
       ],
     ],
+    // normalization-ph: E.164, sha256('+491701234567')
     [
-      'phone is trimmed',
-      { phone: ' +491701234567 ' },
+      'phone is brought to E.164',
+      { phone: ' +49 170 123-4567 ' },
       [],
       [
         {
           hashed_phone_number:
             'b4267a2234e2072fa4d2e8d89fbe727c50fc414731d6ecacc2ed3d00f05038d1',
+        },
+      ],
+    ],
+    // normalization-ph: the (0) trunk is no part of E.164, sha256('+4915123456789')
+    [
+      'phone drops a (0) trunk',
+      { phone: '+49 (0)151 23456789' },
+      [],
+      [
+        {
+          hashed_phone_number:
+            '663a4322addcdcc2be9435bfd2505066dc1048b89d33e48f363119f18bdd71e8',
         },
       ],
     ],
@@ -101,29 +114,27 @@ describe('X identifier hashing', () => {
     expect(JSON.parse(bodies[0]).conversions[0].identifiers).toEqual(expected);
   });
 
-  it('leaves out a list under email and reports it in one ERROR line', async () => {
+  it('leaves out a list under email and a phone without its country code, reported in one ERROR line', async () => {
     const { result, bodies, errors } = await send(
       { email: 'user@example.com' },
       [],
       {
         email: ['user@example.com', 'jane@example.com'],
-        phone: '+491701234567',
+        phone: '0151 23456789',
+        twclid: 'click-1',
       },
     );
 
     expect(result.ok).toBe(true);
     expect(JSON.parse(bodies[0]).conversions[0].identifiers).toEqual([
-      {
-        hashed_phone_number:
-          'b4267a2234e2072fa4d2e8d89fbe727c50fc414731d6ecacc2ed3d00f05038d1',
-      },
+      { twclid: 'click-1' },
     ]);
     expect(errors).toEqual([
       [
         expect.stringContaining(
-          'X user_data email left out: X takes one value, not a list',
+          'X user data values left out: email (a list under a key that takes one value), phone (a national number without country code, or not E.164)',
         ),
-        { step: 'destination.twitter', code: 'mapping', event: 'page view' },
+        { step: 'destination.twitter', code: 'not-sent', event: 'page view' },
       ],
     ]);
   });

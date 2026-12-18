@@ -1,5 +1,10 @@
-import type { Destination, Logger } from '@walkeros/core';
-import { clockOffsetNote, isObject, StepError } from '@walkeros/core';
+import type { Destination } from '@walkeros/core';
+import {
+  clockOffsetNote,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
 import {
   AnswerError,
   adviceFor,
@@ -11,7 +16,7 @@ import { resolveSettings } from './config';
 import { eventToRow } from './eventToRow';
 import type { InsertEntry } from './insert';
 import { insertRows } from './insert';
-import type { Mapping, PartialConfig } from './types';
+import type { Mapping, Types } from './types';
 
 /**
  * One event on its way to the table, with whatever a mapping produced for it.
@@ -23,20 +28,28 @@ type Entry = Destination.BatchEntry<Mapping>;
 /**
  * The row one entry contributes, and the event id that identifies it.
  *
- * A flow that mapped the event hands the row it wants in `data`, and that
- * object travels verbatim: it replaces the canonical shape wholesale, so a
- * partner whose table is not the reference DDL configures its columns in the
- * flow. Anything that is not an object means no mapping produced a row, and
- * the event is converted.
+ * A flow with a data mapping hands the row it wants in `data`, and that object
+ * travels verbatim: it replaces the canonical shape wholesale, so a partner
+ * whose table is not the reference DDL configures its columns in the flow.
+ * Without a data mapping the event, less the rule's `remove` paths, is
+ * converted. A data mapping that resolved to nothing, or to no object,
+ * contributes no row.
  *
  * The id comes from the event either way. A mapped row need not carry one, and
  * the deduplication token cannot be read from a value that may be absent.
  */
-function toInsertEntry({ event, data }: Entry): InsertEntry {
-  return {
-    row: isObject(data) ? data : eventToRow(event),
-    id: event.id,
-  };
+function toInsertEntry(
+  { event, rule, data }: Entry,
+  context: Destination.Context<Types>,
+): InsertEntry[] {
+  const mapped = mappedData({ ...context, rule, data }, { object: true });
+  if (!mapped.set)
+    return [{ row: eventToRow(withoutRemoved(event, rule)), id: event.id }];
+  if (mapped.data) return [{ row: mapped.data, id: event.id }];
+  context.logger.debug('Data mapping resolved to nothing, nothing written', {
+    event: event.name,
+  });
+  return [];
 }
 
 /**
@@ -57,25 +70,24 @@ function toInsertEntry({ event, data }: Entry): InsertEntry {
  */
 export async function deliver(
   entries: readonly Entry[],
-  config: PartialConfig,
-  logger: Logger.Instance,
+  context: Destination.Context<Types>,
 ): Promise<void> {
+  const { config, logger } = context;
   const settings = resolveSettings(config);
 
+  // No row left, no insert (see pushBatch).
+  const rows = entries.flatMap((entry) => toInsertEntry(entry, context));
+  if (!rows.length) return;
+
   try {
-    await insertRows(
-      entries.map(toInsertEntry),
-      settings,
-      logger,
-      config.timeout,
-    );
+    await insertRows(rows, settings, logger, config.timeout);
   } catch (error) {
     throw insertError(error);
   }
 
   // A landed delivery stays at debug. Every event that arrives produces one of
   // these, so anything louder buries the line that matters.
-  logger.debug('ClickHouse insert ok', { rows: entries.length });
+  logger.debug('ClickHouse insert ok', { rows: rows.length });
 }
 
 /** The longest answer line a failure message quotes. */

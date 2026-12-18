@@ -12,13 +12,18 @@ import {
   getMappingValue,
   isArray,
   isObject,
+  mappedData,
   isString,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  sendServer,
+} from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 
 // A silent rule has no linkedin call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
@@ -44,7 +49,9 @@ const send: PushFn = async function (
     : {};
 
   // Merge user data sources: config mapping + event mapping data
-  const eventData = isObject(data) ? data : {};
+  const eventData =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
   const userData: Record<string, unknown> = {
     ...(isObject(userDataCustom) ? userDataCustom : {}),
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
@@ -52,22 +59,26 @@ const send: PushFn = async function (
 
   // A mapped email wins over event.user.email
   const {
-    userData: { email },
+    userData: user,
     dropped,
+    unknown,
   } = await hashUserData(
-    { email: userData.email ?? event.user.email },
+    { ...userData, email: userData.email ?? event.user.email },
     normalizers,
     doNotHash,
     oneValue,
+    clear,
   );
-  if (dropped.length)
+  const leftOut = leftOutMessage('LinkedIn', { unknown, dropped });
+  if (leftOut)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `LinkedIn user_data ${dropped.join(', ')} left out: LinkedIn takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut,
       { event: event.name },
     );
+  const { email } = user;
 
   // Build userIds array
   const userIds: UserIdentifier[] = [];
@@ -77,7 +88,7 @@ const send: PushFn = async function (
 
   // LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID from li_fat_id
   // Handle both string and context tuple [value, order] formats
-  const liFatIdRaw = userData.li_fat_id;
+  const liFatIdRaw = user.li_fat_id;
   const liFatId = isString(liFatIdRaw)
     ? liFatIdRaw
     : isArray(liFatIdRaw) && isString(liFatIdRaw[0])
@@ -98,16 +109,15 @@ const send: PushFn = async function (
 
   // Build optional userInfo
   let userInfo: UserInfo | undefined;
-  const firstName = userData.firstName;
-  const lastName = userData.lastName;
+  const firstName = user.firstName;
+  const lastName = user.lastName;
   if (isString(firstName) && isString(lastName) && firstName && lastName) {
     userInfo = { firstName, lastName };
-    if (isString(userData.title) && userData.title)
-      userInfo.title = userData.title;
-    if (isString(userData.companyName) && userData.companyName)
-      userInfo.companyName = userData.companyName;
-    if (isString(userData.countryCode) && userData.countryCode)
-      userInfo.countryCode = userData.countryCode;
+    if (isString(user.title) && user.title) userInfo.title = user.title;
+    if (isString(user.companyName) && user.companyName)
+      userInfo.companyName = user.companyName;
+    if (isString(user.countryCode) && user.countryCode)
+      userInfo.countryCode = user.countryCode;
   }
 
   // Resolve per-event conversion override

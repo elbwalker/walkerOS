@@ -29,6 +29,12 @@ Server-side conversions to the [Gravity Conversions API](https://docs.trygravity
 
 <Quickstart data={data} />
 
+The quickstart sends orders as `Purchase`, with the order's total, currency and ID in `custom_data` and the walkerOS `user.id` as `external_id`, not hashed. Every other event is sent under its walkerOS name, which Gravity takes as a custom event name (see [Event name](#event-name)). An event without the client IP, the user agent or a mapped identifier reaches Gravity tied to no person; for attribution, add the pixel's values or the click parameters (see [Attribution](#attribution)).
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Event name
@@ -40,6 +46,12 @@ The mapped name is sent as `event_name`: a Gravity standard event (`Purchase`, `
   "order": { "complete": { "name": "Purchase", "data": { "map": {
     "email": "user.email",
     "grclid": "globals.grclid",
+    "grcpid": "globals.grcpid",
+    "grpuid": "globals.grpuid",
+    "gradid": "globals.gradid",
+    "grsig": "globals.grsig",
+    "graid": "globals.graid",
+    "oppref": "globals.oppref",
     "value": "data.value",
     "currency": "data.currency",
     "order_id": "data.id"

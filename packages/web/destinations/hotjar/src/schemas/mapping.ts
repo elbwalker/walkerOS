@@ -4,7 +4,7 @@ export const MappingSchema = z.object({
   identify: z
     .unknown()
     .describe(
-      'Per-event identity mapping. Resolves to { userId, ...attributes } -> Hotjar.identify(userId, attributes).',
+      'Per-event identity mapping. Resolves to { userId, ...attributes } -> Hotjar.identify(userId, attributes); without a userId, Hotjar.identify(null, attributes), whose attributes must hold no personal data.',
     )
     .optional(),
   stateChange: z

@@ -1,4 +1,4 @@
-import type { Flow, WalkerOS } from '@walkeros/core';
+import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Config, Settings } from '../types';
 
@@ -27,6 +27,21 @@ export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
       {},
       { event_id: '0123456789abcdef' },
     ],
+  ],
+};
+
+/**
+ * A page view without a rule name is TikTok's Pageview: the pixel's own
+ * ttq.instance(apiKey).page(), as TikTok's base code reports it.
+ */
+export const pageView: Flow.StepExample<Partial<Settings>> = {
+  title: 'Page view',
+  description:
+    "A page view is sent as TikTok's Pageview with ttq.instance(apiKey).page.",
+  in: getEvent('page view', { id: '88888888aaaaaaaa' }),
+  out: [
+    ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
+    ['window.ttq.instance.page'],
   ],
 };
 
@@ -161,7 +176,7 @@ export const ruleIncludeReplaces: Flow.StepExample<
 export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Advanced matching',
   description:
-    'With settings.identify mapping email, phone and external id, the first push calls ttq.instance(apiKey).identify for TikTok advanced matching before the track call.',
+    'With settings.identify mapping email, phone and external id, the first push calls ttq.instance(apiKey).identify for TikTok advanced matching before the page call.',
   in: getEvent('page view', {
     id: '44444444dddddddd',
     user: { id: 'us3r', email: 'user@acme.com', phone: '+14135552671' },
@@ -186,12 +201,7 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
       },
     ],
     ['window.ttq.instance', 'C4A1B2C3D4E5F6A7B8C9'],
-    [
-      'window.ttq.instance.track',
-      'page view',
-      {},
-      { event_id: '44444444dddddddd' },
-    ],
+    ['window.ttq.instance.page'],
   ],
 };
 
@@ -373,42 +383,61 @@ export const searchSubmitSearch: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Consent granted → ttq.enableCookie(). The destination checks the
- * consent keys declared in config.consent (here "marketing" - TikTok is
- * an ad platform, not analytics) and toggles cookie behavior.
+ * Consent granted → ttq.grantConsent(), TikTok's consent mode. The
+ * destination checks the consent keys declared in config.consent (here
+ * "marketing" - TikTok is an ad platform, not analytics).
  *
  * Uses the canonical StepExample.command='consent' pattern: the test
  * runner dispatches via elb('walker consent', in) instead of pushing
  * an event.
  */
-export const consentGrantEnableCookie: Flow.StepExample<
+export const consentGrant: Flow.StepExample<
   Partial<Settings>,
   Partial<Config>
 > = {
   title: 'Consent granted',
   description:
-    'With config.consent set to marketing, a walker consent grant for marketing calls ttq.enableCookie so TikTok can set and read its attribution cookie.',
+    'With config.consent set to marketing, a walker consent grant for marketing calls ttq.grantConsent, so the Pixel sends its reports, the ones it held included.',
   command: 'consent',
-  in: { marketing: true } as WalkerOS.Consent,
+  in: { marketing: true },
   config: { consent: { marketing: true } },
-  out: [['window.ttq.enableCookie']],
+  out: [['window.ttq.grantConsent']],
 };
 
 /**
- * Consent revoked → ttq.disableCookie(). TikTok stops setting and
- * reading its first-party cookie (_ttp) for attribution.
+ * Consent revoked → ttq.holdConsent(): the Pixel holds its own reports
+ * until a later grant, and nothing is deleted at TikTok.
  */
-export const consentRevokeDisableCookie: Flow.StepExample<
+export const consentRevoke: Flow.StepExample<
   Partial<Settings>,
   Partial<Config>
 > = {
   title: 'Consent revoked',
   description:
-    'With config.consent set to marketing, a walker consent revoke for marketing calls ttq.disableCookie so TikTok stops using its first-party cookie.',
+    'With config.consent set to marketing, a walker consent revoke for marketing calls ttq.holdConsent, so the Pixel holds its own reports until a later grant.',
   command: 'consent',
-  in: { marketing: false } as WalkerOS.Consent,
+  in: { marketing: false },
   config: { consent: { marketing: true } },
-  out: [['window.ttq.disableCookie']],
+  out: [['window.ttq.holdConsent']],
+};
+
+/**
+ * Consent revoked with settings.deleteOnRevoke → ttq.revokeConsent(): the
+ * Pixel stops, drops what it held and TikTok deletes the person's earlier
+ * website data.
+ */
+export const consentRevokeDeletes: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
+  public: false,
+  description:
+    "With config.consent set to marketing and settings.deleteOnRevoke, a walker consent revoke for marketing calls ttq.revokeConsent, which also deletes the person's earlier website data at TikTok.",
+  command: 'consent',
+  in: { marketing: false },
+  settings: { deleteOnRevoke: true },
+  config: { consent: { marketing: true } },
+  out: [['window.ttq.revokeConsent']],
 };
 
 /** A silent rule sends no track call. */

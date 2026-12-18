@@ -15,6 +15,42 @@ export const SettingsSchema = z
         'Call pintrk("page") once in init, as Pinterest\'s base code does. Default true. Set false to leave the call out.',
       )
       .optional(),
+    loadOptions: z
+      .object({
+        fp_cookie: z
+          .boolean()
+          .optional()
+          .describe(
+            "false deletes and stops the tag's first-party cookies. Default: unset, Pinterest's default.",
+          ),
+        fp_localStorage: z
+          .boolean()
+          .optional()
+          .describe(
+            "false deletes and stops the tag's first-party localStorage. Default: unset, Pinterest's default.",
+          ),
+      })
+      .strict()
+      .optional()
+      .describe(
+        'The tag\'s first-party switches, passed as pintrk("load", tagId, loadOptions).',
+      ),
+    ldp: z
+      .object({
+        st: z
+          .string()
+          .optional()
+          .describe('The state, SHA-256 hashed, as Pinterest documents it.'),
+        country: z
+          .string()
+          .optional()
+          .describe('The country, SHA-256 hashed, as Pinterest documents it.'),
+      })
+      .strict()
+      .optional()
+      .describe(
+        'Limited Data Processing: set with pintrk("set", { opt_out_type: "LDP", st, country }) after load and before the page call, so every later call carries it.',
+      ),
     identify: z
       .unknown()
       .describe(

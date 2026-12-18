@@ -44,17 +44,30 @@ export interface Mapping {
  * without a cast.
  */
 export interface PostHogClient {
-  capture(props: Parameters<PostHog['capture']>[0]): void;
-  identify(props: Parameters<PostHog['identify']>[0]): void;
-  groupIdentify(props: Parameters<PostHog['groupIdentify']>[0]): void;
+  capture(
+    props: Omit<Parameters<PostHog['capture']>[0], 'distinctId'> & {
+      distinctId?: Id;
+    },
+  ): void;
+  identify(
+    props: Omit<Parameters<PostHog['identify']>[0], 'distinctId'> & {
+      distinctId: Id;
+    },
+  ): void;
+  groupIdentify(
+    props: Omit<Parameters<PostHog['groupIdentify']>[0], 'groupType'> & {
+      groupType: Id;
+    },
+  ): void;
   /** Sends the queued calls; rejects when the request failed. */
   flush(): Promise<void>;
   /** The SDK reports a failed send as an `error` event; returns its remover. */
   on?(event: 'error', listener: (error: unknown) => void): () => void;
   shutdown(): Promise<void> | void;
-  enable(): Promise<void> | void;
-  disable(): Promise<void> | void;
 }
+
+/** A mapped id: a number is sent as resolved. */
+type Id = string | number;
 
 export interface Env extends DestinationServer.Env {
   PostHog?: new (

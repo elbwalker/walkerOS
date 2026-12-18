@@ -4,7 +4,7 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   /** Criteo Partner ID (numeric string, provided by Criteo) */
@@ -20,7 +20,7 @@ export interface Settings extends HashSettings<HashKey> {
   /** API endpoint override (default: https://widget.criteo.com/m/event?version=s2s_v0) */
   url?: string;
   /** Mapping for identity fields (mapped_user_id, email, retailer_visitor_id) */
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   /**
    * Client IP, sent as ip. Resolves against { ingest, event }.
    * `false` switches it off.
@@ -34,6 +34,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of Criteo identity fields to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 

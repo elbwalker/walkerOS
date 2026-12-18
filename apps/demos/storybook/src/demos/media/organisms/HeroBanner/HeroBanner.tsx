@@ -1,9 +1,10 @@
 import { Image } from '../../../../shared/atoms/Image';
-import { BannerText } from '../../molecules/BannerText';
-import { TaggedButton } from '../../molecules/TaggedButton';
+import { BannerText } from '../../../../shared/molecules/BannerText';
+import { TaggedButton } from '../../../../shared/molecules/TaggedButton';
+import type { PromotionTags } from '../../../../shared/organisms/PromotionBanner';
 import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
 import { assign } from '@walkeros/core';
-import { heroPromotion, type PromotionTags } from '../../data';
+import { heroPromotion } from '../../data';
 
 export interface HeroBannerProps {
   title: string;

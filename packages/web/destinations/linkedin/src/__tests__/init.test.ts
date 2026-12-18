@@ -34,7 +34,8 @@ describe('linkedin destination: init', () => {
       },
     });
 
-    const result = await elb(getEvent('form submit'));
+    const event = getEvent('form submit');
+    const result = await elb(event);
 
     expect(Object.keys(result.done ?? {})).toEqual(['first']);
     expect(result.failed?.second?.reason).toMatchObject({
@@ -42,6 +43,8 @@ describe('linkedin destination: init', () => {
       message: 'linkedin already runs on this page for 123456, not 654321',
     });
     expect(env.window._linkedin_data_partner_ids).toEqual(['123456']);
-    expect(calls).toEqual([['track', { conversion_id: 12345 }]]);
+    expect(calls).toEqual([
+      ['track', { conversion_id: 12345, event_id: event.id }],
+    ]);
   });
 });

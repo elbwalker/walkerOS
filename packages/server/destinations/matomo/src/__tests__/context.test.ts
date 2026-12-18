@@ -53,6 +53,7 @@ describe('context', () => {
         ['urlref', 'https://www.walkeros.io/'],
         ['res', '1920x1080'],
         ['lang', 'de-DE'],
+        ['bots', '1'],
         ['cid', 'cc8e27118413234d'],
         ['pv_id', 'ab12cd'],
         ['cdt', '1700000000'],
@@ -89,10 +90,34 @@ describe('context', () => {
         pageViewId: false,
         timestamp: false,
       },
-      [],
+      [['bots', '1']],
     ],
   ])('context order and defaults %s', async (_, settings, expected) => {
-    expect(await context(settings)).toEqual({ hit: expected, dropped: [] });
+    expect(await context(settings)).toEqual({
+      hit: expected,
+      dropped: [],
+      warned: [],
+      split: false,
+    });
+  });
+
+  it.each<[string, Partial<Settings>, string, string]>([
+    [
+      'a page URL setting that resolves to an object',
+      { pageUrl: 'event.data' },
+      'url',
+      JSON.stringify(event().data),
+    ],
+    [
+      'a timestamp that is no number',
+      { timestamp: { value: '2026-01-01T00:00:00Z' } },
+      'cdt',
+      '2026-01-01T00:00:00Z',
+    ],
+  ])('sends %s as text with a WARN', async (_, settings, param, expected) => {
+    const { hit, warned } = await context(settings);
+    expect(new Map(hit).get(param)).toBe(expected);
+    expect(warned).toEqual(Object.keys(settings));
   });
 
   it.each<[string, string, (value: string) => Promise<string> | string]>([
@@ -134,6 +159,7 @@ describe('context', () => {
 });
 
 describe('resolveTarget', () => {
+  const URLS = { sub: 'https://m.example.com/sub//' };
   let collector: Collector.Instance;
 
   beforeAll(async () => {
@@ -147,8 +173,8 @@ describe('resolveTarget', () => {
       { endpoint: 'https://m.example.com/matomo.php', siteId: '7' },
     ],
     [
-      'a number siteId and value configs',
-      { url: { key: 'ingest.matomo' }, siteId: 3 },
+      'a number siteId and a url key of urls',
+      { url: { key: 'ingest.matomo' }, urls: URLS, siteId: 3 },
       { endpoint: 'https://m.example.com/sub/matomo.php', siteId: '3' },
     ],
     [
@@ -167,21 +193,26 @@ describe('resolveTarget', () => {
       { invalid: 'siteId resolved to no site id' },
     ],
     [
-      'a url that is not http(s)',
-      { url: 'ftp://m.example.com/' },
-      { invalid: 'url resolved to no http(s) URL' },
+      'a url that resolves to a URL, no key',
+      { url: { value: 'https://m.example.com/' }, urls: URLS },
+      { invalid: 'url resolved to no key of settings.urls' },
+    ],
+    [
+      'a url that resolves to a key urls only inherits',
+      { url: { value: 'constructor' }, urls: URLS },
+      { invalid: 'url resolved to no key of settings.urls' },
     ],
     [
       'a url that resolves to nothing',
-      { url: { key: 'ingest.missing' } },
-      { invalid: 'url resolved to no http(s) URL' },
+      { url: { key: 'ingest.missing' }, urls: URLS },
+      { invalid: 'url resolved to no key of settings.urls' },
     ],
   ])('resolves %s', async (_, settings, expected) => {
     expect(
       await resolveTarget(
         { ...BASE, ...settings },
         getEvent('page view'),
-        { matomo: 'https://m.example.com/sub//' },
+        { matomo: 'sub' },
         collector,
       ),
     ).toEqual(expected);

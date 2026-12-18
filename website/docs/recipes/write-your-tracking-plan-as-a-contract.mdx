@@ -1,0 +1,45 @@
+---
+id: write-your-tracking-plan-as-a-contract
+title: "How do I write my tracking plan down once, as rules walkerOS can check?"
+sidebar_label: Tracking plan as a contract
+description: "In a walkerOS flow file, a contract at the root names per event the fields it must carry, as JSON Schema; a validate step checks events against it as $contract.default, and your mappings use the same field names."
+---
+
+## Why it matters {#why}
+
+Write your tracking plan once, as a contract in your flow file. A validate step reads the contract by name and checks events against it as written. A mapping uses the field names the contract defines, so your checks and your vendor data describe an event the same way.
+
+## At a glance {#at-a-glance}
+
+<RecipeFacts id="write-your-tracking-plan-as-a-contract" />
+
+## The flow {#flow}
+
+<RecipeFlow id="write-your-tracking-plan-as-a-contract" />
+
+The file holds the contract and an empty flow, since a contract runs nothing by itself. Copy the `contract` block to the root of your own flow file, beside `flows`. Inside it, `default` is the rule's name, and each event sits under its entity, then its action. A validate step points at the rule as `$contract.default`; a mapping names the same fields as paths, such as `data.currency`.
+
+<FlowSlice recipe="write-your-tracking-plan-as-a-contract" part="order-complete" />
+
+In JSON Schema, `required` names the fields that must be present, and `contains` asks for at least one entry in `nested` that is a product with an id. A product's `name`, `price` and `quantity` have types but are not required.
+
+## Proof {#proof}
+
+A contract checks nothing alone, so this page has no examples to run. Its proof is strict validation of the file and the proofs of the recipes that use it, listed under Used by above.
+
+To check your own flow, run `walkeros validate --strict flow.json`, or call `flow_validate` with `strict: true` on the walkerOS MCP.
+
+## What to watch in production {#watch}
+
+- An event you do not list has no rule, so it passes unchecked.
+- Nothing in your flow compares a mapping's paths with the plan: a contract binds only through a validate step ([Design-time checks](/docs/getting-started/flow/validate#design-time-checks)). When you rename a field in the plan, change the paths in every mapping that reads it.
+
+## Next steps {#next}
+
+- [Contract](/docs/getting-started/flow/contract)
+- [Validate](/docs/getting-started/flow/validate)
+- [Validate transformer](/docs/transformers/validate)
+
+More in the docs: [Flow](/docs/getting-started/flow), [Mapping](/docs/mapping), [Transformers](/docs/transformers) and [What is walkerOS](/docs/) for everything else.
+
+Questions about this recipe: [GitHub Discussions](https://github.com/elbwalker/walkerOS/discussions).

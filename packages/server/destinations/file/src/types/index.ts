@@ -21,9 +21,27 @@ export interface Settings {
   /**
    * Event paths used as columns for tsv/csv formats. Order preserved.
    * Object values are JSON-stringified into a single cell.
-   * Required when format is 'tsv' or 'csv'.
+   * Required when format is 'tsv' or 'csv', refused with 'jsonl'.
    */
   fields?: string[];
+
+  /**
+   * Folder a mapped filename resolves in and must stay inside. Default: the
+   * working folder. A static filename is used as given.
+   */
+  basePath?: string;
+
+  /** Runtime, set by init: this instance's open files. */
+  _state?: State;
+}
+
+/** The open files of one destination instance, created by its init. */
+export interface State {
+  /** Open streams by filename, least recently used first. */
+  handles: Map<string, FileWriteStream>;
+  fs: NonNullable<Env['fs']>;
+  /** Receives a stream's `error` event (a failed open or write). */
+  onError?: (error: unknown) => void;
 }
 
 export type InitSettings = Partial<Settings>;

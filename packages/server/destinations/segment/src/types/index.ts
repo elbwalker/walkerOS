@@ -9,16 +9,21 @@ export interface Settings {
   writeKey: string;
   /** walkerOS mapping value path to resolve userId from each event. */
   userId?: string;
-  /** walkerOS mapping value path to resolve anonymousId from each event. */
-  anonymousId?: string;
+  /**
+   * walkerOS mapping value paths to resolve anonymousId from each event, the
+   * first that resolves. Default: ['user.device', 'user.session'].
+   */
+  anonymousId?: string | string[];
   /** Destination-level identity mapping (fires identify() on first push / change). */
   identify?: WalkerOSMapping.Value;
   /** Destination-level group mapping (fires group() on first push / change). */
   group?: WalkerOSMapping.Value;
   /** walkerOS consent key -> Segment categoryPreferences key mapping. */
   consent?: Record<string, string>;
-  /** Downstream destination filtering. Passthrough to SDK. */
+  /** Downstream destination filtering, sent on every call. */
   integrations?: Record<string, boolean | Record<string, unknown>>;
+  /** Every call's context, resolved against { ingest, event }. */
+  context?: WalkerOSMapping.Value;
   // SDK constructor options (passthrough)
   /** Base URL of Segment API. Default: 'https://api.segment.io'. */
   host?: string;
@@ -37,20 +42,23 @@ export interface Settings {
   /** Runtime state -- not user-facing. Mutated by init/push. */
   _analytics?: SegmentAnalyticsMock;
   _state?: RuntimeState;
+  /** Digest of the write key that scopes each messageId. Runtime only. */
+  _scope?: string;
   /** The running flush; the next one waits for it. Runtime only. */
   _flushing?: Promise<void>;
 }
 
+/** The visitor, ids and traits of the last identify or group call. */
+export type LastCall = {
+  userId?: unknown;
+  anonymousId?: unknown;
+  groupId?: unknown;
+  traitsHash: string;
+};
+
 export interface RuntimeState {
-  lastIdentity?: {
-    userId?: string;
-    anonymousId?: string;
-    traitsHash?: string;
-  };
-  lastGroup?: {
-    groupId?: string;
-    traitsHash?: string;
-  };
+  lastIdentity?: LastCall;
+  lastGroup?: LastCall;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -65,6 +73,8 @@ export interface Mapping {
   group?: WalkerOSMapping.Value;
   page?: WalkerOSMapping.Value | boolean;
   screen?: WalkerOSMapping.Value | boolean;
+  /** The calls' context, merged over settings.context. */
+  context?: WalkerOSMapping.Value;
 }
 
 /**

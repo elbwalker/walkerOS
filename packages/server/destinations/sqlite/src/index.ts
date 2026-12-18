@@ -11,6 +11,7 @@ export * as DestinationSQLite from './types';
 // Serialization helpers (exported for tests and advanced consumers)
 export {
   CANONICAL_COLUMNS,
+  CANONICAL_SCHEMA,
   buildCreateTableSql,
   buildInsertSql,
   eventToRow,

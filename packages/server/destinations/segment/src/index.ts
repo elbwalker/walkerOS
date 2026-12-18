@@ -1,6 +1,6 @@
 import type { Destination } from './types';
 import { StepError } from '@walkeros/core';
-import { retryBudget } from '@walkeros/server-core';
+import { getHashServer, retryBudget } from '@walkeros/server-core';
 import { getConfig } from './config';
 import { push, pushBatch } from './push';
 
@@ -21,7 +21,7 @@ export const destinationSegment: Destination = {
   // Batched by default, at the SDK's own former defaults (15 events, 10 s).
   config: { batch: { size: 15, wait: 10_000 } },
 
-  init({ config: partialConfig, env }) {
+  async init({ config: partialConfig, env }) {
     const config = getConfig(partialConfig);
     const { settings } = config;
 
@@ -38,8 +38,10 @@ export const destinationSegment: Destination = {
           group: _g,
           consent: _c,
           integrations: _int,
+          context: _ctx,
           _analytics: _existing,
           _state: _existingState,
+          _scope: _existingScope,
           ...sdkOptions
         } = settings;
 
@@ -65,6 +67,8 @@ export const destinationSegment: Destination = {
     }
 
     settings._state = {};
+    // Segment deduplicates by messageId across a workspace's sources.
+    settings._scope = await getHashServer(settings.writeKey, 8);
 
     return config;
   },

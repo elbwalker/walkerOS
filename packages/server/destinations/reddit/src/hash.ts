@@ -1,4 +1,5 @@
 import type { Normalizer } from '@walkeros/server-core';
+import { phoneE164 } from '@walkeros/server-core';
 
 /**
  * Reddit's email canonicalization: trimmed and lowercased, then the `+alias`
@@ -15,15 +16,18 @@ function normalizeEmail(value: string): string {
   return `${user}@${email.slice(at + 1)}`;
 }
 
-/** Reddit's phone canonicalization: no extension, digits only, a leading +. */
-function normalizePhone(value: string): string {
-  const digits = value.split(/ext|x|#/i)[0].replace(/\D/g, '');
-  return digits ? `+${digits}` : '';
-}
+/**
+ * Reddit's phone canonicalization: no extension, then E.164 by the shared
+ * rule; a national number (a single leading 0) is left out.
+ */
+const normalizePhone: Normalizer = Object.assign(
+  (value: string) => phoneE164(value.split(/ext|x|#/i)[0]),
+  { leftOut: phoneE164.leftOut },
+);
 
 /**
  * The user keys Reddit hashes, with the canonical form Reddit documents
- * before hashing. user_agent and every other key are sent as mapped.
+ * before hashing.
  * https://ads-api.reddit.com/docs/v3/guides/programs/capi/direct-integration
  */
 export const normalizers = {
@@ -46,3 +50,17 @@ export const oneValue: HashKey[] = [
   'idfa',
   'aaid',
 ];
+
+/** The user keys Reddit takes unhashed, sent as mapped. */
+export const clear = [
+  'user_agent',
+  'uuid',
+  'screen_dimensions',
+  'opt_out',
+  'data_processing_options',
+] as const;
+
+/** Every user key Reddit takes; any other key is left out. */
+export const userDataKeys = [...Object.keys(normalizers), ...clear];
+
+export type UserDataKey = HashKey | (typeof clear)[number];

@@ -8,7 +8,7 @@ export const hints: Hint.Hints = {
     text: 'With the QueuedTracking plugin, Matomo queues the bulk request and answers before tracking it, without tracking counts (an empty body or its 1x1 GIF). Such a push counts as delivered, and a request Matomo refuses later cannot be reported. The destination writes one WARN line per minute with code unconfirmed, which the default log level (ERROR) does not show.',
   },
   'several-sites': {
-    text: 'One step serves several sites when url and siteId are value configs resolved per event against { ingest, event }. A fn map of the page host sends each shop to its own Matomo and site ID. An event whose host is not in the map fails with missing-input, naming siteId or url.',
+    text: 'One step serves several sites when url and siteId are value configs resolved per event against { ingest, event }. The url value config resolves to a key of urls, never to a URL, so event data cannot choose the host that receives the hits and credentials.token. A fn map of the page host sends each shop to its own Matomo and site ID. An event whose host is not in the map fails with missing-input, naming siteId or url.',
     code: [
       {
         lang: 'json',
@@ -16,7 +16,11 @@ export const hints: Hint.Hints = {
           {
             settings: {
               url: {
-                fn: "$code:(_, context) => context.event.source.url && ({ 'shop-a.example': 'https://a.matomo.example/', 'shop-b.example': 'https://b.matomo.example/' })[new URL(context.event.source.url).hostname]",
+                fn: "$code:(_, context) => context.event.source.url && ({ 'shop-a.example': 'a', 'shop-b.example': 'b' })[new URL(context.event.source.url).hostname]",
+              },
+              urls: {
+                a: 'https://a.matomo.example/',
+                b: 'https://b.matomo.example/',
               },
               siteId: {
                 fn: "$code:(_, context) => context.event.source.url && ({ 'shop-a.example': '1', 'shop-b.example': '2' })[new URL(context.event.source.url).hostname]",

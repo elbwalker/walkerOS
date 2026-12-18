@@ -3,47 +3,25 @@ import { z } from '@walkeros/core/dev';
 /**
  * Snowplow-specific settings schema (similar to GA4Settings in gtag)
  */
-export const SnowplowSettingsSchema = z.object({
-  actionSchema: z.string().optional().describe('Ecommerce action schema URI'),
-  productSchema: z.string().optional().describe('Product entity schema URI'),
-  cartSchema: z.string().optional().describe('Cart entity schema URI'),
-  transactionSchema: z
-    .string()
-    .optional()
-    .describe('Transaction entity schema URI'),
-  refundSchema: z.string().optional().describe('Refund entity schema URI'),
-  checkoutStepSchema: z
-    .string()
-    .optional()
-    .describe('Checkout step entity schema URI'),
-  promotionSchema: z
-    .string()
-    .optional()
-    .describe('Promotion entity schema URI'),
-  userSchema: z.string().optional().describe('User entity schema URI'),
-  customSchemas: z
-    .record(z.string(), z.string())
-    .optional()
-    .describe('Custom entity schemas'),
-  currency: z.string().optional().describe('Default currency code (ISO 4217)'),
-});
+export const SnowplowSettingsSchema = z
+  .object({
+    actionSchema: z.string().optional().describe('Ecommerce action schema URI'),
+  })
+  .strict();
 
 /**
  * Tracker contexts schema
  */
-export const TrackerContextsSchema = z.object({
-  webPage: z.boolean().optional().describe('Web page context'),
-  session: z
-    .boolean()
-    .optional()
-    .describe('Client session context - enables client_session schema'),
-  browser: z.boolean().optional().describe('Browser context'),
-  performanceTiming: z
-    .boolean()
-    .optional()
-    .describe('Performance timing context'),
-  geolocation: z.boolean().optional().describe('Geolocation context'),
-});
+export const TrackerContextsSchema = z
+  .object({
+    webPage: z.boolean().optional().describe('Web page context'),
+    session: z
+      .boolean()
+      .optional()
+      .describe('Client session context - enables client_session schema'),
+    browser: z.boolean().optional().describe('Browser context'),
+  })
+  .strict();
 
 /**
  * Anonymous tracking configuration schema
@@ -86,8 +64,8 @@ export const UrlBasedPluginSchema = z.object({
  * Activity tracking configuration schema
  */
 export const ActivityTrackingSchema = z.object({
-  minimumVisitLength: z.number().describe('Seconds before first ping'),
-  heartbeatDelay: z.number().describe('Seconds between pings'),
+  minimumVisitLength: z.number().int().describe('Seconds before first ping'),
+  heartbeatDelay: z.number().int().describe('Seconds between pings'),
 });
 
 /**
@@ -96,15 +74,6 @@ export const ActivityTrackingSchema = z.object({
 export const StaticGlobalContextSchema = z.object({
   schema: z.string().describe('Iglu schema URI'),
   data: z.record(z.string(), z.unknown()).describe('Context data'),
-});
-
-/**
- * Mapped global context schema
- */
-export const MappedGlobalContextSchema = z.object({
-  schema: z.string().describe('Iglu schema URI'),
-  data: z.record(z.string(), z.unknown()).describe('walkerOS mapping'),
-  __mapped: z.literal(true),
 });
 
 /**
@@ -131,7 +100,12 @@ export const SettingsSchema = z
       .describe(
         'Application identifier, sent as app_id with every event. Default: walkerOS.',
       ),
-    trackerName: z.string().optional().describe('Tracker instance name'),
+    trackerName: z
+      .string()
+      .optional()
+      .describe(
+        'Tracker instance name every command of the destination names. Default: the destination id.',
+      ),
     platform: z.string().optional().describe('Platform identifier'),
     snowplow: SnowplowSettingsSchema.optional().describe(
       'Snowplow-specific ecommerce configuration',
@@ -153,6 +127,24 @@ export const SettingsSchema = z
     anonymousTracking: AnonymousTrackingSchema.optional().describe(
       'Enable anonymous tracking (no user identifiers)',
     ),
+    respectDoNotTrack: z
+      .boolean()
+      .optional()
+      .describe("Send nothing when the browser's Do Not Track is on"),
+    stateStorageStrategy: z
+      .enum(['cookieAndLocalStorage', 'cookie', 'localStorage', 'none'])
+      .optional()
+      .describe(
+        'Where the tracker keeps its user and session ids. Default: cookieAndLocalStorage.',
+      ),
+    cookieDomain: z
+      .string()
+      .optional()
+      .describe("The domain the tracker's cookies are set on"),
+    cookieLifetime: z
+      .number()
+      .optional()
+      .describe("How long the tracker's cookies last, in seconds"),
     // Plugins - validated loosely since BrowserPlugin is complex
     plugins: z
       .array(z.union([UrlBasedPluginSchema, z.any()]))
@@ -181,7 +173,7 @@ export const SettingsSchema = z
       .unknown()
       .optional()
       .describe(
-        'walkerOS mapping value resolving to the user id, set once on the first event where it resolves',
+        'walkerOS mapping value resolving to the user id, set on every event where it differs from the last one set and null once it stops resolving; a value that is no string is sent with a WARN',
       ),
     page: z
       .object({
@@ -209,24 +201,29 @@ export const SettingsSchema = z
           .describe('Legal basis for processing under GDPR (default consent)'),
         consentUrl: z
           .string()
-          .optional()
           .describe('URL of the privacy policy or consent document'),
         consentVersion: z
           .string()
-          .optional()
-          .describe('Version of the consent document'),
+          .describe(
+            'Version of the consent document, at most 16 characters (a longer one is sent with a WARN)',
+          ),
         domainsApplied: z
           .array(z.string())
-          .optional()
           .describe('Domains where this consent applies'),
         gdprApplies: z
           .boolean()
           .optional()
           .describe('Whether GDPR applies to this user'),
+        recordDenial: z
+          .boolean()
+          .optional()
+          .describe(
+            'Record a no too: the tracker switches to anonymous tracking with server anonymisation first, then sends a consent withdrawn record after an earlier grant or a deny record otherwise, listing only the scopes still granted; the next grant ends the anonymous tracking. Default: false, a no sends no record.',
+          ),
       })
       .optional()
       .describe(
-        'Consent event tracking through the Enhanced Consent plugin, used by the consent handler',
+        'Consent records through the Enhanced Consent plugin: on every consent command, allow when every required scope is granted and selected when some are, listing the granted scopes',
       ),
   })
   .strict();

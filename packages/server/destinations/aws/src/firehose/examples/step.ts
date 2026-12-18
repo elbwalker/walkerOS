@@ -4,8 +4,9 @@ import { createEvent, getEvent } from '@walkeros/core';
 /**
  * Firehose step examples. Each `out` is the recorded
  * `client.send(new PutRecordBatchCommand(input))` call. A record is the full
- * event as JSON plus a newline, or the mapped `data` when a mapping produced
- * an object; each record's bytes are written out below.
+ * event as JSON plus a newline, or the mapped `data` when a data mapping is
+ * set (no record when it resolves to nothing); each record's bytes are written
+ * out below.
  */
 
 const STREAM = 'walkeros-events';
@@ -172,5 +173,22 @@ export const silentRule: Flow.StepExample = {
   description: 'A rule with silent: true sends no record to Firehose.',
   in: pageEvent,
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
   out: [],
 };

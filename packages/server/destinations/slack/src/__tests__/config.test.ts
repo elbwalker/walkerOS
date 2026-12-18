@@ -1,3 +1,4 @@
+import { createMockLogger } from '@walkeros/core';
 import { getConfig } from '../config';
 
 const logger = {
@@ -56,5 +57,29 @@ describe('getConfig', () => {
       logger as never,
     );
     expect(config.settings.webhookUrl).toContain('hooks.slack.com');
+  });
+});
+
+describe('getConfig in webhook mode', () => {
+  it.each([
+    ['channel', { channel: 'C1' }],
+    ['dm', { dm: true }],
+    ['ephemeral', { ephemeral: true }],
+    ['user', { user: 'U1' }],
+  ])('refuses a rule with %s', (key, settings) => {
+    expect(() =>
+      getConfig(
+        {
+          settings: { webhookUrl: 'https://hooks.slack.com/services/x/y/z' },
+          mapping: { order: { complete: [{}, { settings }] } },
+        },
+        createMockLogger(),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'config',
+        message: `Slack webhook mode cannot honour the rule settings ${key}`,
+      }),
+    );
   });
 });

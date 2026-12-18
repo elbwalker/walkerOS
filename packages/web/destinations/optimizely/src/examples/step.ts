@@ -11,7 +11,10 @@ export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   description:
     'A walker event becomes an Optimizely trackEvent call with the event name and empty eventTags.',
   in: getEvent('page view', { timestamp: 1700000100000 }),
-  out: [['optimizely.trackEvent', 'page view', {}]],
+  out: [
+    ['optimizely.createInstance.createUserContext', 'us3r', {}],
+    ['optimizely.createInstance.createUserContext.trackEvent', 'page view', {}],
+  ],
 };
 
 /**
@@ -26,45 +29,72 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   mapping: {
     name: 'product_viewed',
   },
-  out: [['optimizely.trackEvent', 'product_viewed', {}]],
+  out: [
+    ['optimizely.createInstance.createUserContext', 'us3r', {}],
+    [
+      'optimizely.createInstance.createUserContext.trackEvent',
+      'product_viewed',
+      {},
+    ],
+  ],
 };
 
 /**
- * Revenue tracking -- mapping.settings.revenue resolves to an integer
- * (cents). Passed as eventTags.revenue. The value is a pass-through;
- * the user must provide cents (e.g. 55500 = $555.00).
+ * Event key setting -- mapping.settings.eventKey wins over the rule's name.
+ */
+export const eventKeySetting: Flow.StepExample<Partial<Settings>> = {
+  title: 'Event key setting',
+  description:
+    "A rule's eventKey setting names the Optimizely event key and wins over the rule's name.",
+  in: getEvent('product view', { timestamp: 1700000107000 }),
+  mapping: {
+    name: 'product_viewed',
+    settings: { eventKey: 'product_view' },
+  },
+  out: [
+    ['optimizely.createInstance.createUserContext', 'us3r', {}],
+    [
+      'optimizely.createInstance.createUserContext.trackEvent',
+      'product_view',
+      {},
+    ],
+  ],
+};
+
+/**
+ * Revenue tracking -- Optimizely takes revenue as an integer in cents, so a
+ * fn turns the order total into cents. Passed as eventTags.revenue.
  */
 export const orderCompleteRevenue: Flow.StepExample<Partial<Settings>> = {
   title: 'Purchase revenue',
   description:
-    'An order fires an Optimizely purchase event with revenue in cents, value, and additional event tags.',
-  in: getEvent('order complete', {
-    timestamp: 1700000102000,
-    data: {
-      revenue_cents: 55500,
-      value: 555,
-      currency: 'EUR',
-      item_count: 3,
-    },
-  }),
+    'An order fires an Optimizely purchase event with the order total in cents as revenue, the value and the currency.',
+  in: getEvent('order complete', { timestamp: 1700000102000 }),
   mapping: {
     name: 'purchase',
     settings: {
-      revenue: 'data.revenue_cents',
-      value: 'data.value',
-      eventTags: {
-        map: {
-          currency: 'data.currency',
-          item_count: 'data.item_count',
-        },
+      revenue: {
+        fn: (event: unknown) =>
+          typeof event === 'object' &&
+          event !== null &&
+          'data' in event &&
+          typeof event.data === 'object' &&
+          event.data !== null &&
+          'total' in event.data &&
+          typeof event.data.total === 'number'
+            ? Math.round(event.data.total * 100)
+            : undefined,
       },
+      value: 'data.value',
+      eventTags: { map: { currency: 'data.currency' } },
     },
   },
   out: [
+    ['optimizely.createInstance.createUserContext', 'us3r', {}],
     [
-      'optimizely.trackEvent',
+      'optimizely.createInstance.createUserContext.trackEvent',
       'purchase',
-      { revenue: 55500, value: 555, currency: 'EUR', item_count: 3 },
+      { currency: 'EUR', revenue: 46722, value: 462 },
     ],
   ],
 };
@@ -97,9 +127,18 @@ export const signupWithAttributes: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['optimizely.setAttribute', 'signup_method', 'google'],
-    ['optimizely.setAttribute', 'referral_source', 'referral'],
-    ['optimizely.trackEvent', 'signup', {}],
+    ['optimizely.createInstance.createUserContext', 'us3r', {}],
+    [
+      'optimizely.createInstance.createUserContext.setAttribute',
+      'signup_method',
+      'google',
+    ],
+    [
+      'optimizely.createInstance.createUserContext.setAttribute',
+      'referral_source',
+      'referral',
+    ],
+    ['optimizely.createInstance.createUserContext.trackEvent', 'signup', {}],
   ],
 };
 
@@ -140,19 +179,29 @@ export const attributesOnlySilent: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['optimizely.setAttribute', 'plan', 'premium'],
-    ['optimizely.setAttribute', 'country', 'DE'],
+    ['optimizely.createInstance.createUserContext', 'us3r', {}],
+    [
+      'optimizely.createInstance.createUserContext.setAttribute',
+      'plan',
+      'premium',
+    ],
+    [
+      'optimizely.createInstance.createUserContext.setAttribute',
+      'country',
+      'DE',
+    ],
   ],
 };
 
 /**
- * Consent revoked: no vendor call. Optimizely sends only what walkerOS tracks,
- * which the consent gate stops, so the client keeps running.
+ * Consent revoked: no vendor call. walkerOS stops tracking, and the SDK's
+ * dispatchers read the consent at each send, so nothing queued or stored
+ * leaves either; the client keeps running.
  */
 export const consentRevoked: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent revoked',
   description:
-    'For a destination with config.consent { analytics: true }, a walker consent command with analytics denied makes no Optimizely call: walkerOS stops tracking for the destination, and the client stays ready for the next grant.',
+    "For a destination with config.consent { analytics: true }, a walker consent command with analytics denied makes no Optimizely call: walkerOS stops tracking for the destination, the SDK's dispatchers send nothing while analytics is denied (queued and stored events included), and the client stays ready for the next grant.",
   command: 'consent',
   in: { analytics: false },
   out: [],

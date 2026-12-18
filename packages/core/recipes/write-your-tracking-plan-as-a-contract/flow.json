@@ -1,0 +1,47 @@
+{
+  "version": 4,
+  "contract": {
+    "default": {
+      "description": "The tracking plan: what each event must carry.",
+      "events": {
+        "order": {
+          "complete": {
+            "required": ["data", "nested"],
+            "properties": {
+              "data": {
+                "type": "object",
+                "required": ["id", "value", "currency"],
+                "properties": {
+                  "id": { "type": ["string", "number"] },
+                  "value": { "type": "number" },
+                  "currency": { "type": "string" }
+                }
+              },
+              "nested": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "required": ["entity", "data"],
+                  "properties": {
+                    "entity": { "type": "string", "enum": ["product"] },
+                    "data": {
+                      "type": "object",
+                      "required": ["id"],
+                      "properties": {
+                        "id": { "type": ["string", "number"] },
+                        "name": { "type": "string" },
+                        "price": { "type": "number" },
+                        "quantity": { "type": "number" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "flows": { "default": {} }
+}

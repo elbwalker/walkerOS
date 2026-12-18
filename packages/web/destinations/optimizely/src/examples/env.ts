@@ -41,11 +41,17 @@ function createMockClient(): OptimizelyClient {
 }
 
 function createMockSDK(): OptimizelySDK {
+  const dispatcher = { dispatchEvent: () => Promise.resolve({}) };
   return {
     createInstance: (() => createMockClient()) as OptCreateInstance,
     createPollingProjectConfigManager:
       (() => ({})) as OptCreatePollingConfigMgr,
     createBatchEventProcessor: (() => ({})) as OptCreateBatchEventProcessor,
+    eventDispatcher: dispatcher,
+    getSendBeaconEventDispatcher: () => dispatcher,
+    createLogger: () => ({}),
+    createErrorNotifier: () => ({}),
+    WARN: {},
   };
 }
 

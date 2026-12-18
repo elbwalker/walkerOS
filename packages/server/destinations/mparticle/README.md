@@ -45,6 +45,9 @@ npm install @walkeros/server-destination-mparticle
 }
 ```
 
+Without `userIdentities`, each batch carries the walkerOS `user.id` as
+`customer_id`; an event without `user.id` goes out with no user identity.
+
 ## Documentation
 
 Full configuration, mapping, and examples live in the docs:

@@ -9,17 +9,6 @@ type Types = Transformer.Types<BotSettings>;
 const realChromeUA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-// One instance covering every transport: the sender annotates, the source
-// lifts the annotation, unannotated senders fall back to beacon.
-const contextFromTransport: BotSettings = {
-  context: [{ key: 'ingest.transport' }, { value: 'beacon' }],
-};
-
-const settingsByExample: Record<string, BotSettings> = {
-  pixelWildcardAccept: contextFromTransport,
-  unannotatedBeaconFallback: contextFromTransport,
-};
-
 const ingestByExample: Record<string, Record<string, string>> = {
   humanChrome: { userAgent: realChromeUA },
   gptBotCrawler: { userAgent: 'Mozilla/5.0 (compatible; GPTBot/1.2)' },
@@ -37,13 +26,16 @@ const ingestByExample: Record<string, Record<string, string>> = {
   curlClient: { userAgent: 'curl/8.4.0' },
   missingUA: { ip: '203.0.113.7' }, // intentional: no UA, other signals present
   unwiredPipeline: {}, // intentional: nothing resolves
-  // Identical headers; only the annotation differs.
   pixelWildcardAccept: {
     userAgent: realChromeUA,
     accept: '*/*',
     transport: 'pixel',
   },
-  unannotatedBeaconFallback: { userAgent: realChromeUA, accept: '*/*' },
+  unannotatedFetchFallback: {
+    userAgent: realChromeUA,
+    accept: '*/*',
+    contentType: 'application/json; charset=utf-8',
+  },
 };
 
 describe('bot transformer step examples', () => {
@@ -56,11 +48,10 @@ describe('bot transformer step examples', () => {
       id: 'bot',
       ingest: { ...createIngest('test'), ...(ingestByExample[name] ?? {}) },
     });
-    const settings = settingsByExample[name];
     const instance = await transformerBot(
       createMockContext<Types>({
         id: 'bot',
-        config: settings ? { settings } : {},
+        config: example.settings ? { settings: example.settings } : {},
       }),
     );
     const result = await instance.push(

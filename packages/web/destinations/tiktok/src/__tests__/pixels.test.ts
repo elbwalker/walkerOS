@@ -1,5 +1,6 @@
 import { startFlow } from '@walkeros/collector';
-import { getEvent } from '@walkeros/core';
+import type { Logger } from '@walkeros/core';
+import { getEvent, Level } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationTikTok } from '..';
 import { setup } from '../setup';
@@ -29,10 +30,9 @@ function pageEnv() {
         identify: reportTo(() => pixels, 'identify'),
         instance: (id: string) => ({
           track: reportTo(() => [id], 'track'),
+          page: reportTo(() => [id], 'page'),
           identify: reportTo(() => [id], 'identify'),
         }),
-        enableCookie: noop,
-        disableCookie: noop,
       }),
     },
     document: mockScriptDocument(),
@@ -83,5 +83,46 @@ describe('tiktok pixels', () => {
       PIXEL_A: [['track', 'ViewContent', {}, { event_id: 'e1' }]],
       PIXEL_B: [['identify', { external_id: 'us3r' }]],
     });
+  });
+});
+
+describe('tiktok rule data', () => {
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const run = async (rule: object) => {
+      const { env, reports } = pageEnv();
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        lines.push([level, message, context]);
+      };
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          tiktok: {
+            code: { ...destinationTikTok, env },
+            config: {
+              settings: { apiKey: 'PIXEL_A' },
+              mapping: { product: { view: rule } },
+            },
+          },
+        },
+      });
+      await elb(getEvent('product view'));
+      return {
+        reports,
+        errors: lines.filter(([level]) => level === Level.ERROR),
+      };
+    };
+
+    const plain = await run({});
+    const bad = await run({ data: 'data.id' });
+
+    expect(bad.reports).toEqual(plain.reports);
+    expect(bad.reports.PIXEL_A).toHaveLength(1);
+    expect(plain.errors).toEqual([]);
+    expect(bad.errors).toHaveLength(1);
+    expect(bad.errors[0][1]).toBe(
+      'Mapped data is not an object and is not sent',
+    );
+    expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
   });
 });

@@ -28,6 +28,22 @@ Import the types and utilities you need directly:
 import { assign, anonymizeIP, getMappingValue } from '@walkeros/core';
 ```
 
+## Recipes
+
+Each folder in [recipes/](./recipes/) is one task as a complete flow: its
+`flow.json` validates strictly on its own and carries its proof as step examples
+where it has steps: complete events in, and the returned event or the vendor
+call out; its `recipe.json` says when to use it, when to skip it, which roles
+your flow must fill (`needs`, each with the recipe or package that defines it)
+and which parts it adds (`parts`, each a pointer into `flow.json`, with `chain`
+telling you whether it goes first or last in a chain that already has entries).
+To apply one, find the step in your flow that plays each role, merge each part
+where it points, and check the result with
+`walkeros validate flow.json --strict`. The `recipes` export of
+`@walkeros/core/dev` holds the same files typed, and every example in them is
+simulated through its flow on each change to walkerOS. The docs show each one at
+https://www.walkeros.io/docs/recipes/.
+
 ## Documentation
 
 Full configuration, mapping, and examples live in the docs:

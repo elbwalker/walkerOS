@@ -17,6 +17,7 @@ export interface SendWebOptions {
 
 export interface SendWebOptionsFetch extends SendWebOptions {
   credentials?: 'omit' | 'same-origin' | 'include'; // Add credentials option
+  referrerPolicy?: ReferrerPolicy; // Referer the browser sends (default: the page's policy)
   noCors?: boolean; // Add noCors option for fetch transport
   timeout?: number; // Abort the request after this many ms (default 10000)
 }
@@ -41,7 +42,8 @@ export type SendWebReturn<T extends SendWebTransport> = T extends 'fetch'
  * Send a request with `fetch` (default), `navigator.sendBeacon` or a
  * synchronous XHR. Resolves (fetch) or returns (beacon, xhr) `{ data }` when
  * the request was sent, and throws a `StepError` otherwise: `transport` with
- * `status` and `body` for a non-2xx answer or a network error, `timeout` for
+ * `status` and `body` for a non-2xx answer or a network error (a cors fetch
+ * follows no redirect and fails it, not retryable), `timeout` for
  * a fetch past its timeout, `beacon-rejected` when the browser refuses a
  * beacon. The body stays on the error, never in its message.
  */
@@ -94,7 +96,10 @@ export async function sendWebAsFetch(
         headers,
         keepalive,
         credentials: options.credentials || 'same-origin',
+        referrerPolicy: options.referrerPolicy,
         mode: options.noCors ? 'no-cors' : 'cors',
+        // A browser fails a cross-origin no-cors fetch unless it follows redirects.
+        ...(!options.noCors && { redirect: 'manual' }),
         body,
         signal: controller.signal,
       });
@@ -109,6 +114,12 @@ export async function sendWebAsFetch(
         cause: error,
       });
     }
+
+    if (response.type === 'opaqueredirect')
+      throw new StepError('Redirect not followed', {
+        code: 'transport',
+        retryable: false,
+      });
 
     // A no-cors response is opaque: it counts as sent once it arrived.
     if (options.noCors) return { data: '' };

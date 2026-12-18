@@ -192,4 +192,46 @@ describe('Server Destination Pub/Sub init', () => {
       ).rejects.toMatchObject({ code: 'transport', ...expected });
     },
   );
+
+  test.each([
+    [10000, { attempt: 2500, wait: 1000, total: 9500 }],
+    [4000, { attempt: 1000, wait: 400, total: 3800 }],
+  ])(
+    'a publish at config.timeout %i retries only inside it',
+    async (timeout, { attempt, wait, total }) => {
+      const config = await callInit(destination, {
+        projectId: 'p',
+        topic: 'events',
+      });
+      if (!isResolvedConfig(config) || !destination.push)
+        throw new Error('init returned no config');
+      await destination.push(
+        createEvent(),
+        createMockContext({
+          config: { ...config, timeout },
+          id: 'test-pubsub',
+        }),
+      );
+
+      const topicCall = __getMockCalls().find((c) => c.method === 'topic');
+      expect(topicCall?.args[1]).toEqual({
+        messageOrdering: false,
+        gaxOpts: {
+          timeout: attempt,
+          retry: {
+            backoffSettings: {
+              initialRetryDelayMillis: wait,
+              retryDelayMultiplier: 1,
+              maxRetryDelayMillis: wait,
+              initialRpcTimeoutMillis: attempt,
+              rpcTimeoutMultiplier: 1,
+              maxRpcTimeoutMillis: attempt,
+              totalTimeoutMillis: total,
+            },
+          },
+        },
+      });
+      expect(total).toBeLessThanOrEqual(timeout);
+    },
+  );
 });

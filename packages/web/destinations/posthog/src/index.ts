@@ -3,9 +3,12 @@ import {
   getGrantedConsent,
   getMappingValue,
   isObject,
+  mappedData,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import posthogSDK from 'posthog-js';
@@ -71,7 +74,10 @@ async function applyIdentity(
   if (isString(distinctId) && distinctId !== '') {
     if (distinctId !== lastIdentity.distinctId || $set || $setOnce) {
       await stepCall(
-        () => posthog.identify(distinctId, $set, $setOnce),
+        () =>
+          $set || $setOnce
+            ? posthog.identify(distinctId, $set, $setOnce)
+            : posthog.identify(distinctId),
         'transport',
         'PostHog identify failed',
       );
@@ -159,6 +165,8 @@ export const destinationPostHog: Destination = {
     const {
       apiKey,
       instanceName,
+      optIn: _optIn,
+      loaded,
       identify: _identify,
       group: _group,
       _state: _existingState,
@@ -184,10 +192,10 @@ export const destinationPostHog: Destination = {
     );
 
     // posthog.init() is synchronous and returns the instance it initialized.
-    // It supports an optional `loaded` callback for post-bootstrap hooks
-    // (feature flags fetched, etc). We wait up to one microtask for it to
-    // fire so the destination is truly ready before returning; otherwise we
-    // resolve immediately so tests with no-op mocks don't hang.
+    // Its `loaded` callback runs the operator's own after ours. We wait up to
+    // one microtask for it to fire so the destination is truly ready before
+    // returning; otherwise we resolve immediately so tests with no-op mocks
+    // don't hang.
     let loadedFired = false;
     const instance = await stepCall(
       () =>
@@ -195,8 +203,9 @@ export const destinationPostHog: Destination = {
           apiKey,
           {
             ...options,
-            loaded: () => {
+            loaded: (sdk) => {
               loadedFired = true;
+              loaded?.(sdk);
             },
           },
           instanceName,
@@ -222,7 +231,8 @@ export const destinationPostHog: Destination = {
     return { ...config, settings: { ...settings, _state } };
   },
 
-  async push(event, { config, rule, env, data, collector, logger }) {
+  async push(event, context) {
+    const { config, rule, env, collector, logger, id } = context;
     const settings = (config.settings || {}) as Settings;
     const posthog = getPostHog(env as Env | undefined, settings);
     const mappingSettings = rule?.settings || {};
@@ -276,14 +286,25 @@ export const destinationPostHog: Destination = {
     // 4. Default capture - unless rule opts out via silent.
     if (rule?.silent !== true) {
       const eventName = isString(rule?.name) ? rule.name : event.name;
-      const properties = isObject(data)
-        ? (data as Record<string, unknown>)
-        : {};
-      await stepCall(
-        () => posthog.capture(eventName, properties),
+      const properties = mappedData(context, { object: true }).data ?? {};
+      const captured = await stepCall(
+        () =>
+          posthog.capture(eventName, properties, {
+            timestamp: new Date(event.timestamp),
+          }),
         'transport',
         'PostHog capture failed',
       );
+      // posthog-js answers nothing for an event it drops (a bot, its rate
+      // limit, before_send): one ERROR line while the push, a hand-off, stays done.
+      if (captured === undefined)
+        reportCause(
+          collector,
+          logger,
+          { step: stepId('destination', id), code: 'vendor-error' },
+          'PostHog did not capture the event',
+          { event: event.name },
+        );
     }
 
     // A silent rule whose mappings resolve nothing sends nothing: a declared
@@ -293,18 +314,30 @@ export const destinationPostHog: Destination = {
   },
 
   // The destination's required consent decides on the whole consent state,
-  // as it gates the pushes, and only a change that names a required key
-  // reaches PostHog: a revocation opts out, a grant opts back in.
+  // as it gates the pushes (ungated, the optIn consent the operator names),
+  // and only a change that names a required key reaches PostHog: a
+  // revocation opts out, a grant opts in. Each opt-in captures an $opt_in
+  // event, so only a visitor not opted in yet gets one.
   async on(type, { config, data, env, collector }) {
-    const required = config.consent;
+    const optIn =
+      isObject(config.settings) && isObject(config.settings.optIn)
+        ? config.settings.optIn
+        : {};
+    const required =
+      config.consent ??
+      Object.fromEntries(
+        Object.entries(optIn).map(([key, value]) => [key, value === true]),
+      );
     if (type !== 'consent' || !required || !isObject(data)) return;
     if (!Object.keys(required).some((key) => key in data)) return;
 
     const posthog = getPostHog(env as Env | undefined, config.settings);
     const granted = getGrantedConsent(required, collector.consent) !== false;
     await stepCall(
-      () =>
-        granted ? posthog.opt_in_capturing() : posthog.opt_out_capturing(),
+      () => {
+        if (!granted) posthog.opt_out_capturing();
+        else if (!posthog.has_opted_in_capturing()) posthog.opt_in_capturing();
+      },
       'consent-not-applied',
       'PostHog did not take the consent update',
     );
