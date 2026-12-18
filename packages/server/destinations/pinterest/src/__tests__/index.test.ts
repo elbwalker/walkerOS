@@ -1,4 +1,4 @@
-import type { WalkerOS, Collector } from '@walkeros/core';
+import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
 import type { Config, Destination, Rules, Settings } from '../types';
 import {
   clone,
@@ -382,7 +382,7 @@ describe('Server Destination Pinterest', () => {
     expect(requestBody.data[0].custom_data).toBeDefined();
     expect(requestBody.data[0].custom_data.order_id).toBe('0rd3r1d');
     expect(requestBody.data[0].custom_data.currency).toBe('EUR');
-    expect(requestBody.data[0].custom_data.value).toBe(462);
+    expect(requestBody.data[0].custom_data.value).toBe('462');
     expect(requestBody.data[0].custom_data.contents).toEqual([
       {
         id: 'ers',
@@ -393,6 +393,121 @@ describe('Server Destination Pinterest', () => {
       { id: 'cc', item_name: 'Cool Cap', item_price: 42, quantity: 1 },
     ]);
     expect(requestBody.data[0].custom_data.num_items).toBe(2);
+  });
+
+  describe('values outside the documented type', () => {
+    // sha256('person@example.com')
+    const EM =
+      '542d240129883c019e106e3b1b2d3f3cb3537c43c425364de8e951d5a3083345';
+
+    /** One order through a real collector under the rule checkout. */
+    async function push(map: Mapping.Map) {
+      const bodies: string[] = [];
+      const warnings: unknown[] = [];
+      const { collector } = await startFlow({
+        logger: {
+          level: 'WARN',
+          handler: (level, message, context) => {
+            if (level === Logger.Level.WARN) warnings.push([message, context]);
+          },
+        },
+        destinations: {
+          pinterest: {
+            code: destinationPinterest,
+            config: {
+              settings: { accessToken, adAccountId },
+              mapping: {
+                order: { complete: { name: 'checkout', data: { map } } },
+              },
+            },
+            env: {
+              sendServer: async (_url: string, body: string) => {
+                bodies.push(body);
+                return { data: { events: [{ status: 'processed' }] } };
+              },
+            },
+          },
+        },
+      });
+      const result = await collector.push(
+        getEvent('order complete', {
+          data: { id: 'ORD-300', value: 249.99, currency: 'EUR' },
+          nested: [
+            { entity: 'product', data: { id: 'SKU-A1', price: 129.99 } },
+          ],
+          user: { email: 'person@example.com' },
+        }),
+      );
+      expect(result.ok).toBe(true);
+      return { sent: JSON.parse(bodies[0]).data[0], warnings };
+    }
+
+    it.each<[string, Mapping.Map, Record<string, unknown>, string | undefined]>(
+      [
+        [
+          'em as a string',
+          { user_data: { map: { em: 'user.email' } } },
+          { user_data: { em: EM } },
+          'em (not a list)',
+        ],
+        [
+          'value as a number',
+          { custom_data: { map: { value: 'data.value' } } },
+          { custom_data: { value: 249.99 } },
+          'value (not a string)',
+        ],
+        [
+          'predicted_ltv as a number',
+          { custom_data: { map: { predicted_ltv: 'data.value' } } },
+          { custom_data: { predicted_ltv: 249.99 } },
+          'predicted_ltv (not a string)',
+        ],
+        [
+          'an item_price as a number',
+          {
+            custom_data: {
+              map: {
+                contents: {
+                  loop: ['nested', { map: { item_price: 'data.price' } }],
+                },
+              },
+            },
+          },
+          { custom_data: { contents: [{ item_price: 129.99 }] } },
+          'contents[].item_price (not a string)',
+        ],
+        [
+          'a list and a string',
+          {
+            user_data: { map: { em: { set: ['user.email'] } } },
+            custom_data: { map: { value: { value: '249.99' } } },
+          },
+          { user_data: { em: [EM] }, custom_data: { value: '249.99' } },
+          undefined,
+        ],
+      ],
+    )(
+      'sends %s as mapped and names it in one WARN',
+      async (_, map, expected, named) => {
+        const { sent, warnings } = await push(map);
+
+        expect(sent).toMatchObject(expected);
+        expect(warnings).toEqual(
+          named
+            ? [
+                [
+                  expect.stringContaining(named),
+                  expect.objectContaining({
+                    step: 'destination.pinterest',
+                    code: 'mapping',
+                  }),
+                ],
+              ]
+            : [],
+        );
+        expect(JSON.stringify(warnings)).not.toMatch(/person|249/);
+      },
+    );
   });
 
   describe('client IP and user agent auto-fill', () => {

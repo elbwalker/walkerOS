@@ -8,6 +8,9 @@ import { resolveDimensions } from './dimensions';
 
 declare const __VERSION__: string;
 
+/** Piwik PRO drops hits backdated further than this. */
+const WINDOW = 24 * 60 * 60 * 1000;
+
 export interface BuildInput {
   event: WalkerOS.Event;
   rule?: Rule;
@@ -18,10 +21,12 @@ export interface BuildInput {
 /**
  * `skip` is a deliberate non-send (a silent rule with nothing else to send;
  * an `ignore` rule never reaches the destination); `invalid` is an event the
- * rule cannot turn into a request, which fails the push.
+ * rule cannot turn into a request, which fails the push. `warned` names the
+ * values sent as mapped outside their documented type; `outsideWindow` a
+ * hit backdated past Piwik PRO's window.
  */
 export type BuildResult =
-  | { hits: Hit[] }
+  | { hits: Hit[]; warned: string[]; outsideWindow: boolean }
   | { skip: 'silent' }
   | { invalid: string };
 
@@ -116,11 +121,13 @@ export async function buildHits(
     collector,
   };
   const hits: Hit[] = [];
+  const warned: string[] = [];
 
   if (method !== undefined && rule?.silent !== true) {
     const args = await methodArgs(input, collector);
     const result = methodParams(method, args);
     if ('invalid' in result) return { invalid: result.invalid };
+    warned.push(...result.warned);
     const index = DIMENSIONS_ARG[method];
     const argument = index === undefined ? undefined : args[index];
     hits.push(
@@ -143,6 +150,7 @@ export async function buildHits(
         : await getMappingValue(event, goalValue, { collector });
     const result = methodParams('trackGoal', [goalId, value]);
     if ('invalid' in result) return { invalid: result.invalid };
+    warned.push(...result.warned);
     hits.push(
       assemble(
         settings,
@@ -158,5 +166,9 @@ export async function buildHits(
   if (hits.some((hit) => !hit.some(([key]) => key === 'url')))
     return { invalid: 'missing url' };
 
-  return { hits };
+  const cdt = context.find(([key]) => key === 'cdt')?.[1];
+  const outsideWindow =
+    cdt !== undefined && Date.now() - Number(cdt) * 1000 > WINDOW;
+
+  return { hits, warned, outsideWindow };
 }

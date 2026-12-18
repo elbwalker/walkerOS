@@ -22,14 +22,12 @@ export const SettingsSchema = z
     test_event_code: z
       .string()
       .describe(
-        'Test event code from Events Manager > Set up tracking: events are validated, not recorded (like TEST123)',
+        'Test event code from Events Manager > Set up tracking, sent at the top level of every request (like TEST123). Test mode while set: Gravity validates these events and stores none',
       )
       .optional(),
-    url: z
-      .string()
-      .url()
-      .describe('Endpoint (like https://api.trygravity.com/gateway/events)')
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Endpoint (like https://api.trygravity.com/gateway/events)',
+    ).optional(),
     ip: InputSchema.describe(
       'Client IP, sent as user_data.client_ip_address. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapped ip_address wins.',
     ).optional(),

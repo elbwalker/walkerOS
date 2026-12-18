@@ -25,6 +25,12 @@ export const MappingSchema = z.object({
       'Per-event screen call (mobile backends). Resolves to { category?, name?, properties? } or true for minimal screen(). Use with silent: true.',
     )
     .optional(),
+  context: z
+    .unknown()
+    .describe(
+      "Per-event context, resolved against { ingest, event } and merged over settings.context. Example: { map: { userAgent: 'ingest.userAgent' } }.",
+    )
+    .optional(),
 });
 
 export type Mapping = z.infer<typeof MappingSchema>;

@@ -4,6 +4,7 @@ import type {
   Config,
   DestinationInterface,
   Env,
+  PushFn,
   Settings,
 } from '../types';
 import {
@@ -11,6 +12,7 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  getMappingValue,
 } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
@@ -199,6 +201,21 @@ describe('Server Destination Data Manager', () => {
     },
   };
 
+  /** Push with the data the collector would pass: config.data resolved, the
+   * context's own data (a rule's) over it. Push never resolves config.data. */
+  const push: PushFn = async (event, context) => {
+    const configData = (await getMappingValue(
+      event,
+      context.config.data ?? {},
+      { collector: context.collector },
+    )) as WalkerOS.AnyObject;
+    const data = {
+      ...configData,
+      ...(context.data as WalkerOS.AnyObject),
+    } as WalkerOS.Property;
+    return destination.push(event, { ...context, data });
+  };
+
   describe('client IP and user agent auto-fill', () => {
     const ingest = {
       ...createIngest('test'),
@@ -210,7 +227,7 @@ describe('Server Destination Data Manager', () => {
       JSON.parse(mockSendServer.mock.calls[0][1]).events[0].eventDeviceInfo;
 
     test('fills client IP and user agent from ingest by default', async () => {
-      await destination.push(
+      await push(
         getEvent('order complete'),
         createMockContext({ config: { ...defaultConfig, env }, env, ingest }),
       );
@@ -224,7 +241,7 @@ describe('Server Destination Data Manager', () => {
       const event = getEvent('order complete', {
         user: { id: 'us3r', ip: '198.51.100.2', userAgent: 'UA2' },
       });
-      await destination.push(
+      await push(
         event,
         createMockContext({ config: { ...defaultConfig, env }, env }),
       );
@@ -240,7 +257,7 @@ describe('Server Destination Data Manager', () => {
         settings: { ...defaultSettings, ip: false, userAgent: false },
         env,
       };
-      await destination.push(
+      await push(
         getEvent('order complete'),
         createMockContext({ config, env, ingest }),
       );
@@ -248,7 +265,7 @@ describe('Server Destination Data Manager', () => {
     });
 
     test('lets an explicitly mapped value win', async () => {
-      await destination.push(
+      await push(
         getEvent('order complete'),
         createMockContext({
           config: { ...defaultConfig, env },
@@ -276,7 +293,7 @@ describe('Server Destination Data Manager', () => {
         env: { authClient: mockAuthClient, sendServer: mockSendServer },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -303,7 +320,7 @@ describe('Server Destination Data Manager', () => {
     test('includes event timestamp in RFC 3339 format', async () => {
       const event = getEvent('page view');
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config: defaultConfig,
@@ -325,7 +342,7 @@ describe('Server Destination Data Manager', () => {
     test('applies default eventSource (WEB) when not specified', async () => {
       const event = getEvent('page view');
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config: defaultConfig,
@@ -350,7 +367,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -368,7 +385,7 @@ describe('Server Destination Data Manager', () => {
       const event = getEvent('order complete');
       event.consent = { marketing: true, personalization: false };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config: defaultConfig,
@@ -396,7 +413,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -414,7 +431,7 @@ describe('Server Destination Data Manager', () => {
       mockSendServer.mockResolvedValue({ data: {} });
 
       await expect(
-        destination.push(
+        push(
           getEvent('page view'),
           createMockContext({
             config: defaultConfig,
@@ -437,7 +454,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -485,7 +502,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -507,7 +524,7 @@ describe('Server Destination Data Manager', () => {
 
       const event = getEvent('page view');
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config: {
@@ -558,7 +575,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -594,7 +611,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -631,7 +648,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,
@@ -674,7 +691,7 @@ describe('Server Destination Data Manager', () => {
         },
       };
 
-      await destination.push(
+      await push(
         event,
         createMockContext({
           config,

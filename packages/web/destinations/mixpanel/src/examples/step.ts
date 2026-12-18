@@ -120,7 +120,7 @@ export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     timestamp: 1700000105000,
     data: { plan: 'premium', company: 'Acme' },
-    user: { id: 'new-user-123', email: 'user@acme.com' },
+    user: { id: 'new-user-123' },
   }),
   mapping: {
     silent: true,
@@ -136,7 +136,6 @@ export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'user.email',
             },
           },
           set_once: {
@@ -160,7 +159,6 @@ export const userLoginIdentifyAndPeople: Flow.StepExample<Partial<Settings>> = {
       {
         plan: 'premium',
         company: 'Acme',
-        email: 'user@acme.com',
       },
     ],
     [
@@ -197,7 +195,7 @@ export const userIdentifyAllPeopleOperations: Flow.StepExample<
       removed_tag: 'trial',
       source: 'referral',
     },
-    user: { id: 'us3r', name: 'Jane Doe', email: 'jane@acme.com' },
+    user: { id: 'us3r', name: 'Jane Doe' },
   }),
   mapping: {
     silent: true,
@@ -207,7 +205,6 @@ export const userIdentifyAllPeopleOperations: Flow.StepExample<
           set: {
             map: {
               name: 'user.name',
-              email: 'user.email',
             },
           },
           set_once: {
@@ -241,7 +238,7 @@ export const userIdentifyAllPeopleOperations: Flow.StepExample<
     },
   },
   out: [
-    ['mixpanel.people.set', { name: 'Jane Doe', email: 'jane@acme.com' }],
+    ['mixpanel.people.set', { name: 'Jane Doe' }],
     ['mixpanel.people.set_once', { signup_source: 'referral' }],
     ['mixpanel.people.increment', { page_views: 1 }],
     ['mixpanel.people.append', { visited_pages: '/docs/getting-started' }],
@@ -345,7 +342,8 @@ export const destinationLevelGroup: Flow.StepExample<Partial<Settings>> = {
 /**
  * Group profile properties - settings.groupProfile resolves to
  * { key, id, set?, set_once?, ... } and calls
- * mixpanel.get_group(key, id).set(...), .set_once(...), etc.
+ * mixpanel.get_group(key, id).set(...), .set_once(...), etc.: the
+ * get_group call, then each call on the group it returns.
  */
 export const companyUpdateGroupProfile: Flow.StepExample<Partial<Settings>> = {
   title: 'Group profile',
@@ -386,27 +384,19 @@ export const companyUpdateGroupProfile: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
+    ['mixpanel.get_group', 'company_id', 'acme-inc'],
     [
       'mixpanel.get_group.set',
-      'company_id',
-      'acme-inc',
       { name: 'Acme, Inc.', plan: 'enterprise', employee_count: 250 },
     ],
-    [
-      'mixpanel.get_group.set_once',
-      'company_id',
-      'acme-inc',
-      { founded: 2010 },
-    ],
+    ['mixpanel.get_group.set_once', { founded: 2010 }],
   ],
 };
 
 /**
- * Consent revoked → mixpanel.opt_out_tracking(). After analytics consent is
- * granted (Mixpanel loads and opts in), revoking it calls
- * mixpanel.opt_out_tracking() via the consent handler. The destination is
- * never loaded under denied consent, so the opt-out is a real revocation of an
- * already-granted destination.
+ * Consent revoked → mixpanel.opt_out_tracking({ delete_user: false }). After
+ * analytics consent is granted (Mixpanel loads and opts in), revoking it
+ * stops sending and keeps the person's Mixpanel profile.
  */
 export const consentRevokeOptOut: Flow.StepExample<
   Partial<Settings>,
@@ -414,15 +404,34 @@ export const consentRevokeOptOut: Flow.StepExample<
 > = {
   title: 'Consent revoked',
   description:
-    'With consent: { analytics: true } in the destination config, a walker consent command that denies analytics calls mixpanel.opt_out_tracking to stop event capture.',
+    'With consent: { analytics: true } in the destination config, a walker consent command that denies analytics calls mixpanel.opt_out_tracking to stop event capture, keeping the profile.',
   command: 'consent',
   in: { analytics: false } as WalkerOS.Consent,
   config: { consent: { analytics: true } },
-  out: [['mixpanel.opt_out_tracking']],
+  out: [['mixpanel.opt_out_tracking', { delete_user: false }]],
 };
 
 /**
- * Consent granted → mixpanel.opt_in_tracking().
+ * Consent revoked with deleteOnRevoke → the opt-out also deletes the
+ * identified person's Mixpanel profile.
+ */
+export const consentRevokeDeleteUser: Flow.StepExample<
+  Partial<Settings>,
+  Partial<Config>
+> = {
+  title: 'Consent revoked, profile deleted',
+  description:
+    'With deleteOnRevoke: true in the settings, a walker consent command that denies analytics calls mixpanel.opt_out_tracking with delete_user, which deletes the identified profile.',
+  command: 'consent',
+  in: { analytics: false } as WalkerOS.Consent,
+  settings: { deleteOnRevoke: true },
+  config: { consent: { analytics: true } },
+  out: [['mixpanel.opt_out_tracking', { delete_user: true }]],
+};
+
+/**
+ * Consent granted → mixpanel.opt_in_tracking(), for a visitor not opted in
+ * yet: Mixpanel tracks an $opt_in event with each opt-in.
  */
 export const consentGrantOptIn: Flow.StepExample<
   Partial<Settings>,

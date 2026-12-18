@@ -1,6 +1,7 @@
 import type { Config, Plugin } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import type { PluginOptions as LlmsTxtOptions } from '@signalwire/docusaurus-plugin-llms-txt';
+import { join } from 'path';
 import { version as coreVersion } from '../packages/core/package.json';
 // The site's own version, kept in lockstep with every @walkeros/* package by
 // the changesets "fixed" group. Reading it here rather than from core keeps
@@ -25,6 +26,9 @@ import {
   vizFg2,
   vizSurface,
 } from '@walkeros/explorer/design';
+
+const baseUrl = process.env.DOCUSAURUS_BASEURL || '/';
+const repositoryRoot = join(__dirname, '..');
 
 const LEGAL_PATHS = [
   'privacy',
@@ -93,7 +97,7 @@ const config: Config = {
   url: 'https://www.walkeros.io',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: process.env.DOCUSAURUS_BASEURL || '/',
+  baseUrl,
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
@@ -210,8 +214,9 @@ const config: Config = {
           // expression, which flattens every nested snippet written as
           // `<CodeSnippet code={`...`} />`. Put that indentation back before
           // any other plugin sees the tree.
-          // <FlowSlice> and <FlowExample> resolve against flow-complete.json
-          // at build time, so a page ships only its own slices.
+          // <FlowSlice>, <FlowExample> and the recipe tags resolve against
+          // flow-complete.json and the recipe files at build time, so a page
+          // ships only its own slices.
           beforeDefaultRemarkPlugins: [
             restoreExpressionIndent,
             [
@@ -219,6 +224,8 @@ const config: Config = {
               {
                 flowFile:
                   require.resolve('@walkeros/cli/examples/flow-complete.json'),
+                root: repositoryRoot,
+                baseUrl,
               },
             ],
           ],
@@ -816,6 +823,7 @@ const config: Config = {
         // Order the llms.txt sections along the pipeline taxonomy.
         includeOrder: [
           '/docs/getting-started/**',
+          '/docs/recipes/**',
           '/docs/sources/**',
           '/docs/collector/**',
           '/docs/destinations/**',
@@ -844,8 +852,12 @@ const config: Config = {
           // - React's server render leaves `<!-- -->` between adjacent text
           //   nodes; drop every comment so none reaches the Markdown.
           // - Caption the flow-complete snippets and check their code blocks
-          //   name a language.
-          beforeDefaultRehypePlugins: [exportDropComments, exportFlowSnippets],
+          //   name a language; write each recipe figure's Markdown twin from
+          //   the recipe files.
+          beforeDefaultRehypePlugins: [
+            exportDropComments,
+            [exportFlowSnippets, { root: repositoryRoot }],
+          ],
           // These run on the mdast of the per-page exports only, so neither
           // touches llms.txt:
           // - The export appends `.md` to the route path, so a trailing-slash

@@ -76,6 +76,9 @@ const FAMILY_DIRS: Record<string, string> = {
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
+    // Docusaurus builds no page from a file or folder whose name starts with
+    // an underscore, such as the partial recipes/_template.mdx.
+    if (entry.startsWith('_')) continue;
     const abs = join(dir, entry);
     if (statSync(abs).isDirectory()) {
       walk(abs, out);

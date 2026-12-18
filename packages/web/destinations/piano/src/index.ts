@@ -10,12 +10,21 @@ const SCRIPT_SRC = 'https://tag.aticdn.net/piano-analytics.js';
 /**
  * The Piano SDK. It has no stub that replays calls, so a push waits for the
  * script `loadVendor` injected (`loadScript`), or finds `pa` on the page.
+ * The script reads settings.options from its data-config when it starts;
+ * site and collectDomain stay out, as every event sets its own.
  */
 function vendor(config: Config, env?: Env) {
+  const { options } = config.settings || {};
   return loadVendor(
     config.loadScript ? SCRIPT_SRC : undefined,
     () => resolvePa(env),
-    { timeout: config.timeout, document: getEnv(env).document },
+    {
+      timeout: config.timeout,
+      document: getEnv(env).document,
+      attributes: {
+        'data-config': JSON.stringify(isObject(options) ? options : {}),
+      },
+    },
   );
 }
 
@@ -27,7 +36,7 @@ export const destinationPiano: Destination = {
 
   config: {},
 
-  init({ config, env }) {
+  init({ config, env, logger }) {
     const { site, collectDomain, options } = config.settings || {};
     const missing = [
       site === undefined ? 'site' : undefined,
@@ -46,6 +55,11 @@ export const destinationPiano: Destination = {
       getEnv(env).document,
       isObject(options) ? options : {},
     );
+
+    if (!config.loadScript && isObject(options) && Object.keys(options).length)
+      logger.warn(
+        'Piano settings.options apply at the SDK start only with loadScript: without it, set them in window._pac before the SDK loads',
+      );
 
     vendor(config, env);
   },

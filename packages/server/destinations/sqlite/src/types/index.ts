@@ -106,7 +106,7 @@ export interface Mapping {
 export interface Setup {
   /** Pragmas to apply at setup time. Defaults: journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON, temp_store=MEMORY. */
   pragmas?: Record<string, string | number>;
-  /** Schema columns. Default: 15-column walkerOS Event v4 canonical (only `name` REQUIRED). */
+  /** Schema columns. Default: the columns each push inserts, `event_id` unique. */
   schema?: SetupColumn[];
   /** Indexes to create after the table. Optional. */
   indexes?: SetupIndex[];
@@ -118,6 +118,7 @@ export interface SetupColumn {
   type: 'TEXT' | 'INTEGER' | 'REAL' | 'BLOB' | 'NUMERIC';
   notNull?: boolean;
   primaryKey?: boolean;
+  unique?: boolean;
 }
 
 /** SQLite index definition. */

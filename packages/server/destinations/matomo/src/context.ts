@@ -6,8 +6,8 @@ import type {
 import type { Hit, Input, Settings, Target } from './types';
 import { createMappingRoot, getMappingValue } from '@walkeros/core';
 import { getHashServer } from '@walkeros/server-core';
-import { isHttpUrl, normalizeUrl } from './config';
-import { toPositiveInteger } from './items';
+import { normalizeUrl } from './config';
+import { asText, toPositiveInteger } from './items';
 
 /**
  * Defaults of the context settings. ip, userAgent and userId have none: an
@@ -62,95 +62,106 @@ export function guardedTrace(
 }
 
 /**
- * A setting resolved against `{ ingest, event }`, with the event as the
- * mapping context's event. An object or array (a path to a whole section),
- * null or '' is no parameter value.
- */
-async function resolveValue(
-  value: WalkerOSMapping.Value,
-  root: WalkerOSMapping.Root,
-  event: WalkerOS.Event,
-  collector: Collector.Instance,
-): Promise<string | number | boolean | undefined> {
-  const resolved = await getMappingValue(root, value, { collector, event });
-  if (resolved === '') return undefined;
-  return typeof resolved === 'string' ||
-    typeof resolved === 'number' ||
-    typeof resolved === 'boolean'
-    ? resolved
-    : undefined;
-}
-
-/**
- * Context parameters in the fixed order url, urlref, res, lang, ua, cip, cid,
- * uid, pv_id, cdt, each setting read once. A screen size that is not WxH is
- * not sent and named in `dropped`.
+ * Context parameters in the fixed order url, urlref, res, lang, ua, bots,
+ * cip, cid, uid, pv_id, cdt, each setting read once. A screen size that is
+ * not WxH is not sent and named in `dropped`; an object, a list or a
+ * timestamp that is no number goes as text, named in `warned`. Without a ua
+ * the hit carries bots=1, since Matomo would read the collector's own agent
+ * and exclude the hit as a bot. `split`: no visitor id, no uid and not both
+ * cip and ua resolved, so the event's id hash is the cid and Matomo counts
+ * the hit as a visitor of its own instead of merging it into another's.
  */
 export async function resolveContext(input: {
   settings: Settings;
   event: WalkerOS.Event;
   ingest: Record<string, unknown> | undefined;
   collector: Collector.Instance;
-}): Promise<{ hit: Hit; dropped: string[] }> {
+}): Promise<{ hit: Hit; dropped: string[]; warned: string[]; split: boolean }> {
   const { settings, event, ingest, collector } = input;
   const root = createMappingRoot(ingest, event);
 
-  const read = async (value: Input | undefined) =>
+  const read = async (value: Input | undefined): Promise<unknown> =>
     value === undefined || value === false
       ? undefined
-      : resolveValue(value, root, event, collector);
-  const text = async (value: Input | undefined) => {
-    const resolved = await read(value);
-    return resolved === undefined ? undefined : String(resolved);
-  };
+      : getMappingValue(root, value, { collector, event });
   const setting = (name: InputName): Input =>
     settings[name] ?? DEFAULT_INPUTS[name];
 
   const hit: Hit = [];
   const dropped: string[] = [];
+  const warned: string[] = [];
   const add = (param: string, value: string | undefined) => {
     if (value !== undefined) hit.push([param, value]);
   };
+  const text = async (name: string, value: Input | undefined) => {
+    const sent = asText(await read(value));
+    if (sent?.json) warned.push(name);
+    return sent?.text;
+  };
 
-  add('url', await text(setting('pageUrl')));
-  add('urlref', await text(setting('referrer')));
+  add('url', await text('pageUrl', setting('pageUrl')));
+  add('urlref', await text('referrer', setting('referrer')));
 
-  const screenSize = await text(setting('screenSize'));
+  const screenSize = asText(await read(setting('screenSize')))?.text;
   if (screenSize !== undefined && !SCREEN_SIZE.test(screenSize))
     dropped.push('screenSize (not WxH)');
   else add('res', screenSize);
 
-  add('lang', await text(setting('language')));
-  add('ua', await text(settings.userAgent));
-  add('cip', await text(settings.ip));
+  add('lang', await text('language', setting('language')));
 
-  const visitorId = await text(setting('visitorId'));
-  if (visitorId !== undefined) add('cid', await toVisitorId(visitorId));
+  const ua = await text('userAgent', settings.userAgent);
+  add('ua', ua);
+  if (ua === undefined) add('bots', '1');
 
-  add('uid', await text(settings.userId));
+  const cip = await text('ip', settings.ip);
+  add('cip', cip);
+
+  const visitorId = await text('visitorId', setting('visitorId'));
+  const uid = await text('userId', settings.userId);
+  const split =
+    visitorId === undefined &&
+    setting('visitorId') !== false &&
+    uid === undefined &&
+    (cip === undefined || ua === undefined);
+  const cid = split ? event.id : visitorId;
+  if (cid !== undefined) add('cid', await toVisitorId(cid));
+  add('uid', uid);
 
   const pageViewId =
     settings.pageViewId === undefined
       ? guardedTrace(event, collector)
-      : await text(settings.pageViewId);
+      : await text('pageViewId', settings.pageViewId);
   if (pageViewId !== undefined) add('pv_id', await toPageViewId(pageViewId));
 
   const timestamp = await read(setting('timestamp'));
   if (typeof timestamp === 'number' && Number.isFinite(timestamp))
     add('cdt', String(Math.round(timestamp / 1000)));
+  else {
+    const sent = asText(timestamp);
+    if (sent) warned.push('timestamp');
+    add('cdt', sent?.text);
+  }
 
-  return { hit, dropped };
+  return { hit, dropped, warned, split };
 }
 
-/** An http(s) URL as the tracker endpoint `<url>matomo.php`. */
-function toEndpoint(url: string): string | undefined {
-  return isHttpUrl(url) ? `${normalizeUrl(url)}matomo.php` : undefined;
+/** The urls entry of a resolved key; a key urls only inherits is none. */
+function urlOfKey(
+  key: unknown,
+  urls: Record<string, string> = {},
+): string | undefined {
+  return (typeof key === 'string' || typeof key === 'number') &&
+    Object.prototype.hasOwnProperty.call(urls, key)
+    ? urls[key]
+    : undefined;
 }
 
 /**
- * The event's site ID and tracker endpoint: a string (or a number for
- * siteId) is the value itself, a value config resolves per event against
- * `{ ingest, event }`, so one step can serve several sites.
+ * The event's site ID and tracker endpoint. A string (or a number for
+ * siteId) is the value itself; a value config resolves per event against
+ * `{ ingest, event }`, so one step can serve several sites. A url value
+ * config only picks a key of `urls`, so event data never chooses the host
+ * that receives the hits and the token.
  */
 export async function resolveTarget(
   settings: Settings,
@@ -162,15 +173,17 @@ export async function resolveTarget(
   const resolve = async (target: Target | number) =>
     typeof target === 'string' || typeof target === 'number'
       ? target
-      : resolveValue(target, root, event, collector);
+      : getMappingValue(root, target, { collector, event });
 
   const siteId = toPositiveInteger(await resolve(settings.siteId));
   if (siteId === undefined) return { invalid: 'siteId resolved to no site id' };
 
-  const url = await resolve(settings.url);
-  const endpoint = typeof url === 'string' ? toEndpoint(url) : undefined;
-  if (endpoint === undefined)
-    return { invalid: 'url resolved to no http(s) URL' };
+  const url =
+    typeof settings.url === 'string'
+      ? settings.url
+      : urlOfKey(await resolve(settings.url), settings.urls);
+  if (url === undefined)
+    return { invalid: 'url resolved to no key of settings.urls' };
 
-  return { endpoint, siteId };
+  return { endpoint: `${normalizeUrl(url)}matomo.php`, siteId };
 }

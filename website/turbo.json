@@ -16,6 +16,7 @@
         "$TURBO_ROOT$/skills/INDEX.json",
         "$TURBO_ROOT$/apps/scripts/validate-llms.ts",
         "$TURBO_ROOT$/apps/scripts/validate-docs.ts",
+        "$TURBO_ROOT$/packages/core/recipes/**",
         "src/**/*.mdx"
       ]
     },

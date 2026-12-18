@@ -27,7 +27,7 @@ export const SettingsSchema = z
     validate_only: z
       .boolean()
       .describe(
-        'true: OpenAI validates each request and records nothing; validated events do not show in event monitoring (like true)',
+        'Sends validate_only: true with every request; validated requests do not show in event monitoring (like true). Test mode while on: OpenAI validates these events and saves none',
       )
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,

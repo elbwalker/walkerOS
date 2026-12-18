@@ -89,11 +89,27 @@ export const CLICK_KEYS = [
 export type ClickKey = (typeof CLICK_KEYS)[number];
 
 /**
- * The user_data keys Gravity documents: the set the Gravity pixel's
+ * Keys the Gravity pixel (gr-pix.js) adds to getCAPIData().user_data beyond
+ * the CAPI page's list: Meta's fbc and fbp cookies and, with a TCF grant, the
+ * GA client id with its consent fields.
+ */
+export const PIXEL_KEYS = [
+  'fbc',
+  'fbp',
+  'ga_client_id',
+  'ga_client_id_consent',
+  'ga_client_id_basis',
+  'ga_client_id_consent_at',
+  'ga_tcf_purposes',
+] as const;
+
+/**
+ * The user_data keys Gravity takes: the set the Gravity pixel's
  * getCAPIData() returns, and the identity keys from the backend.
  */
 export const USER_DATA_KEYS = [
   ...CLICK_KEYS,
+  ...PIXEL_KEYS,
   'visitor_id',
   'session_id',
   'client_user_agent',
@@ -133,6 +149,8 @@ export interface ConversionEvent {
   user_data: UserData;
   client_context?: Record<string, unknown>;
   custom_data?: CustomData;
+  /** Only false is sent: an event with opt_out true is not sent at all. */
+  opt_out?: boolean;
 }
 
 export interface RequestBody {

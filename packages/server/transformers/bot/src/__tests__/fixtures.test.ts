@@ -83,9 +83,10 @@ describe('header fixtures', () => {
 describe('real captures through one context-routing instance', () => {
   // The deployment shape: the sender annotates the collect URL, the source
   // lifts the parameter into ingest, and everything that arrives unannotated
-  // is a beacon. One instance serves every transport.
+  // is a fetch, the web API destination's default. One instance serves every
+  // transport.
   const settings: BotSettings = {
-    context: [{ key: 'ingest.transport' }, { value: 'beacon' }],
+    context: [{ key: 'ingest.transport' }, { value: 'fetch' }],
     input: {
       acceptLanguage: 'ingest.acceptLanguage',
       acceptEncoding: 'ingest.acceptEncoding',
@@ -132,11 +133,17 @@ describe('real captures through one context-routing instance', () => {
     expect(ingest).toMatchObject(nothingToReport);
   });
 
-  test('an unannotated Chrome sendBeacon post falls back to beacon and stays human', async () => {
-    const { result, ingest } = await push('chrome-beacon');
+  test('an unannotated fetch from the web API destination defaults stays human', async () => {
+    const { result, ingest } = await push('chrome-fetch');
     expect(result).toMatchObject({ event: { user: human } });
-    // The wildcard Accept and text/plain body are only benign under a beacon
-    // profile, so a clean sheet proves the fallback entry pinned one.
+    expect(ingest).toMatchObject(nothingToReport);
+  });
+
+  test('a Chrome sendBeacon post annotated transport=beacon stays human', async () => {
+    const { result, ingest } = await push('chrome-beacon', 'beacon');
+    expect(result).toMatchObject({ event: { user: human } });
+    // The text/plain body is the one Content-Type the beacon profile accepts,
+    // so a clean sheet proves the annotation pinned it.
     expect(ingest).toMatchObject(nothingToReport);
   });
 
@@ -158,7 +165,7 @@ describe('real captures through one context-routing instance', () => {
   });
 
   test('the same wildcard Accept is unremarkable under beacon', async () => {
-    const { ingest } = await push('spoofed-chrome-wildcard-accept');
+    const { ingest } = await push('spoofed-chrome-wildcard-accept', 'beacon');
     expect(ingest).not.toMatchObject({
       bot: {
         reasons: expect.arrayContaining(['accept_generic_on_typed_context']),

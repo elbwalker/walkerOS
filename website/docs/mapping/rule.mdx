@@ -81,6 +81,10 @@ await getMappingEvent(
   fn={logEvent}
 />
 
+A rule's `data` is laid over the destination's `data` key by key. Where both
+map an object at the same key, the two objects merge and the rule's keys win;
+to drop a destination `data` key for one rule, list it in the rule's `remove`.
+
 An event that matches no rule is still sent. The destination's `push` receives
 it under its own name with no rule (`context.rule` is undefined), and
 `context.data` holds only what the destination-level `data` and `include`

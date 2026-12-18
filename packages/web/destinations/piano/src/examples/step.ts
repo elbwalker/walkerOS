@@ -8,15 +8,22 @@ const settings = {
 
 /**
  * Destination bootstrap.
- * init configures the Piano `pa` SDK with the site id and collection domain
- * via setConfigurations.
+ * With loadScript the script starts with settings.options as its data-config;
+ * the first push configures the Piano `pa` SDK with the site id, the
+ * collection domain and the options via setConfigurations.
  */
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    'Destination bootstrap configures Piano with the site id and collection domain.',
-  settings,
-  out: [['pa.setConfigurations', settings]],
+    'Destination bootstrap loads the Piano script with settings.options (here a privacy default) as its data-config, read when the SDK starts, then configures Piano with the site id, the collection domain and the options.',
+  settings: { ...settings, options: { privacyDefaultMode: 'exempt' } },
+  config: { loadScript: true },
+  out: [
+    [
+      'window.pa.setConfigurations',
+      { ...settings, privacyDefaultMode: 'exempt' },
+    ],
+  ],
 };
 
 export const pageView: Flow.StepExample = {
@@ -35,7 +42,7 @@ export const pageView: Flow.StepExample = {
   },
   out: [
     [
-      'pa.sendEvent',
+      'window.pa.sendEvent',
       'page.display',
       {
         page: 'walkerOS documentation',
@@ -49,26 +56,26 @@ export const pageView: Flow.StepExample = {
 export const purchase: Flow.StepExample = {
   title: 'Purchase',
   description:
-    'A completed order fires a Piano transaction.confirmation event with the transaction id, revenue and currency.',
+    'A completed order fires a Piano transaction.confirmation event with the transaction id, the turnover including tax and the currency, the properties Sales Insights reads.',
   in: getEvent('order complete', { timestamp: 1700000201000 }),
   mapping: {
     name: 'transaction.confirmation',
     data: {
       map: {
         transaction_id: 'data.id',
-        revenue: 'data.value',
-        currency: 'data.currency',
+        cart_turnovertaxincluded: 'data.total',
+        cart_currency: 'data.currency',
       },
     },
   },
   out: [
     [
-      'pa.sendEvent',
+      'window.pa.sendEvent',
       'transaction.confirmation',
       {
         transaction_id: '0rd3r1d',
-        revenue: 462,
-        currency: 'EUR',
+        cart_turnovertaxincluded: 467.22,
+        cart_currency: 'EUR',
       },
       {},
     ],
@@ -78,24 +85,22 @@ export const purchase: Flow.StepExample = {
 export const customEvent: Flow.StepExample = {
   title: 'Custom event',
   description:
-    'A generic entity action fires a custom Piano event with mapped properties.',
+    'A generic entity action fires a Piano click.action event with the click name.',
   in: getEvent('entity action', { timestamp: 1700000202000 }),
   mapping: {
     name: 'click.action',
     data: {
       map: {
-        label: 'data.string',
-        value: 'data.number',
+        click: 'data.string',
       },
     },
   },
   out: [
     [
-      'pa.sendEvent',
+      'window.pa.sendEvent',
       'click.action',
       {
-        label: 'foo',
-        value: 1,
+        click: 'foo',
       },
       {},
     ],

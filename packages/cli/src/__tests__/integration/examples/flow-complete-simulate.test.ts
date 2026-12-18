@@ -16,49 +16,31 @@ import http from 'http';
 import os from 'os';
 import path from 'path';
 import { generateKeyPairSync } from 'crypto';
-import type { Flow, FlowState, Simulation } from '@walkeros/core';
+import type { Flow, FlowState } from '@walkeros/core';
 import { isObject } from '@walkeros/core';
-import { bundleCore } from '../../../commands/bundle/bundler.js';
-import { loadBundleConfig } from '../../../config/loader.js';
 import { validateFlowConfig } from '../../../config/validators.js';
-import {
-  simulateDestination,
-  simulateSource,
-  simulateTransformer,
-} from '../../../commands/push/index.js';
+import { simulateTransformer } from '../../../commands/push/index.js';
 import { withFlowContext } from '../../../commands/push/flow-context.js';
 import { createCLILogger } from '../../../core/cli-logger.js';
-import { toPrintable } from '../../../core/to-printable.js';
 import { injectLocalPaths } from '../../helpers/local-packages.js';
+import {
+  RECORDED_DAY,
+  bundleExampleFlow,
+  collectExampleCases,
+  exampleKey,
+  isRecordMode,
+  normalize,
+  pinClock,
+  recordOuts,
+  simulateExampleCase,
+  toEvent,
+  type ExampleCase,
+  type ExampleKey,
+  type PrebuiltBundle,
+} from '../../helpers/simulate-examples.js';
 
 const examplesDir = path.resolve(__dirname, '../../../../examples');
 const configPath = path.join(examplesDir, 'flow-complete.json');
-
-/**
- * The fingerprint rotates daily (UTC windows from `new Date()`), so the suite
- * runs on a pinned clock: the day the example outs were recorded.
- */
-const RECORDED_DAY = new Date('2026-09-24T12:00:00.000Z');
-
-/** Only Date is faked; timers stay real (bundling, HTTP, polling). */
-const PIN_DATE_ONLY: Parameters<typeof jest.useFakeTimers>[0] = {
-  doNotFake: [
-    'hrtime',
-    'nextTick',
-    'performance',
-    'queueMicrotask',
-    'requestAnimationFrame',
-    'cancelAnimationFrame',
-    'requestIdleCallback',
-    'cancelIdleCallback',
-    'setImmediate',
-    'clearImmediate',
-    'setInterval',
-    'clearInterval',
-    'setTimeout',
-    'clearTimeout',
-  ],
-};
 
 /**
  * The GA4 decoder stamps the receive time (sid is the session start, not the
@@ -115,8 +97,6 @@ const SOURCE_CONSENT: Record<string, Record<string, boolean>> = {
   'web.sources.session.marketingSession': { functional: true },
 };
 
-type Kind = 'sources' | 'transformers' | 'destinations';
-
 /** Waits until `done` holds, a bounded number of rounds. */
 async function until(done: () => boolean): Promise<void> {
   for (let round = 0; !done() && round < 500; round++)
@@ -148,76 +128,10 @@ async function serve(
   };
 }
 
-interface Case {
-  id: string;
-  flow: string;
-  kind: Kind;
-  step: string;
-  name: string;
-  example: Flow.StepExample;
-}
-
 function loadTestConfig(): Flow.Json {
   const config = validateFlowConfig(fs.readJSONSync(configPath));
   for (const flow of Object.values(config.flows)) injectLocalPaths(flow);
   return config;
-}
-
-function collectCases(config: Flow.Json): Case[] {
-  const cases: Case[] = [];
-  for (const [flowName, flow] of Object.entries(config.flows)) {
-    const kinds: [Kind, Record<string, { examples?: Flow.StepExamples }>][] = [
-      ['sources', flow.sources ?? {}],
-      ['transformers', flow.transformers ?? {}],
-      ['destinations', flow.destinations ?? {}],
-    ];
-    for (const [kind, steps] of kinds) {
-      for (const [step, def] of Object.entries(steps)) {
-        for (const [name, example] of Object.entries(def.examples ?? {})) {
-          const id = `${flowName}.${kind}.${step}.${name}`;
-          cases.push({ id, flow: flowName, kind, step, name, example });
-        }
-      }
-    }
-  }
-  return cases;
-}
-
-/**
- * Outs record the walkerOS version they ran with, as the default
- * `source.release` and Piwik PRO's `ts_v`; a release build stamps its own
- * version, so both compare as one placeholder.
- */
-const VERSION = '<walkerOS version>';
-const TS_V = /(\bts_v=)[^&"]+/g;
-
-/**
- * Comparable form of an out: JSON strings inside effects are parsed, the
- * per-run random `trace` is dropped, and the walkerOS version is replaced.
- */
-function normalize(value: unknown): unknown {
-  if (typeof value === 'string') {
-    if (!/^[[{]/.test(value)) return value.replace(TS_V, `$1${VERSION}`);
-    try {
-      const parsed: unknown = JSON.parse(value);
-      return normalize(parsed);
-    } catch {
-      return value;
-    }
-  }
-  if (Array.isArray(value)) return value.map(normalize);
-  if (isObject(value)) {
-    const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
-      if (key === 'trace') continue;
-      result[key] =
-        key === 'release' && isObject(item)
-          ? Object.fromEntries(Object.keys(item).map((k) => [k, VERSION]))
-          : normalize(item);
-    }
-    return result;
-  }
-  return value;
 }
 
 /**
@@ -248,57 +162,6 @@ function stableSessionIds(out: unknown): unknown {
   return replace(out);
 }
 
-/**
- * The effects a source simulation produced for one example: its own walker
- * commands (recorded as `elb` calls), then the events it emitted.
- */
-function sourceOut(result: Simulation.Result, c: Case): Flow.StepOut {
-  const commands: Flow.StepOut = result.calls
-    .filter((call) => call.fn === 'elb')
-    .map((call) => ['elb', ...call.args]);
-  // Only the simulated source runs. Of its events keep the ones its trigger
-  // fired: a browser source's own load page view is not the example's.
-  let events = result.events;
-  const trigger = c.example.trigger?.type;
-  if (trigger && events.some((event) => event.trigger === trigger))
-    events = events.filter((event) => event.trigger === trigger);
-  return [
-    ...commands,
-    ...events.map((event): Flow.StepOut[number] => {
-      const { id, ...rest } = event;
-      return ['elb', rest];
-    }),
-  ];
-}
-
-function transformerOut(result: Simulation.Result): Flow.StepOut {
-  if (result.events.length === 0) return [['return', false]];
-  return result.events.map((event) => ['return', { event }]);
-}
-
-/**
- * Recorded vendor calls, in the printable form `push --simulate --json`
- * shows (a Buffer becomes its UTF-8 text).
- */
-function destinationOut(result: Simulation.Result): Flow.StepOut {
-  return result.calls.map((call) => [
-    call.fn,
-    ...call.args.map((arg) => toPrintable(arg)),
-  ]);
-}
-
-function isConsent(value: unknown): value is Record<string, boolean> {
-  return (
-    isObject(value) &&
-    Object.values(value).every((granted) => typeof granted === 'boolean')
-  );
-}
-
-function toEvent(value: unknown): Record<string, unknown> {
-  if (!isObject(value)) throw new Error('example in is not an event');
-  return value;
-}
-
 /** The stand-in web bundle the assets store serves as walker.js. */
 const WALKER_JS = 'console.log("walker.js");';
 
@@ -316,7 +179,8 @@ describe('flow-complete.json', () => {
   const savedEnv: Record<string, string | undefined> = {};
   let tmpDir: string;
   let config: Flow.Json;
-  const bundles: Record<string, string> = {};
+  const bundles: Record<string, PrebuiltBundle> = {};
+  const recorded = new Map<ExampleKey, unknown>();
   const logger = createCLILogger({ silent: true });
 
   beforeAll(async () => {
@@ -351,22 +215,16 @@ describe('flow-complete.json', () => {
     process.env.CUSTOMERS_DIR = path.join(examplesDir, 'customers');
 
     config = loadTestConfig();
-    for (const flowName of Object.keys(config.flows)) {
-      const { flowSettings, buildOptions } = loadBundleConfig(config, {
+    for (const flowName of Object.keys(config.flows))
+      bundles[flowName] = await bundleExampleFlow(
+        config,
         configPath,
         flowName,
-      });
-      const output = path.join(tmpDir, flowName, `${flowName}.mjs`);
-      buildOptions.output = output;
-      buildOptions.skipWrapper = true;
-      buildOptions.format = 'esm';
-      buildOptions.cache = false;
-      buildOptions.minify = false;
-      await bundleCore(flowSettings, buildOptions, logger);
-      bundles[flowName] = output;
-    }
+        tmpDir,
+        logger,
+      );
 
-    jest.useFakeTimers({ ...PIN_DATE_ONLY, now: RECORDED_DAY });
+    pinClock();
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -381,6 +239,7 @@ describe('flow-complete.json', () => {
       else process.env[name] = value;
     }
     await fs.remove(tmpDir);
+    if (isRecordMode()) recordOuts(configPath, recorded);
   });
 
   /**
@@ -389,76 +248,50 @@ describe('flow-complete.json', () => {
    * default is set once per module), so a shared bundle would make an out
    * depend on which gtag example ran first.
    */
-  const bundleFor = async (c: Case): Promise<string> => {
-    const shared = bundles[c.flow];
-    if (c.flow !== 'web' || c.kind !== 'destinations') return shared;
-    const copy = path.join(path.dirname(shared), `${c.step}-${c.name}.mjs`);
-    await fs.copy(shared, copy);
-    return copy;
+  const bundleFor = async (
+    flowName: string,
+    c: ExampleCase,
+  ): Promise<PrebuiltBundle> => {
+    const shared = bundles[flowName];
+    if (flowName !== 'web' || c.stepKind !== 'destination') return shared;
+    const copy = path.join(
+      path.dirname(shared.path),
+      `${c.stepName}-${c.exampleName}.mjs`,
+    );
+    await fs.copy(shared.path, copy);
+    return { ...shared, path: copy };
   };
 
-  const cases = collectCases(validateFlowConfig(fs.readJSONSync(configPath)));
+  const file = validateFlowConfig(fs.readJSONSync(configPath));
+  const cases = Object.keys(file.flows).flatMap((flowName) =>
+    collectExampleCases(file, flowName).map(
+      (c) => [exampleKey(flowName, c), flowName, c] as const,
+    ),
+  );
 
-  it.each(cases.map((c) => [c.id, c] as const))(
+  it.each(cases)(
     'step example %s simulates to its out',
-    async (id, c) => {
-      const bundlePath = await bundleFor(c);
-      const base = { flow: c.flow, bundlePath, silent: true };
-      let out: Flow.StepOut;
-      if (c.kind === 'sources') {
-        const result = await simulateSource(
-          config,
-          { content: c.example.in, trigger: c.example.trigger },
-          { ...base, sourceId: c.step, consent: SOURCE_CONSENT[id] },
-        );
-        expect(result.error).toBeUndefined();
-        out = sourceOut(result, c);
-      } else if (c.kind === 'transformers') {
-        // A decoder example's `in` is the request (ingest), not an event.
-        const decoder = c.step === 'ga4Decode';
-        const result = await simulateTransformer(
-          config,
-          decoder ? {} : toEvent(c.example.in),
-          {
-            ...base,
-            transformerId: c.step,
-            ingest: decoder ? toEvent(c.example.in) : INGEST[id],
-          },
-        );
-        expect(result.error).toBeUndefined();
-        out = transformerOut(result);
-      } else {
-        // A destination that requires consent starts from the event's own
-        // consent, else from everything granted. Others start without, as
-        // their outs were recorded: seeded consent reaches a Consent Mode
-        // destination as a gtag consent update. A command example runs as
-        // its command.
-        const input = toEvent(c.example.in);
-        const destConfig = config.flows[c.flow]?.destinations?.[c.step]?.config;
-        const requires =
-          isObject(destConfig) &&
-          Array.isArray(destConfig.require) &&
-          destConfig.require.length > 0;
-        const result = await simulateDestination(config, input, {
-          ...base,
-          destinationId: c.step,
+    async (id, flowName, c) => {
+      const out = await simulateExampleCase(
+        await bundleFor(flowName, c),
+        config,
+        c,
+        {
           ingest: INGEST[id],
-          command: c.example.command,
-          consent: !requires
-            ? undefined
-            : isConsent(input.consent)
-              ? input.consent
-              : { functional: true, marketing: true },
-        });
-        expect(result.error).toBeUndefined();
-        out = destinationOut(result);
+          consent: SOURCE_CONSENT[id],
+          decoder: c.stepName === 'ga4Decode',
+        },
+      );
+      const session = c.stepKind === 'source' && c.stepName === 'session';
+      if (isRecordMode()) {
+        recorded.set(id, session ? stableSessionIds(out) : out);
+        return;
       }
-      const actual =
-        c.kind === 'sources' && c.step === 'session'
-          ? stableSessionIds(normalize(out))
-          : normalize(out);
+      const actual = session
+        ? stableSessionIds(normalize(out))
+        : normalize(out);
       const expected = normalize(c.example.out);
-      if (c.step === 'ga4Decode')
+      if (c.stepName === 'ga4Decode')
         expect(withoutReceiveTime(actual)).toEqual(
           withoutReceiveTime(expected),
         );
@@ -468,9 +301,8 @@ describe('flow-complete.json', () => {
   );
 
   it('rotates the fingerprint: the same request on two days, two hashes', async () => {
-    const example = cases.find(
-      (c) => c.id === 'server.transformers.fingerprint.cookielessId',
-    );
+    const id = 'server.transformers.fingerprint.cookielessId';
+    const example = cases.find(([key]) => key === id)?.[2];
     if (!example) throw new Error('fingerprint example missing');
     const hashOn = async (day: string): Promise<unknown> => {
       jest.setSystemTime(new Date(day));
@@ -479,10 +311,10 @@ describe('flow-complete.json', () => {
         toEvent(example.example.in),
         {
           flow: 'server',
-          bundlePath: bundles.server,
+          bundlePath: bundles.server.path,
           silent: true,
           transformerId: 'fingerprint',
-          ingest: INGEST[example.id],
+          ingest: INGEST[id],
         },
       );
       expect(result.error).toBeUndefined();
@@ -560,7 +392,7 @@ describe('flow-complete.json', () => {
       // withFlowContext turns a throw inside the callback (a failed expect
       // included) into { success: false, error }, so the result is checked.
       const result = await withFlowContext(
-        { esmPath: bundles.server, platform: 'server', logger },
+        { esmPath: bundles.server.path, platform: 'server', logger },
         async (module) => {
           const flowConfig = module.wireConfig(module.__configData);
           // The runner owns the port; the test mounts the handler itself.
@@ -686,7 +518,7 @@ describe('flow-complete.json', () => {
       const walkerJs = path.join(tmpDir, 'assets', 'walker.js');
 
       const result = await withFlowContext(
-        { esmPath: bundles.server, platform: 'server', logger },
+        { esmPath: bundles.server.path, platform: 'server', logger },
         async (module) => {
           const flowConfig = module.wireConfig(module.__configData);
           delete flowConfig.sources.express.config.settings.port;
@@ -800,7 +632,7 @@ describe('flow-complete.json', () => {
       const webSeen: Record<string, unknown>[] = [];
       const webDrops = recordDrops();
       const web = await withFlowContext(
-        { esmPath: bundles.web, platform: 'web', logger },
+        { esmPath: bundles.web.path, platform: 'web', logger },
         async (module) => {
           const flowConfig = module.wireConfig(module.__configData);
           flowConfig.observers = [webDrops.observer];
@@ -892,7 +724,7 @@ describe('flow-complete.json', () => {
       const reached: [string, unknown, unknown][] = [];
       const serverDrops = recordDrops();
       const server = await withFlowContext(
-        { esmPath: bundles.server, platform: 'server', logger },
+        { esmPath: bundles.server.path, platform: 'server', logger },
         async (module) => {
           const flowConfig = module.wireConfig(module.__configData);
           delete flowConfig.sources.express.config.settings.port;

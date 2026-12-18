@@ -70,13 +70,12 @@ describe('buildHits', () => {
       ['ts_v', __VERSION__],
       ['action_name', 'walkerOS documentation'],
       ['url', 'https://www.example.com/docs/'],
-      ['cip', '203.0.113.9'],
-      ['ua', 'Mozilla/5.0'],
       ['_id', await getHashServer('c00k13', 16)],
       ['uid', 'us3r'],
       ['cdt', '1700000300'],
+      ['sh', '0'],
     ];
-    expect(result).toEqual({ hits: [hit] });
+    expect(result).toMatchObject({ hits: [hit], warned: [] });
   });
 
   it('uses the rule data as page view title', async () => {

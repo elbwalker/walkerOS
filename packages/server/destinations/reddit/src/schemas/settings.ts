@@ -28,16 +28,12 @@ export const SettingsSchema = z
     test_mode: z
       .boolean()
       .describe(
-        'Enable test mode by sending test_mode: true in the request body (like true)',
+        'Sends test_mode: true in the request body (like true). Test mode while on: Reddit validates these events and posts none to the account',
       )
       .optional(),
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom base URL for the Reddit Conversions API, ending in /; the pixel ID is appended (like https://ads-api.reddit.com/api/v2.0/conversions/events/)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom base URL for the Reddit Conversions API, ending in /; the pixel ID is appended (like https://ads-api.reddit.com/api/v2.0/conversions/events/)',
+    ).optional(),
     user_data: z
       .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(

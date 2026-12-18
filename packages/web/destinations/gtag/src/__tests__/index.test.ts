@@ -271,14 +271,13 @@ describe('Unified Gtag Destination', () => {
       );
     });
 
-    it('should push to Google Ads when configured with mapping name', async () => {
+    it('should push to Google Ads for a rule with ads.label', async () => {
       const settings: Settings = {
         ads: { conversionId: 'AW-XXXXXXXXX' },
       };
       const config = { settings, data: dataMapping };
       const mapping = {
-        name: 'PURCHASE_CONVERSION',
-        settings: { ads: {} },
+        settings: { ads: { label: 'PURCHASE_CONVERSION' } },
       };
 
       await destinationGtag.push(
@@ -296,11 +295,10 @@ describe('Unified Gtag Destination', () => {
       expect(pushAdsEvent).toHaveBeenCalledWith(
         mockEvent,
         settings.ads,
-        mapping.settings.ads,
-        mockData,
         'PURCHASE_CONVERSION',
+        mockData,
         mockEnv,
-        mockLogger,
+        expect.any(Function),
         undefined,
       );
     });
@@ -317,8 +315,7 @@ describe('Unified Gtag Destination', () => {
       };
       const config = { settings, data: dataMapping };
       const mapping = {
-        name: 'PURCHASE_CONVERSION',
-        settings: { ads: {} },
+        settings: { ads: { label: 'PURCHASE_CONVERSION' } },
       };
 
       await destinationGtag.push(
@@ -341,11 +338,10 @@ describe('Unified Gtag Destination', () => {
       expect(pushAdsEvent).toHaveBeenCalledWith(
         mockEvent,
         settings.ads,
-        mapping.settings.ads,
-        mockData,
         'PURCHASE_CONVERSION',
+        mockData,
         mockEnv,
-        mockLogger,
+        expect.any(Function),
         mockUserData,
       );
     });
@@ -356,8 +352,7 @@ describe('Unified Gtag Destination', () => {
       };
       const config = { settings, data: dataMapping };
       const mapping = {
-        name: 'PURCHASE_CONVERSION',
-        settings: { ads: {} },
+        settings: { ads: { label: 'PURCHASE_CONVERSION' } },
       };
 
       await destinationGtag.push(
@@ -376,21 +371,20 @@ describe('Unified Gtag Destination', () => {
       expect(pushAdsEvent).toHaveBeenCalledWith(
         mockEvent,
         settings.ads,
-        mapping.settings.ads,
-        mockData,
         'PURCHASE_CONVERSION',
+        mockData,
         mockEnv,
-        mockLogger,
+        expect.any(Function),
         undefined,
       );
     });
 
-    it('should not push to Google Ads without mapping name', async () => {
+    it('should not push to Google Ads for a rule with a name but no ads.label', async () => {
       const settings: Settings = {
         ads: { conversionId: 'AW-XXXXXXXXX' },
       };
       const config = { settings };
-      const mapping = { settings: { ads: {} } };
+      const mapping = { name: 'view_item', settings: { ads: {} } };
 
       await destinationGtag.push(
         mockEvent,
@@ -500,7 +494,7 @@ describe('Unified Gtag Destination', () => {
         name: 'PURCHASE_CONVERSION',
         settings: {
           ga4: {},
-          ads: {},
+          ads: { label: 'PURCHASE_CONVERSION' },
           gtm: {},
         },
       };
@@ -528,11 +522,10 @@ describe('Unified Gtag Destination', () => {
       expect(pushAdsEvent).toHaveBeenCalledWith(
         mockEvent,
         settings.ads,
-        mapping.settings.ads,
-        mockData,
         'PURCHASE_CONVERSION',
+        mockData,
         mockEnv,
-        mockLogger,
+        expect.any(Function),
         undefined,
       );
       expect(pushGTMEvent).toHaveBeenCalledWith(
@@ -891,9 +884,10 @@ describe('Unified Gtag Destination', () => {
           logger: mockLogger,
         });
 
-        // Verify default consent was called with all denied values first
+        // The default denies Google's four parameters, ad_user_data unmapped
         expect(mockGtag).toHaveBeenCalledWith('consent', 'default', {
           ad_storage: 'denied',
+          ad_user_data: 'denied',
           ad_personalization: 'denied',
           analytics_storage: 'denied',
         });
@@ -974,7 +968,7 @@ describe('Unified Gtag Destination', () => {
         );
       });
 
-      it('should not call gtag when consent mapping is empty', () => {
+      it('denies the four parameters and updates none with an empty mapping', () => {
         // Set up destination with empty consent mapping
         const destination = { ...destinationGtag };
         destination.config = {
@@ -995,10 +989,15 @@ describe('Unified Gtag Destination', () => {
           logger: mockLogger,
         });
 
-        // Verify no gtag consent calls were made (empty mapping = no parameters)
+        expect(mockGtag).toHaveBeenCalledWith('consent', 'default', {
+          ad_storage: 'denied',
+          ad_user_data: 'denied',
+          ad_personalization: 'denied',
+          analytics_storage: 'denied',
+        });
         expect(mockGtag).not.toHaveBeenCalledWith(
           'consent',
-          expect.any(String),
+          'update',
           expect.any(Object),
         );
       });
@@ -1144,7 +1143,7 @@ describe('Unified Gtag Destination', () => {
       );
     });
 
-    it('emits the custom como mapping as the denied default', async () => {
+    it('denies the four parameters by default under a custom como mapping', async () => {
       const config = {
         consent: { marketing: true },
         settings: {
@@ -1163,6 +1162,9 @@ describe('Unified Gtag Destination', () => {
 
       expect(gtag).toHaveBeenCalledWith('consent', 'default', {
         ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'denied',
       });
     });
   });

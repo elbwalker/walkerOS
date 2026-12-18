@@ -9,9 +9,13 @@ import type { Collector, Mapping as WalkerOSMapping } from '@walkeros/core';
 import {
   createMappingRoot,
   getMappingValue,
+  isArray,
+  isBoolean,
   isObject,
+  isString,
   mappedData,
   reportCause,
+  StepError,
   stepId,
 } from '@walkeros/core';
 import {
@@ -41,6 +45,21 @@ const send: PushFn = async function (event, context) {
   } = config.settings!;
 
   const { data: eventData = {} } = mappedData(context, { object: true });
+
+  // Only Meta's server event parameters go to the event root
+  const rootData: Record<string, unknown> = {};
+  const otherKeys: string[] = [];
+  for (const [key, value] of Object.entries(eventData)) {
+    if (key === 'user_data') continue;
+    if (ROOT_KEYS.some((root) => root === key)) rootData[key] = value;
+    else otherKeys.push(key);
+  }
+  for (const [key, [type, valid]] of Object.entries(PROTECTION))
+    if (rootData[key] !== undefined && !valid(rootData[key]))
+      throw new StepError(`Meta ${key} is not ${type}`, {
+        code: 'mapping',
+        retryable: false,
+      });
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
@@ -84,13 +103,18 @@ const send: PushFn = async function (event, context) {
     [],
     clear,
   );
-  const leftOut = leftOutMessage('Meta', { unknown, dropped });
-  if (leftOut)
+  const leftOut = [leftOutMessage('Meta', { unknown, dropped })];
+  if (otherKeys.length)
+    leftOut.push(
+      `Meta event keys ${otherKeys.join(', ')} left out: map business data under custom_data and identity under user_data`,
+    );
+  // One line per push: the cause log keeps one line per step and code.
+  if (leftOut.some(isString))
     reportCause(
       collector,
       logger,
       { step: stepId('destination', id), code: 'not-sent' },
-      leftOut,
+      leftOut.filter(isString).join('. '),
       { event: event.name },
     );
 
@@ -99,11 +123,15 @@ const send: PushFn = async function (event, context) {
     event_id: event.id,
     event_time: Math.round((event.timestamp || Date.now()) / 1000),
     action_source,
-    ...eventData,
+    ...rootData,
     user_data: hashedUserData,
   };
 
-  if (action_source === 'website' && event.source?.url)
+  if (
+    serverEvent.action_source === 'website' &&
+    serverEvent.event_source_url === undefined &&
+    event.source?.url
+  )
     serverEvent.event_source_url = event.source.url;
 
   const body: BodyParameters = { data: [serverEvent] };
@@ -127,6 +155,37 @@ const send: PushFn = async function (event, context) {
     timeout: config.timeout,
   });
 };
+
+/** Meta's server event parameters a mapping sets; user_data is built apart. */
+const ROOT_KEYS: ReadonlyArray<keyof ServerEventParameters> = [
+  'event_name',
+  'event_time',
+  'custom_data',
+  'event_source_url',
+  'opt_out',
+  'event_id',
+  'action_source',
+  'data_processing_options',
+  'data_processing_options_country',
+  'data_processing_options_state',
+  'app_data',
+  'referrer_url',
+  'original_event_data',
+  'customer_segmentation',
+];
+
+/** The fields that keep data from Meta: another type fails before the send. */
+const PROTECTION = {
+  opt_out: ['true or false', isBoolean],
+  data_processing_options: [
+    'a list of strings',
+    (value) => isArray(value) && value.every(isString),
+  ],
+  data_processing_options_country: ['an integer', Number.isInteger],
+  data_processing_options_state: ['an integer', Number.isInteger],
+} satisfies Partial<
+  Record<keyof ServerEventParameters, [string, (value: unknown) => boolean]>
+>;
 
 const DEFAULT_IP: WalkerOSMapping.Value = ['ingest.ip', 'event.user.ip'];
 const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [

@@ -1,7 +1,7 @@
 // Gtag script loading and initialization utilities
 
 import type { Env, WindowWithDataLayer } from '../types';
-import { StepError } from '@walkeros/core';
+import { isArray, StepError } from '@walkeros/core';
 import { getEnv, loadVendor } from '@walkeros/web-core';
 
 export const gtagScriptSrc = 'https://www.googletagmanager.com/gtag/js?id=';
@@ -40,19 +40,37 @@ export function loadGtag(
 /**
  * Throws `vendor-not-loaded` once gtag.js for `id` failed to load, its
  * googletagmanager.com fallback too where a first-party `src` was set.
+ * Answers whether gtag.js comes from that fallback.
  */
 export function checkGtag(
   id: string,
   src?: string,
   timeout?: number,
   env?: Env,
-): void {
+): boolean {
   try {
     gtagVendor(src ?? gtagScriptSrc + id, timeout, env).check();
+    return false;
   } catch (error) {
     if (!src) throw error;
     gtagVendor(gtagScriptSrc + id, timeout, env).check();
+    return true;
   }
+}
+
+/**
+ * A gtag bound to the data layer `window[dataLayerName]`, as Google's snippet
+ * for a renamed layer defines it: a container reads only its own layer.
+ */
+export function layerGtag(
+  window: WindowWithDataLayer,
+  dataLayerName: string,
+): Gtag.Gtag {
+  return function () {
+    const layer = window[dataLayerName];
+    if (isArray(layer)) layer.push(arguments);
+    else window[dataLayerName] = [arguments];
+  };
 }
 
 export function initializeGtag(

@@ -35,13 +35,16 @@ export function guideHeading(chapter: ChapterId): string {
   return `${chapter}: ${GUIDE_CHAPTERS[chapter]}`;
 }
 
-/** GitHub heading anchor: lower case, punctuation dropped, spaces to hyphens. */
-export function guideChapterUrl(chapter: ChapterId): string {
-  const anchor = guideHeading(chapter)
+/** A heading's anchor as GitHub and Docusaurus make it: lower case, punctuation dropped, spaces to hyphens. */
+export function headingAnchor(heading: string): string {
+  return heading
     .toLowerCase()
     .replace(/[^a-z0-9 _-]/g, '')
     .replace(/ /g, '-');
-  return `${GUIDE_URL}#${anchor}`;
+}
+
+export function guideChapterUrl(chapter: ChapterId): string {
+  return `${GUIDE_URL}#${headingAnchor(guideHeading(chapter))}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

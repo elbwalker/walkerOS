@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 
 /**
  * LinkedIn Conversions API Mapping Schema
@@ -8,23 +8,9 @@ import { z } from '@walkeros/core/dev';
  * with optional `ruleId`, `value`, and `currency` keys.
  */
 export const MappingSchema = z.object({
-  conversion: z
-    .object({
-      ruleId: z
-        .string()
-        .describe('Override conversion rule ID for this event')
-        .optional(),
-      value: z
-        .union([z.string(), z.number()])
-        .describe('Conversion monetary value')
-        .optional(),
-      currency: z
-        .string()
-        .describe('ISO 4217 currency code (like USD, EUR)')
-        .optional(),
-    })
-    .describe('Per-event conversion override with ruleId, value, and currency')
-    .optional(),
+  conversion: schemas.MappingSchemas.ValueSchema.describe(
+    'Per-event conversion override with ruleId, value, and currency, a mapping value resolved against the event (like { "map": { "value": "data.value", "currency": "data.currency" } })',
+  ).optional(),
 });
 
 export type Mapping = z.infer<typeof MappingSchema>;

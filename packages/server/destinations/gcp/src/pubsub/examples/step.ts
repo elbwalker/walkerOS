@@ -40,6 +40,25 @@ const pageEvent = getEvent('page view', {
   },
 });
 
+/**
+ * The publish's own retry at the default `config.timeout` of 10 s: 2.5 s per
+ * attempt, 1 s between attempts, all of it over within 9.5 s.
+ */
+const gaxOpts = {
+  timeout: 2500,
+  retry: {
+    backoffSettings: {
+      initialRetryDelayMillis: 1000,
+      retryDelayMultiplier: 1,
+      maxRetryDelayMillis: 1000,
+      initialRpcTimeoutMillis: 2500,
+      rpcTimeoutMultiplier: 1,
+      maxRpcTimeoutMillis: 2500,
+      totalTimeoutMillis: 9500,
+    },
+  },
+};
+
 function expectedPayload(event: WalkerOS.Event): Buffer {
   // The harness pushes the event through an unconfigured collector, which stamps
   // source.release = { [name ?? platform ?? 'default']: __VERSION__ }. With no
@@ -64,7 +83,7 @@ export const defaultPush: Flow.StepExample = {
     'An event is published to the configured Pub/Sub topic with the full JSON event as the message body and no ordering key.',
   in: orderEvent,
   out: [
-    ['topic', 'events', { messageOrdering: false }],
+    ['topic', 'events', { messageOrdering: false, gaxOpts }],
     ['publishMessage', 'events', { data: expectedPayload(orderEvent) }],
   ],
 };
@@ -84,7 +103,7 @@ export const mappedTopic: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'orders', { messageOrdering: false }],
+    ['topic', 'orders', { messageOrdering: false, gaxOpts }],
     ['publishMessage', 'orders', { data: expectedPayload(orderEvent) }],
   ],
 };
@@ -106,7 +125,7 @@ export const mappedOrderingKey: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'events', { messageOrdering: true }],
+    ['topic', 'events', { messageOrdering: true, gaxOpts }],
     [
       'publishMessage',
       'events',
@@ -137,7 +156,7 @@ export const mappedAttributes: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'events', { messageOrdering: false }],
+    ['topic', 'events', { messageOrdering: false, gaxOpts }],
     [
       'publishMessage',
       'events',
@@ -168,7 +187,7 @@ export const mappedData: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'events', { messageOrdering: false }],
+    ['topic', 'events', { messageOrdering: false, gaxOpts }],
     [
       'publishMessage',
       'events',
@@ -197,7 +216,7 @@ export const pageView: Flow.StepExample = {
     'A page view is published to the default topic with no ordering key, demonstrating the simplest publish path.',
   in: pageEvent,
   out: [
-    ['topic', 'events', { messageOrdering: false }],
+    ['topic', 'events', { messageOrdering: false, gaxOpts }],
     ['publishMessage', 'events', { data: expectedPayload(pageEvent) }],
   ],
 };

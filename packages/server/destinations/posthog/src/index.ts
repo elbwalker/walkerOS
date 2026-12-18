@@ -1,5 +1,4 @@
-import type { WalkerOS } from '@walkeros/core';
-import type { Destination, Env, Settings } from './types';
+import type { Destination, Env } from './types';
 import { getConfig } from './config';
 import { push, pushBatch } from './push';
 
@@ -24,28 +23,6 @@ export const destinationPostHog: Destination = {
     const client = config?.settings?.client;
     if (client) {
       await client.shutdown();
-    }
-  },
-
-  on(type, context) {
-    if (type !== 'consent' || !context?.data) return;
-
-    const settings = (context.config?.settings || {}) as Settings;
-    const client = settings.client;
-    if (!client) return;
-
-    const consent = context.data as WalkerOS.Consent;
-    const required = (context.config as { consent?: WalkerOS.Consent })
-      ?.consent;
-    if (!required || Object.keys(required).length === 0) return;
-
-    const allGranted = Object.keys(required).every(
-      (key) => consent[key] === true,
-    );
-    if (allGranted) {
-      client.enable();
-    } else {
-      client.disable();
     }
   },
 };

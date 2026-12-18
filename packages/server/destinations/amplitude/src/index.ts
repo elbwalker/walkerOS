@@ -1,8 +1,7 @@
-import type { WalkerOS } from '@walkeros/core';
 import type { Destination, Env } from './types';
 import { retryBudget } from '@walkeros/server-core';
 import { getConfig } from './config';
-import { push, pushBatch, getAmplitude } from './push';
+import { push, pushBatch, createAmplitude } from './push';
 import { AmplitudeTransport } from './transport';
 
 export * as DestinationAmplitude from './types';
@@ -24,14 +23,13 @@ export const destinationAmplitude: Destination = {
 
   async init({ config: partialConfig, env }) {
     const config = getConfig(partialConfig);
-    const amp = getAmplitude(env);
+    const amp = createAmplitude(env);
 
     // Destructure walkerOS-specific keys; the rest flow through to the SDK.
     const {
       apiKey,
       identify: _identify,
       eventOptions: _eventOptions,
-      include: _include,
       ...nodeOptions
     } = config.settings;
 
@@ -46,30 +44,16 @@ export const destinationAmplitude: Destination = {
       flushIntervalMillis: budget.wait,
       ...nodeOptions,
     }).promise;
-    return config;
+    return { ...config, settings: { ...config.settings, _client: amp } };
   },
 
   push,
 
   pushBatch,
 
-  on(type, context) {
-    if (type !== 'consent' || !context.data) return;
-    const amp = getAmplitude(context.env);
-
-    const consent = context.data as WalkerOS.Consent;
-    const required = context.config?.consent;
-    if (!required || Object.keys(required).length === 0) return;
-
-    const allGranted = Object.keys(required).every(
-      (key) => consent[key] === true,
-    );
-    amp.setOptOut(!allGranted);
-  },
-
-  async destroy({ env }) {
-    const amp = getAmplitude(env);
-    await amp.flush().promise;
+  // A destination that never initialized handed nothing to a client.
+  async destroy({ config }) {
+    await config.settings?._client?.flush().promise;
   },
 };
 

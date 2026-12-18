@@ -116,17 +116,19 @@ export interface ContentItem {
   name?: string;
   content_type?: string;
   quantity?: number;
-  /** Per-unit price in integer minor units */
-  amount?: number;
-  currency?: string;
+  /** Per-unit price in integer minor units, else as mapped */
+  amount?: unknown;
+  /** An ISO 4217 code, else as mapped */
+  currency?: unknown;
   variant_dict?: Record<string, string>;
 }
 
 export interface EventData {
   type: DataType;
-  /** Integer minor units (99.90 USD → 9990) */
-  amount?: number;
-  currency?: string;
+  /** Integer minor units (99.90 USD → 9990), else as mapped */
+  amount?: unknown;
+  /** An ISO 4217 code, else as mapped */
+  currency?: unknown;
   contents?: ContentItem[];
   plan_id?: string;
 }

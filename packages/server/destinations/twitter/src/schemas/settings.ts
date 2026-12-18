@@ -33,13 +33,9 @@ export const SettingsSchema = z
       'X Ads API version number (like "12")',
     ).optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom base URL for the X Conversions API, ending in / (like https://ads-api.x.com/)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom base URL for the X Conversions API, ending in / (like https://ads-api.x.com/)',
+    ).optional(),
     user_data: z
       .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(

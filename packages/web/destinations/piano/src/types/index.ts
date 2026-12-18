@@ -47,7 +47,7 @@ export interface Settings {
   site: number;
   /** Collection domain endpoint, like https://xxxxxxx.pa-cd.com */
   collectDomain: string;
-  /** Additional Piano `setConfigurations` options merged on init. */
+  /** Piano configuration options: the script's data-config with loadScript, and setConfigurations once. */
   options?: WalkerOS.AnyObject;
 }
 

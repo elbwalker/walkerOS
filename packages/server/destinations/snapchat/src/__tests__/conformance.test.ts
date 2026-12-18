@@ -1,7 +1,7 @@
 import type { Destination } from '@walkeros/core';
 import path from 'path';
 import { startFlow } from '@walkeros/collector';
-import { conformance } from '@walkeros/collector/dev';
+import { conformance, runExamples } from '@walkeros/collector/dev';
 import { createIngest, getEvent } from '@walkeros/core';
 import { destinationSnapchat } from '..';
 import { examples, schemas } from '../dev';
@@ -14,6 +14,8 @@ const B = {
   consent: { marketing: true },
 };
 const CLIENT = { client_ip_address: IP, client_user_agent: UA };
+// The fixture the examples' endpoint pins, not the minimal placeholders.
+const SETTINGS = { accessToken: 's3cr3t', pixelId: 'p1x3l1d' };
 const SHA_US3R =
   '273f9a3cb7d30a28b5e1a1040f4f0becae0bb574fab1f05e5653e78e93d2eb69';
 
@@ -28,12 +30,30 @@ describe('snapchat conformance', () => {
       env: examples.env,
       examples: examples.step,
       schema: schemas.settings,
-      // The fixture the examples' endpoint pins, not the minimal placeholders.
-      settings: { accessToken: 's3cr3t', pixelId: 'p1x3l1d' },
+      settings: SETTINGS,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 7, example: '*' }],
     });
+  });
+
+  it('fails an event Snapchat answers INVALID inside a 2xx', async () => {
+    const { rejectedEvent } = examples.step;
+    await runExamples(
+      'destination',
+      destinationSnapchat,
+      { rejectedEvent },
+      { settings: SETTINGS, env: examples.env },
+    );
+  });
+
+  it('counts the quantity in the add to cart value', async () => {
+    const { addToCartQuantity } = examples.step;
+    await runExamples(
+      'destination',
+      destinationSnapchat,
+      { addToCartQuantity },
+      { settings: SETTINGS, env: examples.env },
+    );
   });
 
   it.each([

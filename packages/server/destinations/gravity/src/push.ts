@@ -24,7 +24,7 @@ import {
   stepId,
 } from '@walkeros/core';
 import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import { clear, normalizers, oneValue } from './hash';
 
 const DEFAULT_URL = 'https://api.trygravity.com/gateway/events';
 
@@ -62,6 +62,7 @@ const EVENT_FIELDS: readonly string[] = [
   'content_name',
   'content_category',
   'predicted_ltv',
+  'opt_out',
 ];
 
 /** user_data keys Gravity takes as a list of strings. */
@@ -163,8 +164,8 @@ function passedUserData(
 /**
  * user_data before hashing. A mapped key wins over the same key in a mapped
  * user_data object, which wins over the client IP and user agent settings.
- * The click parameters of a mapped user_data object win over mapped ones:
- * grsig signs them, so they go back as one set.
+ * The click parameters of a mapped user_data object with a grclid win over
+ * mapped ones: grsig signs them, so they go back as one set.
  */
 function collectUserData(
   data: WalkerOS.AnyObject,
@@ -178,8 +179,9 @@ function collectUserData(
     if (value !== undefined) mapped[key] = value;
   }
   const clicks: Partial<Record<UserDataKey, unknown>> = {};
-  for (const key of CLICK_KEYS)
-    if (passed[key] !== undefined) clicks[key] = passed[key];
+  if (!blank(passed.grclid))
+    for (const key of CLICK_KEYS)
+      if (passed[key] !== undefined) clicks[key] = passed[key];
 
   const userData = { ...passed, ...mapped, ...clicks };
   if (userData.client_ip_address === undefined && client.ip)
@@ -282,6 +284,20 @@ const send: PushFn = async function (
   const mapped =
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
+  // Gravity stores nothing for opt_out true: walkerOS sends nothing.
+  const optOut = mapped.opt_out;
+  if (optOut === true) {
+    logger.debug('Gravity skipped the event: opt_out is true', {
+      event: event.name,
+    });
+    return;
+  }
+  if (optOut !== undefined && optOut !== false)
+    throw new StepError('Gravity opt_out is not true or false', {
+      code: 'mapping',
+      retryable: false,
+    });
+
   const left: string[] = [];
   const leave: Leave = (key, reason) => left.push(`${key} (${reason})`);
   for (const key of Object.keys(mapped))
@@ -308,13 +324,15 @@ const send: PushFn = async function (
       event,
     ),
   };
-  const { userData, dropped } = await hashUserData(
+  const { userData, dropped, unknown } = await hashUserData(
     collectUserData(mapped, client, leave),
     normalizers,
     doNotHash,
     oneValue,
+    clear,
   );
   for (const entry of dropped) left.push(`user_data.${entry}`);
+  for (const key of unknown) leave(`user_data.${key}`, 'not in its key table');
 
   const conversion: ConversionEvent = {
     event_name: event.name,
@@ -329,6 +347,7 @@ const send: PushFn = async function (
     user_data: userData,
     client_context: clientContextOf(mapped, leave),
     custom_data: customData,
+    opt_out: optOut,
   };
   const body: RequestBody = {
     test_event_code: text(test_event_code),

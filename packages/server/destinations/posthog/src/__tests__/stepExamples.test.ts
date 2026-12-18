@@ -20,9 +20,10 @@ type CallRecord = [string, ...unknown[]];
 /**
  * PostHog destination is stateful — `env.PostHog` is a constructor, so the
  * `new PostHogClass(...)` call happens at init time. We record only the
- * method calls on the resulting client (capture / identify / groupIdentify /
- * enable / disable), which is what `out` describes. The constructor call
- * and `shutdown()` on destroy are intentionally filtered.
+ * method calls on the resulting client (capture / identify / groupIdentify),
+ * named as its simulation paths name them, which is what `out` describes.
+ * The constructor call and `shutdown()` on destroy are intentionally
+ * filtered.
  */
 function spyEnv(): { env: Env; collected: () => CallRecord[] } {
   const calls: CallRecord[] = [];
@@ -35,30 +36,22 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
     groupIdentify: jest.Mock;
     flush: jest.Mock;
     shutdown: jest.Mock;
-    enable: jest.Mock;
-    disable: jest.Mock;
 
     constructor(apiKey: string, options?: Record<string, unknown>) {
       this.apiKey = apiKey;
       this.options = options || {};
       this.capture = jest.fn((params: Record<string, unknown>) => {
-        calls.push(['client.capture', params]);
+        calls.push(['PostHog.capture', params]);
       });
       this.identify = jest.fn((params: Record<string, unknown>) => {
-        calls.push(['client.identify', params]);
+        calls.push(['PostHog.identify', params]);
       });
       this.groupIdentify = jest.fn((params: Record<string, unknown>) => {
-        calls.push(['client.groupIdentify', params]);
+        calls.push(['PostHog.groupIdentify', params]);
       });
       // flush / shutdown are lifecycle — not captured (not in out)
       this.flush = jest.fn(() => Promise.resolve());
       this.shutdown = jest.fn(async () => {});
-      this.enable = jest.fn(() => {
-        calls.push(['client.enable']);
-      });
-      this.disable = jest.fn(() => {
-        calls.push(['client.disable']);
-      });
     }
   };
 

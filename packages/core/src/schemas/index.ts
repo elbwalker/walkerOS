@@ -101,7 +101,8 @@ export {
 export { createHashSettingsSchema } from './hash';
 
 // Secure endpoint (an endpoint setting that receives a credential)
-export { SECURE_URL, isSecureUrl, SecureUrlSchema } from './endpoint';
+export { SECURE_URL, isSecureUrl } from '../secureUrl';
+export { SecureUrlSchema } from './endpoint';
 
 // ========================================
 // Direct Exports (commonly used schemas)

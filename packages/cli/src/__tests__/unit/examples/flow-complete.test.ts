@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { isObject } from '@walkeros/core';
+import { resolvePointer } from '@walkeros/core/dev';
 import { validateFlow } from '../../../commands/validate/validators/flow.js';
 import { flowComplete } from '../../../examples/index.js';
 import { planSimulate } from '../../../commands/push/plan-simulate.js';
@@ -9,7 +10,6 @@ import {
   flowCompleteCli,
   flowCompleteCoverage,
   flowCompleteFeatures,
-  resolvePointer,
   type ChapterId,
   type FeatureId,
 } from '../../../examples/flow-complete.manifest.js';
@@ -85,15 +85,6 @@ describe('flow-complete manifest', () => {
       expect(at(pointer)).toBeDefined();
     },
   );
-
-  it('decodes pointers per RFC 6901', () => {
-    const doc = { 'a/b': { 'c~d': ['x', 'y'] } };
-    expect(resolvePointer(doc, '')).toBe(doc);
-    expect(resolvePointer(doc, '/a~1b/c~0d/1')).toBe('y');
-    expect(resolvePointer(doc, '/a~1b/c~0d/01')).toBeUndefined();
-    expect(resolvePointer(doc, '/missing')).toBeUndefined();
-    expect(resolvePointer(doc, 'a')).toBeUndefined();
-  });
 
   // Index-based pointers must keep pointing at what their id names.
   const byId = (id: FeatureId): unknown => {

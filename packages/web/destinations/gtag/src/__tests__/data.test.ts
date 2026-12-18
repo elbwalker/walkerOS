@@ -50,13 +50,16 @@ async function run(settings: Settings, rule: Rule, data?: Mapping.Value) {
   return sent;
 }
 
+// Google Ads converts only for a rule with a label.
+const label = 'label';
+
 describe('gtag data', () => {
   it.each(Object.keys(tools) as Tool[])(
     'keeps a field the rule removes out of %s, also when config.data or its own data maps it',
     async (tool) => {
       const sent = await run(
         tools[tool]({ map: { email: 'user.email' } }),
-        { name: 'label', remove: ['email'] },
+        { name: 'label', remove: ['email'], settings: { ads: { label } } },
         { map: { id: 'data.id', email: 'user.email' } },
       );
 
@@ -71,7 +74,11 @@ describe('gtag data', () => {
 
     const sent = await run(
       { ...tools.ga4(), ...tools.ads(), ...tools.gtm() },
-      { name: 'label', data: { map: { item_id: { value: 'r' } } } },
+      {
+        name: 'label',
+        settings: { ads: { label } },
+        data: { map: { item_id: { value: 'r' } } },
+      },
       { map: { item_id: { value: 'c' }, counted: { fn: counted } } },
     );
 

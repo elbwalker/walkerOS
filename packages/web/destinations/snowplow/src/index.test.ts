@@ -2,7 +2,14 @@ import type { Logger, WalkerOS, Mapping } from '@walkeros/core';
 import type { DestinationSnowplow } from '.';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { startFlow } from '@walkeros/collector';
-import { createEvent, getEvent, Level, mockEnv } from '@walkeros/core';
+import {
+  createEvent,
+  getEvent,
+  isObject,
+  Level,
+  mockEnv,
+} from '@walkeros/core';
+import { mockScriptDocument } from '@walkeros/web-core/dev';
 import {
   clearUserData,
   destinationSnowplow,
@@ -27,6 +34,9 @@ const asRule = (m: unknown): SnowplowRule => m as SnowplowRule;
 // and (b) stand in for opaque third-party SDK types (BrowserPlugin) whose full
 // shape is irrelevant to the assertion. Not for ordinary test-setup mismatches.
 const unsafeFixture = <T>(value: unknown): T => value as T;
+
+// An sp.js command without its tracker name, which these tests do not pin
+const methodOf = (method: unknown) => String(method).split(':')[0];
 
 const mappingConfig = {
   page: { view: asRule(examples.step.pageView.mapping) },
@@ -53,7 +63,14 @@ describe('destination snowplow', () => {
 
     // Create test environment with call interceptor
     testEnv = mockEnv(examples.env.push, (path, args) => {
-      calls.push({ path, args });
+      const [method, ...rest] = args;
+      calls.push({
+        path,
+        args:
+          path.join('.') === 'window.snowplow'
+            ? [methodOf(method), ...rest]
+            : args,
+      });
     });
 
     ({ elb } = await startFlow());
@@ -68,6 +85,7 @@ describe('destination snowplow', () => {
     elb('walker destination', {
       code: destinationWithEnv,
       config: {
+        id: 'snowplow',
         settings: {
           collectorUrl: 'https://collector.example.com',
           appId: 'test-app',
@@ -83,7 +101,7 @@ describe('destination snowplow', () => {
         c.path.join('.') === 'window.snowplow' && c.args[0] === 'newTracker',
     );
     expect(initCall).toBeDefined();
-    expect(initCall?.args[1]).toBe('sp'); // trackerName
+    expect(initCall?.args[1]).toBe('snowplow'); // the destination id
     expect(initCall?.args[2]).toBe('https://collector.example.com'); // collectorUrl
   });
 
@@ -298,7 +316,7 @@ describe('destination snowplow', () => {
 
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
-        args: ['setPageType:sp', { type: 'product' }],
+        args: ['setPageType', { type: 'product' }],
       });
     });
 
@@ -333,9 +351,7 @@ describe('destination snowplow', () => {
       );
 
       // Count setPageType calls
-      const setPageTypeCalls = calls.filter(
-        (c) => c.args[0] === 'setPageType:sp',
-      );
+      const setPageTypeCalls = calls.filter((c) => c.args[0] === 'setPageType');
       expect(setPageTypeCalls).toHaveLength(1);
     });
 
@@ -370,9 +386,7 @@ describe('destination snowplow', () => {
       );
 
       // Should have two setPageType calls with different values
-      const setPageTypeCalls = calls.filter(
-        (c) => c.args[0] === 'setPageType:sp',
-      );
+      const setPageTypeCalls = calls.filter((c) => c.args[0] === 'setPageType');
       expect(setPageTypeCalls).toHaveLength(2);
       expect(setPageTypeCalls[0].args[1]).toEqual({ type: 'product' });
       expect(setPageTypeCalls[1].args[1]).toEqual({ type: 'checkout' });
@@ -397,9 +411,7 @@ describe('destination snowplow', () => {
       // Event without globals.page_type
       await elb(getEvent('page view'));
 
-      const setPageTypeCalls = calls.filter(
-        (c) => c.args[0] === 'setPageType:sp',
-      );
+      const setPageTypeCalls = calls.filter((c) => c.args[0] === 'setPageType');
       expect(setPageTypeCalls).toHaveLength(0);
     });
 
@@ -423,7 +435,7 @@ describe('destination snowplow', () => {
 
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
-        args: ['setPageType:sp', { type: 'homepage' }],
+        args: ['setPageType', { type: 'homepage' }],
       });
     });
 
@@ -456,7 +468,7 @@ describe('destination snowplow', () => {
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
         args: [
-          'setPageType:sp',
+          'setPageType',
           { type: 'product', language: 'en', locale: 'en-US' },
         ],
       });
@@ -491,7 +503,7 @@ describe('destination snowplow', () => {
       // Should only have type, not language or locale
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
-        args: ['setPageType:sp', { type: 'product' }],
+        args: ['setPageType', { type: 'product' }],
       });
     });
   });
@@ -519,7 +531,7 @@ describe('destination snowplow', () => {
       await elb(getEvent('page view'));
 
       const activityCall = calls.find(
-        (c) => c.args[0] === 'enableActivityTracking:sp',
+        (c) => c.args[0] === 'enableActivityTracking',
       );
       expect(activityCall).toBeDefined();
       expect(activityCall?.args[1]).toEqual({
@@ -551,10 +563,10 @@ describe('destination snowplow', () => {
       await elb(getEvent('page view'));
 
       const activityIndex = calls.findIndex(
-        (c) => c.args[0] === 'enableActivityTracking:sp',
+        (c) => c.args[0] === 'enableActivityTracking',
       );
       const pageViewIndex = calls.findIndex(
-        (c) => c.args[0] === 'trackPageView:sp',
+        (c) => c.args[0] === 'trackPageView',
       );
 
       expect(activityIndex).toBeLessThan(pageViewIndex);
@@ -578,7 +590,7 @@ describe('destination snowplow', () => {
       await elb(getEvent('page view'));
 
       const activityCall = calls.find(
-        (c) => c.args[0] === 'enableActivityTracking:sp',
+        (c) => c.args[0] === 'enableActivityTracking',
       );
       expect(activityCall).toBeUndefined();
     });
@@ -602,7 +614,7 @@ describe('destination snowplow', () => {
 
       await elb('screen view', {});
 
-      const pageViewCall = calls.find((c) => c.args[0] === 'trackPageView:sp');
+      const pageViewCall = calls.find((c) => c.args[0] === 'trackPageView');
       expect(pageViewCall).toBeDefined();
     });
 
@@ -623,7 +635,7 @@ describe('destination snowplow', () => {
 
       await elb('page view', {});
 
-      const pageViewCall = calls.find((c) => c.args[0] === 'trackPageView:sp');
+      const pageViewCall = calls.find((c) => c.args[0] === 'trackPageView');
       expect(pageViewCall).toBeUndefined();
     });
   });
@@ -651,7 +663,7 @@ describe('destination snowplow', () => {
 
       await elb(getEvent());
 
-      const addPluginCall = calls.find((c) => c.args[0] === 'addPlugin:sp');
+      const addPluginCall = calls.find((c) => c.args[0] === 'addPlugin');
       expect(addPluginCall).toBeDefined();
       expect(addPluginCall?.args[1]).toBe(
         'https://cdn.example.com/link-click.js',
@@ -686,7 +698,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       const enableCall = calls.find(
-        (c) => c.args[0] === 'enableLinkClickTracking:sp',
+        (c) => c.args[0] === 'enableLinkClickTracking',
       );
       expect(enableCall).toBeDefined();
       expect(enableCall?.args[1]).toEqual({ trackContent: true });
@@ -717,7 +729,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       const enableCall = calls.find(
-        (c) => c.args[0] === 'activateCustomPlugin:sp',
+        (c) => c.args[0] === 'activateCustomPlugin',
       );
       expect(enableCall).toBeDefined();
     });
@@ -980,42 +992,6 @@ describe('destination snowplow', () => {
   });
 
   describe('setUserId', () => {
-    test('only calls setUserId once per session', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-      elb('walker destination', {
-        code: destinationWithEnv,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-            userId: 'user.id',
-          },
-          mapping: mappingConfig,
-        },
-      });
-
-      // First event with user
-      await elb(
-        getEvent('page view', {
-          user: { id: 'user-123' },
-        }),
-      );
-
-      // Second event with different user
-      await elb(
-        getEvent('page view', {
-          user: { id: 'user-456' },
-        }),
-      );
-
-      // Should only have one setUserId call
-      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId:sp');
-      expect(setUserIdCalls).toHaveLength(1);
-      expect(setUserIdCalls[0].args[1]).toBe('user-123');
-    });
-
     test('does not call setUserId when value is not available', async () => {
       const destinationWithEnv = {
         ...destination,
@@ -1039,7 +1015,7 @@ describe('destination snowplow', () => {
         }),
       );
 
-      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId:sp');
+      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId');
       expect(setUserIdCalls).toHaveLength(0);
     });
 
@@ -1075,7 +1051,7 @@ describe('destination snowplow', () => {
 
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
-        args: ['setUserId:sp', 'user-123'],
+        args: ['setUserId', 'user-123'],
       });
     });
 
@@ -1101,13 +1077,13 @@ describe('destination snowplow', () => {
         }),
       );
 
-      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId:sp');
+      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId');
       expect(setUserIdCalls).toHaveLength(0);
     });
   });
 
   describe('instance-scoped state (SSR-safe)', () => {
-    test('separate destination instances have independent userIdSet state', async () => {
+    test('separate destination instances have independent user id state', async () => {
       const destination1 = {
         ...destination,
         env: testEnv as DestinationSnowplow.Env,
@@ -1150,7 +1126,7 @@ describe('destination snowplow', () => {
       await elb1(getEvent('page view', { user: { id: 'user-A' } }));
       await elb2(getEvent('page view', { user: { id: 'user-B' } }));
 
-      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId:sp');
+      const setUserIdCalls = calls.filter((c) => c.args[0] === 'setUserId');
       expect(setUserIdCalls).toHaveLength(2);
       expect(setUserIdCalls[0].args[1]).toBe('user-A');
       expect(setUserIdCalls[1].args[1]).toBe('user-B');
@@ -1181,7 +1157,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       const addContextsCall = calls.find(
-        (c) => c.args[0] === 'addGlobalContexts:sp',
+        (c) => c.args[0] === 'addGlobalContexts',
       );
       expect(addContextsCall).toBeDefined();
       expect(addContextsCall?.args[1]).toContainEqual({
@@ -1213,7 +1189,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       const addContextsCall = calls.find(
-        (c) => c.args[0] === 'addGlobalContexts:sp',
+        (c) => c.args[0] === 'addGlobalContexts',
       );
       expect(addContextsCall).toBeDefined();
       // The function itself should be passed to Snowplow
@@ -1237,7 +1213,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       const addContextsCall = calls.find(
-        (c) => c.args[0] === 'addGlobalContexts:sp',
+        (c) => c.args[0] === 'addGlobalContexts',
       );
       expect(addContextsCall).toBeUndefined();
     });
@@ -1312,7 +1288,7 @@ describe('destination snowplow', () => {
       await elb(event);
 
       const trackCall = calls.find(
-        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+        (c) => c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCall).toBeDefined();
 
@@ -1380,7 +1356,7 @@ describe('destination snowplow', () => {
       await elb(event);
 
       const trackCall = calls.find(
-        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+        (c) => c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCall).toBeDefined();
 
@@ -1406,21 +1382,6 @@ describe('destination snowplow', () => {
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
         args: ['enableAnonymousTracking'],
-      });
-    });
-
-    test('enableAnonymousTracking with options', () => {
-      enableAnonymousTracking(
-        { withServerAnonymisation: true, withSessionTracking: true },
-        testEnv as DestinationSnowplow.Env,
-      );
-
-      expect(calls).toContainEqual({
-        path: ['window', 'snowplow'],
-        args: [
-          'enableAnonymousTracking',
-          { withServerAnonymisation: true, withSessionTracking: true },
-        ],
       });
     });
 
@@ -1568,7 +1529,7 @@ describe('destination snowplow', () => {
 
     test('exports media context schemas', () => {
       expect(MEDIA_SCHEMAS.MEDIA_PLAYER).toBe(
-        'iglu:com.snowplowanalytics.snowplow/media_player/jsonschema/1-0-0',
+        'iglu:com.snowplowanalytics.snowplow/media_player/jsonschema/2-0-0',
       );
       expect(MEDIA_SCHEMAS.SESSION).toBe(
         'iglu:com.snowplowanalytics.snowplow.media/session/jsonschema/1-0-0',
@@ -1647,10 +1608,11 @@ describe('destination snowplow', () => {
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
         args: [
-          'trackStructEvent:sp',
+          'trackStructEvent',
           {
             category: 'ui',
             action: 'click',
+            timestamp: { type: 'dtm', value: expect.any(Number) },
           },
         ],
       });
@@ -1694,55 +1656,14 @@ describe('destination snowplow', () => {
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
         args: [
-          'trackStructEvent:sp',
+          'trackStructEvent',
           {
             category: 'ui',
             action: 'click',
             label: 'submit',
             property: 'header',
             value: 3,
-          },
-        ],
-      });
-    });
-
-    test('converts string value to number', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-      elb('walker destination', {
-        code: destinationWithEnv,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-          },
-          mapping: {
-            button: {
-              click: {
-                settings: {
-                  struct: {
-                    category: { value: 'ui' },
-                    action: { value: 'click' },
-                    value: 'data.count',
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-
-      await elb('button click', { count: '42' });
-
-      expect(calls).toContainEqual({
-        path: ['window', 'snowplow'],
-        args: [
-          'trackStructEvent:sp',
-          {
-            category: 'ui',
-            action: 'click',
-            value: 42,
+            timestamp: { type: 'dtm', value: expect.any(Number) },
           },
         ],
       });
@@ -1778,7 +1699,7 @@ describe('destination snowplow', () => {
 
       // Should only have newTracker call, no trackStructEvent
       const structEventCalls = calls.filter(
-        (c) => c.args[0] === 'trackStructEvent:sp',
+        (c) => c.args[0] === 'trackStructEvent',
       );
       expect(structEventCalls).toHaveLength(0);
     });
@@ -1813,7 +1734,7 @@ describe('destination snowplow', () => {
 
       // Should only have newTracker call, no trackStructEvent
       const structEventCalls = calls.filter(
-        (c) => c.args[0] === 'trackStructEvent:sp',
+        (c) => c.args[0] === 'trackStructEvent',
       );
       expect(structEventCalls).toHaveLength(0);
     });
@@ -1849,11 +1770,9 @@ describe('destination snowplow', () => {
 
       // Should have trackStructEvent, NOT trackSelfDescribingEvent
       const selfDescCalls = calls.filter(
-        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+        (c) => c.args[0] === 'trackSelfDescribingEvent',
       );
-      const structCalls = calls.filter(
-        (c) => c.args[0] === 'trackStructEvent:sp',
-      );
+      const structCalls = calls.filter((c) => c.args[0] === 'trackStructEvent');
 
       expect(selfDescCalls).toHaveLength(0);
       expect(structCalls).toHaveLength(1);
@@ -1893,10 +1812,11 @@ describe('destination snowplow', () => {
       expect(calls).toContainEqual({
         path: ['window', 'snowplow'],
         args: [
-          'trackStructEvent:sp',
+          'trackStructEvent',
           {
             category: 'navigation',
             action: 'menu_open',
+            timestamp: { type: 'dtm', value: expect.any(Number) },
           },
         ],
       });
@@ -1937,7 +1857,7 @@ describe('destination snowplow', () => {
       const structCalls = calls.filter(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackStructEvent:sp',
+          c.args[0] === 'trackStructEvent',
       );
       expect(structCalls).toHaveLength(0);
     });
@@ -1975,7 +1895,7 @@ describe('destination snowplow', () => {
       const structCalls = calls.filter(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackStructEvent:sp',
+          c.args[0] === 'trackStructEvent',
       );
       expect(structCalls).toHaveLength(0);
     });
@@ -2013,7 +1933,7 @@ describe('destination snowplow', () => {
       const structCalls = calls.filter(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackStructEvent:sp',
+          c.args[0] === 'trackStructEvent',
       );
       expect(structCalls).toHaveLength(0);
     });
@@ -2051,7 +1971,7 @@ describe('destination snowplow', () => {
       const structCalls = calls.filter(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackStructEvent:sp',
+          c.args[0] === 'trackStructEvent',
       );
       expect(structCalls).toHaveLength(0);
     });
@@ -2092,7 +2012,7 @@ describe('destination snowplow', () => {
       const trackCalls = calls.filter(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackSelfDescribingEvent:sp',
+          c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCalls).toHaveLength(0);
     });
@@ -2165,7 +2085,7 @@ describe('destination snowplow', () => {
       const trackCall = calls.find(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackSelfDescribingEvent:sp',
+          c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCall).toBeDefined();
 
@@ -2219,7 +2139,7 @@ describe('destination snowplow', () => {
       const trackCall = calls.find(
         (c) =>
           c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'trackSelfDescribingEvent:sp',
+          c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCall).toBeDefined();
 
@@ -2233,127 +2153,6 @@ describe('destination snowplow', () => {
   });
 
   describe('consent tracking (on handler)', () => {
-    test('calls trackConsentAllow when all required scopes granted', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-
-      const { elb: flowElb } = await startFlow({
-        destinations: {
-          snowplow: {
-            code: destinationWithEnv,
-            config: {
-              settings: {
-                collectorUrl: 'https://collector.example.com',
-                consent: {
-                  required: ['analytics', 'marketing'],
-                  basisForProcessing: 'consent',
-                  consentUrl: 'https://example.com/privacy',
-                  consentVersion: '2.0',
-                },
-              },
-            },
-          },
-        },
-      });
-
-      // Initialize destination first (triggers init)
-      await flowElb('page view');
-
-      // Grant all required consent
-      await flowElb('walker consent', { analytics: true, marketing: true });
-
-      const consentCall = calls.find(
-        (c) => c.args[0] === 'trackConsentAllow:sp',
-      );
-      expect(consentCall).toBeDefined();
-      expect(consentCall?.args[1]).toMatchObject({
-        basisForProcessing: 'consent',
-        consentScopes: ['analytics', 'marketing'],
-        consentUrl: 'https://example.com/privacy',
-        consentVersion: '2.0',
-      });
-    });
-
-    test('calls trackConsentDeny when all required scopes denied', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-
-      const { elb: flowElb } = await startFlow({
-        destinations: {
-          snowplow: {
-            code: destinationWithEnv,
-            config: {
-              settings: {
-                collectorUrl: 'https://collector.example.com',
-                consent: {
-                  required: ['analytics', 'marketing'],
-                  basisForProcessing: 'consent',
-                },
-              },
-            },
-          },
-        },
-      });
-
-      // Initialize destination first
-      await flowElb('page view');
-
-      // Deny all consent
-      await flowElb('walker consent', { analytics: false, marketing: false });
-
-      const consentCall = calls.find(
-        (c) => c.args[0] === 'trackConsentDeny:sp',
-      );
-      expect(consentCall).toBeDefined();
-      expect(consentCall?.args[1]).toMatchObject({
-        basisForProcessing: 'consent',
-        consentScopes: ['analytics', 'marketing'], // Deny includes the scopes being denied
-      });
-    });
-
-    test('calls trackConsentSelected when partial consent granted', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-
-      const { elb: flowElb } = await startFlow({
-        destinations: {
-          snowplow: {
-            code: destinationWithEnv,
-            config: {
-              settings: {
-                collectorUrl: 'https://collector.example.com',
-                consent: {
-                  required: ['analytics', 'marketing'],
-                  basisForProcessing: 'consent',
-                },
-              },
-            },
-          },
-        },
-      });
-
-      // Initialize destination first
-      await flowElb('page view');
-
-      // Partial consent
-      await flowElb('walker consent', { analytics: true, marketing: false });
-
-      const consentCall = calls.find(
-        (c) => c.args[0] === 'trackConsentSelected:sp',
-      );
-      expect(consentCall).toBeDefined();
-      expect(consentCall?.args[1]).toMatchObject({
-        basisForProcessing: 'consent',
-        consentScopes: ['analytics'],
-      });
-    });
-
     test('skips consent tracking when consent config not set', async () => {
       const destinationWithEnv = {
         ...destination,
@@ -2383,234 +2182,11 @@ describe('destination snowplow', () => {
       // Should not have any consent tracking calls
       const consentCalls = calls.filter(
         (c) =>
-          c.args[0] === 'trackConsentAllow:sp' ||
-          c.args[0] === 'trackConsentDeny:sp' ||
-          c.args[0] === 'trackConsentSelected:sp',
+          c.args[0] === 'trackConsentAllow' ||
+          c.args[0] === 'trackConsentDeny' ||
+          c.args[0] === 'trackConsentSelected',
       );
       expect(consentCalls).toHaveLength(0);
-    });
-
-    test('uses all consent keys when required not specified', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-
-      const { elb: flowElb } = await startFlow({
-        destinations: {
-          snowplow: {
-            code: destinationWithEnv,
-            config: {
-              settings: {
-                collectorUrl: 'https://collector.example.com',
-                consent: {
-                  // No required specified - should use all consent keys from event
-                  basisForProcessing: 'legitimate_interests',
-                },
-              },
-            },
-          },
-        },
-      });
-
-      // Initialize destination first
-      await flowElb('page view');
-
-      // Grant some consent
-      await flowElb('walker consent', {
-        necessary: true,
-        analytics: true,
-        marketing: false,
-      });
-
-      const consentCall = calls.find(
-        (c) => c.args[0] === 'trackConsentSelected:sp',
-      );
-      expect(consentCall).toBeDefined();
-      expect(consentCall?.args[1]).toMatchObject({
-        basisForProcessing: 'legitimate_interests',
-        consentScopes: expect.arrayContaining(['necessary', 'analytics']),
-      });
-      // marketing should not be in scopes since it's false
-      const consentArgs = consentCall?.args[1] as
-        | { consentScopes?: string[] }
-        | undefined;
-      expect(consentArgs?.consentScopes).not.toContain('marketing');
-    });
-
-    test('includes optional gdprApplies and domainsApplied', async () => {
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-
-      const { elb: flowElb } = await startFlow({
-        destinations: {
-          snowplow: {
-            code: destinationWithEnv,
-            config: {
-              settings: {
-                collectorUrl: 'https://collector.example.com',
-                consent: {
-                  required: ['analytics'],
-                  basisForProcessing: 'consent',
-                  gdprApplies: true,
-                  domainsApplied: ['example.com', 'shop.example.com'],
-                },
-              },
-            },
-          },
-        },
-      });
-
-      // Initialize destination first
-      await flowElb('page view');
-
-      // Grant consent
-      await flowElb('walker consent', { analytics: true });
-
-      const consentCall = calls.find(
-        (c) => c.args[0] === 'trackConsentAllow:sp',
-      );
-      expect(consentCall).toBeDefined();
-      expect(consentCall?.args[1]).toMatchObject({
-        gdprApplies: true,
-        domainsApplied: ['example.com', 'shop.example.com'],
-      });
-    });
-  });
-
-  describe('code-based plugins (plugin.code)', () => {
-    test('uses plugin code directly when provided as object', async () => {
-      const mockPlugin = unsafeFixture<DestinationSnowplow.BrowserPlugin>({
-        trackerId: 'test',
-      });
-
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-      elb('walker destination', {
-        code: destinationWithEnv,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-            plugins: [{ code: mockPlugin }],
-          },
-        },
-      });
-
-      await elb(getEvent());
-
-      // Find addPlugin call
-      const addPluginCall = calls.find(
-        (c) =>
-          c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'addPlugin:sp',
-      );
-      expect(addPluginCall).toBeDefined();
-      expect(addPluginCall!.args[1]).toEqual({ plugin: mockPlugin });
-    });
-
-    test('calls plugin factory with config when provided', async () => {
-      const mockPluginInstance = { trackerId: 'configured' };
-      const mockPluginFactory = jest.fn().mockReturnValue(mockPluginInstance);
-
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-      elb('walker destination', {
-        code: destinationWithEnv,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-            plugins: [{ code: mockPluginFactory, config: { option: true } }],
-          },
-        },
-      });
-
-      await elb(getEvent());
-
-      // Factory should be called with config
-      expect(mockPluginFactory).toHaveBeenCalledWith({ option: true });
-
-      // Plugin should be added with the returned instance
-      const addPluginCall = calls.find(
-        (c) =>
-          c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'addPlugin:sp',
-      );
-      expect(addPluginCall).toBeDefined();
-      expect(addPluginCall!.args[1]).toEqual({ plugin: mockPluginInstance });
-    });
-
-    test('uses factory directly when no config provided', async () => {
-      // When a function is provided without config, it should be used as-is (not called)
-      const mockPluginFunction = jest.fn();
-
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-      elb('walker destination', {
-        code: destinationWithEnv,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-            plugins: [{ code: mockPluginFunction }], // No config
-          },
-        },
-      });
-
-      await elb(getEvent());
-
-      // Factory should NOT be called (no config to pass)
-      expect(mockPluginFunction).not.toHaveBeenCalled();
-
-      // Plugin should be added with the function itself
-      const addPluginCall = calls.find(
-        (c) =>
-          c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'addPlugin:sp',
-      );
-      expect(addPluginCall).toBeDefined();
-      expect(addPluginCall!.args[1]).toEqual({ plugin: mockPluginFunction });
-    });
-
-    test('handles multiple code-based plugins', async () => {
-      const mockPlugin1 = unsafeFixture<DestinationSnowplow.BrowserPlugin>({
-        trackerId: 'plugin1',
-      });
-      const mockPlugin2 = unsafeFixture<DestinationSnowplow.BrowserPlugin>({
-        trackerId: 'plugin2',
-      });
-
-      const destinationWithEnv = {
-        ...destination,
-        env: testEnv as DestinationSnowplow.Env,
-      };
-      elb('walker destination', {
-        code: destinationWithEnv,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-            plugins: [{ code: mockPlugin1 }, { code: mockPlugin2 }],
-          },
-        },
-      });
-
-      await elb(getEvent());
-
-      // Find all addPlugin calls
-      const addPluginCalls = calls.filter(
-        (c) =>
-          c.path.join('.') === 'window.snowplow' &&
-          c.args[0] === 'addPlugin:sp',
-      );
-      expect(addPluginCalls).toHaveLength(2);
-      expect(addPluginCalls[0].args[1]).toEqual({ plugin: mockPlugin1 });
-      expect(addPluginCalls[1].args[1]).toEqual({ plugin: mockPlugin2 });
     });
   });
 
@@ -2645,7 +2221,7 @@ describe('destination snowplow', () => {
       await elb('video play', { videoId: 'abc123' });
 
       const trackCall = calls.find(
-        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+        (c) => c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCall).toBeDefined();
 
@@ -2693,7 +2269,7 @@ describe('destination snowplow', () => {
       await elb('video progress', { progress: 25 });
 
       const trackCall = calls.find(
-        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+        (c) => c.args[0] === 'trackSelfDescribingEvent',
       );
       expect(trackCall).toBeDefined();
 
@@ -2725,7 +2301,7 @@ describe('destination snowplow', () => {
         }),
       );
       const trackCall = calls.find(
-        (c) => c.args[0] === 'trackSelfDescribingEvent:sp',
+        (c) => c.args[0] === 'trackSelfDescribingEvent',
       );
       calls = [];
       return trackCall?.args[1];
@@ -2749,6 +2325,23 @@ describe('destination snowplow', () => {
 
         expect(sent).toMatchObject({ event: { data: { percent: 25 } } });
         expect(sent).not.toHaveProperty('event.data.secret');
+      },
+    );
+
+    test.each([
+      ['the rule data', { data: { map: { name: 'data.id' } } }],
+      ['settings.data', { settings: { data: { map: { name: 'data.id' } } } }],
+    ])(
+      'keeps type on the action schema when %s maps the action data',
+      async (_name, mapped) => {
+        const sent = await progress({ name: 'list_view', ...mapped });
+
+        expect(sent).toMatchObject({
+          event: {
+            schema: SCHEMAS.ACTION,
+            data: { type: 'list_view', name: 'video-1' },
+          },
+        });
       },
     );
 
@@ -2798,6 +2391,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             appId: 'test-app',
@@ -2812,7 +2406,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       expect(mockNewTracker).toHaveBeenCalledWith(
-        'sp',
+        'snowplow',
         'https://collector.example.com',
         expect.objectContaining({
           appId: 'test-app',
@@ -2824,6 +2418,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -2849,7 +2444,7 @@ describe('destination snowplow', () => {
             data: { type: 'product_view' },
           }),
         }),
-        ['sp'],
+        ['snowplow'],
       );
     });
 
@@ -2857,12 +2452,14 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
               newTracker: mockNewTracker,
               trackSelfDescribingEvent: mockTrackSelfDescribingEvent,
               enableActivityTracking: mockEnableActivityTracking,
+              disableActivityTracking: jest.fn(),
             },
             activityTracking: {
               minimumVisitLength: 10,
@@ -2876,7 +2473,7 @@ describe('destination snowplow', () => {
 
       expect(mockEnableActivityTracking).toHaveBeenCalledWith(
         { minimumVisitLength: 10, heartbeatDelay: 30 },
-        ['sp'],
+        ['snowplow'],
       );
     });
 
@@ -2888,6 +2485,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -2903,7 +2501,7 @@ describe('destination snowplow', () => {
       await elb(getEvent());
 
       expect(mockAddPlugin).toHaveBeenCalledWith({ plugin: mockPlugin }, [
-        'sp',
+        'snowplow',
       ]);
     });
 
@@ -2916,6 +2514,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -2932,7 +2531,7 @@ describe('destination snowplow', () => {
 
       expect(mockAddGlobalContexts).toHaveBeenCalledWith(
         [globalContext],
-        ['sp'],
+        ['snowplow'],
       );
     });
 
@@ -2940,6 +2539,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -2965,13 +2565,14 @@ describe('destination snowplow', () => {
         }),
       );
 
-      expect(mockSetUserId).toHaveBeenCalledWith('u123', ['sp']);
+      expect(mockSetUserId).toHaveBeenCalledWith('u123', ['snowplow']);
     });
 
     test('tracks page view via adapter when trackPageView is true', async () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -2993,6 +2594,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -3019,8 +2621,12 @@ describe('destination snowplow', () => {
       await elb('button click', { button_name: 'submit' });
 
       expect(mockTrackStructEvent).toHaveBeenCalledWith(
-        { category: 'ui', action: 'click' },
-        ['sp'],
+        {
+          category: 'ui',
+          action: 'click',
+          timestamp: { type: 'dtm', value: expect.any(Number) },
+        },
+        ['snowplow'],
       );
     });
 
@@ -3030,6 +2636,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: unsafeFixture<DestinationSnowplow.Settings['tracker']>({
@@ -3060,6 +2667,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: unsafeFixture<DestinationSnowplow.Settings['tracker']>({
@@ -3085,36 +2693,6 @@ describe('destination snowplow', () => {
       consoleErrorSpy.mockRestore();
     });
 
-    test('gracefully handles missing optional functions', async () => {
-      // Only provide required functions
-      elb('walker destination', {
-        code: destination,
-        config: {
-          settings: {
-            collectorUrl: 'https://collector.example.com',
-            tracker: {
-              newTracker: mockNewTracker,
-              trackSelfDescribingEvent: mockTrackSelfDescribingEvent,
-              // No trackPageView, trackStructEvent, etc.
-            },
-            trackPageView: true, // Should silently skip if function not provided
-          },
-          mapping: {
-            product: {
-              view: {
-                name: 'product_view',
-              },
-            },
-          },
-        },
-      });
-
-      // Should not throw
-      await elb('product view', { id: 'prod-123' });
-
-      expect(mockTrackSelfDescribingEvent).toHaveBeenCalled();
-    });
-
     test('handles plugin with factory function and config', async () => {
       const mockPluginFactory = jest
         .fn()
@@ -3123,6 +2701,7 @@ describe('destination snowplow', () => {
       elb('walker destination', {
         code: destination,
         config: {
+          id: 'snowplow',
           settings: {
             collectorUrl: 'https://collector.example.com',
             tracker: {
@@ -3145,8 +2724,819 @@ describe('destination snowplow', () => {
       expect(mockPluginFactory).toHaveBeenCalledWith({ option: 'value' });
       expect(mockAddPlugin).toHaveBeenCalledWith(
         { plugin: { name: 'ConfiguredPlugin' } },
-        ['sp'],
+        ['snowplow'],
       );
     });
+  });
+});
+
+const collectorUrl = 'https://collector.example.com';
+
+// One page with a recording sp.js queue and a document of its own, so no
+// tracker name is claimed across tests
+const page = () => {
+  const calls: unknown[][] = [];
+  const snowplow: DestinationSnowplow.SnowplowFunction = Object.assign(
+    (...args: unknown[]) => {
+      calls.push(args);
+    },
+    { q: [] },
+  );
+  const env: DestinationSnowplow.Env = {
+    window: { snowplow },
+    document: mockScriptDocument(),
+  };
+  return { calls, env };
+};
+
+describe('snowplow destination own tracker', () => {
+  const minimalTracker = (): DestinationSnowplow.TrackerFunctions => ({
+    newTracker: jest.fn(),
+    trackSelfDescribingEvent: jest.fn(),
+  });
+
+  test('two destinations drive only their own tracker', async () => {
+    const { calls, env } = page();
+    const tracker = { ...minimalTracker(), setUserId: jest.fn() };
+    const mapping = { product: { view: { name: 'product_view' } } };
+    const { elb } = await startFlow({
+      destinations: {
+        eu: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            settings: { collectorUrl: 'https://eu.example.com' },
+            mapping,
+          },
+        },
+        us: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            settings: { collectorUrl: 'https://us.example.com' },
+            mapping,
+          },
+        },
+        snowplow: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            settings: { collectorUrl, tracker, userId: 'user.id' },
+            mapping,
+          },
+        },
+      },
+    });
+
+    await elb(getEvent('product view'));
+
+    expect(calls).toContainEqual([
+      'newTracker',
+      'eu',
+      'https://eu.example.com',
+      expect.objectContaining({ appId: 'walkerOS' }),
+    ]);
+    expect(calls).toContainEqual([
+      'newTracker',
+      'us',
+      'https://us.example.com',
+      expect.objectContaining({ appId: 'walkerOS' }),
+    ]);
+    expect(
+      calls
+        .map(([method]) => method)
+        .filter((method) => method !== 'newTracker')
+        .sort(),
+    ).toEqual(['trackSelfDescribingEvent:eu', 'trackSelfDescribingEvent:us']);
+    expect(tracker.setUserId).toHaveBeenCalledWith('us3r', ['snowplow']);
+  });
+
+  const recordFields = {
+    consentUrl: 'https://example.com/privacy',
+    consentVersion: '2.0',
+    domainsApplied: ['example.com'],
+  };
+
+  test.each<[string, DestinationSnowplow.Settings, string]>([
+    ['trackPageView', { trackPageView: true }, 'trackPageView'],
+    ['pageViewEvent', { pageViewEvent: 'page view' }, 'trackPageView'],
+    ['userId', { userId: 'user.id' }, 'setUserId'],
+    ['page', { page: { type: 'globals.page_type' } }, 'setPageType'],
+    [
+      'activityTracking',
+      { activityTracking: { minimumVisitLength: 30, heartbeatDelay: 10 } },
+      'enableActivityTracking, disableActivityTracking',
+    ],
+    ['plugins', { plugins: [{ code: {} }] }, 'addPlugin'],
+    [
+      'globalContexts',
+      {
+        globalContexts: [
+          { schema: 'iglu:com.example/entity/jsonschema/1-0-0', data: {} },
+        ],
+      },
+      'addGlobalContexts',
+    ],
+    [
+      'consent',
+      { consent: recordFields },
+      'trackConsentAllow, trackConsentSelected',
+    ],
+    [
+      'consent.recordDenial',
+      { consent: { ...recordFields, recordDenial: true } },
+      'trackConsentAllow, trackConsentSelected, enableAnonymousTracking, disableAnonymousTracking, trackConsentDeny, trackConsentWithdrawn',
+    ],
+  ])('fails init without %s', async (_, settings, missing) => {
+    const { env } = page();
+    const { elb } = await startFlow({
+      destinations: {
+        snowplow: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            settings: { collectorUrl, tracker: minimalTracker(), ...settings },
+          },
+        },
+      },
+    });
+
+    const result = await elb(getEvent('page view'));
+
+    expect(result.failed?.snowplow?.reason).toMatchObject({
+      code: 'config',
+      message: `Snowplow settings.tracker lacks ${missing}`,
+    });
+  });
+
+  test('fails a struct rule without trackStructEvent', async () => {
+    const { env } = page();
+    const { elb } = await startFlow({
+      destinations: {
+        snowplow: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            settings: { collectorUrl, tracker: minimalTracker() },
+            mapping: {
+              product: {
+                view: {
+                  settings: {
+                    struct: {
+                      category: { value: 'ui' },
+                      action: { value: 'view' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const result = await elb(getEvent('product view'));
+
+    expect(result.failed?.snowplow?.reason).toMatchObject({
+      code: 'config',
+      message: 'Snowplow settings.tracker.trackStructEvent is missing',
+    });
+  });
+
+  test.each<[Parameters<typeof enableAnonymousTracking>[0], unknown[]]>([
+    [
+      { withServerAnonymisation: true, withSessionTracking: true },
+      [
+        'enableAnonymousTracking',
+        {
+          options: { withServerAnonymisation: true, withSessionTracking: true },
+        },
+      ],
+    ],
+    [
+      { withServerAnonymisation: true, stateStorageStrategy: 'none' },
+      [
+        'enableAnonymousTracking',
+        {
+          options: { withServerAnonymisation: true },
+          stateStorageStrategy: 'none',
+        },
+      ],
+    ],
+    [undefined, ['enableAnonymousTracking']],
+  ])('helper call %#', (options, call) => {
+    const { calls, env } = page();
+
+    enableAnonymousTracking(options, env);
+
+    expect(calls).toEqual([call]);
+  });
+
+  test.each<[string, (env: DestinationSnowplow.Env) => void]>([
+    ['clearUserData', (env) => clearUserData(env)],
+    [
+      'enableAnonymousTracking',
+      (env) => enableAnonymousTracking(undefined, env),
+    ],
+    [
+      'disableAnonymousTracking',
+      (env) => disableAnonymousTracking(undefined, env),
+    ],
+  ])('%s throws without sp.js', (name, helper) => {
+    let thrown: unknown;
+    try {
+      helper({ window: {} });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toMatchObject({
+      code: 'config',
+      message: `Snowplow ${name} needs sp.js`,
+    });
+  });
+
+  test.each<DestinationSnowplow.SnowplowPlugin>([
+    { code: {} },
+    { code: () => ({}), config: {} },
+    {},
+  ])('refuses a %j plugin with sp.js', async (plugin) => {
+    const { calls, env } = page();
+    const { elb } = await startFlow({
+      destinations: {
+        snowplow: {
+          code: { ...destinationSnowplow, env },
+          config: { settings: { collectorUrl, plugins: [plugin] } },
+        },
+      },
+    });
+
+    const result = await elb(getEvent('page view'));
+
+    expect(result.failed?.snowplow?.reason).toMatchObject({
+      code: 'config',
+      message:
+        'Snowplow takes code and BrowserPlugin plugins only with settings.tracker',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test('calls a factory without config', async () => {
+    const { env } = page();
+    const plugin = {};
+    const factory = jest.fn(() => plugin);
+    const addPlugin = jest.fn();
+    const { elb } = await startFlow({
+      destinations: {
+        snowplow: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            settings: {
+              collectorUrl,
+              tracker: { ...minimalTracker(), addPlugin },
+              plugins: [{ code: factory }],
+            },
+          },
+        },
+      },
+    });
+
+    await elb(getEvent('page view'));
+
+    expect(factory).toHaveBeenCalledWith();
+    expect(addPlugin).toHaveBeenCalledWith({ plugin }, ['snowplow']);
+  });
+
+  test.each<[number, boolean, Level, string]>([
+    [400, false, Level.ERROR, 'Snowplow collector refused a request'],
+    [503, true, Level.WARN, 'Snowplow collector request failed, retried'],
+  ])(
+    'reports collector answer %s',
+    async (status, willRetry, level, message) => {
+      const { calls, env } = page();
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (lineLevel, lineMessage, context) => {
+        lines.push([lineLevel, lineMessage, context]);
+      };
+      const { elb } = await startFlow({
+        logger: { level: Level.WARN, handler },
+        destinations: {
+          snowplow: {
+            code: { ...destinationSnowplow, env },
+            config: { settings: { collectorUrl } },
+          },
+        },
+      });
+      await elb(getEvent('page view'));
+
+      const options = calls.find(([method]) => method === 'newTracker')?.[3];
+      const onRequestFailure = isObject(options) && options.onRequestFailure;
+      if (typeof onRequestFailure !== 'function')
+        throw new Error('newTracker got no onRequestFailure');
+      onRequestFailure({ events: [], status, willRetry });
+
+      expect(lines).toContainEqual([
+        level,
+        expect.stringContaining(message),
+        expect.objectContaining({ code: 'transport', status }),
+      ]);
+    },
+  );
+});
+
+describe('snowplow destination sends', () => {
+  const dtm = (event: WalkerOS.Event) => ({
+    timestamp: { type: 'dtm', value: event.timestamp },
+  });
+  const base: Pick<
+    DestinationSnowplow.ConsentConfig,
+    'basisForProcessing' | 'consentUrl' | 'consentVersion' | 'domainsApplied'
+  > = {
+    basisForProcessing: 'consent',
+    consentUrl: 'https://example.com/privacy',
+    consentVersion: '2.0',
+    domainsApplied: ['example.com'],
+  };
+
+  /** A flow with one Snowplow destination, its sp.js calls and its lines. */
+  async function flow(
+    config: DestinationSnowplow.Config,
+    level: Level = Level.WARN,
+  ) {
+    const { calls, env } = page();
+    const lines: Array<[Level, string, unknown]> = [];
+    const handler: Logger.Handler = (lineLevel, message, context) => {
+      if (message.startsWith('Snowplow'))
+        lines.push([lineLevel, message, context]);
+    };
+    const { elb } = await startFlow({
+      logger: { level, handler },
+      destinations: {
+        snowplow: {
+          code: { ...destinationSnowplow, env },
+          config: {
+            ...config,
+            settings: {
+              collectorUrl,
+              pageViewEvent: 'page view',
+              ...config.settings,
+            },
+          },
+        },
+      },
+    });
+    const of = (method: string) =>
+      calls
+        .filter(([name]) => name === `${method}:snowplow`)
+        .map(([, ...args]) => args);
+    return { elb, calls, lines, of };
+  }
+
+  test.each<[Array<WalkerOS.Property | undefined>, unknown[][], string[]]>([
+    [
+      ['user-123', 'user-456', 'user-456', undefined],
+      [['user-123'], ['user-456'], [null]],
+      [],
+    ],
+    [[42], [[42]], ['Snowplow userId is no string']],
+  ])('setUserId follows %j', async (values, expected, warnings) => {
+    const { elb, lines, of } = await flow({
+      settings: { userId: 'globals.user_id' },
+    });
+
+    for (const value of values)
+      await elb(
+        getEvent('page view', {
+          globals: value === undefined ? {} : { user_id: value },
+        }),
+      );
+
+    expect(of('setUserId')).toEqual(expected);
+    expect(lines).toEqual(
+      warnings.map((message) => [
+        Level.WARN,
+        expect.stringContaining(message),
+        expect.objectContaining({ code: 'mapping', mappingKey: 'userId' }),
+      ]),
+    );
+  });
+
+  test('reports a page type it cannot clear', async () => {
+    const { elb, lines, of } = await flow({
+      settings: { page: { type: 'globals.page_type' } },
+    });
+
+    await elb(getEvent('page view', { globals: { page_type: 'product' } }));
+    await elb(getEvent('page view', { globals: {} }));
+
+    expect(of('setPageType')).toEqual([[{ type: 'product' }]]);
+    expect(lines).toEqual([
+      [
+        Level.ERROR,
+        expect.stringContaining(
+          'Snowplow keeps the earlier page type: give page.type a fallback',
+        ),
+        expect.objectContaining({ code: 'mapping', mappingKey: 'page.type' }),
+      ],
+    ]);
+  });
+
+  test.each<
+    [
+      string,
+      Pick<
+        DestinationSnowplow.StructuredEventMapping,
+        'label' | 'property' | 'value'
+      >,
+      object,
+    ]
+  >([
+    ['label', { label: 'data.label' }, { label: 42 }],
+    ['property', { property: 'data.label' }, { property: 42 }],
+    ['value', { value: 'data.value' }, { value: 'abc' }],
+  ])('sends a struct %s as mapped', async (field, struct, sent) => {
+    const { elb, lines, of } = await flow({
+      mapping: {
+        button: {
+          click: {
+            settings: {
+              struct: {
+                category: { value: 'ui' },
+                action: { value: 'click' },
+                ...struct,
+              },
+            },
+          },
+        },
+      },
+    });
+    const event = createEvent({
+      name: 'button click',
+      data: { label: 42, value: 'abc' },
+    });
+
+    await elb(event);
+
+    expect(of('trackStructEvent')).toEqual([
+      [{ category: 'ui', action: 'click', ...sent, ...dtm(event) }],
+    ]);
+    expect(lines).toEqual([
+      [
+        Level.WARN,
+        expect.stringContaining(
+          `Snowplow struct ${field} is no ${field === 'value' ? 'number' : 'string'}`,
+        ),
+        expect.objectContaining({
+          code: 'mapping',
+          mappingKey: `struct.${field}`,
+        }),
+      ],
+    ]);
+  });
+
+  test('sends a page view rule its entities and the event time', async () => {
+    const schema = 'iglu:com.example/page/jsonschema/1-0-0';
+    const { elb, of } = await flow({
+      mapping: {
+        page: {
+          view: {
+            settings: { context: [{ schema, data: { title: 'data.title' } }] },
+          },
+        },
+      },
+    });
+    const event = getEvent('page view');
+
+    await elb(event);
+
+    expect(of('trackPageView')).toEqual([
+      [
+        {
+          context: [{ schema, data: { title: 'walkerOS documentation' } }],
+          ...dtm(event),
+        },
+      ],
+    ]);
+  });
+
+  test.each<[string, WalkerOS.Consent[], unknown[][]]>([
+    [
+      'a grant of both',
+      [{ analytics: true, marketing: true }],
+      [
+        [
+          'trackConsentAllow:snowplow',
+          { ...base, consentScopes: ['analytics', 'marketing'] },
+        ],
+      ],
+    ],
+    [
+      'a selection when one of both is revoked',
+      [{ analytics: true, marketing: true }, { marketing: false }],
+      [
+        [
+          'trackConsentAllow:snowplow',
+          { ...base, consentScopes: ['analytics', 'marketing'] },
+        ],
+        [
+          'trackConsentSelected:snowplow',
+          { ...base, consentScopes: ['analytics'] },
+        ],
+      ],
+    ],
+  ])('records %s', async (_, commands, expected) => {
+    const { elb, calls } = await flow({
+      settings: { consent: { required: ['analytics', 'marketing'], ...base } },
+    });
+    await elb(getEvent('page view'));
+    calls.length = 0;
+
+    for (const command of commands) await elb('walker consent', command);
+
+    expect(calls).toEqual(expected);
+  });
+
+  test('fails init without the consent record fields', async () => {
+    const { elb } = await flow({
+      settings: {
+        consent: unsafeFixture<DestinationSnowplow.ConsentConfig>({
+          required: ['analytics'],
+          consentUrl: base.consentUrl,
+        }),
+      },
+    });
+
+    const result = await elb(getEvent('page view'));
+
+    expect(result.failed?.snowplow?.reason).toMatchObject({
+      code: 'config',
+      message:
+        'Snowplow settings.consent needs consentUrl, consentVersion and domainsApplied',
+    });
+  });
+
+  test('warns of a consentVersion past 16 characters', async () => {
+    const { elb, lines } = await flow({
+      settings: {
+        consent: { ...base, consentVersion: '2026-12-03-cookie-policy' },
+      },
+    });
+
+    await elb(getEvent('page view'));
+
+    expect(lines).toEqual([
+      [
+        Level.WARN,
+        expect.stringContaining(
+          'Snowplow consentVersion exceeds 16 characters',
+        ),
+        expect.objectContaining({
+          code: 'mapping',
+          mappingKey: 'consent.consentVersion',
+        }),
+      ],
+    ]);
+  });
+
+  test('sends no consent record after a no', async () => {
+    const { elb, calls } = await flow({
+      settings: { consent: { required: ['analytics', 'marketing'], ...base } },
+    });
+    await elb(getEvent('page view'));
+    calls.length = 0;
+
+    await elb('walker consent', {
+      functional: true,
+      analytics: false,
+      marketing: false,
+    });
+
+    expect(calls).toEqual([]);
+  });
+
+  const anonymous = [
+    'enableAnonymousTracking:snowplow',
+    { options: { withServerAnonymisation: true } },
+  ];
+
+  test.each<[string, boolean | undefined, WalkerOS.Consent[], unknown[][]]>([
+    [
+      'unset',
+      undefined,
+      [{ analytics: true }, { analytics: false }],
+      [
+        [
+          'trackConsentAllow:snowplow',
+          { ...base, consentScopes: ['analytics'] },
+        ],
+      ],
+    ],
+    [
+      'true, after a grant',
+      true,
+      [{ functional: true, analytics: true }, { analytics: false }],
+      [
+        [
+          'trackConsentAllow:snowplow',
+          { ...base, consentScopes: ['analytics', 'functional'] },
+        ],
+        anonymous,
+        [
+          'trackConsentWithdrawn:snowplow',
+          { ...base, consentScopes: ['functional'] },
+        ],
+      ],
+    ],
+    [
+      'true, a first no',
+      true,
+      [{ functional: true, analytics: false }],
+      [
+        anonymous,
+        [
+          'trackConsentDeny:snowplow',
+          { ...base, consentScopes: ['functional'] },
+        ],
+      ],
+    ],
+    [
+      'true, a grant after a no',
+      true,
+      [{ functional: true, analytics: false }, { analytics: true }],
+      [
+        anonymous,
+        [
+          'trackConsentDeny:snowplow',
+          { ...base, consentScopes: ['functional'] },
+        ],
+        ['disableAnonymousTracking:snowplow'],
+        [
+          'trackConsentAllow:snowplow',
+          { ...base, consentScopes: ['analytics', 'functional'] },
+        ],
+      ],
+    ],
+  ])(
+    'records a no only with recordDenial: %s',
+    async (_, recordDenial, commands, expected) => {
+      const { elb, calls } = await flow({
+        settings: {
+          consent: { required: ['analytics'], ...base, recordDenial },
+        },
+      });
+      const event = getEvent('page view');
+      await elb(event);
+      calls.length = 0;
+
+      for (const command of commands) await elb('walker consent', command);
+      await elb(event);
+
+      expect(calls).toEqual([
+        ...expected,
+        ['trackPageView:snowplow', dtm(event)],
+      ]);
+    },
+  );
+
+  test('reports a denial it cannot record without a granted scope', async () => {
+    const { elb, calls, lines } = await flow({
+      settings: {
+        consent: { required: ['analytics'], ...base, recordDenial: true },
+      },
+    });
+    await elb(getEvent('page view'));
+    calls.length = 0;
+
+    await elb('walker consent', { analytics: false });
+
+    expect(calls).toEqual([]);
+    expect(lines).toEqual([
+      [
+        Level.ERROR,
+        expect.stringContaining(
+          'Snowplow records no denial without a granted scope',
+        ),
+        expect.objectContaining({ code: 'not-sent' }),
+      ],
+    ]);
+  });
+
+  test.each<
+    [string, DestinationSnowplow.ContextEntity[], unknown, [Level, string]]
+  >([
+    [
+      'an empty user',
+      [{ schema: SCHEMAS.USER, data: { id: 'user.id' } }],
+      undefined,
+      [
+        Level.DEBUG,
+        `Snowplow skipped entity ${SCHEMAS.USER}: resolved to nothing`,
+      ],
+    ],
+    [
+      'a session without playbackId',
+      [
+        {
+          schema: MEDIA_SCHEMAS.SESSION,
+          data: { mediaSessionId: 'data.playbackId' },
+        },
+      ],
+      undefined,
+      [
+        Level.DEBUG,
+        `Snowplow skipped entity ${MEDIA_SCHEMAS.SESSION}: resolved to nothing`,
+      ],
+    ],
+    [
+      'a cart without total_value',
+      [{ schema: SCHEMAS.CART, data: { currency: 'data.currency' } }],
+      [{ schema: SCHEMAS.CART, data: { currency: 'EUR' } }],
+      [Level.WARN, `Snowplow entity ${SCHEMAS.CART} lacks total_value`],
+    ],
+    [
+      'a product loop that maps nothing',
+      [
+        {
+          schema: SCHEMAS.PRODUCT,
+          data: { loop: ['nested', { map: { sku: 'data.sku' } }] },
+        },
+      ],
+      undefined,
+      [
+        Level.DEBUG,
+        `Snowplow skipped entity ${SCHEMAS.PRODUCT}: resolved to nothing`,
+      ],
+    ],
+  ])('attaches %s as mapped', async (_, context, sent, [level, message]) => {
+    const { elb, lines, of } = await flow(
+      {
+        mapping: {
+          order: { complete: { name: 'transaction', settings: { context } } },
+        },
+      },
+      Level.DEBUG,
+    );
+
+    await elb(getEvent('order complete', { user: {} }));
+
+    const [[tracked]] = of('trackSelfDescribingEvent');
+    expect(tracked).toHaveProperty('context', sent);
+    expect(lines).toContainEqual([
+      level,
+      expect.stringContaining(message),
+      expect.anything(),
+    ]);
+  });
+
+  test.each<[string, SnowplowRule, string, object, boolean]>([
+    [
+      'list_view',
+      {
+        name: 'list_view',
+        data: { map: { name: { value: 'Search results' } } },
+      },
+      SCHEMAS.ACTION,
+      { type: 'list_view', name: 'Search results' },
+      false,
+    ],
+    [
+      'product_add',
+      { name: 'product_add' },
+      SCHEMAS.ACTION,
+      { type: 'product_add' },
+      true,
+    ],
+    [
+      'percent_progress',
+      {
+        name: 'percent_progress',
+        data: { map: { percentProgress: 'data.percent' } },
+        settings: {
+          snowplow: { actionSchema: MEDIA_SCHEMAS.PERCENT_PROGRESS },
+        },
+      },
+      MEDIA_SCHEMAS.PERCENT_PROGRESS,
+      { percentProgress: 25 },
+      false,
+    ],
+  ])('action event of %s', async (_, rule, schema, data, warned) => {
+    const { elb, lines, of } = await flow({
+      mapping: { video: { progress: rule } },
+    });
+    const event = getEvent('video progress');
+
+    await elb(event);
+
+    expect(of('trackSelfDescribingEvent')).toEqual([
+      [{ event: { schema, data }, ...dtm(event) }],
+    ]);
+    expect(lines).toEqual(
+      warned
+        ? [
+            [
+              Level.WARN,
+              expect.stringContaining(
+                'Snowplow action type is outside the action schema',
+              ),
+              expect.objectContaining({ code: 'mapping', mappingKey: 'name' }),
+            ],
+          ]
+        : [],
+    );
   });
 });

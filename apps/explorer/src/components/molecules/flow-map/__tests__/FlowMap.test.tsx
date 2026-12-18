@@ -31,6 +31,23 @@ describe('FlowMap collector chain', () => {
     expect(x).toBeGreaterThan(0);
   });
 
+  it('reserves no column for an empty sources or destinations record', () => {
+    const { container, queryByText } = render(
+      <FlowMap
+        sources={{}}
+        collectorTransformers={{ validate: { label: 'Validate' } }}
+        destinations={{}}
+      />,
+    );
+
+    expect(queryByText('Source')).toBeNull();
+    expect(queryByText('Destination')).toBeNull();
+    // Edge arrow, collector, gap, validate, edge arrow: 25 + 120 + 50 + 120 + 25
+    expect(container.querySelector('svg')?.getAttribute('viewBox')).toMatch(
+      /^0 0 340 /,
+    );
+  });
+
   it('draws no collector group without collectorTransformers', () => {
     const { container } = render(
       <FlowMap postTransformers={{ redactor: { label: 'Redactor' } }} />,

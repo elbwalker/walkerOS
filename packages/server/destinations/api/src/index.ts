@@ -1,6 +1,7 @@
 import type { SendDataValue } from '@walkeros/core';
 import type { Config, Settings, Destination, Env } from './types';
 import {
+  fromBody,
   isDefined,
   mappedData,
   StepError,
@@ -31,6 +32,16 @@ function missingUrl(): StepError {
   return new StepError('Config settings url missing', { code: 'config' });
 }
 
+/** GET and HEAD carry no body, so the event would never arrive. */
+function checkMethod({ method }: Partial<Settings> = {}): void {
+  const name = method?.toUpperCase();
+  if (name === 'GET' || name === 'HEAD')
+    throw new StepError(
+      `API destination cannot send the event with method ${name}: use POST, PUT, PATCH or DELETE`,
+      { code: 'config' },
+    );
+}
+
 export const destinationAPI: Destination = {
   type: 'api',
 
@@ -40,6 +51,7 @@ export const destinationAPI: Destination = {
 
   async init({ config }) {
     if (!config.settings?.url) throw missingUrl();
+    checkMethod(config.settings);
     return config;
   },
 
@@ -49,6 +61,7 @@ export const destinationAPI: Destination = {
     const { url, method, transform } = settings || {};
 
     if (!url) throw missingUrl();
+    checkMethod(settings);
 
     // A silent rule has no call of its own: nothing to send.
     if (!rule?.silent) {
@@ -80,6 +93,7 @@ export const destinationAPI: Destination = {
     const { url, method, transform } = settings || {};
 
     if (!url) throw missingUrl();
+    checkMethod(settings);
 
     // Silent rules have no call of their own, nor has an entry whose data
     // mapping resolved to nothing; with nothing left, send nothing.
@@ -98,9 +112,9 @@ export const destinationAPI: Destination = {
       return [];
     });
     if (items.length > 0) {
-      // Transform applies per item; the request body is the array of results
+      // Transform applies per item; a JSON body joins the array as its value
       const payload = transform
-        ? items.map((item) => transform(item, config, rule))
+        ? items.map((item) => fromBody(transform(item, config, rule)))
         : items;
 
       logger?.debug('API destination sending batch', {

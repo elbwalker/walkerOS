@@ -6,12 +6,12 @@ export const SettingsSchema = z
       .string()
       .min(1)
       .describe(
-        'PostHog project API key (starts with "phc_"). Find it in PostHog project settings.',
+        'PostHog project API key (starts with "phc_"). Find it in PostHog project settings. A wrong key can get a 200 answer while PostHog stores nothing.',
       ),
     host: z
       .string()
       .describe(
-        'PostHog API host. Defaults to https://us.i.posthog.com. Use https://eu.i.posthog.com for EU or your self-hosted URL.',
+        'PostHog API host. Defaults to https://us.i.posthog.com. Use https://eu.i.posthog.com for EU or your self-hosted URL. A project in the other region can get a 200 answer while PostHog stores nothing.',
       )
       .optional(),
     flushAt: z
@@ -77,7 +77,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to an identity object. Keys: distinctId, $set, $set_once. Resolved on every push (server is stateless).',
+        'walkerOS mapping value resolving to an identity object. Keys: distinctId, $set, $set_once. Resolved on every push (server is stateless). A mapping that names distinctId decides it alone; without one, user.id, user.hash, then user.session. An event without a distinctId is sent anonymous: one derived from the event id, $process_person_profile false, no identify call.',
       )
       .optional(),
     group: z

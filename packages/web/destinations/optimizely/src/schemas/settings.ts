@@ -16,7 +16,7 @@ export const SettingsSchema = z
     attributes: z
       .unknown()
       .describe(
-        "User attributes for audience targeting. Resolves to Record<string, unknown>. Applied through createUserContext() when the user context is created: on the first event and on every event whose userId differs from the previous event's. A change while the userId stays the same is not applied.",
+        "User attributes for audience targeting. Resolves to Record<string, unknown>. Passed to createUserContext() when the user context is created: on the first event and on every event whose userId differs from the previous event's. A value that changes while the userId stays the same is set with setAttribute().",
       )
       .optional(),
     updateInterval: z
@@ -45,6 +45,12 @@ export const SettingsSchema = z
       .positive()
       .describe(
         'Batch event processor: flush interval in milliseconds. Default: 1000.',
+      )
+      .optional(),
+    eventStore: z
+      .enum(['localStorage', 'memory'])
+      .describe(
+        "Where the SDK keeps events until Optimizely accepts them. 'localStorage' (the SDK default) keeps a failed event for up to 10 days and resends it on later page loads; 'memory' keeps events only while the page is open.",
       )
       .optional(),
   })

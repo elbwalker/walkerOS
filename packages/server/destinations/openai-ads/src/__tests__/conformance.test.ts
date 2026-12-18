@@ -27,6 +27,9 @@ const B = {
   consent: { marketing: true },
 };
 const CLIENT = { ip_address: IP, user_agent: UA };
+// sha256('us3r'), the walkerOS user id the own rules send as external id.
+const US3R_SHA256 =
+  '273f9a3cb7d30a28b5e1a1040f4f0becae0bb574fab1f05e5653e78e93d2eb69';
 
 describe('openai-ads conformance', () => {
   beforeEach(() => {
@@ -90,7 +93,10 @@ describe('openai-ads conformance', () => {
     [
       'an order',
       getEvent('order complete', B),
-      { type: 'order_created', user: CLIENT },
+      {
+        type: 'order_created',
+        user: { external_ids_sha256: [US3R_SHA256], ...CLIENT },
+      },
     ],
   ])('the quick start sends %s as published', async (_, event, row) => {
     const sendServer = jest.fn(examples.env.push.sendServer);

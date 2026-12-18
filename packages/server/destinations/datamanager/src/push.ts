@@ -169,18 +169,14 @@ async function send(
     settingsHelpers.adPersonalization =
       consentModes.ad_personalization === 'granted';
 
-  // Get mapped data from destination config and event mapping
-  const configData = validatedConfig.data
-    ? await getMappingValue(event, validatedConfig.data, { collector })
-    : {};
+  // Mapped data: config.data, then the rule's, as the collector layered them
   const eventData =
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
 
-  // Merge: Settings helpers < config.data < event mapping data
+  // Merge: Settings helpers < mapped data
   const finalData = {
     ...settingsHelpers,
-    ...(isObject(configData) ? configData : {}),
     ...eventData,
   };
 

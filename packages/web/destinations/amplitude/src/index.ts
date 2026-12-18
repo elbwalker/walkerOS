@@ -9,8 +9,10 @@ import {
   mappedData,
   type MappedDataContext,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import * as amplitudeSDK from '@amplitude/unified';
@@ -101,8 +103,20 @@ function isAmplitudeSDK(value: unknown): value is AmplitudeSDK {
   );
 }
 
-const send = (fn: () => unknown) =>
-  stepCall(fn, 'transport', 'Amplitude call failed');
+/**
+ * Hands a call to the SDK. Its AmplitudeReturn carries the upload's result
+ * later: `report` gets it without holding the push.
+ */
+async function send(
+  fn: () => unknown,
+  report?: (result: unknown) => void,
+): Promise<void> {
+  const returned = await stepCall(fn, 'transport', 'Amplitude call failed');
+  if (report && isObject(returned) && returned.promise instanceof Promise)
+    returned.promise.then(report, (error: unknown) =>
+      report({ code: 0, message: error }),
+    );
+}
 
 /**
  * A configured mapping that resolved to nothing skips its call: a declared
@@ -372,6 +386,25 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
 ): Promise<void> {
   const state: RuntimeState = settings._state || {};
 
+  // The SDK answers after the upload: a code outside 2xx is a refusal, one
+  // ERROR line while the push, a hand-off, stays done.
+  const refused = (result: unknown) => {
+    if (!isObject(result) || !isNumber(result.code)) return;
+    const { code, message } = result;
+    if (code >= 200 && code < 300) return;
+    reportCause(
+      collector,
+      logger,
+      {
+        step: stepId('destination', context.id),
+        code: 'vendor-error',
+        ...(code ? { status: code } : {}),
+      },
+      'Amplitude did not take the event',
+      { event: event.name, ...(message ? { error: message } : {}) },
+    );
+  };
+
   // 1. Reset - fires first so subsequent identity calls start clean.
   if (mappingSettings.reset !== undefined) {
     const resolved =
@@ -408,7 +441,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
   //    object has any op keys (set, setOnce, add, ...).
   if (identifyResolved) {
     const id = buildIdentify(amp, identifyResolved);
-    if (id) await send(() => amp.identify(id));
+    if (id) await send(() => amp.identify(id), refused);
   }
 
   // 4. Group assignment
@@ -418,7 +451,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
     });
     const { type, name } = isObject(resolved) ? resolved : {};
     if (isString(type) && (isString(name) || isStringArray(name)))
-      await send(() => amp.setGroup(type, name));
+      await send(() => amp.setGroup(type, name), refused);
     else skipped(logger, event, 'setGroup', 'group');
   }
 
@@ -435,7 +468,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
         ? buildIdentify(amp, resolved)
         : undefined;
     if (id && isString(type) && isString(name))
-      await send(() => amp.groupIdentify(type, name, id));
+      await send(() => amp.groupIdentify(type, name, id), refused);
     else skipped(logger, event, 'groupIdentify', 'groupIdentify');
   }
 
@@ -448,7 +481,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
     for (const item of isArray(resolved) ? resolved : [resolved]) {
       if (!isObject(item)) continue;
       const revenue = buildRevenue(amp, item);
-      await send(() => amp.revenue(revenue));
+      await send(() => amp.revenue(revenue), refused);
       sent++;
     }
     if (!sent) skipped(logger, event, 'revenue', 'revenue');
@@ -458,7 +491,7 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
   if (rule?.silent !== true) {
     const eventType = isString(rule?.name) ? rule.name : event.name;
     const eventProperties = mappedData(context, { object: true }).data ?? {};
-    await send(() => amp.track(eventType, eventProperties));
+    await send(() => amp.track(eventType, eventProperties), refused);
   }
 
   // Persist state mutations back onto config.settings. A silent rule whose

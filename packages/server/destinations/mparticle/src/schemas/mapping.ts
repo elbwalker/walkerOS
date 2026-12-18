@@ -15,6 +15,9 @@ export const MappingSchema = z.object({
       'Mapping value resolving to the commerce fields (product_action, currency_code, products, ...) for a commerce_event.',
     )
     .optional(),
+  screenName: schemas.MappingSchemas.ValueSchema.describe(
+    "Mapping value resolving to a screen_view's screen_name (like 'data.title'). Default: the rule name or the event name.",
+  ).optional(),
   userIdentities: z
     .partialRecord(
       z.enum(USER_IDENTITY_KEYS),

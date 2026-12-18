@@ -66,7 +66,7 @@ so a later step can route on it. See the
 
 A developer writes that contract today. walkerOS does not derive it from a
 planning document on its own, so what blocks the event is a rule someone
-authored.
+authored. The recipe [keep broken events from vendors](/docs/recipes/keep-broken-events-from-vendors) runs this step in `pass` mode on a server flow, so each vendor skips a broken event and a warehouse destination keeps it with its verdict.
 
 ## Your existing setup keeps working
 
@@ -125,7 +125,13 @@ destination you name mocked, before anything deploys:
 walkeros push flow.json --event '{"name":"page view"}' --simulate destination.ga4
 ```
 
-Because the command is scriptable, it runs in CI on every change.
+It shows what the destination would send and compares nothing, so a wrong call
+still exits 0. What fails a pull request is `walkeros validate --strict` with a
+test that runs each destination's examples with that destination's config from
+`flow.json`
+([run examples with `runExamples`](/docs/getting-started/flow/step-examples#run-a-packages-examples-with-runexamples)).
+An example that tests the flow's own rule leaves `mapping` out, so a changed rule
+in `flow.json` fails the test.
 
 The trade-off is that there is no single point-and-click preview pane: you verify
 by running tools.

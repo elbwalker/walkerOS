@@ -1,0 +1,60 @@
+---
+id: the-recipe-id
+title: "The recipe's question, as recipe.json has it"
+sidebar_label: A short label for the sidebar and the canvas of the recipes that need this one
+description: "The recipe's summary, as recipe.json has it"
+---
+
+{/*
+  A recipe is code first: packages/core/recipes/<id>/flow.json, a complete
+  flow with its proof as step examples, and recipe.json, what it answers,
+  when to use it, what it needs (roles, each with its provider) and the parts
+  it adds (each with its pointer and, in a chain, its place). This page
+  tells its story and places the checked pieces by id. It holds no JSON
+  block, no pasted output and no version. The build fails when the title or
+  the description is not the recipe's question or summary, and when a tag
+  names a recipe or a part that does not exist. <RecipeFacts>, <RecipeFlow>
+  and <RecipeProof> appear once each. Tell a value once: show a need under
+  Needs and link its provider. Write each section to stand alone, and read
+  the "Recipe articles" section of skills/walkeros-writing-documentation.
+
+  Keep the sidebar label to about 30 characters: other recipes' canvas shows
+  it as "from <label>" inside a step.
+
+  Leave out <RecipeProof> for a recipe file without step examples, such as a
+  contract: its proof is strict validation and the recipes that use it.
+*/}
+
+## Why it matters {#why}
+
+{/* prose: the answer first, then what the reader loses without it */}
+
+## At a glance {#at-a-glance}
+
+<RecipeFacts id="the-recipe-id" />
+
+## The flow {#flow}
+
+<RecipeFlow id="the-recipe-id" />
+
+{/* prose: what the parts mean together, each concept linked to its owner page */}
+
+<FlowSlice recipe="the-recipe-id" part="the-part-id" />
+
+{/* prose: the part above, where the text discusses one part */}
+
+## Proof {#proof}
+
+<RecipeProof id="the-recipe-id" />
+
+{/* prose: one sentence on reading the proof */}
+
+{/* prose: the check on your own flow, walkeros validate --strict flow.json or flow_validate with strict: true */}
+
+## What to watch in production {#watch}
+
+{/* prose: what to watch in production */}
+
+## Next steps {#next}
+
+{/* prose: the owner page of each concept used, the root page of each section used, and the docs root */}

@@ -31,6 +31,20 @@ export function toText(value: unknown): string | undefined {
   return text === '' ? undefined : text;
 }
 
+/**
+ * A value as Matomo takes it, as text: an object or list goes as its JSON
+ * text, marked json so the caller names it in its WARN line.
+ */
+export function asText(
+  value: unknown,
+): { text: string; json: boolean } | undefined {
+  const text = toText(value);
+  if (text !== undefined) return { text, json: false };
+  return isObject(value) || isArray(value)
+    ? { text: JSON.stringify(value), json: true }
+    : undefined;
+}
+
 /** A positive integer, given as a number or a decimal string, as text. */
 export function toPositiveInteger(value: unknown): string | undefined {
   if (typeof value === 'number')
@@ -58,21 +72,39 @@ function toCategory(value: unknown): Category | undefined {
     .filter((item): item is string => item !== undefined);
 }
 
-/** [sku, name, category, price, quantity], Matomo's ec_items row. */
-type EcItem = [string, string, Category, number, number];
+/**
+ * [sku, name, category, price, quantity], Matomo's ec_items row; a price or
+ * quantity Matomo cannot count goes as text.
+ */
+type EcItem = [string, string, Category, number | string, number | string];
 
 /**
  * Order or cart items as the ec_items JSON, with Matomo's defaults for a
  * missing name or category (''), price (0) and quantity (1), or the reason
- * they cannot be sent.
+ * they cannot be sent. A price or quantity that is no number (a quantity no
+ * integer) goes as text, named in warned.
  */
 export function toEcItems(
   value: unknown,
   method: MethodName,
-): { json: string } | { invalid: string } {
+): { json: string; warned: string[] } | { invalid: string } {
   if (!isArray(value)) return { invalid: `${method}: items not a list` };
 
   const rows: EcItem[] = [];
+  const warned: string[] = [];
+  const count = (
+    field: unknown,
+    name: string,
+    fallback: number,
+    integer = false,
+  ) => {
+    if (isMissing(field)) return fallback;
+    const number = toNumber(field);
+    if (number !== undefined && (!integer || Number.isInteger(number)))
+      return number;
+    warned.push(name);
+    return asText(field)?.text ?? '';
+  };
   for (const [index, item] of value.entries()) {
     const at = `${method}: items[${index}]`;
     const sku = isObject(item) ? toSku(item.sku) : undefined;
@@ -83,36 +115,36 @@ export function toEcItems(
     if (category === undefined)
       return { invalid: `${at}.category more than ${MAX_CATEGORIES}` };
 
-    const price = isMissing(item.price) ? 0 : toNumber(item.price);
-    if (price === undefined) return { invalid: `${at}.price not a number` };
-
-    const quantity = isMissing(item.quantity) ? 1 : toNumber(item.quantity);
-    if (quantity === undefined)
-      return { invalid: `${at}.quantity not a number` };
-    if (!Number.isInteger(quantity))
-      return { invalid: `${at}.quantity not an integer` };
-
-    rows.push([sku, toText(item.name) ?? '', category, price, quantity]);
+    rows.push([
+      sku,
+      toText(item.name) ?? '',
+      category,
+      count(item.price, `${at}.price`, 0),
+      count(item.quantity, `${at}.quantity`, 1, true),
+    ]);
   }
 
-  return { json: JSON.stringify(rows) };
+  return { json: JSON.stringify(rows), warned };
 }
 
 /**
  * The product fields of a product page's page view (_pks, _pkn, _pkc, _pkp),
  * as Matomo records a product view. Without a sku the page view goes without
- * them; a field that cannot be sent is named in `dropped`.
+ * them; a field that cannot be sent is named in `dropped`, a price that is no
+ * number goes as text, named in `warned`.
  */
 export function toEcommerceView(value: unknown): {
   params: Hit;
   dropped: string[];
+  warned: string[];
 } {
   const sku = isObject(value) ? toSku(value.sku) : undefined;
   if (!isObject(value) || sku === undefined)
-    return { params: [], dropped: ['ecommerceView (no sku)'] };
+    return { params: [], dropped: ['ecommerceView (no sku)'], warned: [] };
 
   const params: Hit = [['_pks', sku]];
   const dropped: string[] = [];
+  const warned: string[] = [];
 
   const name = toText(value.name);
   if (name !== undefined) params.push(['_pkn', name]);
@@ -128,9 +160,12 @@ export function toEcommerceView(value: unknown): {
 
   if (!isMissing(value.price)) {
     const price = toNumber(value.price);
-    if (price === undefined) dropped.push('ecommerceView.price (not a number)');
-    else params.push(['_pkp', String(price)]);
+    if (price !== undefined) params.push(['_pkp', String(price)]);
+    else {
+      warned.push('ecommerceView.price');
+      params.push(['_pkp', asText(value.price)?.text ?? '']);
+    }
   }
 
-  return { params, dropped };
+  return { params, dropped, warned };
 }

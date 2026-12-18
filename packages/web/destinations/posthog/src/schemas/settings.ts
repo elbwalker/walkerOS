@@ -90,7 +90,13 @@ export const SettingsSchema = z
     cookieless_mode: z
       .enum(['always', 'on_reject'])
       .describe(
-        '"always" never uses cookies/localStorage. "on_reject" falls back to cookieless when consent is rejected.',
+        '"always" never uses cookies/localStorage. "on_reject" falls back to cookieless when consent is rejected; it needs a consent call, which the destination makes from config.consent or, ungated, from optIn.',
+      )
+      .optional(),
+    optIn: z
+      .record(z.string(), z.boolean())
+      .describe(
+        'walkerOS consent an ungated destination carries to posthog.opt_in_capturing and opt_out_capturing, as cookieless_mode "on_reject" needs (like { analytics: true }). config.consent wins.',
       )
       .optional(),
     debug: z

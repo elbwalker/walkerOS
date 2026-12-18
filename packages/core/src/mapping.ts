@@ -377,10 +377,18 @@ export async function processEventMapping<
         { collector, event },
         trace,
       );
-      data =
-        isObject(data) && isObject(dataEvent) // Only merge objects
-          ? assign(data, dataEvent)
-          : dataEvent;
+      if (isObject(data) && isObject(dataEvent)) {
+        // Only merge objects; an object at the same key merges one level
+        // deep, the rule's keys winning, so config data keys are not lost
+        const merged = assign(data, dataEvent);
+        for (const [key, value] of Object.entries(dataEvent)) {
+          if (isObject(data[key]) && isObject(value))
+            merged[key] = { ...data[key], ...value };
+        }
+        data = merged;
+      } else {
+        data = dataEvent;
+      }
     }
 
     // Include: flatten event sections into data. Rule-level replaces config-level.

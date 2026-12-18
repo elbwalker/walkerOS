@@ -11,7 +11,7 @@ describe('toEcItems', () => {
     [
       'Matomo defaults for a bare sku',
       [{ sku: 'ers' }, { sku: 7 }],
-      { json: '[["ers","","",0,1],["7","","",0,1]]' },
+      { json: '[["ers","","",0,1],["7","","",0,1]]', warned: [] },
     ],
     [
       'every field',
@@ -24,12 +24,12 @@ describe('toEcItems', () => {
           quantity: 2,
         },
       ],
-      { json: '[["ers","Snack","Bags",4.2,2]]' },
+      { json: '[["ers","Snack","Bags",4.2,2]]', warned: [] },
     ],
     [
       'five categories',
       [{ sku: 'ers', category: CATEGORIES }],
-      { json: '[["ers","",["a","b","c","d","e"],0,1]]' },
+      { json: '[["ers","",["a","b","c","d","e"],0,1]]', warned: [] },
     ],
     [
       'six categories',
@@ -48,13 +48,25 @@ describe('toEcItems', () => {
     ],
     [
       'a price that is not a number',
-      [{ sku: 'ers', price: 'abc' }],
-      { invalid: 'trackEcommerceOrder: items[0].price not a number' },
+      [{ sku: 'ers', price: '12,50' }],
+      {
+        json: '[["ers","","","12,50",1]]',
+        warned: ['trackEcommerceOrder: items[0].price'],
+      },
     ],
     [
-      'a quantity that is not a number',
-      [{ sku: 'ers', quantity: 'two' }],
-      { invalid: 'trackEcommerceOrder: items[0].quantity not a number' },
+      'quantities that are no integer',
+      [
+        { sku: 'ers', quantity: 'two' },
+        { sku: 'cc', quantity: 1.5 },
+      ],
+      {
+        json: '[["ers","","",0,"two"],["cc","","",0,"1.5"]]',
+        warned: [
+          'trackEcommerceOrder: items[0].quantity',
+          'trackEcommerceOrder: items[1].quantity',
+        ],
+      },
     ],
     [
       'items that are no list',
@@ -79,6 +91,7 @@ describe('toEcommerceView', () => {
           ['_pkp', '420'],
         ],
         dropped: [],
+        warned: [],
       },
     ],
     [
@@ -90,24 +103,29 @@ describe('toEcommerceView', () => {
           ['_pkc', '["Bags","Backpacks"]'],
         ],
         dropped: [],
+        warned: [],
       },
     ],
     [
       'no sku',
       { name: 'Snack', price: 420 },
-      { params: [], dropped: ['ecommerceView (no sku)'] },
+      { params: [], dropped: ['ecommerceView (no sku)'], warned: [] },
     ],
     [
       'nothing resolved',
       undefined,
-      { params: [], dropped: ['ecommerceView (no sku)'] },
+      { params: [], dropped: ['ecommerceView (no sku)'], warned: [] },
     ],
     [
       'a price that is not a number',
-      { sku: 'ers', price: 'abc' },
+      { sku: 'ers', price: '12,50' },
       {
-        params: [['_pks', 'ers']],
-        dropped: ['ecommerceView.price (not a number)'],
+        params: [
+          ['_pks', 'ers'],
+          ['_pkp', '12,50'],
+        ],
+        dropped: [],
+        warned: ['ecommerceView.price'],
       },
     ],
   ])('%s', (_, value, expected) => {

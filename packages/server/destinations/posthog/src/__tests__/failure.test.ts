@@ -1,7 +1,8 @@
 jest.mock('posthog-node', () => ({ PostHog: class {} }));
 
 import { startFlow } from '@walkeros/collector';
-import { createEvent, getEvent } from '@walkeros/core';
+import type { WalkerOS } from '@walkeros/core';
+import { createEvent, getEvent, Level } from '@walkeros/core';
 import { destinationPostHog } from '..';
 import type { Env } from '../types';
 
@@ -39,8 +40,6 @@ function failingEnv(failing: Failing): Env {
         throw error;
       }
       async shutdown() {}
-      enable() {}
-      disable() {}
     },
   };
 }
@@ -90,7 +89,12 @@ describe('posthog send failures', () => {
     const status = collector.status.destinations.posthog;
     expect(status.count).toBe(2);
     expect(status.failed).toBe(1);
-    expect(collector.destinations.posthog.dlq).toHaveLength(1);
+    expect(collector.destinations.posthog.dlq).toEqual([
+      [
+        expect.objectContaining({ user: { id: 'bad' } }),
+        expect.objectContaining({ code: 'missing-input', retryable: false }),
+      ],
+    ]);
 
     await collector.command('shutdown');
   });
@@ -168,4 +172,75 @@ describe('posthog send failures', () => {
 
     await collector.command('shutdown');
   });
+
+  it.each<
+    [string, Record<string, unknown>, WalkerOS.Properties, object, string]
+  >([
+    [
+      'a numeric distinctId',
+      { identify: { map: { distinctId: 'data.uid' } } },
+      { uid: 123 },
+      { distinctId: 123 },
+      'distinctId',
+    ],
+    [
+      'a numeric group type',
+      { group: { map: { type: 'data.t', key: { value: 'k1' } } } },
+      { t: 7 },
+      { groups: { 7: 'k1' } },
+      'group.type',
+    ],
+  ])(
+    'sends %s as mapped with one WARN',
+    async (_name, settings, data, sent, field) => {
+      const captures: unknown[] = [];
+      const warnings: Array<[string, unknown]> = [];
+      const { collector } = await startFlow({
+        logger: {
+          level: 'WARN',
+          handler: (level, message, context) => {
+            if (level === Level.WARN) warnings.push([message, context]);
+          },
+        },
+        destinations: {
+          posthog: {
+            code: destinationPostHog,
+            config: {
+              settings: { apiKey: 'phc_test', ...settings },
+              batch: undefined,
+            },
+            env: {
+              PostHog: class {
+                capture(message: unknown) {
+                  captures.push(message);
+                }
+                identify() {}
+                groupIdentify() {}
+                async flush() {}
+                async shutdown() {}
+              },
+            },
+          },
+        },
+      });
+
+      await collector.push(createEvent({ name: 'page view', data }));
+
+      expect(captures).toEqual([expect.objectContaining(sent)]);
+      expect(warnings).toEqual([
+        [
+          expect.stringContaining(
+            'PostHog got mapped values outside its documented type',
+          ),
+          expect.objectContaining({
+            code: 'mapping',
+            event: 'page view',
+            error: field,
+          }),
+        ],
+      ]);
+
+      await collector.command('shutdown');
+    },
+  );
 });

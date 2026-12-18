@@ -7,6 +7,7 @@ import type {
   ProducerConfig,
 } from './types';
 import { StepError } from '@walkeros/core';
+import { retryBudget } from '@walkeros/server-core';
 import { getConfig, isKafkaEnv } from './config';
 import { push } from './push';
 import { setup } from './setup';
@@ -52,14 +53,24 @@ export const destinationKafka: Destination = {
       }
     }
 
+    // The SDK's own retry ends within config.timeout: a quarter of it per
+    // request, two retries a tenth of it apart. A value set in the settings
+    // wins.
+    const budget = retryBudget(partialConfig.timeout);
     const clientConfig: KafkaClientConfig = {
       clientId: kafka.clientId,
       brokers: kafka.brokers,
       ssl: kafka.ssl,
       sasl: kafka.sasl,
       connectionTimeout: kafka.connectionTimeout,
-      requestTimeout: kafka.requestTimeout,
-      retry: kafka.retry,
+      requestTimeout: kafka.requestTimeout ?? budget.attempt,
+      retry: kafka.retry ?? {
+        retries: budget.retries,
+        initialRetryTime: budget.wait,
+        maxRetryTime: budget.wait,
+        factor: 0,
+        multiplier: 1,
+      },
     };
 
     const client: KafkaClientMock = new Constructor(clientConfig);

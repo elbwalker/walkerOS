@@ -1,5 +1,6 @@
 import type { Normalizer } from '@walkeros/server-core';
 import { phoneDigits } from '@walkeros/server-core';
+import { USER_DATA_KEYS } from './types';
 
 const trimLower: Normalizer = (value) => value.trim().toLowerCase();
 
@@ -18,6 +19,11 @@ export const normalizers = {
 } satisfies Record<string, Normalizer>;
 
 export type HashKey = keyof typeof normalizers;
+
+/** The user_data keys Gravity takes unhashed, sent as mapped. */
+export const clear = USER_DATA_KEYS.filter(
+  (key) => !Object.hasOwn(normalizers, key),
+);
 
 /** Gravity takes one fn and one ln, never a list. */
 export const oneValue: HashKey[] = ['fn', 'ln'];

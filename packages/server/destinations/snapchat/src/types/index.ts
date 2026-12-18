@@ -74,8 +74,21 @@ export interface SnapchatEvent {
   action_source: ActionSource;
   event_source_url?: string;
   event_id?: string;
+  /** App events only; Snap refuses a MOBILE_APP event without it. */
+  app_data?: AppData;
+  /** The partner the event comes through. */
+  integration?: string;
+  /** Data processing options, such as ['LDU']. */
+  data_processing_options?: string[];
   user_data: UserData;
   custom_data?: CustomData;
+}
+
+export interface AppData {
+  app_id?: string;
+  /** 0 or 1; required for MOBILE_APP */
+  advertiser_tracking_enabled?: number;
+  extinfo?: string[];
 }
 
 // User identity fields: the keys of src/hash.ts are normalized as Snapchat
@@ -126,15 +139,16 @@ export interface CustomData {
   value?: number;
   currency?: string;
   contents?: ContentItem[];
-  item_ids?: string[];
-  number_items?: number;
+  content_ids?: string[];
+  num_items?: number;
   price?: number;
   cart_total?: number;
   search_string?: string;
-  item_category?: string;
-  brands?: string[];
+  content_category?: string;
+  brand?: string[];
   description?: string;
-  transaction_id?: string;
+  /** Pairs with the Pixel's transaction_id to deduplicate a PURCHASE. */
+  order_id?: string;
   payment_info_available?: number;
   delivery_category?: string;
   sign_up_method?: string;

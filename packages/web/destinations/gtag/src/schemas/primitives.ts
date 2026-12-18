@@ -16,7 +16,9 @@ export const GA4SettingsSchema = z.object({
     .describe('GA4 Measurement ID from Google Analytics (like G-XXXXXXXXXX)'),
   debug: z
     .boolean()
-    .describe('Enable debug mode for GA4 (like true)')
+    .describe(
+      'Sends debug_mode: true with every event (like true). Test mode while on: GA4 records these events and also shows them in DebugView',
+    )
     .optional(),
   init: z
     .boolean()
@@ -71,7 +73,9 @@ export const UserDataMappingSchema = z.object({
     .optional(),
   phone_number: z
     .any()
-    .describe('Mapping value for user phone number (like user.phone)')
+    .describe(
+      'Mapping value for the phone number in E.164 format, a leading + and the country code (like user.phone holding +491701234567). A value without + is sent as mapped with a WARN',
+    )
     .optional(),
   address: z
     .object({
@@ -118,7 +122,7 @@ export const AdsSettingsSchema = z.object({
     .string()
     .length(3)
     .describe(
-      'ISO 4217 currency of every conversion (like USD). A currency in the mapped data replaces it (default: EUR)',
+      'ISO 4217 currency of every conversion (like USD), sent only when set; a mapped currency replaces it. A conversion with a value and neither is sent without currency, with a WARN',
     )
     .optional(),
   data: z

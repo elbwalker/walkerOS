@@ -15,13 +15,9 @@ export const SettingsSchema = z
         'Long-lived Bing UET CAPI access token from Microsoft Advertising',
       ),
     tagId: z.string().min(1).describe('Microsoft Advertising UET tag ID'),
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom Bing UET CAPI base URL, ending in / (default https://capi.uet.microsoft.com/v1/)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom Bing UET CAPI base URL, ending in / (default https://capi.uet.microsoft.com/v1/)',
+    ).optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     user_data: z
       .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)

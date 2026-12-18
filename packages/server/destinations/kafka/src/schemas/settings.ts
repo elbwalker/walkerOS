@@ -91,7 +91,9 @@ export const KafkaSettingsSchema = z
       .int()
       .positive()
       .optional()
-      .describe('Request timeout in ms. Default: 30000.'),
+      .describe(
+        'Request timeout in ms. Default: a quarter of config.timeout (2500 at its 10 s default).',
+      ),
     topic: z.string().min(1).describe('Target Kafka topic name.'),
     acks: z
       .number()
@@ -135,7 +137,7 @@ export const KafkaSettingsSchema = z
       .optional()
       .describe('Static headers added to every message.'),
     retry: RetrySchema.optional().describe(
-      'Retry configuration for transient failures.',
+      'Retry configuration for transient failures. Default: 2 retries a tenth of config.timeout apart, so a send ends inside it. Set, it replaces that default, with the kafkajs defaults for any field left out.',
     ),
   })
   .strict();

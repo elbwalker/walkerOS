@@ -56,6 +56,10 @@ describe('normalizePhone', () => {
     ['0151 23456789', undefined, 'ours (a single 0: national)'],
     ['0 0151 23456789', undefined, 'ours (a single 0 before a separator)'],
     ['(0)151 23456789', undefined, 'ours (a single 0 in parentheses)'],
+    ['+49 30 (0)1234567', undefined, 'ours'],
+    ['0011 49 170 1234567', undefined, "ours (Australia's 0011)"],
+    ['001 49 170 1234567', undefined, "ours (Korea's 001)"],
+    ['001 202 555 0123', '+12025550123', 'ours'],
   ])('normalizePhone(%j) is %j: %s', (input, expected) => {
     expect(normalizePhone(input)).toBe(expected);
   });

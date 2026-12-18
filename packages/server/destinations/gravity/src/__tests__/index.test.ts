@@ -106,6 +106,18 @@ const PIXEL = {
   client_user_agent: 'Mozilla/5.0 pixel',
 };
 
+// The keys gr-pix.js adds beyond the CAPI page's list: Meta's cookies and,
+// with a TCF grant, the GA client id with its consent fields.
+const PIXEL_OWN = {
+  fbc: 'fb.1.1700000000000.AbCdEfGh',
+  fbp: 'fb.1.1700000000000.1234567890',
+  ga_client_id: '1234567890.1700000000',
+  ga_client_id_consent: true,
+  ga_client_id_basis: 'tcf_1_3_4',
+  ga_client_id_consent_at: 1700000000,
+  ga_tcf_purposes: [1, 3, 4],
+};
+
 describe('Gravity user_data hashing', () => {
   it.each<[string, WalkerOS.Properties, Settings['doNotHash'], object]>([
     [
@@ -169,6 +181,22 @@ describe('Gravity user_data hashing', () => {
 describe("Gravity pixel's user_data", () => {
   it.each<[string, Run, object]>([
     ['is sent unchanged', { data: { user_data: PIXEL } }, PIXEL],
+    [
+      "with the pixel's own keys is sent unchanged",
+      { data: { user_data: { ...PIXEL, ...PIXEL_OWN } } },
+      { ...PIXEL, ...PIXEL_OWN },
+    ],
+    [
+      'its click parameters without a grclid never replace mapped ones',
+      {
+        data: {
+          user_data: { grclid: '', grsig: '', visitor_id: 'vis_8' },
+          grclid: 'm1',
+          grsig: 'm5',
+        },
+      },
+      { grclid: 'm1', grsig: 'm5', visitor_id: 'vis_8' },
+    ],
     [
       'em in it is hashed',
       { data: { user_data: { em: 'Jane@Example.com' } } },
@@ -350,6 +378,11 @@ describe('Gravity event fields', () => {
       'client_context passes through',
       { data: { client_context: { timezone: 'Europe/Berlin' } } },
       { data: [{ client_context: { timezone: 'Europe/Berlin' } }] },
+    ],
+    [
+      'opt_out false is sent',
+      { data: { opt_out: false } },
+      { data: [{ opt_out: false }] },
     ],
   ])('%s', async (_, run, expected) => {
     const { body, errors } = await send(run);

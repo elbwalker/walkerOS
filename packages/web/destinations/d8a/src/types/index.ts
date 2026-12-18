@@ -32,6 +32,7 @@ export interface Settings extends D8aConfigParams {
   data?: WalkerOSMapping.Value | WalkerOSMapping.Values;
   dataLayerName?: string;
   globalName?: string;
+  gtagDataLayerName?: string;
   snakeCase?: boolean;
 }
 

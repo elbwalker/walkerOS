@@ -151,6 +151,34 @@ describe('Meta user_data hashing', () => {
       },
     ],
     [
+      'ge maps Girl and Woman to f',
+      { ge: ['Girl', 'Woman'] },
+      [],
+      {
+        ge: [
+          '252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111',
+          '252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111',
+        ],
+      },
+    ],
+    [
+      'ge maps Boy to m',
+      { ge: 'Boy' },
+      [],
+      {
+        ge: '62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a',
+      },
+    ],
+    [
+      'country keeps only letters and digits',
+      { country: 'United States' },
+      [],
+      {
+        country:
+          'fd7321c405f8af43810a6723bbaf6fb5c9461aee273bc3693ee7903becc4e6ea',
+      },
+    ],
+    [
       'ct and st keep only letters and digits',
       { ct: 'München!', st: ' N.Y. ' },
       [],
@@ -247,5 +275,24 @@ describe('Meta user_data hashing', () => {
       ],
     ]);
     expect(JSON.stringify(warnings)).not.toContain('1997');
+  });
+
+  it('warns when ge or country cannot match without logging the value', async () => {
+    const { warnings } = await send({
+      ge: 'Unknown',
+      country: 'United States',
+    });
+
+    expect(warnings).toEqual([
+      [
+        'Meta user_data ge is neither f nor m after normalization and cannot match',
+        expect.anything(),
+      ],
+      [
+        'Meta user_data country is not a 2-letter code after normalization and cannot match',
+        expect.anything(),
+      ],
+    ]);
+    expect(JSON.stringify(warnings)).not.toMatch(/unknown|united/i);
   });
 });

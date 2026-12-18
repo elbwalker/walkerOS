@@ -1,5 +1,5 @@
 import type { Flow } from '@walkeros/core';
-import { collectKnownSecrets } from '../known-secrets.js';
+import { collectKnownSecrets, secretNames } from '../known-secrets.js';
 
 function flowWith(...refs: string[]): Flow.Json {
   return {
@@ -40,5 +40,15 @@ describe('collectKnownSecrets', () => {
         GCP_SA: 'value-123',
       }),
     ).toEqual([]);
+  });
+});
+
+describe('secretNames', () => {
+  it('names each secret the flow references as a whole value, once', () => {
+    expect(
+      secretNames(
+        flowWith('$secret.GA4_API_SECRET', '$secret.GCP_SA', 'x $secret.NOT'),
+      ),
+    ).toEqual(['GA4_API_SECRET', 'GCP_SA']);
   });
 });

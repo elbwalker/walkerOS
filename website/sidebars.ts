@@ -78,6 +78,21 @@ const sidebars: SidebarsConfig = {
       ],
     },
 
+    // ── Recipes ──────────────────────────────────────────────────
+    {
+      type: 'category',
+      label: 'Recipes',
+      link: {
+        type: 'doc',
+        id: 'recipes/index',
+      },
+      items: [
+        'recipes/write-your-tracking-plan-as-a-contract',
+        'recipes/send-purchases-with-items-to-ga4',
+        'recipes/keep-broken-events-from-vendors',
+      ],
+    },
+
     // ── Reference ────────────────────────────────────────────────
     {
       type: 'category',

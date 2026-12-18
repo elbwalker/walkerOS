@@ -144,7 +144,7 @@ describe('export: React text separators', () => {
     const source = readFileSync(join(WEBSITE, 'docusaurus.config.ts'), 'utf8');
     assert.match(
       source,
-      /beforeDefaultRehypePlugins:\s*\[exportDropComments, exportFlowSnippets\]/,
+      /beforeDefaultRehypePlugins:\s*\[\s*exportDropComments,\s*\[exportFlowSnippets\b/,
     );
   });
 });

@@ -1,16 +1,17 @@
 import type { WalkerOS, On, Collector, Logger } from '@walkeros/core';
-import type { Settings, Destination, Env, Config } from './types';
+import type { Settings, Destination, Env, Config, ReportParam } from './types';
 import { initGA4, pushGA4Event } from './ga4';
 import { initAds, pushAdsEvent, resolveUserData } from './ads';
 import { initGTM, pushGTMEvent } from './gtm';
-import { gtmVendor } from './gtm/config';
+import { defaultDataLayer, gtmVendor } from './gtm/config';
 import { getData } from './shared/mapping';
 import {
   buildDefaultConsent,
   hasConsentSignal,
   resolveConsentMapping,
+  unmappedParameters,
 } from './shared/consent';
-import { checkGtag, initializeGtag } from './shared/gtag';
+import { checkGtag, initializeGtag, layerGtag } from './shared/gtag';
 import { hasTool, TOOL_PATHS } from './shared/tools';
 import {
   isObject,
@@ -30,43 +31,83 @@ export * as DestinationGtag from './types';
 // Track whether default consent has been set
 let defaultConsentSet = false;
 
+// The page's gtag destinations with Google Ads, by id, to whether each runs
+// enhanced conversions: user_data is page-wide, so one's reaches the other's.
+const adsDestinations = new Map<string, boolean>();
+
 // For testing: allow resetting consent state
 export function resetConsentState(): void {
   defaultConsentSet = false;
+  adsDestinations.clear();
+}
+
+/** A gtag on the renamed GTM data layer, which reads no window.dataLayer. */
+function renamedLayer(
+  settings: Partial<Settings>,
+  env: Env | undefined,
+): Gtag.Gtag | undefined {
+  const name = settings.gtm?.dataLayer;
+  if (!name || name === defaultDataLayer) return undefined;
+  return layerGtag(getEnv<Env>(env).window, name);
 }
 
 // Establish the Consent Mode v2 denied baseline BEFORE any tool's config call,
 // per Google's required ordering. Gated on the destination's OWN config: a
 // consent signal (config.consent set, or como_advanced) and como !== false.
 // Idempotent via defaultConsentSet (consent state is window-global).
-function setupConsentDefault(config: Config, env: Env | undefined): unknown[] {
+function setupConsentDefault(
+  config: Config,
+  env: Env | undefined,
+  layer: Gtag.Gtag | undefined,
+): unknown[] {
   const settings = config.settings || {};
   if (defaultConsentSet) return [];
   if (!hasConsentSignal(config.consent, settings)) return [];
 
   const defaultConsent = buildDefaultConsent(settings);
-  if (!defaultConsent) return []; // como:false or no params
+  if (!defaultConsent) return []; // como:false
 
   const { window } = getEnv<Env>(env);
   const gtag = initializeGtag(window); // ensure stub exists before any config
   if (!gtag) return [];
 
   // defaultConsentSet is set by the caller once this call settled.
-  return [gtag('consent', 'default', defaultConsent)];
+  return [gtag, layer].map((g) => g?.('consent', 'default', defaultConsent));
+}
+
+/** The privacy settings, each set after the consent default, before config. */
+function privacySets(
+  settings: Partial<Settings>,
+  env: Env | undefined,
+  layer: Gtag.Gtag | undefined,
+): unknown[] {
+  const { window } = getEnv<Env>(env);
+  const calls: unknown[] = [];
+  for (const key of ['ads_data_redaction', 'url_passthrough'] as const) {
+    const value = settings[key];
+    if (value === undefined) continue;
+    for (const g of [initializeGtag(window), layer])
+      calls.push(g?.('set', key, value));
+  }
+  return calls;
 }
 
 /**
  * Throws `vendor-not-loaded` once a script the destination loaded failed:
- * gtag replays its stub, so events before that go out as usual.
+ * gtag replays its stub, so events before that go out as usual. Answers
+ * whether gtag.js came from googletagmanager.com after ga4.scriptSrc failed.
  */
-function checkScripts(config: Config, env?: Env): void {
+function checkScripts(config: Config, env?: Env): boolean {
   const { settings = {}, loadScript, timeout } = config;
   const { ga4, ads, gtm } = settings;
-  if (!loadScript) return;
-  if (ga4?.measurementId && ga4.init !== false)
+  if (!loadScript) return false;
+  const fellBack =
+    !!ga4?.measurementId &&
+    ga4.init !== false &&
     checkGtag(ga4.measurementId, ga4.scriptSrc, timeout, env);
   if (ads?.conversionId) checkGtag(ads.conversionId, undefined, timeout, env);
   if (gtm?.containerId) gtmVendor(gtm, timeout, env).check();
+  return fellBack;
 }
 
 export const destinationGtag: Destination = {
@@ -74,7 +115,7 @@ export const destinationGtag: Destination = {
 
   config: { settings: {} },
 
-  async init({ config, env, logger }) {
+  async init({ config, env, logger, id }) {
     const { settings = {}, loadScript, timeout } = config;
     const { ga4, ads, gtm } = settings;
 
@@ -84,6 +125,25 @@ export const destinationGtag: Destination = {
         code: 'config',
       });
 
+    const parameters = unmappedParameters(settings);
+    if (parameters.length)
+      logger.warn('Consent Mode parameters no consent group maps stay denied', {
+        parameters,
+      });
+
+    if (ads?.conversionId) {
+      const enhanced = !!ads.enhancedConversions;
+      for (const [other, otherEnhanced] of adsDestinations)
+        if (other !== id && otherEnhanced !== enhanced)
+          logger.warn(
+            'Google Ads user_data is page-wide, shared with another gtag destination',
+            { other },
+          );
+      adsDestinations.set(id, enhanced);
+    }
+
+    const layer = renamedLayer(settings, env);
+
     // Observe gtag's origin BEFORE anything (including the consent default)
     // installs a stub, so a later `js` is only sent if walkerOS bootstrapped.
     const gtagExternal = !!getEnv<Env>(env).window.gtag;
@@ -92,10 +152,11 @@ export const destinationGtag: Destination = {
     await stepCall(
       () => {
         // Emit the denied consent default before any tool's config call.
-        const defaultCall = setupConsentDefault(config, env);
+        const defaultCall = setupConsentDefault(config, env, layer);
         defaultSent = defaultCall.length > 0;
         return Promise.all([
           ...defaultCall,
+          ...privacySets(settings, env, layer),
           // Initialize GA4 if configured
           ...(ga4?.measurementId
             ? initGA4(ga4, loadScript, env, logger, gtagExternal, timeout)
@@ -121,7 +182,24 @@ export const destinationGtag: Destination = {
 
   async push(event, context) {
     const { config, rule = {}, env, collector, logger, id } = context;
-    checkScripts(config, env);
+    // One line per cause through the collector's cause log; the context names
+    // the mapping key, never its value.
+    const report: ReportParam = (message, ctx, level, code = 'mapping') =>
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code },
+        message,
+        { event: event.name, ...ctx },
+        level,
+      );
+    if (checkScripts(config, env))
+      report(
+        'gtag.js did not load from ga4.scriptSrc; it loads from googletagmanager.com',
+        {},
+        'warn',
+        'vendor-not-loaded',
+      );
     const { settings = {} } = config;
     const { ga4, ads, gtm } = settings;
     const eventMapping = rule.settings || {};
@@ -139,9 +217,16 @@ export const destinationGtag: Destination = {
     // A silent rule sends none of the default calls below.
     const send = !rule.silent;
 
+    // Only a rule with an Ads label converts, never one by its name alone.
+    const label = send && ads?.conversionId && eventMapping.ads?.label;
+    if (send && ads?.conversionId && !label && rule.name)
+      logger.debug(
+        'Google Ads sends no conversion: the rule has a name but no ads.label',
+      );
+
     // Resolve enhanced conversions user data if configured
     let adsUserData: Record<string, unknown> | undefined;
-    if (send && ads?.conversionId && ads?.enhancedConversions) {
+    if (label && ads?.enhancedConversions) {
       adsUserData = await resolveUserData(event, ads, collector);
     }
 
@@ -150,33 +235,11 @@ export const destinationGtag: Destination = {
         Promise.all([
           // Push to GA4 if configured
           ...(send && ga4?.measurementId
-            ? [
-                pushGA4Event(event, ga4, ga4Data, env, logger, (message, key) =>
-                  // One line per cause through the collector's cause log; the
-                  // context names the mapping key, never its value.
-                  reportCause(
-                    collector,
-                    logger,
-                    { step: stepId('destination', id), code: 'mapping' },
-                    message,
-                    { event: event.name, mappingKey: key },
-                  ),
-                ),
-              ]
+            ? [pushGA4Event(event, ga4, ga4Data, env, logger, report)]
             : []),
-          // @TODO: Fix condition - should check for rule.settings?.ads?.label || rule.name
-          // Currently requires rule.name even when label is provided via settings.ads.label
-          ...(send && ads?.conversionId && rule.name
-            ? pushAdsEvent(
-                event,
-                ads,
-                eventMapping.ads,
-                adsData,
-                rule.name,
-                env,
-                logger,
-                adsUserData,
-              )
+          // Push to Google Ads for a labelled rule
+          ...(label && ads
+            ? pushAdsEvent(event, ads, label, adsData, env, report, adsUserData)
             : []),
           // Push to GTM if configured
           ...(send && gtm?.containerId
@@ -208,9 +271,11 @@ export const destinationGtag: Destination = {
     if (!mapping) return;
 
     // gtag is available after init() - on() is only called after init completes
-    const { window } = getEnv<Env>(context.env as Env);
+    const env = context.env as Env;
+    const { window } = getEnv<Env>(env);
     const gtag = window.gtag;
     if (!gtag) return;
+    const gtags = [gtag, renamedLayer(settings, env)];
 
     // Safety net for setups that fire consent without init having seen a signal:
     // establish the denied default once before the first update.
@@ -231,11 +296,11 @@ export const destinationGtag: Destination = {
       () =>
         Promise.all([
           ...(defaultConsent
-            ? [gtag('consent', 'default', defaultConsent)]
+            ? gtags.map((g) => g?.('consent', 'default', defaultConsent))
             : []),
           // Always use update after the initial default, when a parameter changes
           ...(Object.keys(gtagConsent).length
-            ? [gtag('consent', 'update', gtagConsent)]
+            ? gtags.map((g) => g?.('consent', 'update', gtagConsent))
             : []),
         ]),
       'consent-not-applied',

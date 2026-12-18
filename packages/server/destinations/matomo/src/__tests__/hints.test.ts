@@ -33,17 +33,12 @@ describe('hints', () => {
   });
 
   // The several-sites block is copied as is: its functions must route each
-  // host to its own Matomo and site when a flow evaluates them, and give no
-  // value, without a throw, for an event without a page URL.
+  // host to its own key of urls and site when a flow evaluates them, and give
+  // no value, without a throw, for an event without a page URL.
   it.each<[string, string | undefined, string | undefined, string | undefined]>(
     [
-      [
-        'shop A',
-        'https://shop-a.example/cart',
-        'https://a.matomo.example/',
-        '1',
-      ],
-      ['shop B', 'https://shop-b.example/', 'https://b.matomo.example/', '2'],
+      ['shop A', 'https://shop-a.example/cart', 'a', '1'],
+      ['shop B', 'https://shop-b.example/', 'b', '2'],
       ['an event without a URL', undefined, undefined, undefined],
     ],
   )('routes %s in the several-sites block', (_, page, url, siteId) => {

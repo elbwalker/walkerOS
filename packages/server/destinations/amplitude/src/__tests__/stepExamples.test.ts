@@ -137,9 +137,6 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
       if (eventOpts && Object.keys(eventOpts).length > 0) call.push(eventOpts);
       calls.push(call);
     }) as NonNullable<Env['amplitude']>['revenue'],
-    setOptOut: ((...args: unknown[]) => {
-      calls.push(['amplitude.setOptOut', ...args]);
-    }) as NonNullable<Env['amplitude']>['setOptOut'],
     setGroup: ((
       type: string,
       name: string | string[],

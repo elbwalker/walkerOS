@@ -13,6 +13,8 @@ export interface Settings {
   method?: string;
   transform?: Transform;
   transport?: SendWebTransport;
+  credentials?: 'omit' | 'same-origin' | 'include';
+  referrerPolicy?: ReferrerPolicy;
 }
 
 // InitSettings: user input (all optional)

@@ -10,8 +10,15 @@ export const destinationTikTok: Destination = {
 
   config: {},
 
-  async init({ config: partialConfig }) {
-    return getConfig(partialConfig);
+  async init({ config: partialConfig, logger }) {
+    const config = getConfig(partialConfig);
+    // testMode of tiktok/vendor.server.json: "Make sure to remove
+    // `test_event_code` before switching to 'Production' mode."
+    if (config.settings.test_event_code)
+      logger.warn(
+        'TikTok test_event_code is set: TikTok shows these events under Test Events; remove it before going live',
+      );
+    return config;
   },
 
   async push(event, context) {

@@ -20,13 +20,9 @@ export const SettingsSchema = z
       'Linkedin-Version header value in YYYYMM format (like 202604)',
     ).optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom URL for the LinkedIn Conversions API, ending in / (like https://api.linkedin.com/rest/)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom URL for the LinkedIn Conversions API, ending in / (like https://api.linkedin.com/rest/)',
+    ).optional(),
     user_data: z
       .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(

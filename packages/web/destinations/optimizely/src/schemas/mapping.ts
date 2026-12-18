@@ -4,25 +4,25 @@ export const MappingSchema = z.object({
   eventKey: z
     .string()
     .describe(
-      "Has no effect: the event key sent to Optimizely is the rule's name, or the walkerOS event name. Set the rule's name to an event created in your Optimizely project.",
+      "The Optimizely event key, an event created in your Optimizely project. Wins over the rule's name and the walkerOS event name.",
     )
     .optional(),
   revenue: z
     .unknown()
     .describe(
-      'Revenue mapping. Resolves to an integer in cents (e.g. 7281 = $72.81). Passed as eventTags.revenue to trackEvent().',
+      'Revenue mapping. Resolves to an integer in cents (e.g. 7281 = $72.81): map a total with a fn such as Math.round(total * 100). Passed as eventTags.revenue to trackEvent(); a value that is no integer is sent as mapped with a WARN.',
     )
     .optional(),
   value: z
     .unknown()
     .describe(
-      'Numeric value mapping. Resolves to a float. Passed as eventTags.value to trackEvent().',
+      'Numeric value mapping. Resolves to a float. Passed as eventTags.value to trackEvent(); a value that is no number is sent as mapped with a WARN.',
     )
     .optional(),
   eventTags: z
     .unknown()
     .describe(
-      'Additional event tags. Resolves to Record<string, unknown>. Spread into the eventTags object passed to trackEvent().',
+      'Additional event tags. Resolves to Record<string, unknown>. Spread into the eventTags object passed to trackEvent(); a value that is no object fails the event with mapping.',
     )
     .optional(),
   attributes: z

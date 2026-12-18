@@ -1,9 +1,10 @@
-import type { Mapping, Destination, Env } from './types';
+import type { Mapping, Destination, Env, Settings } from './types';
 import {
   getGrantedConsent,
   getMappingValue,
   isArray,
   isObject,
+  isString,
   reportCause,
   stepId,
   StepError,
@@ -50,7 +51,7 @@ export const destinationMatomo: Destination = {
 
   config: {},
 
-  async init({ config, env }) {
+  async init({ config, env, logger }) {
     const { window, document } = getEnv<Env>(env);
     const { settings = {}, loadScript } = config;
     const { siteId, url } = settings;
@@ -58,6 +59,10 @@ export const destinationMatomo: Destination = {
 
     // Cookie-free tracking
     if (settings.disableCookies) options.push(['disableCookies']);
+
+    // No browser features (plugins, resolution) in the requests
+    if (settings.disableBrowserFeatureDetection)
+      options.push(['disableBrowserFeatureDetection']);
 
     // Enable link tracking by default
     if (settings.enableLinkTracking !== false)
@@ -84,6 +89,14 @@ export const destinationMatomo: Destination = {
       claimVendorAccount('_paq', `${trackerUrl} ${siteId}`, document, options);
       commands.push(['setTrackerUrl', trackerUrl]);
       commands.push(['setSiteId', siteId]);
+    } else {
+      // The page's own tracker keeps its site and URL
+      const loadOnly: Array<keyof Settings> = ['siteId', 'url'];
+      for (const key of loadOnly)
+        if (settings[key] !== undefined)
+          logger.warn(
+            `Matomo settings.${key} has no effect without loadScript`,
+          );
     }
     commands.push(...options);
 
@@ -127,6 +140,7 @@ export const destinationMatomo: Destination = {
     // applied to event.name) passes through, and a page view defaults to
     // trackPageView. A silent rule sends none of them, only its goal.
     let command: unknown[] | undefined;
+    const page: unknown[][] = [];
     if (rule.silent) {
       command = undefined;
     } else if (eventMapping.siteSearch) {
@@ -138,6 +152,13 @@ export const destinationMatomo: Destination = {
     } else if (rule.name) {
       command = [event.name, ...parameters];
     } else if (event.name === 'page view') {
+      // matomo.js reads the URL once, at load: a single-page app's route
+      // change needs its referrer and URL set before each page view
+      const { referrer } = event.data;
+      if (isString(referrer) && referrer)
+        page.push(['setReferrerUrl', referrer]);
+      const { url } = event.source;
+      if (isString(url) && url) page.push(['setCustomUrl', url]);
       // The page title only when the rule maps no data of its own
       command =
         rule.data === undefined
@@ -160,14 +181,30 @@ export const destinationMatomo: Destination = {
         ? await getMappingValue(event, eventMapping.goalValue, { collector })
         : undefined;
 
+    const crossed: string[] = [];
     const { before, after } = sequence(
-      await resolveDimensionMap(settings.customDimensions, event, collector),
+      await resolveDimensionMap(
+        settings.customDimensions,
+        event,
+        collector,
+        crossed,
+      ),
       await resolveDimensionMap(
         eventMapping.customDimensions,
         event,
         collector,
+        crossed,
       ),
     );
+    if (crossed.length)
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'mapping' },
+        'Matomo sends mapped values past its documented types',
+        { event: event.name, mappingKey: crossed.join(', ') },
+        'warn',
+      );
 
     // A silent rule without a goal sends nothing, dimensions included.
     if (command || goal !== undefined)
@@ -175,7 +212,7 @@ export const destinationMatomo: Destination = {
         queue,
         [
           ...before,
-          ...(command ? [command] : []),
+          ...(command ? [...page, command] : []),
           // Goal tracking alongside event
           ...(goal !== undefined ? [['trackGoal', goal, goalValue]] : []),
           ...after,

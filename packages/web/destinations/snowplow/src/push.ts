@@ -5,6 +5,7 @@ import type {
   Mapping as MappingTypes,
 } from '@walkeros/core';
 import type {
+  CommonEventProperties,
   SnowplowAdapter,
   SelfDescribingJson,
   Mapping,
@@ -19,9 +20,19 @@ import {
   getMappingValue,
   isString,
   isNumber,
+  reportCause,
   StepError,
 } from '@walkeros/core';
-import { SCHEMAS } from './types';
+import { ACTIONS, REQUIRED_FIELDS, SCHEMAS } from './types';
+
+const ACTION_TYPES: string[] = Object.values(ACTIONS);
+
+/** One line about a mapped value, naming its mapping key. */
+type Report = (
+  message: string,
+  mappingKey: string,
+  level?: 'warn' | 'error',
+) => void;
 
 /**
  * Check if context data definition contains a loop
@@ -52,36 +63,61 @@ export async function pushSnowplowEvent(
   mapping: Mapping,
   data: WalkerOS.AnyObject | undefined,
   collector: Collector.Instance,
-  actionName?: string,
-  config?: Config,
-  logger?: Logger.Instance,
+  actionName: string | undefined,
+  config: Config,
+  logger: Logger.Instance,
   silent = false,
   remove: string[] = [],
 ): Promise<void> {
-  const settings = config?.settings;
-  const adapter = settings?._state?.adapter;
+  const settings = config.settings;
+  const runtimeState = settings?._state;
+  const adapter = runtimeState?.adapter;
 
-  if (!adapter)
+  if (!settings || !runtimeState || !adapter)
     throw new StepError('Snowplow tracker not initialized', {
       code: 'not-ready',
     });
-  const runtimeState = settings?._state;
 
-  // Set userId once on first event where value is available
-  if (settings?.userId && !runtimeState?.userIdSet) {
+  const report: Report = (message, mappingKey, level = 'warn') =>
+    reportCause(
+      collector,
+      logger,
+      { step: runtimeState.step, code: 'mapping' },
+      message,
+      { event: event.name, mappingKey },
+      level,
+    );
+
+  // The user id follows each event: a changed one is set, null once it
+  // stops resolving (a logout), so the next person gets no earlier id
+  if (settings.userId) {
     const userId = await getMappingValue(event, settings.userId, { collector });
-    if (userId && isString(userId)) {
+    if (userId === undefined || userId === null) {
+      if (runtimeState.userId !== undefined) {
+        adapter.setUserId(null);
+        runtimeState.userId = undefined;
+      }
+    } else if (userId !== runtimeState.userId) {
+      if (!isString(userId)) report('Snowplow userId is no string', 'userId');
       adapter.setUserId(userId);
-      if (runtimeState) runtimeState.userIdSet = true;
+      runtimeState.userId = userId;
     }
   }
 
   // Set page context when configured (calls setPageType from ecommerce plugin)
-  if (settings?.page) {
+  if (settings.page) {
     const pageType = await getMappingValue(event, settings.page.type, {
       collector,
     });
-    if (pageType && isString(pageType)) {
+    if (!pageType || !isString(pageType)) {
+      // The ecommerce plugin has no call that removes the page entity
+      if (runtimeState.page)
+        report(
+          'Snowplow keeps the earlier page type: give page.type a fallback',
+          'page.type',
+          'error',
+        );
+    } else {
       const page: { type: string; language?: string; locale?: string } = {
         type: pageType,
       };
@@ -108,9 +144,9 @@ export async function pushSnowplowEvent(
 
       // Only call setPageType if page changed (dedupe based on JSON string)
       const pageJson = JSON.stringify(page);
-      if (runtimeState?.page !== pageJson) {
+      if (runtimeState.page !== pageJson) {
         adapter.setPageType(page);
-        if (runtimeState) runtimeState.page = pageJson;
+        runtimeState.page = pageJson;
       }
     }
   }
@@ -119,15 +155,38 @@ export async function pushSnowplowEvent(
   // no event
   if (silent) return;
 
+  // The event's own time, also for events sent after a consent hold
+  const timestamp: CommonEventProperties['timestamp'] = {
+    type: 'dtm',
+    value: event.timestamp,
+  };
+
   // Handle structured events (bypasses self-describing events)
   if (mapping.struct) {
-    await handleStructuredEvent(event, mapping.struct, adapter, collector);
+    await handleStructuredEvent(
+      event,
+      mapping.struct,
+      adapter,
+      collector,
+      timestamp,
+      report,
+    );
     return;
   }
 
   // Handle page view events (only when explicitly configured)
-  if (settings?.pageViewEvent && event.name === settings.pageViewEvent) {
-    adapter.trackPageView();
+  if (settings.pageViewEvent && event.name === settings.pageViewEvent) {
+    const context = await buildContext(
+      event,
+      mapping,
+      collector,
+      logger,
+      report,
+    );
+    adapter.trackPageView({
+      ...(context.length > 0 && { context }),
+      timestamp,
+    });
     return;
   }
 
@@ -139,32 +198,31 @@ export async function pushSnowplowEvent(
 
   const actionSchema =
     mapping.snowplow?.actionSchema ||
-    settings?.snowplow?.actionSchema ||
+    settings.snowplow?.actionSchema ||
     SCHEMAS.ACTION;
+  if (actionSchema === SCHEMAS.ACTION && !ACTION_TYPES.includes(actionName))
+    report('Snowplow action type is outside the action schema', 'name');
 
-  const context = await buildContext(event, mapping, collector);
-
-  // Build event data based on schema type
-  let eventData: WalkerOS.AnyObject = {};
+  const context = await buildContext(event, mapping, collector, logger, report);
 
   // The collector's data with the rule's settings.data over it (e.g.,
-  // percent_progress), the rule's remove holding over both
+  // percent_progress), the rule's remove holding over both. The action
+  // schema requires type, so its data starts from it; other schemas start
+  // empty (marker events such as media play/pause send {}).
   const own =
     isObject(mapping.data) && 'map' in mapping.data
       ? await getMappingValue(event, mapping.data, { collector, event })
       : undefined;
-  if (data || isObject(own)) {
-    eventData = assign(data ?? {}, isObject(own) ? own : {});
-    for (const path of remove) eventData = deleteByPath(eventData, path);
-  } else if (actionSchema === SCHEMAS.ACTION) {
-    // Ecommerce pattern: include type field
-    eventData = { type: actionName };
-  }
-  // else: empty data {} for marker events (media play/pause/etc.)
+  let eventData: WalkerOS.AnyObject = assign(
+    assign(actionSchema === SCHEMAS.ACTION ? { type: actionName } : {}, data),
+    isObject(own) ? own : {},
+  );
+  for (const path of remove) eventData = deleteByPath(eventData, path);
 
   adapter.trackSelfDescribingEvent({
     event: { schema: actionSchema, data: eventData as WalkerOS.Properties },
     context: context.length > 0 ? context : undefined,
+    timestamp,
   });
 }
 
@@ -174,17 +232,39 @@ export async function pushSnowplowEvent(
  * Applies data mappings to each context entity.
  * Supports loop expansion: when contextDef.data contains a loop definition,
  * creates multiple context entities (one per array item).
+ * An entity that resolves to nothing is left out (DEBUG); a known entity
+ * without a field its schema requires is sent with a WARN.
  */
 async function buildContext(
   event: WalkerOS.Event,
   mapping: Mapping,
   collector: Collector.Instance,
+  logger: Logger.Instance,
+  report: Report,
 ): Promise<SelfDescribingJson<WalkerOS.Properties>[]> {
   const contexts: SelfDescribingJson<WalkerOS.Properties>[] = [];
 
   if (!isArray(mapping.context)) {
     return contexts;
   }
+
+  const add = (schema: string, data: WalkerOS.Property | undefined) => {
+    if (!isObject(data) || !Object.keys(data).length) {
+      logger.debug(`Snowplow skipped entity ${schema}: resolved to nothing`, {
+        event: event.name,
+      });
+      return;
+    }
+    const missing = (REQUIRED_FIELDS[schema] ?? []).filter(
+      (field) => data[field] === undefined,
+    );
+    if (missing.length)
+      report(
+        `Snowplow entity ${schema} lacks ${missing.join(', ')}`,
+        'context',
+      );
+    contexts.push({ schema, data });
+  };
 
   for (const contextDef of mapping.context) {
     if (!isObject(contextDef) || !contextDef.schema) {
@@ -202,35 +282,20 @@ async function buildContext(
 
       if (isArray(sourceArray)) {
         // Apply the item mapping to each element and create a context entity for each
-        for (const item of sourceArray) {
-          const mappedData = await getMappingValue(
-            item,
-            itemMapping as MappingTypes.Data,
-            { collector },
+        for (const item of sourceArray)
+          add(
+            contextDef.schema,
+            await getMappingValue(item, itemMapping as MappingTypes.Data, {
+              collector,
+            }),
           );
-
-          if (isObject(mappedData)) {
-            contexts.push({
-              schema: contextDef.schema,
-              data: mappedData as WalkerOS.Properties,
-            });
-          }
-        }
       }
     } else {
-      // Original behavior: single context entity
-      const mappedData = await getMappingValue(
-        event,
-        { map: contextDef.data },
-        { collector },
+      // Single context entity
+      add(
+        contextDef.schema,
+        await getMappingValue(event, { map: contextDef.data }, { collector }),
       );
-
-      if (isObject(mappedData)) {
-        contexts.push({
-          schema: contextDef.schema,
-          data: mappedData as WalkerOS.Properties,
-        });
-      }
     }
   }
 
@@ -249,6 +314,8 @@ async function handleStructuredEvent(
   struct: StructuredEventMapping,
   adapter: SnowplowAdapter,
   collector: Collector.Instance,
+  timestamp: CommonEventProperties['timestamp'],
+  report: Report,
 ): Promise<void> {
   // Resolve required fields
   const category = await getMappingValue(event, struct.category, { collector });
@@ -271,18 +338,24 @@ async function handleStructuredEvent(
   const property = struct.property
     ? await getMappingValue(event, struct.property, { collector })
     : undefined;
-  const rawValue = struct.value
+  const value = struct.value
     ? await getMappingValue(event, struct.value, { collector })
     : undefined;
 
-  // Convert value to number if present
-  const value = rawValue !== undefined ? Number(rawValue) : undefined;
+  // Sent as resolved, each off-type field with one WARN
+  if (label !== undefined && !isString(label))
+    report('Snowplow struct label is no string', 'struct.label');
+  if (property !== undefined && !isString(property))
+    report('Snowplow struct property is no string', 'struct.property');
+  if (value !== undefined && !isNumber(value))
+    report('Snowplow struct value is no number', 'struct.value');
 
   adapter.trackStructEvent({
     category,
     action,
-    ...(label && isString(label) && { label }),
-    ...(property && isString(property) && { property }),
-    ...(value !== undefined && isNumber(value) && !isNaN(value) && { value }),
+    ...(label !== undefined && { label }),
+    ...(property !== undefined && { property }),
+    ...(value !== undefined && { value }),
+    timestamp,
   });
 }

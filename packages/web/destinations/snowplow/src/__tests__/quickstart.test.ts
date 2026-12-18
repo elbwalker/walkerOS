@@ -30,7 +30,7 @@ describe('snowplow quick start', () => {
 
     expect(result.failed).toBeUndefined();
     expect(calls.filter(([method]) => method === 'trackPageView')).toEqual([
-      ['trackPageView'],
+      ['trackPageView', { timestamp: { type: 'dtm', value: 1700000000000 } }],
     ]);
   });
 });

@@ -12,10 +12,8 @@
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import { glob } from 'glob';
 import { join, relative } from 'path';
-import {
-  flowCompleteFeatures,
-  resolvePointer,
-} from '../../packages/cli/src/examples/flow-complete.manifest';
+import { resolvePointer } from '@walkeros/core/dev';
+import { flowCompleteFeatures } from '../../packages/cli/src/examples/flow-complete.manifest';
 
 interface Issue {
   file: string;

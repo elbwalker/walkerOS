@@ -5,6 +5,7 @@ import {
   createMockLogger,
   getEvent,
 } from '@walkeros/core';
+import { startFlow } from '@walkeros/collector';
 import { destinationSQLite } from '..';
 import { createBetterSqliteClient } from '../drivers';
 import type { Settings, SqliteClient, SqliteClientFactory } from '../types';
@@ -189,7 +190,7 @@ describe('init', () => {
     // Default makeClientSpy.query returns [], so tableExists -> false.
 
     const result = await initOf({
-      config: { settings: { sqlite: { url: ':memory:' } } },
+      config: { settings: { sqlite: { url: './events.db' } } },
       env: { client },
       logger: createMockLogger(),
       id: 'sqlite',
@@ -204,6 +205,68 @@ describe('init', () => {
       ),
     });
   });
+
+  it('leaves the setup hint out for an in-memory database', async () => {
+    const result = await initOf({
+      config: { settings: { sqlite: { url: ':memory:' } } },
+      env: { client: makeClientSpy().client },
+      logger: createMockLogger(),
+      id: 'sqlite',
+      collector: createMockContext().collector,
+    });
+
+    await expect(firstPush(result)).rejects.toMatchObject({
+      code: 'config',
+      message: 'SQLite table "events" not found in :memory:.',
+    });
+  });
+
+  const canary = 'sqlite-kit-canary';
+  it.each(
+    [false, true].flatMap((ruleTable) =>
+      [
+        [
+          `libsql://db.example.turso.io?authToken=${canary}`,
+          'libsql://db.example.turso.io',
+        ],
+        [
+          `https://user:${canary}@db.example.com/v1`,
+          'https://db.example.com/v1',
+        ],
+        ['./events.db', './events.db'],
+      ].map(([url, name]) => ({ ruleTable, url, name })),
+    ),
+  )(
+    'names the database without its credential when the table is missing ($url, rule table $ruleTable)',
+    async ({ ruleTable, url, name }) => {
+      const lines: unknown[] = [];
+      const { collector } = await startFlow({
+        logger: {
+          level: 'DEBUG',
+          handler: (...line) => lines.push(line),
+        },
+        destinations: {
+          sqlite: {
+            code: destinationSQLite,
+            config: {
+              settings: { sqlite: { url } },
+              ...(ruleTable && {
+                mapping: { page: { view: { settings: { table: 'orders' } } } },
+              }),
+            },
+            env: { client: makeClientSpy().client },
+          },
+        },
+      });
+
+      const result = await collector.push(getEvent('page view'));
+
+      const message = result.failed?.sqlite?.reason?.message;
+      expect(message).toContain(`not found in ${name}.`);
+      expect(JSON.stringify([message, lines])).not.toContain(canary);
+      await collector.command('shutdown');
+    },
+  );
 
   it('does NOT auto-create when setup: true is configured (table created by setup, not init)', async () => {
     const logger = makeLogger();
@@ -366,6 +429,40 @@ describe('push error handling', () => {
       cause: violation,
     });
   });
+
+  const refused = (fields: object) =>
+    Object.assign(new Error('refused'), fields);
+  it.each([
+    ['SQLITE_ERROR', refused({ code: 'SQLITE_ERROR' }), false, undefined],
+    ['SQLITE_READONLY', refused({ code: 'SQLITE_READONLY' }), false, undefined],
+    ['a TypeError', new TypeError('bad value'), false, undefined],
+    ['SQLITE_BUSY', refused({ code: 'SQLITE_BUSY' }), true, undefined],
+    [
+      'SQLITE_IOERR_WRITE',
+      refused({ code: 'SQLITE_IOERR_WRITE' }),
+      true,
+      undefined,
+    ],
+    ['status 401', refused({ cause: { status: 401 } }), false, 401],
+    ['status 503', refused({ cause: { status: 503 } }), true, 503],
+  ])(
+    'reports a failed insert retryable only when a retry can succeed (%s)',
+    async (_, error, retryable, status) => {
+      const config = await initOf({
+        config: { settings: { sqlite: { url: ':memory:' } } },
+        env: { client: eventsOnly(() => Promise.reject(error)) },
+        logger: createMockLogger(),
+        id: 'sqlite',
+        collector: createMockContext().collector,
+      });
+
+      await expect(firstPush(config)).rejects.toMatchObject({
+        code: 'transport',
+        retryable,
+        status,
+      });
+    },
+  );
 
   it('fails a missing rule table with config', async () => {
     const config = await initOf({

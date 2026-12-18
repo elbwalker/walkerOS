@@ -1,0 +1,93 @@
+// FlowProof: one row per event, one cell per step; a cell opens its example
+// in a row of its own below. The table is `.elb-explorer-table`; the
+// example's code is a dark island of its own.
+.elb-flow-proof {
+  overflow-x: auto;
+}
+
+.elb-flow-proof-event {
+  min-width: 200px;
+  font-weight: 400;
+
+  > * {
+    display: block;
+    width: fit-content;
+    margin-bottom: 4px;
+  }
+
+  code {
+    overflow-wrap: break-word;
+  }
+}
+
+.elb-flow-proof-title {
+  font-weight: 600;
+}
+
+.elb-flow-proof-note {
+  color: var(--fg-2);
+}
+
+.elb-flow-proof-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 160px;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--motion) var(--ease),
+    border-color var(--motion) var(--ease);
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+}
+
+.elb-flow-proof-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.elb-flow-proof-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.elb-flow-proof-status--pass svg {
+  color: var(--success);
+}
+
+.elb-flow-proof-status--stop svg {
+  color: var(--fg-2);
+}
+
+.elb-flow-proof-chevron {
+  margin-left: auto;
+  color: var(--fg-3);
+  transition: transform var(--motion) var(--ease);
+
+  [aria-expanded='true'] & {
+    transform: rotate(180deg);
+  }
+}
+
+.elb-flow-proof-description {
+  color: var(--fg-2);
+}
+
+.elb-flow-proof-open > td {
+  padding: 12px 8px 16px;
+}

@@ -9,12 +9,7 @@ import { getMappingValue, isArray } from '@walkeros/core';
 import { isMethodName, methodParams } from './methods';
 import { resolveContext, resolveTarget } from './context';
 import { resolveDimensions } from './dimensions';
-import {
-  isMissing,
-  toEcommerceView,
-  toNumber,
-  toPositiveInteger,
-} from './items';
+import { toEcommerceView, toPositiveInteger } from './items';
 
 export interface BuildInput {
   event: WalkerOS.Event;
@@ -27,11 +22,20 @@ export interface BuildInput {
  * `skip` is a deliberate non-send (a silent rule with no goal; an `ignore`
  * rule never reaches the destination); `invalid` is an event the rule cannot
  * turn into a request, which fails the push. `dropped` names the mapped
- * values not sent, `visitorSafe` whether Matomo can tell this visitor apart
- * without merging it into another visitor's visit.
+ * values not sent, `warned` those sent as text past Matomo's documented
+ * type, `visitorSafe` whether Matomo can tell this visitor apart without
+ * merging it into another visitor's visit, `split` whether the hit is a
+ * visitor of its own for want of a visitor id.
  */
 export type BuildResult =
-  | { hits: Hit[]; endpoint: string; dropped: string[]; visitorSafe: boolean }
+  | {
+      hits: Hit[];
+      endpoint: string;
+      dropped: string[];
+      warned: string[];
+      visitorSafe: boolean;
+      split: boolean;
+    }
   | { skip: 'silent' }
   | { invalid: string };
 
@@ -103,6 +107,7 @@ export async function buildHits(
   if (method === undefined && goalId === undefined) return { skip: 'silent' };
 
   const dropped: string[] = [];
+  const warned: string[] = [];
   const read = (value: WalkerOSMapping.Value) =>
     getMappingValue(event, value, { collector });
 
@@ -116,6 +121,7 @@ export async function buildHits(
     const result = methodParams(method, args, items);
     if ('invalid' in result) return result;
     methodHit = result.params;
+    warned.push(...result.warned);
 
     if (ruleSettings.ecommerceView !== undefined) {
       if (method !== 'trackPageView')
@@ -123,6 +129,7 @@ export async function buildHits(
       const view = toEcommerceView(await read(ruleSettings.ecommerceView));
       methodHit = [...methodHit, ...view.params];
       dropped.push(...view.dropped);
+      warned.push(...view.warned);
     }
   }
 
@@ -132,16 +139,14 @@ export async function buildHits(
     const id = toPositiveInteger(goalId);
     if (id === undefined) dropped.push('goalId (not a positive integer)');
     else {
-      const value =
+      const revenue =
         ruleSettings.goalValue === undefined
           ? undefined
           : await read(ruleSettings.goalValue);
-      const revenue = isMissing(value) ? undefined : toNumber(value);
-      if (!isMissing(value) && revenue === undefined)
-        dropped.push('goalValue (not a number)');
       const result = methodParams('trackGoal', [id, revenue]);
       if ('invalid' in result) return result;
       goalHit = result.params;
+      warned.push(...result.warned);
     }
   }
 
@@ -166,7 +171,7 @@ export async function buildHits(
     ['rec', '1'],
     ['apiv', '1'],
     ...params,
-    ...dimensions,
+    ...dimensions.params,
     ...context.hit.filter(([key]) => !params.some(([param]) => param === key)),
   ];
 
@@ -185,6 +190,8 @@ export async function buildHits(
     hits,
     endpoint: target.endpoint,
     dropped: [...context.dropped, ...dropped],
+    warned: [...warned, ...dimensions.warned, ...context.warned],
     visitorSafe,
+    split: context.split,
   };
 }

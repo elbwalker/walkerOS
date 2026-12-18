@@ -55,6 +55,9 @@ export interface Settings {
   // add `wait_for_update`. `true` => wait_for_update: 500; a number sets the ms.
   // Leave unset for basic mode (the EU-safe default).
   como_advanced?: boolean | number;
+  // Sent as gtag('set', ...) before any tool's config, as Google requires
+  ads_data_redaction?: boolean;
+  url_passthrough?: boolean;
   // GA4 settings
   ga4?: GA4Settings;
   // Google Ads settings
@@ -148,6 +151,17 @@ export interface GTMMapping {}
 export type Rule = WalkerOSMapping.Rule<Mapping>;
 export type Rules = WalkerOSMapping.Rules<Rule>;
 export type Param = WalkerOSMapping.Value;
+
+/**
+ * Reports a line about a mapped value through the collector's cause log; the
+ * context names the mapping key, never its value. Code `mapping` unless named.
+ */
+export type ReportParam = (
+  message: string,
+  context: Record<string, unknown>,
+  level?: 'error' | 'warn',
+  code?: string,
+) => void;
 
 export type Parameters = Gtag.ControlParams &
   Gtag.EventParams &

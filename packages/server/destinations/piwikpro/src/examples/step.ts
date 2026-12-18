@@ -23,8 +23,8 @@ declare const __VERSION__: string;
  * The examples run with `{ url: 'https://your_account_name.piwik.pro/',
  * appId: 'XXX-XXX-XXX-XXX-XXX' }`, an example's optional `settings` merged on
  * top. Each input is a browser event relayed to the server: its page url and
- * referrer, its trace, and the request's IP and user agent on `user` (read by
- * default when no ingest carries them).
+ * referrer, its trace, and the request's IP and user agent on `user` (sent
+ * only where the settings map them, as mappedClient does).
  *
  * Functions in mappings are published as source code, so they must not use
  * imported helpers.
@@ -53,10 +53,11 @@ const COMMON = `idsite=XXX-XXX-XXX-XXX-XXX&rec=1&send_image=0&ts_n=walkerOS&ts_v
 
 /**
  * Context of an identified hit of the relayed event, as sent: _id is the
- * 16 hex sha256 of the device id c00k13, pv_id the trace's first 6 hex.
+ * 16 hex sha256 of the device id c00k13, pv_id the trace's first 6 hex, and
+ * sh=0 since no cip is mapped.
  */
 const CONTEXT =
-  'url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&cip=192.0.2.1&ua=Mozilla%2F5.0+%28Windows+NT+10.0%3B+Win64%3B+x64%29&_id=cc8e27118413234d&uid=us3r&pv_id=0a1b2c&cdt=1700000000';
+  'url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&_id=cc8e27118413234d&uid=us3r&pv_id=0a1b2c&cdt=1700000000&sh=0';
 
 /** ec_products of the one product ers, as sent. */
 const ERS =
@@ -108,6 +109,29 @@ export const pageView: Flow.StepExample<Partial<Settings>> = {
       ENDPOINT,
       JSON.stringify({
         requests: [`?${COMMON}&action_name=walkerOS+documentation&${CONTEXT}`],
+      }),
+      OPTIONS,
+    ],
+  ],
+};
+
+export const mappedClient: Flow.StepExample<Partial<Settings>> = {
+  title: 'Mapped client',
+  description:
+    "With ip and userAgent mapped, the hit carries the visitor's cip and ua, read from the ingest first, then the event's user; no sh, so Piwik PRO's session hash applies.",
+  in: event('page view'),
+  settings: {
+    ip: ['ingest.ip', 'event.user.ip'],
+    userAgent: ['ingest.userAgent', 'event.user.userAgent'],
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        requests: [
+          `?${COMMON}&action_name=walkerOS+documentation&url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&cip=192.0.2.1&ua=Mozilla%2F5.0+%28Windows+NT+10.0%3B+Win64%3B+x64%29&_id=cc8e27118413234d&uid=us3r&pv_id=0a1b2c&cdt=1700000000`,
+        ],
       }),
       OPTIONS,
     ],
@@ -368,7 +392,7 @@ export const trackLink: Flow.StepExample<Partial<Settings>> = {
       ENDPOINT,
       JSON.stringify({
         requests: [
-          `?${COMMON}&download=https%3A%2F%2Fwww.example.com%2Fwhitepaper.pdf&url=https%3A%2F%2Fwww.example.com%2Fwhitepaper.pdf&urlref=https%3A%2F%2Fwww.walkeros.io%2F&cip=192.0.2.1&ua=Mozilla%2F5.0+%28Windows+NT+10.0%3B+Win64%3B+x64%29&_id=cc8e27118413234d&uid=us3r&pv_id=0a1b2c&cdt=1700000000`,
+          `?${COMMON}&download=https%3A%2F%2Fwww.example.com%2Fwhitepaper.pdf&url=https%3A%2F%2Fwww.example.com%2Fwhitepaper.pdf&urlref=https%3A%2F%2Fwww.walkeros.io%2F&_id=cc8e27118413234d&uid=us3r&pv_id=0a1b2c&cdt=1700000000&sh=0`,
         ],
       }),
       OPTIONS,
@@ -484,7 +508,66 @@ export const anonymous: Flow.StepExample<Partial<Settings>> = {
       ENDPOINT,
       JSON.stringify({
         requests: [
-          `?${COMMON}&action_name=walkerOS+documentation&url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&cip=192.0.2.1&ua=Mozilla%2F5.0+%28Windows+NT+10.0%3B+Win64%3B+x64%29&pv_id=0a1b2c&cdt=1700000000&uia=1&dda=1`,
+          `?${COMMON}&action_name=walkerOS+documentation&url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&pv_id=0a1b2c&cdt=1700000000&sh=0&uia=1&dda=1`,
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
+};
+
+export const lowercaseCurrency: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Lowercase currency',
+  description:
+    'A currency code outside ISO 4217 such as eur is sent as mapped, as cur=eur, with one WARN naming it.',
+  in: event('product add', {
+    data: {
+      id: 'ers',
+      name: 'Everyday Ruck Snack',
+      color: 'black',
+      size: 'l',
+      price: 420,
+      currency: 'eur',
+    },
+  }),
+  mapping: ecommerceAddToCart.mapping,
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        requests: [
+          `?${COMMON}&e_t=add-to-cart&ec_products=${ERS}&cur=eur&${CONTEXT}`,
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
+};
+
+export const commaPrice: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Comma price',
+  description:
+    'A product price that is no number, such as 12,50, is sent as mapped in ec_products, with one WARN naming it.',
+  in: event('product add', {
+    data: {
+      id: 'ers',
+      name: 'Everyday Ruck Snack',
+      color: 'black',
+      size: 'l',
+      price: '12,50',
+    },
+  }),
+  mapping: ecommerceAddToCart.mapping,
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        requests: [
+          `?${COMMON}&e_t=add-to-cart&ec_products=%5B%5B%22ers%22%2C%22Everyday+Ruck+Snack%22%2Cnull%2C%2212%2C50%22%2C1%2Cnull%2C%22black%22%2C%7B%221%22%3A%22l%22%7D%5D%5D&cur=EUR&${CONTEXT}`,
         ],
       }),
       OPTIONS,

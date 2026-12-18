@@ -8,6 +8,7 @@ import {
   StepError,
   withoutRemoved,
 } from '@walkeros/core';
+import { retryBudget } from '@walkeros/server-core';
 
 const NOT_FOUND_GRPC = 5;
 const NOT_FOUND_HTTP = 404;
@@ -173,9 +174,26 @@ const publish: PushFn = async function (event, context) {
   }
 
   // Topic handle is constructed inline. Setting messageOrdering on the
-  // topic options enables per-key ordering for this publish.
+  // topic options enables per-key ordering for this publish. The SDK's own
+  // retry ends within config.timeout: a quarter of it per attempt, a tenth
+  // between attempts, and a total deadline the SDK stops retrying at.
+  const { attempt, retries, wait } = retryBudget(config.timeout);
   const topicHandle = client.topic(topicName, {
     messageOrdering: Boolean(orderingKey),
+    gaxOpts: {
+      timeout: attempt,
+      retry: {
+        backoffSettings: {
+          initialRetryDelayMillis: wait,
+          retryDelayMultiplier: 1,
+          maxRetryDelayMillis: wait,
+          initialRpcTimeoutMillis: attempt,
+          rpcTimeoutMultiplier: 1,
+          maxRpcTimeoutMillis: attempt,
+          totalTimeoutMillis: (retries + 1) * attempt + retries * wait,
+        },
+      },
+    },
   });
 
   // Serialize the publish body: the event, or the data a data mapping set.

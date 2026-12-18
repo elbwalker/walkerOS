@@ -26,8 +26,6 @@ describe('posthog rule data', () => {
           groupIdentify() {}
           async flush() {}
           async shutdown() {}
-          enable() {}
-          disable() {}
         },
       };
       const { collector } = await startFlow({

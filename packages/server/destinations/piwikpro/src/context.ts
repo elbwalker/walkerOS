@@ -11,28 +11,29 @@ import {
 } from '@walkeros/core';
 import { getHashServer } from '@walkeros/server-core';
 
-/** Auto-fill defaults. pageViewId has none: its default is the guard in resolveContext. */
-export const DEFAULT_INPUTS: {
-  ip: WalkerOSMapping.Value;
-  userAgent: WalkerOSMapping.Value;
-  language: WalkerOSMapping.Value;
-  pageUrl: WalkerOSMapping.Value;
-  referrer: WalkerOSMapping.Value;
-  visitorId: WalkerOSMapping.Value;
-  userId: WalkerOSMapping.Value;
-  timestamp: WalkerOSMapping.Value;
-} = {
-  ip: ['ingest.ip', 'event.user.ip'],
-  userAgent: ['ingest.userAgent', 'event.user.userAgent'],
-  language: ['ingest.language', 'event.user.language'],
-  pageUrl: 'event.source.url',
-  referrer: 'event.source.referrer',
-  visitorId: 'event.user.device',
-  userId: 'event.user.id',
-  timestamp: 'event.timestamp',
-};
+type InputName =
+  | 'ip'
+  | 'userAgent'
+  | 'language'
+  | 'pageUrl'
+  | 'referrer'
+  | 'visitorId'
+  | 'userId'
+  | 'timestamp';
 
-type InputName = keyof typeof DEFAULT_INPUTS;
+/**
+ * Auto-fill defaults. An analytics destination fills no ip or userAgent on
+ * its own; pageViewId's default is the guard in resolveContext.
+ */
+export const DEFAULT_INPUTS: Partial<Record<InputName, WalkerOSMapping.Value>> =
+  {
+    language: ['ingest.language', 'event.user.language'],
+    pageUrl: 'event.source.url',
+    referrer: 'event.source.referrer',
+    visitorId: ['event.user.device', 'event.user.session'],
+    userId: 'event.user.id',
+    timestamp: 'event.timestamp',
+  };
 
 export function isIdentified(
   setting: Settings['identified'],
@@ -56,7 +57,7 @@ export async function toPageViewId(value: string): Promise<string> {
     : getHashServer(value, 6);
 }
 
-/** Context parameters in the fixed order url, urlref, cip, ua, lang, _id, uid, pv_id, cdt. Anonymous hits omit _id and uid. */
+/** Context parameters in the fixed order url, urlref, cip, ua, lang, _id, uid, pv_id, cdt, sh. Anonymous hits omit _id and uid. */
 export async function resolveContext(input: {
   settings: Settings;
   event: WalkerOS.Event;
@@ -116,6 +117,10 @@ export async function resolveContext(input: {
   );
   if (typeof timestamp === 'number' && Number.isFinite(timestamp))
     add('cdt', String(Math.round(timestamp / 1000)));
+
+  // Without cip, Piwik PRO's session hash keys on the server's address and
+  // joins every visitor into one session.
+  if (!hit.some(([param]) => param === 'cip')) add('sh', '0');
 
   return hit;
 }

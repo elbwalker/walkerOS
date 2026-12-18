@@ -1,7 +1,11 @@
+const mockRedisArgs: unknown[][] = [];
+
 jest.mock('ioredis', () => ({
   __esModule: true,
   default: class {
-    constructor(_urlOrOptions: unknown) {}
+    constructor(...args: unknown[]) {
+      mockRedisArgs.push(args);
+    }
     xadd() {
       return Promise.resolve('1700000100000-0');
     }
@@ -20,8 +24,81 @@ jest.mock('ioredis', () => ({
   },
 }));
 
+import { createEvent, createMockContext } from '@walkeros/core';
 import { destinationRedis } from '..';
-import type { Settings, RedisClientMock } from '../types';
+import type {
+  Env,
+  RedisClientConstructor,
+  RedisClientMock,
+  RedisClientOptions,
+  Settings,
+  XaddArg,
+} from '../types';
+
+/**
+ * A client that connects like ioredis: `connecting` at construction, then
+ * after a macrotask `ready`, or `error` when `fails` is set. With
+ * `lazyConnect` it waits in `wait` until `connect()`.
+ */
+function connectingEnv(fails?: Error): {
+  env: Env;
+  xadds: XaddArg[][];
+  disconnected: () => boolean;
+} {
+  const xadds: XaddArg[][] = [];
+  let disconnected = false;
+  class ConnectingRedis implements RedisClientMock {
+    status = 'connecting';
+    private listeners: Record<string, ((...args: unknown[]) => void)[]> = {};
+    constructor(...args: unknown[]) {
+      if (args.some((arg) => (arg as RedisClientOptions)?.lazyConnect))
+        this.status = 'wait';
+      else this.open();
+    }
+    async connect(): Promise<void> {
+      this.status = 'connecting';
+      this.open();
+    }
+    private open(): void {
+      setTimeout(() => {
+        if (fails) return this.emit('error', fails);
+        this.status = 'ready';
+        this.emit('ready');
+      }, 0);
+    }
+    private emit(event: string, ...args: unknown[]): void {
+      for (const listener of this.listeners[event] ?? []) listener(...args);
+    }
+    on(event: string, listener: (...args: unknown[]) => void): this {
+      (this.listeners[event] ??= []).push(listener);
+      return this;
+    }
+    async xadd(...args: XaddArg[]): Promise<string | null> {
+      // Without the offline queue, ioredis refuses a command before `ready`.
+      if (this.status !== 'ready')
+        throw new Error(
+          "Stream isn't writeable and enableOfflineQueue options is false",
+        );
+      xadds.push(args);
+      return '1700000100000-0';
+    }
+    pipeline(): never {
+      throw new Error('not used');
+    }
+    async quit(): Promise<string> {
+      return 'OK';
+    }
+    disconnect(): void {
+      disconnected = true;
+    }
+  }
+  const Client: RedisClientConstructor = ConnectingRedis;
+  return {
+    env: { Redis: { Client } },
+    xadds,
+    disconnected: () => disconnected,
+  };
+}
 
 function makeLogger() {
   return {
@@ -114,6 +191,140 @@ describe('init', () => {
     const settings = (result as { settings: Settings }).settings;
     expect(settings.redis._client).toBe(preWired);
     expect(settings.redis._ownedClient).toBeUndefined();
+  });
+
+  const budgetOptions = {
+    commandTimeout: 2500,
+    maxRetriesPerRequest: 2,
+    enableOfflineQueue: false,
+    autoResendUnfulfilledCommands: false,
+  };
+
+  it.each([
+    [10000, { ...budgetOptions }],
+    [4000, { ...budgetOptions, commandTimeout: 1000 }],
+  ])(
+    'fails a command inside config.timeout %i and never sends it later',
+    async (timeout, expected) => {
+      mockRedisArgs.length = 0;
+      await destinationRedis.init!({
+        config: {
+          timeout,
+          settings: {
+            redis: {
+              streamKey: 'walkeros:events',
+              options: { host: 'localhost', port: 6379 },
+            },
+          },
+        },
+        logger: makeLogger(),
+        id: 'test',
+      } as never);
+
+      expect(mockRedisArgs[0]).toEqual([
+        { ...expected, host: 'localhost', port: 6379 },
+      ]);
+    },
+  );
+
+  it('passes the retry options next to a url', async () => {
+    mockRedisArgs.length = 0;
+    await destinationRedis.init!({
+      config: {
+        settings: {
+          redis: {
+            streamKey: 'walkeros:events',
+            url: 'redis://localhost:6379',
+          },
+        },
+      },
+      logger: makeLogger(),
+      id: 'test',
+    } as never);
+
+    expect(mockRedisArgs[0]).toEqual(['redis://localhost:6379', budgetOptions]);
+  });
+
+  it('lets a set option win', async () => {
+    mockRedisArgs.length = 0;
+    await destinationRedis.init!({
+      config: {
+        settings: {
+          redis: {
+            streamKey: 'walkeros:events',
+            options: { commandTimeout: 50 },
+          },
+        },
+      },
+      logger: makeLogger(),
+      id: 'test',
+    } as never);
+
+    expect(mockRedisArgs[0]).toEqual([
+      { ...budgetOptions, commandTimeout: 50 },
+    ]);
+  });
+
+  it('delivers the first push after init', async () => {
+    const { env, xadds } = connectingEnv();
+    const config = await destinationRedis.init!({
+      config: { settings: { redis: { streamKey: 'walkeros:events' } } },
+      env,
+      logger: makeLogger(),
+      id: 'test',
+    } as never);
+    if (!config) throw new Error('init returned no config');
+
+    await destinationRedis.push(
+      createEvent(),
+      createMockContext({ config, id: 'test' }) as never,
+    );
+
+    expect(xadds).toHaveLength(1);
+    expect(xadds[0][0]).toBe('walkeros:events');
+  });
+
+  it('connects a client the operator set to lazyConnect, so the first push is delivered', async () => {
+    const { env, xadds } = connectingEnv();
+    const config = await destinationRedis.init!({
+      config: {
+        settings: {
+          redis: {
+            streamKey: 'walkeros:events',
+            options: { lazyConnect: true },
+          },
+        },
+      },
+      env,
+      logger: makeLogger(),
+      id: 'test',
+    } as never);
+    if (!config) throw new Error('init returned no config');
+
+    await destinationRedis.push(
+      createEvent(),
+      createMockContext({ config, id: 'test' }) as never,
+    );
+
+    expect(xadds).toHaveLength(1);
+  });
+
+  it('fails init as a retryable transport failure when the connection fails before ready', async () => {
+    const { env, disconnected } = connectingEnv(new Error('ECONNREFUSED'));
+    const reportError = jest.fn();
+
+    await expect(
+      destinationRedis.init!({
+        config: { settings: { redis: { streamKey: 'walkeros:events' } } },
+        env,
+        reportError,
+        logger: makeLogger(),
+        id: 'test',
+      } as never),
+    ).rejects.toMatchObject({ code: 'transport', retryable: true });
+    expect(disconnected()).toBe(true);
+    // The failed init is the one report; the client's error is its cause.
+    expect(reportError).not.toHaveBeenCalled();
   });
 });
 

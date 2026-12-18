@@ -14,7 +14,13 @@ export { CodeBox } from './components/molecules/code-box';
 export { CodeDiffBox } from './components/molecules/code-diff-box';
 export type { CodeDiffBoxProps } from './components/molecules/code-diff-box';
 export { CodeSnippet } from './components/molecules/code-snippet';
-export { FlowMap } from './components/molecules/flow-map';
+export {
+  FlowMap,
+  flowMapProps,
+  proofRows,
+} from './components/molecules/flow-map';
+export { FlowProof } from './components/molecules/flow-proof';
+export { FlowView } from './components/molecules/flow-view';
 export { PropertyTable } from './components/molecules/property-table';
 export { StepExample } from './components/molecules/step-example';
 export type { CodeBoxProps, CodeBoxTab } from './components/molecules/code-box';
@@ -25,9 +31,18 @@ export type {
 } from './components/molecules/code-view';
 export type { CodeSnippetProps } from './components/molecules/code-snippet';
 export type {
+  FlowMapOptions,
   FlowMapProps,
+  FlowProvider,
   FlowStageConfig,
+  ProofCell,
+  ProofRow,
 } from './components/molecules/flow-map';
+export type { FlowProofProps } from './components/molecules/flow-proof';
+export type {
+  FlowViewPart,
+  FlowViewProps,
+} from './components/molecules/flow-view';
 export type { PropertyTableProps } from './components/molecules/property-table';
 export type { StepExampleProps } from './components/molecules/step-example';
 

@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import type { Logger } from '@walkeros/core';
+import type { Logger, Mapping } from '@walkeros/core';
 import { clone, getEvent, Level } from '@walkeros/core';
 import { destinationSnapchat } from '..';
 import { examples } from '../dev';
@@ -22,32 +22,48 @@ function record<T extends object>(env: T, calls: unknown[][], path = ''): T {
 }
 
 describe('snapchat rule data', () => {
-  it('reports a rule data that is not an object once and sends the event without it', async () => {
-    const run = async (rule: object) => {
-      const calls: unknown[][] = [];
-      const errors: Array<[string, unknown]> = [];
-      const handler: Logger.Handler = (level, message, context) => {
-        if (level === Level.ERROR) errors.push([message, context]);
-      };
-      const { collector } = await startFlow({
-        logger: { handler },
-        destinations: {
-          dest: {
-            code: destinationSnapchat,
-            config: {
-              settings: examples.minimal.settings,
-              mapping: { product: { view: rule } },
-              batch: undefined,
-            },
-            env: record(clone(examples.env.push), calls),
+  const run = async (rule: object, data?: Mapping.Value) => {
+    const calls: unknown[][] = [];
+    const errors: Array<[string, unknown]> = [];
+    const handler: Logger.Handler = (level, message, context) => {
+      if (level === Level.ERROR) errors.push([message, context]);
+    };
+    const { collector } = await startFlow({
+      logger: { handler },
+      destinations: {
+        dest: {
+          code: destinationSnapchat,
+          config: {
+            settings: examples.minimal.settings,
+            data,
+            mapping: { product: { view: rule } },
+            batch: undefined,
           },
+          env: record(clone(examples.env.push), calls),
         },
-      });
-      await collector.push(getEvent('product view'));
-      await collector.command('shutdown');
-      return { calls, errors };
+      },
+    });
+    await collector.push(getEvent('product view'));
+    await collector.command('shutdown');
+    return { calls, errors };
+  };
+
+  it("keeps a user_data key config.data maps out when the rule's remove names it", async () => {
+    const data = {
+      map: { user_data: { map: { em: { value: 'person@example.com' } } } },
+    };
+    const userData = async (rule: object) => {
+      const { calls } = await run(rule, data);
+      return JSON.parse(calls[0][2] as string).data[0].user_data;
     };
 
+    expect(await userData({})).toHaveProperty('em');
+    expect(await userData({ remove: ['user_data.em'] })).not.toHaveProperty(
+      'em',
+    );
+  });
+
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
     const plain = await run({});
     const bad = await run({ data: 'data.id' });
 

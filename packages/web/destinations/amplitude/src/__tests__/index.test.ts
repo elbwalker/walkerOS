@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import type { Logger } from '@walkeros/core';
+import type { Destination, Logger } from '@walkeros/core';
 import { clone, createEvent, getEvent, Level, StepError } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationAmplitude } from '..';
@@ -52,6 +52,37 @@ describe('amplitude destination', () => {
       ]);
     },
   );
+
+  it('quick start sets the device', async () => {
+    const calls: unknown[][] = [];
+    const env = { ...clone(examples.env.push), document: mockScriptDocument() };
+    if (!env.amplitude) throw new Error('env.amplitude missing');
+    env.amplitude.setDeviceId = (device) => {
+      calls.push(['setDeviceId', device]);
+    };
+    env.amplitude.track = (eventType) => {
+      calls.push(['track', eventType]);
+    };
+    // As published: the minimal example's config is not typed for this package.
+    const destinations: Destination.InitDestinations = {
+      quickstart: {
+        code: destinationAmplitude,
+        config: {
+          ...examples.minimal.config,
+          settings: examples.minimal.settings,
+          env,
+        },
+      },
+    };
+    const { elb } = await startFlow({ destinations });
+
+    await elb(getEvent('page view'));
+
+    expect(calls).toEqual([
+      ['setDeviceId', 'c00k13'],
+      ['track', 'page view'],
+    ]);
+  });
 
   it('writes one DEBUG line naming the event and the mapping key for a declared skip', async () => {
     const lines: Array<[Level, string, unknown]> = [];

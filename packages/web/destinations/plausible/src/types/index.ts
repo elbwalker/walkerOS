@@ -18,6 +18,8 @@ export type Plausible = (
 
 export interface Settings {
   domain?: string;
+  /** The event endpoint the script sends to, like a proxy on your own domain. */
+  api?: string;
 }
 
 export type InitSettings = Partial<Settings>;

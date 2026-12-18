@@ -14,7 +14,8 @@ import {
   __getStsMockCalls,
 } from '@aws-sdk/client-sts';
 import { createMockLogger } from '@walkeros/core';
-import { setup, __resetAccountIdCache } from '../setup';
+import { setup, SETUP_KEYS, __resetAccountIdCache } from '../setup';
+import { SetupSchema } from '../schemas/setup';
 import {
   CreateTopicCommand,
   PublishCommand,
@@ -374,6 +375,23 @@ describe('SNS setup', () => {
         logger,
       }),
     ).rejects.toThrow(/FIFO suffix/i);
+  });
+
+  test('refuses an unknown setup option, naming it', async () => {
+    const options = { displayName: 'Events', fifoTopik: true };
+    await expect(
+      setup({
+        id: 'sns',
+        config: { settings: { topicName: 'events' }, setup: options },
+        env,
+        logger: createMockLogger(),
+      }),
+    ).rejects.toThrow(/fifoTopik/);
+    expect(__getMockCalls()).toEqual([]);
+  });
+
+  test('checks the keys of SetupSchema', () => {
+    expect(SETUP_KEYS).toEqual(Object.keys(SetupSchema.shape));
   });
 
   test('creates declared subscriptions', async () => {

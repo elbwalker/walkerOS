@@ -1,15 +1,20 @@
 import {
+  getGrantedConsent,
   getMappingValue,
   isNumber,
   isObject,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import * as optimizelySDK from '@optimizely/optimizely-sdk';
 import type {
   Destination,
   Env,
+  OptimizelyEventDispatcher,
+  OptimizelyEventStore,
   OptimizelySDK as OptimizelySDKType,
   RuntimeState,
   Settings,
@@ -27,12 +32,28 @@ function getOptimizely(env: Env | undefined): OptimizelySDKType {
   return optimizelySDK as unknown as OptimizelySDKType;
 }
 
+/** An event store that keeps nothing past the page. */
+function memoryStore(): OptimizelyEventStore {
+  const entries = new Map<string, string>();
+  return {
+    operation: 'sync',
+    set: (key, value) => {
+      entries.set(key, value);
+    },
+    get: (key) => entries.get(key),
+    remove: (key) => {
+      entries.delete(key);
+    },
+    getKeys: () => [...entries.keys()],
+  };
+}
+
 export const destinationOptimizely: Destination = {
   type: 'optimizely',
 
   config: {},
 
-  async init({ config, env }) {
+  async init({ config, env, collector, logger, id }) {
     const settings = config.settings;
     if (!settings?.sdkKey || settings.userId === undefined)
       throw new StepError(
@@ -44,6 +65,33 @@ export const destinationOptimizely: Destination = {
       );
 
     const sdk = getOptimizely(env as Env | undefined);
+    const _state: RuntimeState = {};
+
+    // The SDK reports refusals and failures only here: one ERROR line each,
+    // the user id masked
+    const report = (message: string, text: string) =>
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'vendor-error' },
+        message,
+        {
+          error: _state.lastUserId
+            ? text.split(_state.lastUserId).join('[userId]')
+            : text,
+        },
+      );
+
+    // Consent is read at each send, so a revocation also stops what the SDK
+    // queued, stored or flushes when the page unloads.
+    const gated = (
+      dispatcher: OptimizelyEventDispatcher,
+    ): OptimizelyEventDispatcher => ({
+      dispatchEvent: (request) =>
+        getGrantedConsent(config.consent, collector.consent) !== false
+          ? dispatcher.dispatchEvent(request)
+          : Promise.resolve({}),
+    });
 
     const { sdkKey } = settings;
     const configManager = await stepCall(
@@ -62,18 +110,37 @@ export const destinationOptimizely: Destination = {
         sdk.createBatchEventProcessor({
           batchSize: settings.batchSize ?? 10,
           flushInterval: settings.flushInterval ?? 1000,
+          eventDispatcher: gated(sdk.eventDispatcher),
+          closingEventDispatcher: gated(
+            sdk.getSendBeaconEventDispatcher() ?? sdk.eventDispatcher,
+          ),
+          ...(settings.eventStore === 'memory' && {
+            eventStore: memoryStore(),
+          }),
         }),
       'vendor-not-ready',
       'Optimizely event processor failed to start',
     );
 
-    const instanceConfig: Record<string, unknown> = {
-      projectConfigManager: configManager,
-      eventProcessor: eventProcessor,
-    };
-
     const client = await stepCall(
-      () => sdk.createInstance(instanceConfig),
+      () =>
+        sdk.createInstance({
+          projectConfigManager: configManager,
+          eventProcessor: eventProcessor,
+          logger: sdk.createLogger({
+            level: sdk.WARN,
+            logHandler: {
+              log: (level, message) => {
+                if (level >= 2)
+                  report('Optimizely reported a problem', message);
+              },
+            },
+          }),
+          errorNotifier: sdk.createErrorNotifier({
+            handleError: (error) =>
+              report('Optimizely reported an error', error.message),
+          }),
+        }),
       'vendor-not-ready',
       'Optimizely client failed to start',
     );
@@ -87,12 +154,12 @@ export const destinationOptimizely: Destination = {
         code: 'vendor-not-ready',
       });
 
-    const _state: RuntimeState = { client };
+    _state.client = client;
 
     return { ...config, settings: { ...settings, _state } };
   },
 
-  async push(event, { config, rule, env, collector }) {
+  async push(event, { config, rule, env, collector, logger, id }) {
     const settings = (config.settings || {}) as Settings;
     const state: RuntimeState = settings._state || {};
     const mappingSettings = rule?.settings || {};
@@ -133,7 +200,48 @@ export const destinationOptimizely: Destination = {
       }
     }
 
-    // 3. Create or reuse user context
+    // 3. Build the event tags before any SDK call, so a failing event sets
+    // nothing on the user context
+    const tracked = rule?.silent !== true;
+    const eventTags: Record<string, unknown> = {};
+    const crossed: string[] = [];
+    if (tracked) {
+      // Resolve eventTags mapping first (so revenue/value can override)
+      if (mappingSettings.eventTags !== undefined) {
+        const resolved = await getMappingValue(
+          event,
+          mappingSettings.eventTags,
+          { collector },
+        );
+        if (resolved !== undefined && !isObject(resolved))
+          throw new StepError('Optimizely eventTags is not an object', {
+            code: 'mapping',
+          });
+        if (isObject(resolved)) Object.assign(eventTags, resolved);
+      }
+
+      // Revenue is an integer in cents, value a number; sent as mapped
+      if (mappingSettings.revenue !== undefined) {
+        const revenue = await getMappingValue(event, mappingSettings.revenue, {
+          collector,
+        });
+        if (revenue !== undefined) {
+          eventTags.revenue = revenue;
+          if (!Number.isInteger(revenue)) crossed.push('revenue');
+        }
+      }
+      if (mappingSettings.value !== undefined) {
+        const value = await getMappingValue(event, mappingSettings.value, {
+          collector,
+        });
+        if (value !== undefined) {
+          eventTags.value = value;
+          if (!isNumber(value)) crossed.push('value');
+        }
+      }
+    }
+
+    // 4. Create the user context for a new user, else set changed attributes
     if (userId !== state.lastUserId || !state.userContext) {
       const userContext = await stepCall(
         () => client.createUserContext(userId, baseAttributes),
@@ -146,7 +254,19 @@ export const destinationOptimizely: Destination = {
         });
       state.userContext = userContext;
       state.lastUserId = userId;
+    } else if (baseAttributes) {
+      const context = state.userContext;
+      const last = state.lastAttributes ?? {};
+      for (const [key, value] of Object.entries(baseAttributes)) {
+        if (last[key] === value) continue;
+        await stepCall(
+          () => context.setAttribute(key, value),
+          'transport',
+          'Optimizely setAttribute failed',
+        );
+      }
     }
+    state.lastAttributes = baseAttributes;
 
     const userContext = state.userContext;
     if (!userContext)
@@ -154,7 +274,7 @@ export const destinationOptimizely: Destination = {
         code: 'not-ready',
       });
 
-    // 4. Per-event attributes via setAttribute
+    // 5. Per-event attributes via setAttribute
     if (mappingSettings.attributes !== undefined) {
       const resolved = await getMappingValue(
         event,
@@ -174,44 +294,23 @@ export const destinationOptimizely: Destination = {
       }
     }
 
-    // 5. Track event (unless silent: true)
-    if (rule?.silent !== true) {
-      const eventKey = isString(rule?.name) ? rule.name : event.name;
+    // 6. Track event (unless silent: true)
+    if (tracked) {
+      const eventKey = isString(mappingSettings.eventKey)
+        ? mappingSettings.eventKey
+        : isString(rule?.name)
+          ? rule.name
+          : event.name;
 
-      // Build eventTags
-      const eventTags: Record<string, unknown> = {};
-
-      // Resolve eventTags mapping first (so revenue/value can override)
-      if (mappingSettings.eventTags !== undefined) {
-        const resolved = await getMappingValue(
-          event,
-          mappingSettings.eventTags,
-          { collector },
+      if (crossed.length)
+        reportCause(
+          collector,
+          logger,
+          { step: stepId('destination', id), code: 'mapping' },
+          'Optimizely sends mapped values past its documented types',
+          { event: event.name, mappingKey: crossed.join(', ') },
+          'warn',
         );
-        if (isObject(resolved)) {
-          Object.assign(eventTags, resolved);
-        }
-      }
-
-      // Revenue (integer, cents)
-      if (mappingSettings.revenue !== undefined) {
-        const resolved = await getMappingValue(event, mappingSettings.revenue, {
-          collector,
-        });
-        if (isNumber(resolved)) {
-          eventTags.revenue = resolved;
-        }
-      }
-
-      // Value (float)
-      if (mappingSettings.value !== undefined) {
-        const resolved = await getMappingValue(event, mappingSettings.value, {
-          collector,
-        });
-        if (isNumber(resolved)) {
-          eventTags.value = resolved;
-        }
-      }
 
       await stepCall(
         () => userContext.trackEvent(eventKey, eventTags),
@@ -223,10 +322,6 @@ export const destinationOptimizely: Destination = {
     // Persist state mutations
     settings._state = state;
   },
-
-  // No on('consent'): Optimizely sends only the decisions and events walkerOS
-  // tracks, which the consent gate stops, so a revocation needs no vendor
-  // call and the client keeps running for the next grant.
 
   destroy({ config }) {
     const settings = (config?.settings || {}) as Settings;

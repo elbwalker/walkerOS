@@ -17,11 +17,11 @@ better-sqlite3 for local files and @libsql/client for remote Turso / libSQL.
 ## Installation
 
 ```bash
-npm install @walkeros/server-destination-sqlite better-sqlite3
+npm install @walkeros/server-destination-sqlite better-sqlite3@12
 ```
 
-For a remote libSQL or Turso database, install `@libsql/client` instead of
-`better-sqlite3`.
+For a remote libSQL or Turso database, install `@libsql/client@0.17` instead of
+`better-sqlite3@12`.
 
 ## Quick start
 

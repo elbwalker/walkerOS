@@ -1,6 +1,5 @@
 import type {
   CommerceEventData,
-  ConsentState,
   CustomEventType,
   Environment,
   MParticleBatch,
@@ -88,7 +87,7 @@ export function buildCustomEvent(
  * Builds a screen_view event payload.
  */
 export function buildScreenViewEvent(
-  screenName: string | undefined,
+  screenName: unknown,
   customAttributes: Record<string, unknown> | undefined,
   timestamp: number | undefined,
   sourceMessageId: string | undefined,
@@ -127,9 +126,9 @@ export function buildCommerceEvent(
 }
 
 export interface BuildBatchOptions {
-  ip?: string;
-  sourceRequestId?: string;
-  consent?: ConsentState;
+  deviceId?: unknown;
+  ip?: unknown;
+  sourceRequestId?: unknown;
   context?: Record<string, unknown>;
 }
 
@@ -138,7 +137,7 @@ export interface BuildBatchOptions {
  */
 export function buildBatch(
   events: MParticleEvent[],
-  userIdentities: Record<string, string | number> | undefined,
+  userIdentities: Record<string, unknown> | undefined,
   userAttributes: Record<string, unknown> | undefined,
   environment: Environment,
   options: BuildBatchOptions = {},
@@ -151,10 +150,10 @@ export function buildBatch(
     batch.user_identities = userIdentities;
   if (userAttributes && Object.keys(userAttributes).length > 0)
     batch.user_attributes = userAttributes;
+  if (options.deviceId) batch.mp_deviceid = options.deviceId;
   if (options.ip) batch.ip = options.ip;
   if (options.sourceRequestId)
     batch.source_request_id = options.sourceRequestId;
-  if (options.consent) batch.consent_state = options.consent;
   if (options.context) batch.context = options.context;
   return batch;
 }

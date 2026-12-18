@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 
 export const SettingsSchema = z
   .object({
@@ -9,13 +9,9 @@ export const SettingsSchema = z
         'Slack Bot token (xoxb-...). Enables Web API mode. Mutually exclusive with webhookUrl.',
       )
       .optional(),
-    webhookUrl: z
-      .string()
-      .url()
-      .describe(
-        'Incoming Webhook URL. Enables webhook mode. Mutually exclusive with token.',
-      )
-      .optional(),
+    webhookUrl: schemas.SecureUrlSchema.describe(
+      'Incoming Webhook URL. Enables webhook mode. Mutually exclusive with token.',
+    ).optional(),
     channel: z
       .string()
       .describe(
@@ -25,7 +21,7 @@ export const SettingsSchema = z
     text: z
       .string()
       .describe(
-        'Default text template. Supports `${data.field}` interpolation against the walkerOS event.',
+        'Default text template. Supports `${data.field}` interpolation against the walkerOS event; each value is escaped, so its &, < and > show as written.',
       )
       .optional(),
     blocks: z
@@ -61,9 +57,9 @@ export const SettingsSchema = z
       )
       .optional(),
     retryConfig: z
-      .enum(['default', 'fiveRetriesInFiveMinutes', 'none'])
+      .enum(['default', 'none'])
       .describe(
-        'Web API retry policy. "default" is the SDK policy (up to 10 retries over about 30 minutes), "fiveRetriesInFiveMinutes" 5 retries, "none" no retry. Retries continue after the destination timeout has failed the push. Default: "default".',
+        'Web API retry policy. "default" retries twice inside config.timeout (a quarter of it per request, a tenth of it between), "none" sends once. Default: "default".',
       )
       .optional(),
   })

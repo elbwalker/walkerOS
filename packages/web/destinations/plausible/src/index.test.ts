@@ -18,7 +18,7 @@ describe('destination plausible', () => {
   let appendChildMock: jest.Mock;
 
   const event = getEvent();
-  const script = 'https://plausible.io/js/script.manual.js';
+  const script = 'https://plausible.io/js/script.manual.revenue.js';
 
   beforeEach(async () => {
     destination = jest.requireActual('.').default;
@@ -198,5 +198,105 @@ describe('destination plausible rule data', () => {
       'Mapped data is not an object and is not sent',
     );
     expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
+  });
+});
+
+describe('destination plausible settings and calls', () => {
+  async function run(
+    config: DestinationPlausible.Config,
+    ...events: WalkerOS.DeepPartialEvent[]
+  ) {
+    const plausible = jest.fn();
+    const document = mockScriptDocument();
+    const lines: Array<[Level, string, unknown]> = [];
+    const { elb } = await startFlow({
+      logger: {
+        level: 'WARN',
+        handler: (level, message, context) => {
+          lines.push([level, message, context]);
+        },
+      },
+      destinations: {
+        plausible: {
+          code: {
+            ...destinationPlausible,
+            env: { window: { plausible }, document },
+          },
+          config,
+        },
+      },
+    });
+    for (const pushed of events) expect((await elb(pushed)).ok).toBe(true);
+    const warnings = lines.filter(([level]) => level === Level.WARN);
+    return { calls: plausible.mock.calls, document, warnings };
+  }
+
+  test('loadScript sends to settings.api through data-api', async () => {
+    const { document } = await run(
+      {
+        loadScript: true,
+        settings: {
+          domain: 'example.com',
+          api: 'https://example.com/stats/event',
+        },
+      },
+      getEvent('page view'),
+    );
+
+    const [loaded] = document.querySelectorAll('script');
+    expect([
+      loaded?.src,
+      loaded?.getAttribute('data-domain'),
+      loaded?.getAttribute('data-api'),
+    ]).toEqual([
+      'https://plausible.io/js/script.manual.revenue.js',
+      'example.com',
+      'https://example.com/stats/event',
+    ]);
+  });
+
+  test.each<[string, DestinationPlausible.Settings]>([
+    ['domain', { domain: 'example.com' }],
+    ['api', { api: 'https://example.com/stats/event' }],
+  ])(
+    'without loadScript settings.%s writes one WARN',
+    async (key, settings) => {
+      const { warnings } = await run({ settings }, getEvent('page view'));
+
+      expect(warnings.map(([, message]) => message)).toEqual([
+        `Plausible settings.${key} has no effect without loadScript`,
+      ]);
+    },
+  );
+
+  test.each<[string, { [key: string]: WalkerOS.Property }]>([
+    [
+      'props: 31 keys, Plausible keeps 30',
+      {
+        props: Object.fromEntries(
+          Array.from({ length: 31 }, (_, i) => [`k${i}`, i]),
+        ),
+      },
+    ],
+    ['props: a name over 300 characters', { props: { ['n'.repeat(301)]: 1 } }],
+    [
+      'props.long: value over 2000 characters',
+      { props: { long: 'x'.repeat(2001) } },
+    ],
+    ['props.list: not a scalar', { props: { list: ['a', 'b'] } }],
+    ['title: not read by the script', { title: 'x' }],
+  ])('sends %s unchanged, with one WARN', async (problem, options) => {
+    const { calls, warnings } = await run(
+      { mapping: { entity: { action: { data: { value: options } } } } },
+      getEvent('entity action'),
+    );
+
+    expect(calls).toEqual([['entity action', options]]);
+    expect(warnings.map(([, message, context]) => [message, context])).toEqual([
+      [
+        expect.stringContaining('Plausible will not keep some mapped values'),
+        expect.objectContaining({ code: 'mapping', mappingKey: problem }),
+      ],
+    ]);
   });
 });

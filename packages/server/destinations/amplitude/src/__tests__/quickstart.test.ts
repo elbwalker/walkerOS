@@ -25,7 +25,10 @@ describe('amplitude quick start', () => {
   >([
     [
       'sends user.id and user.device as the ids',
-      getEvent('page view', { id: 'ev1700000104' }),
+      getEvent('page view', {
+        id: 'ev1700000104',
+        user: { id: 'us3r-1d', device: 'c00k13' },
+      }),
       200,
       {
         code: 200,
@@ -33,7 +36,7 @@ describe('amplitude quick start', () => {
         payload_size_bytes: 239,
         events_ingested: 1,
       },
-      { user_id: 'us3r', device_id: 'c00k13' },
+      { user_id: 'us3r-1d', device_id: 'c00k13' },
       { count: 1, failed: 0 },
     ],
     [

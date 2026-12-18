@@ -15,6 +15,20 @@ export function isLibsqlUrl(url: string): boolean {
 }
 
 /**
+ * The database as a message names it: a libSQL url without its user, query
+ * and fragment, which can hold the access token; a local path as given.
+ */
+export function databaseName(url: string): string {
+  if (!isLibsqlUrl(url)) return url;
+  try {
+    const { protocol, host, pathname } = new URL(url);
+    return `${protocol}//${host}${pathname}`;
+  } catch {
+    return 'the libSQL database';
+  }
+}
+
+/**
  * Default client factory -- picks better-sqlite3 for local file paths and
  * libSQL for remote URLs. Tests can override via env.SqliteDriver.
  */

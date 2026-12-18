@@ -20,6 +20,8 @@ export interface Settings {
   url?: string;
   /** Disable all tracking cookies for cookie-free analytics. */
   disableCookies?: boolean;
+  /** Send no browser features (plugins, screen resolution) with the requests. */
+  disableBrowserFeatureDetection?: boolean;
   /** Enable automatic outlink and download tracking. Default: true. */
   enableLinkTracking?: boolean;
   /** Enable heart beat timer with interval in seconds for accurate time-on-page. */

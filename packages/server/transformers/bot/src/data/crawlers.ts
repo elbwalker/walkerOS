@@ -1,5 +1,5 @@
 /**
- * Curated non-AI crawler UA-substring map (2026-Q3).
+ * Curated non-AI crawler UA-substring map (2026-Q4).
  *
  * Sibling of `agents.ts`, which holds the AI agents and AI crawlers. The two
  * files stay separate on purpose: an AhrefsBot hit and a GPTBot hit answer
@@ -28,8 +28,10 @@
  * suffixes, for the entries that publish them, are in the vendor docs below
  * and will be used once identity verification exists.
  *
- * Vendor docs of record (verified 2026-08):
+ * Vendor docs of record (verified 2026-08; Google, Microsoft and Meta 2026-12-18):
  *   Google:          https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers
+ *                    https://developers.google.com/search/docs/crawling-indexing/google-special-case-crawlers
+ *                    https://developers.google.com/search/docs/crawling-indexing/google-user-triggered-fetchers
  *   Microsoft:       https://www.bing.com/webmasters/help/which-crawlers-does-bing-use-8c184ec0
  *   Apple:           https://support.apple.com/en-us/119829
  *   DuckDuckGo:      https://duckduckgo.com/duckduckbot
@@ -47,7 +49,7 @@
  *   HetrixTools:     https://hetrixtools.com/uptime-monitor-bot/
  *   updown.io:       https://updown.io/about
  *   GTmetrix:        https://gtmetrix.com/blog/anonymizing-your-user-agent/
- *   Meta:            https://developers.facebook.com/docs/sharing/webmasters/web-crawlers
+ *   Meta:            https://developers.facebook.com/documentation/sharing/webmasters/web-crawlers
  *   X:               https://developer.x.com/en/docs/x-for-websites/cards/guides/getting-started
  *   Slack:           https://api.slack.com/robots
  *   WhatsApp:        https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/
@@ -66,7 +68,10 @@
  * Deliberately excluded: `Googlebot-News`, `Google-Extended` and
  * `Applebot-Extended` are robots.txt directives that never appear in a UA
  * header. `Google-Agent` and `Google-GeminiNotebook` are AI agents and live in
- * `agents.ts`.
+ * `agents.ts`. Google's other special-case crawlers and user-triggered fetchers
+ * (AdsBot-Google, Mediapartners-Google, FeedFetcher-Google, Google-Read-Aloud,
+ * Chrome-Lighthouse and the like) fit none of the categories below and stay
+ * with isbot as unnamed automation.
  */
 export type CrawlerCategory =
   | 'search-crawler'
@@ -115,6 +120,13 @@ export const crawlers: CrawlerEntry[] = [
   { match: 'GoogleOther', product: 'GoogleOther', category: 'search-crawler' },
   { match: 'Googlebot', product: 'Googlebot', category: 'search-crawler' },
   { match: 'adidxbot', product: 'AdIdxBot', category: 'search-crawler' },
+  // Read 2026-12-18, recheck 2027-03: "BingVideoPreview is a crawler used by
+  // Microsoft to provide previews of videos only in Bing."
+  {
+    match: 'BingVideoPreview',
+    product: 'BingVideoPreview',
+    category: 'search-crawler',
+  },
   { match: 'bingbot', product: 'Bingbot', category: 'search-crawler' },
   { match: 'Applebot', product: 'Applebot', category: 'search-crawler' },
   { match: 'DuckDuckBot', product: 'DuckDuckBot', category: 'search-crawler' },
@@ -194,4 +206,19 @@ export const crawlers: CrawlerEntry[] = [
   { match: 'Slackbot', product: 'Slackbot', category: 'link-preview' },
   { match: 'Discordbot', product: 'Discordbot', category: 'link-preview' },
   { match: 'WhatsApp/', product: 'WhatsApp', category: 'link-preview' },
+  // Read 2026-12-18, recheck 2027-03: "MicrosoftPreview generates page
+  // snapshots for Microsoft products."
+  {
+    match: 'MicrosoftPreview',
+    product: 'MicrosoftPreview',
+    category: 'link-preview',
+  },
+  // Read 2026-12-18, recheck 2027-03: "Google Web Preview fetches web pages on
+  // demand to generate link preview thumbnails when users attach or share URLs
+  // in Google products".
+  {
+    match: 'Google Web Preview',
+    product: 'Google Web Preview',
+    category: 'link-preview',
+  },
 ];

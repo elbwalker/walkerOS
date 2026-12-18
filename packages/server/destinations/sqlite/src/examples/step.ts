@@ -71,6 +71,7 @@ export const customTable: Flow.StepExample<Partial<Settings>> = {
     sqlite: {
       url: ':memory:',
       table: 'siteEvents',
+      schema: 'auto',
     },
   },
   out: [

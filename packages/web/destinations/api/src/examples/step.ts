@@ -6,7 +6,8 @@ import { getEvent } from '@walkeros/core';
  *
  * At push time, the destination calls `env.sendWeb(url, body, options)` where
  * `url` is the configured endpoint, `body` is the JSON-stringified event data
- * (or mapped data), and `options` carries headers/method/transport.
+ * (or mapped data), and `options` carries headers/method/transport, with
+ * credentials/referrerPolicy for fetch.
  *
  * Each `out` tuple is `['sendWeb', url, body, options]` mirroring the real
  * call signature. The test fixture pins the settings.url used below.
@@ -45,6 +46,8 @@ export const entityAction: Flow.StepExample = {
         headers: { traceparent: traceparent(entityActionEvent) },
         method: undefined,
         transport: 'fetch',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       },
     ],
   ],
@@ -76,6 +79,8 @@ export const pageView: Flow.StepExample = {
         headers: { traceparent: traceparent(pageViewEvent) },
         method: undefined,
         transport: 'fetch',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       },
     ],
   ],
@@ -120,6 +125,8 @@ export const customTransform: Flow.StepExample = {
         headers: { traceparent: traceparent(orderCompleteEvent) },
         method: undefined,
         transport: 'fetch',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       },
     ],
   ],

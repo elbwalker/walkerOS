@@ -15,15 +15,18 @@ export const init: Flow.StepExample = {
   settings: {
     collectorUrl: 'https://collector.example.com',
     appId: 'my-app',
+    trackerName: 'snowplow',
     pageViewEvent: 'page view',
+    respectDoNotTrack: true,
   },
   config: {
     loadScript: true,
   },
   out: [
     [
-      'snowplow.newTracker',
-      'sp',
+      'window.snowplow',
+      'newTracker',
+      'snowplow',
       'https://collector.example.com',
       {
         appId: 'my-app',
@@ -33,6 +36,10 @@ export const init: Flow.StepExample = {
         appVersion: undefined,
         contexts: undefined,
         anonymousTracking: undefined,
+        respectDoNotTrack: true,
+        stateStorageStrategy: undefined,
+        cookieDomain: undefined,
+        cookieLifetime: undefined,
       },
     ],
   ],
@@ -52,7 +59,7 @@ export const productView: Flow.StepExample = {
           data: {
             id: 'data.id',
             name: 'data.name',
-            category: 'data.category',
+            category: { key: 'data.category', value: 'uncategorized' },
             price: 'data.price',
             currency: { key: 'data.currency', value: 'USD' },
             brand: 'data.brand',
@@ -64,7 +71,8 @@ export const productView: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent:sp',
+      'window.snowplow',
+      'trackSelfDescribingEvent:snowplow',
       {
         event: {
           schema:
@@ -80,11 +88,13 @@ export const productView: Flow.StepExample = {
             data: {
               id: 'ers',
               name: 'Everyday Ruck Snack',
+              category: 'uncategorized',
               price: 420,
               currency: 'EUR',
             },
           },
         ],
+        timestamp: { type: 'dtm', value: 1700000400000 },
       },
     ],
   ],
@@ -94,7 +104,10 @@ export const addToCart: Flow.StepExample = {
   title: 'Add to cart',
   description:
     'A product add fires a Snowplow ecommerce add_to_cart action with product, cart, page, and user contexts.',
-  in: getEvent('product add', { timestamp: 1700000401000 }),
+  in: getEvent('product add', {
+    timestamp: 1700000401000,
+    globals: { pagegroup: 'shop', cart_value: 420, page_type: 'product' },
+  }),
   mapping: {
     name: ACTIONS.ADD_TO_CART,
     settings: {
@@ -104,7 +117,7 @@ export const addToCart: Flow.StepExample = {
           data: {
             id: 'data.id',
             name: 'data.name',
-            category: 'data.category',
+            category: { key: 'data.category', value: 'uncategorized' },
             price: 'data.price',
             currency: { key: 'data.currency', value: 'USD' },
             quantity: { key: 'data.quantity', value: 1 },
@@ -126,23 +139,15 @@ export const addToCart: Flow.StepExample = {
         },
         {
           schema: SCHEMAS.USER,
-          data: {
-            id: 'user.id',
-            email: 'user.email',
-            is_guest: {
-              fn: (event: unknown) =>
-                (event as { user?: { id?: string } }).user?.id
-                  ? true
-                  : undefined,
-            },
-          },
+          data: { id: 'user.id' },
         },
       ],
     },
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent:sp',
+      'window.snowplow',
+      'trackSelfDescribingEvent:snowplow',
       {
         event: {
           schema:
@@ -158,6 +163,7 @@ export const addToCart: Flow.StepExample = {
             data: {
               id: 'ers',
               name: 'Everyday Ruck Snack',
+              category: 'uncategorized',
               price: 420,
               currency: 'EUR',
               quantity: 1,
@@ -167,23 +173,22 @@ export const addToCart: Flow.StepExample = {
             schema:
               'iglu:com.snowplowanalytics.snowplow.ecommerce/cart/jsonschema/1-0-0',
             data: {
+              total_value: 420,
               currency: 'EUR',
             },
           },
           {
             schema:
               'iglu:com.snowplowanalytics.snowplow.ecommerce/page/jsonschema/1-0-0',
-            data: {},
+            data: { type: 'product' },
           },
           {
             schema:
               'iglu:com.snowplowanalytics.snowplow.ecommerce/user/jsonschema/1-0-0',
-            data: {
-              id: 'us3r',
-              is_guest: true,
-            },
+            data: { id: 'us3r' },
           },
         ],
+        timestamp: { type: 'dtm', value: 1700000401000 },
       },
     ],
   ],
@@ -205,6 +210,7 @@ export const transaction: Flow.StepExample = {
             revenue: ['data.total', 'data.value'],
             currency: { key: 'data.currency', value: 'USD' },
             payment_method: { value: 'credit_card' },
+            total_quantity: { key: 'data.quantity', value: 1 },
             tax: 'data.tax',
             shipping: 'data.shipping',
           },
@@ -214,7 +220,8 @@ export const transaction: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent:sp',
+      'window.snowplow',
+      'trackSelfDescribingEvent:snowplow',
       {
         event: {
           schema:
@@ -232,11 +239,13 @@ export const transaction: Flow.StepExample = {
               revenue: 467.22,
               currency: 'EUR',
               payment_method: 'credit_card',
+              total_quantity: 1,
               tax: 73.76,
               shipping: 5.22,
             },
           },
         ],
+        timestamp: { type: 'dtm', value: 1700000402000 },
       },
     ],
   ],
@@ -267,7 +276,8 @@ export const promoView: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent:sp',
+      'window.snowplow',
+      'trackSelfDescribingEvent:snowplow',
       {
         event: {
           schema:
@@ -287,6 +297,7 @@ export const promoView: Flow.StepExample = {
             },
           },
         ],
+        timestamp: { type: 'dtm', value: 1700000403000 },
       },
     ],
   ],
@@ -298,7 +309,13 @@ export const pageView: Flow.StepExample = {
     'A page view calls Snowplow trackPageView directly instead of a self-describing event.',
   in: getEvent('page view', { timestamp: 1700000404000 }),
   mapping: undefined,
-  out: [['snowplow.trackPageView:sp']],
+  out: [
+    [
+      'window.snowplow',
+      'trackPageView:snowplow',
+      { timestamp: { type: 'dtm', value: 1700000404000 } },
+    ],
+  ],
 };
 
 export const checkoutStep: Flow.StepExample = {
@@ -322,7 +339,8 @@ export const checkoutStep: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent:sp',
+      'window.snowplow',
+      'trackSelfDescribingEvent:snowplow',
       {
         event: {
           schema:
@@ -340,6 +358,7 @@ export const checkoutStep: Flow.StepExample = {
             },
           },
         ],
+        timestamp: { type: 'dtm', value: 1700000405000 },
       },
     ],
   ],
@@ -363,13 +382,15 @@ export const structuredEvent: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackStructEvent:sp',
+      'window.snowplow',
+      'trackStructEvent:snowplow',
       {
         category: 'ecommerce',
         action: 'impression',
         label: 'Everyday Ruck Snack',
         property: 'black',
         value: 420,
+        timestamp: { type: 'dtm', value: 1700000406000 },
       },
     ],
   ],
@@ -378,7 +399,7 @@ export const structuredEvent: Flow.StepExample = {
 export const contextLoop: Flow.StepExample = {
   title: 'Transaction with products',
   description:
-    'A transaction event adds one Snowplow product context per nested product via a loop mapping.',
+    'A transaction event adds one Snowplow product context per nested product via a loop mapping; the condition leaves out nested entities that are no product.',
   in: getEvent('order complete', { timestamp: 1700000407000 }),
   mapping: {
     name: ACTIONS.TRANSACTION,
@@ -390,6 +411,8 @@ export const contextLoop: Flow.StepExample = {
             transaction_id: 'data.id',
             revenue: ['data.total', 'data.value'],
             currency: 'data.currency',
+            payment_method: { value: 'credit_card' },
+            total_quantity: { key: 'data.quantity', value: 1 },
           },
         },
         {
@@ -398,10 +421,17 @@ export const contextLoop: Flow.StepExample = {
             loop: [
               'nested',
               {
+                condition: (entity: unknown) =>
+                  typeof entity === 'object' &&
+                  entity !== null &&
+                  'entity' in entity &&
+                  entity.entity === 'product',
                 map: {
                   id: 'data.id',
                   name: 'data.name',
+                  category: { key: 'data.category', value: 'uncategorized' },
                   price: 'data.price',
+                  currency: { key: 'data.currency', value: 'EUR' },
                 },
               },
             ],
@@ -412,7 +442,8 @@ export const contextLoop: Flow.StepExample = {
   },
   out: [
     [
-      'snowplow.trackSelfDescribingEvent:sp',
+      'window.snowplow',
+      'trackSelfDescribingEvent:snowplow',
       {
         event: {
           schema:
@@ -429,6 +460,8 @@ export const contextLoop: Flow.StepExample = {
               transaction_id: '0rd3r1d',
               revenue: 467.22,
               currency: 'EUR',
+              payment_method: 'credit_card',
+              total_quantity: 1,
             },
           },
           {
@@ -437,7 +470,9 @@ export const contextLoop: Flow.StepExample = {
             data: {
               id: 'ers',
               name: 'Everyday Ruck Snack',
+              category: 'uncategorized',
               price: 420,
+              currency: 'EUR',
             },
           },
           {
@@ -446,17 +481,13 @@ export const contextLoop: Flow.StepExample = {
             data: {
               id: 'cc',
               name: 'Cool Cap',
+              category: 'uncategorized',
               price: 42,
-            },
-          },
-          {
-            schema:
-              'iglu:com.snowplowanalytics.snowplow.ecommerce/product/jsonschema/1-0-0',
-            data: {
-              name: 'Surprise',
+              currency: 'EUR',
             },
           },
         ],
+        timestamp: { type: 'dtm', value: 1700000407000 },
       },
     ],
   ],
@@ -482,5 +513,80 @@ export const consentRevoke: Flow.StepExample = {
     'For a destination with config.consent { marketing: true } and activityTracking, revoking marketing calls disableActivityTracking, so sp.js stops its page pings; a grant enables them again.',
   command: 'consent',
   in: { marketing: false },
-  out: [['window.snowplow', 'disableActivityTracking:sp']],
+  out: [['window.snowplow', 'disableActivityTracking:snowplow']],
+};
+
+const consentRecord = {
+  required: ['analytics'],
+  consentUrl: 'https://example.com/privacy',
+  consentVersion: '2.0',
+  domainsApplied: ['example.com'],
+};
+const consentRecordOut = {
+  basisForProcessing: 'consent',
+  consentUrl: 'https://example.com/privacy',
+  consentVersion: '2.0',
+  domainsApplied: ['example.com'],
+};
+
+/** Without consent.recordDenial a no sends no consent record. */
+export const consentNoRecord: Flow.StepExample = {
+  public: false,
+  description:
+    'With settings.consent and no recordDenial, revoking analytics after a grant sends no consent record; only the page pings stop.',
+  settings: { consent: consentRecord },
+  command: 'consent',
+  in: { analytics: false, functional: true },
+  out: [['window.snowplow', 'disableActivityTracking:snowplow']],
+};
+
+/**
+ * With consent.recordDenial a revocation after a grant anonymises the
+ * tracker, then records the withdrawal with the scopes still granted.
+ */
+export const consentWithdrawn: Flow.StepExample = {
+  public: false,
+  description:
+    'With consent.recordDenial, revoking analytics after a grant switches the tracker to anonymous tracking with server anonymisation, then sends trackConsentWithdrawn listing only the scopes still granted.',
+  settings: { consent: { ...consentRecord, recordDenial: true } },
+  command: 'consent',
+  in: { analytics: false, functional: true },
+  out: [
+    ['window.snowplow', 'disableActivityTracking:snowplow'],
+    [
+      'window.snowplow',
+      'enableAnonymousTracking:snowplow',
+      { options: { withServerAnonymisation: true } },
+    ],
+    [
+      'window.snowplow',
+      'trackConsentWithdrawn:snowplow',
+      { ...consentRecordOut, consentScopes: ['functional'] },
+    ],
+  ],
+};
+
+/**
+ * With consent.recordDenial a first decision without a required scope
+ * anonymises the tracker, then records the denial with the scopes granted.
+ */
+export const consentDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'With consent.recordDenial, a first consent that grants functional but not analytics switches the tracker to anonymous tracking with server anonymisation, then sends trackConsentDeny listing only the scopes granted.',
+  settings: { consent: { ...consentRecord, recordDenial: true } },
+  command: 'consent',
+  in: { functional: true },
+  out: [
+    [
+      'window.snowplow',
+      'enableAnonymousTracking:snowplow',
+      { options: { withServerAnonymisation: true } },
+    ],
+    [
+      'window.snowplow',
+      'trackConsentDeny:snowplow',
+      { ...consentRecordOut, consentScopes: ['functional'] },
+    ],
+  ],
 };

@@ -4,6 +4,7 @@ import { clone, getEvent, Level } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationPostHog } from '..';
 import { examples } from '../dev';
+import type { Config } from '../types';
 
 describe('posthog destination consent', () => {
   it('follows the whole consent state: an unrelated update keeps capturing on', async () => {
@@ -33,6 +34,53 @@ describe('posthog destination consent', () => {
 
     expect(calls).toEqual(['opt_in', 'opt_out']);
   });
+
+  it.each<[string, Partial<Config>, boolean[], string[]]>([
+    [
+      'config.consent',
+      { consent: { analytics: true }, settings: { apiKey: 'k' } },
+      [true, true, false, true],
+      ['opt_in', 'opt_out', 'opt_in'],
+    ],
+    [
+      'optIn',
+      {
+        settings: {
+          apiKey: 'k',
+          cookieless_mode: 'on_reject',
+          optIn: { analytics: true },
+        },
+      },
+      [false, true, true],
+      ['opt_out', 'opt_in'],
+    ],
+  ])('opts in once with %s', async (_, config, analytics, expected) => {
+    const calls: string[] = [];
+    let optedIn = false;
+    const env = clone(examples.env.push);
+    env.document = mockScriptDocument();
+    const posthog = env.posthog;
+    if (!posthog) throw new Error('env.posthog missing');
+    posthog.has_opted_in_capturing = () => optedIn;
+    posthog.opt_in_capturing = () => {
+      optedIn = true;
+      calls.push('opt_in');
+    };
+    posthog.opt_out_capturing = () => {
+      optedIn = false;
+      calls.push('opt_out');
+    };
+    const { elb } = await startFlow({
+      destinations: {
+        posthog: { code: { ...destinationPostHog, env }, config },
+      },
+    });
+
+    for (const granted of analytics)
+      await elb('walker consent', { analytics: granted });
+
+    expect(calls).toEqual(expected);
+  });
 });
 
 describe('posthog destination rule data', () => {
@@ -48,6 +96,7 @@ describe('posthog destination rule data', () => {
       if (!env.posthog) throw new Error('env.posthog missing');
       env.posthog.capture = (...args: unknown[]) => {
         calls.push(args);
+        return { event: args[0] };
       };
       const { elb } = await startFlow({
         logger: { handler },

@@ -8,7 +8,7 @@ export function initGA4(
   settings: GA4Settings,
   loadScript: boolean | undefined,
   env: Env | undefined,
-  _logger: Logger.Instance,
+  logger: Logger.Instance,
   // True when gtag was already initialised by something else, e.g. a tag
   // manager. Observed once before walkerOS touches the window.
   gtagExternal = false,
@@ -32,6 +32,14 @@ export function initGA4(
 
   // Ensure the gtag stub exists either way, so events can queue.
   initializeGtag(window);
+
+  // testMode of gtag/vendor.web.json: "filter out traffic while debug mode is
+  // on so the data you collect doesn't negatively impact the data in your
+  // reports".
+  if (settings.debug)
+    logger.warn(
+      'GA4 debug is on: GA4 records these events and also shows them in DebugView',
+    );
 
   // `init: false` hands the gtag bootstrap to an external tag manager, which
   // configures this measurement ID itself. walkerOS then only sends events,

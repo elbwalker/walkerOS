@@ -72,4 +72,47 @@ describe('amplitude transport within config.timeout', () => {
     expect(next.value.ok).toBe(true);
     expect(requests).toBe(4);
   });
+
+  it.each<[string, number[], object | undefined]>([
+    ['then all of them delivers on the retry', [0, 1], undefined],
+    [
+      'every time fails',
+      [0, 0, 0],
+      { code: 'transport', message: 'Amplitude track failed (code 500)' },
+    ],
+  ])(
+    'an answer 200 that ingested fewer events %s',
+    async (_name, ingested, reason) => {
+      const fetch = jest
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async () =>
+          Response.json({
+            code: 200,
+            events_ingested: ingested[fetch.mock.calls.length - 1],
+          }),
+        );
+
+      const { collector } = await startFlow({
+        logger: { level: 'ERROR', handler: () => undefined },
+        destinations: {
+          amplitude: {
+            code: destinationAmplitude,
+            config: {
+              settings: { apiKey: 'k', logLevel: 0 },
+              batch: undefined,
+            },
+          },
+        },
+      });
+
+      const { value } = await settle(
+        collector.push(createEvent({ name: 'product view' })),
+      );
+      expect(value.ok).toBe(!reason);
+      expect(value.failed?.amplitude?.reason).toEqual(
+        reason ? expect.objectContaining(reason) : undefined,
+      );
+      expect(fetch).toHaveBeenCalledTimes(ingested.length);
+    },
+  );
 });

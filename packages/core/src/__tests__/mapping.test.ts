@@ -1279,6 +1279,56 @@ describe('processEventMapping', () => {
     expect(result.data).toEqual({ email: 'john@example.com' });
   });
 
+  test("merges an object at one key of config data and the rule's data, the rule's keys winning", async () => {
+    // Title case of capi-user-data-precedence-flips: a rule that maps only
+    // user_data.em keeps config data's user_data.fbp.
+    const event = {
+      name: 'order complete',
+      user: { id: 'us3r', email: 'person@example.com' },
+    };
+    const userData = (rule: Mapping.Rule) => ({
+      data: {
+        map: {
+          user_data: {
+            map: { fbp: { value: 'c' }, external_id: 'user.id' },
+          },
+          currency: { value: 'EUR' },
+        },
+      },
+      mapping: { order: { complete: rule } },
+    });
+    const rule = {
+      data: {
+        map: {
+          user_data: {
+            map: { em: 'user.email', external_id: { value: 'r' } },
+          },
+          currency: { value: 'USD' },
+        },
+      },
+    };
+
+    const merged = await processEventMapping(
+      event,
+      userData(rule),
+      mockCollector,
+    );
+    const removed = await processEventMapping(
+      event,
+      userData({ ...rule, remove: ['user_data.fbp'] }),
+      mockCollector,
+    );
+
+    expect(merged.data).toEqual({
+      user_data: { fbp: 'c', external_id: 'r', em: 'person@example.com' },
+      currency: 'USD',
+    });
+    expect(removed.data).toEqual({
+      user_data: { external_id: 'r', em: 'person@example.com' },
+      currency: 'USD',
+    });
+  });
+
   describe('silent flag', () => {
     test('returns silent: false when rule has no silent flag', async () => {
       const result = await processEventMapping(

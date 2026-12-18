@@ -78,18 +78,18 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
 export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
-    "With settings.identify mapping the email trait to 'user.email', the first push fires analytics.identify with the traits before the track call. Later pushes repeat it only when the userId or traits differ.",
+    "With settings.identify mapping the plan trait to 'user.plan', the first push fires analytics.identify with the traits before the track call. Later pushes repeat it only when the visitor (userId or anonymousId) or the traits differ.",
   in: getEvent('page view', {
     id: 'ev1700000102',
     timestamp: 1700000102000,
-    user: { id: 'us3r', session: 's3ss10n', email: 'user@example.com' },
+    user: { id: 'us3r', session: 's3ss10n', plan: 'premium' },
   }),
   settings: {
     identify: {
       map: {
         traits: {
           map: {
-            email: 'user.email',
+            plan: 'user.plan',
           },
         },
       },
@@ -102,7 +102,7 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
         messageId: 'ev1700000102-identify',
         userId: 'us3r',
         anonymousId: 's3ss10n',
-        traits: { email: 'user@example.com' },
+        traits: { plan: 'premium' },
         timestamp: new Date(1700000102000),
       },
     ],
@@ -134,7 +134,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     user: {
       id: 'new-user-123',
       session: 's3ss10n',
-      email: 'user@acme.com',
       name: 'Jane Doe',
     },
     data: { plan: 'premium' },
@@ -147,7 +146,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
           userId: 'user.id',
           traits: {
             map: {
-              email: 'user.email',
               name: 'user.name',
               plan: 'data.plan',
             },
@@ -163,7 +161,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
         messageId: 'ev1700000103-identify',
         userId: 'new-user-123',
         anonymousId: 's3ss10n',
-        traits: { email: 'user@acme.com', name: 'Jane Doe', plan: 'premium' },
+        traits: { name: 'Jane Doe', plan: 'premium' },
         timestamp: new Date(1700000103000),
       },
     ],
@@ -385,6 +383,119 @@ export const anonymousOnly: Flow.StepExample<Partial<Settings>> = {
       },
     ],
   ],
+};
+
+/**
+ * AnonymousId from the device -- the default anonymousId reads user.device
+ * first, then user.session.
+ */
+export const anonymousFromDevice: Flow.StepExample<Partial<Settings>> = {
+  title: 'Anonymous from device',
+  description:
+    'The anonymousId defaults to user.device, then user.session, so an anonymous visitor keeps one anonymousId across sessions.',
+  in: getEvent('product view', {
+    id: 'ev1700000123',
+    timestamp: 1700000123000,
+    user: { device: 'd3v1c3', session: 's3ss10n' },
+  }),
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000123',
+        anonymousId: 'd3v1c3',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000123000),
+      },
+    ],
+  ],
+};
+
+/**
+ * Integrations routing -- settings.integrations goes on every call, so
+ * RudderStack forwards the event only to the destinations it names.
+ */
+export const integrationsRouting: Flow.StepExample<Partial<Settings>> = {
+  title: 'Integrations routing',
+  description:
+    'settings.integrations is sent on every call: with All false and Mixpanel true, RudderStack forwards the event to Mixpanel only.',
+  in: getEvent('product view', {
+    id: 'ev1700000124',
+    timestamp: 1700000124000,
+    user: { id: 'us3r', session: 's3ss10n' },
+  }),
+  settings: {
+    integrations: { All: false, Mixpanel: true },
+  },
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000124',
+        userId: 'us3r',
+        anonymousId: 's3ss10n',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000124000),
+        integrations: { All: false, Mixpanel: true },
+      },
+    ],
+  ],
+};
+
+/**
+ * Mapped context -- settings.context resolves against { ingest, event }, so
+ * the visitor's IP reaches RudderStack as context.ip, the field it reads for
+ * geolocation. Nothing is filled unless mapped.
+ */
+export const mappedContext: Flow.StepExample<Partial<Settings>> = {
+  title: 'Mapped context',
+  description:
+    "settings.context maps the call's context from { ingest, event }: the IP from ingest.ip, else event.user.ip, is sent as context.ip, which RudderStack reads for geolocation.",
+  in: getEvent('product view', {
+    id: 'ev1700000126',
+    timestamp: 1700000126000,
+    user: { id: 'us3r', session: 's3ss10n', ip: '192.0.2.1' },
+  }),
+  settings: {
+    context: { map: { ip: ['ingest.ip', 'event.user.ip'] } },
+  },
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000126',
+        userId: 'us3r',
+        anonymousId: 's3ss10n',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000126000),
+        context: { ip: '192.0.2.1' },
+      },
+    ],
+  ],
+};
+
+/**
+ * Alias without a userId -- RudderStack's alias links the previous id to a
+ * userId, so an event without one cannot be aliased.
+ */
+export const aliasWithoutUserId: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Alias without userId',
+  description:
+    'An alias rule on an event without a userId cannot be sent to RudderStack, which links the previous id to a userId: the push fails with missing-input and is not retried.',
+  in: createEvent({
+    name: 'identity merge',
+    id: 'ev1700000127',
+    timestamp: 1700000127000,
+    user: { session: 's3ss10n' },
+    data: { anonymous_id: 'anonymous-123' },
+  }),
+  mapping: aliasUser.mapping,
+  out: [],
+  outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
 
 /**

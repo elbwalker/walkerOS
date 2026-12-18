@@ -69,6 +69,14 @@ const { collector, elb } = await startFlow({
   language="typescript"
 />
 
+### Forward to a walkerOS server
+
+A data mapping replaces the forwarded event: the request carries only what the
+mapping resolves. A walkerOS server receiving it keeps no `source.url` or
+`source.type`, and in a batch no trace either, since a batched request carries
+no `traceparent` header. Forward to a walkerOS server without a data mapping,
+so each event arrives whole.
+
 ### With batching
 
 Set `config.batch` to send events in one request per flush instead of one

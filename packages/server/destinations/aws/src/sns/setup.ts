@@ -31,6 +31,16 @@ export const DEFAULT_SETUP: Required<Pick<Setup, 'fifoTopic'>> & Setup = {
   fifoTopic: false,
 };
 
+/** The keys of `SetupSchema` (a test pins them), checked without zod at runtime. */
+export const SETUP_KEYS = [
+  'region',
+  'displayName',
+  'fifoTopic',
+  'kmsMasterKeyId',
+  'tags',
+  'subscriptions',
+];
+
 export interface SetupResult {
   topicArn: string;
   /** True when the GetTopicAttributes probe returned 404 (topic absent before this run). */
@@ -166,6 +176,13 @@ export async function setup(
   const merged = resolveSetup(config.setup, DEFAULT_SETUP);
   if (!merged) {
     logger.debug('setup: skipped (config.setup is false or unset)');
+    return;
+  }
+  const unknown = Object.keys(merged).filter(
+    (key) => !SETUP_KEYS.includes(key),
+  );
+  if (unknown.length > 0) {
+    logger.throw(`setup: unknown keys in config.setup: ${unknown.join(', ')}`);
     return;
   }
 

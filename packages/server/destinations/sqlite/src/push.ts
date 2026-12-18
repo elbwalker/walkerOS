@@ -6,6 +6,7 @@ import {
   isString,
   mappedData,
   StepError,
+  toFailureReason,
   withoutRemoved,
 } from '@walkeros/core';
 import {
@@ -15,6 +16,7 @@ import {
   eventToRow,
 } from './serialize';
 import { tableExists } from './setup';
+import { databaseName } from './drivers';
 
 /** A column name the INSERT can carry as is. */
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -28,6 +30,35 @@ function isBindable(value: unknown): boolean {
     ['number', 'string', 'bigint'].includes(typeof value) ||
     value instanceof Uint8Array
   );
+}
+
+/** SQLite codes a retry can heal: a lock, an I/O error, a full disk. */
+const RETRYABLE_SQLITE = [
+  'SQLITE_BUSY',
+  'SQLITE_LOCKED',
+  'SQLITE_IOERR',
+  'SQLITE_FULL',
+];
+
+/**
+ * What decides a retry of a failed statement: the HTTP status a libSQL
+ * server answered (kept on the error's cause), the SQLite code (an extended
+ * code such as SQLITE_IOERR_WRITE counts as its base), else the error's kind.
+ */
+function failureOf(error: unknown): { status?: number; retryable?: boolean } {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  const status: unknown =
+    typeof cause === 'object' && cause !== null && Reflect.get(cause, 'status');
+  if (typeof status === 'number') return { status };
+  const code: unknown =
+    typeof error === 'object' && error !== null && Reflect.get(error, 'code');
+  if (typeof code === 'string' && code.startsWith('SQLITE_'))
+    return {
+      retryable: RETRYABLE_SQLITE.some(
+        (base) => code === base || code.startsWith(`${base}_`),
+      ),
+    };
+  return { retryable: toFailureReason(error).retryable };
 }
 
 /**
@@ -77,6 +108,7 @@ async function prepareTable(
     } catch (err) {
       throw new StepError('SQLite CREATE TABLE failed', {
         code: 'transport',
+        ...failureOf(err),
         cause: err,
       });
     }
@@ -87,15 +119,19 @@ async function prepareTable(
     } catch (err) {
       throw new StepError('SQLite table probe failed', {
         code: 'transport',
+        ...failureOf(err),
         cause: err,
       });
     }
+    // Setup cannot create a table on a connection it does not share.
+    const hint =
+      own && sqlite.url !== ':memory:'
+        ? ` Run "walkeros setup destination.${id}" to create it.`
+        : '';
     if (!exists)
       throw new StepError(
-        own
-          ? `SQLite table "${table}" not found in ${sqlite.url}. ` +
-              `Run "walkeros setup destination.${id}" to create it.`
-          : `SQLite table "${table}" (rule settings.table) not found in ${sqlite.url}.`,
+        `SQLite table "${table}"${own ? '' : ' (rule settings.table)'} ` +
+          `not found in ${databaseName(sqlite.url)}.${hint}`,
         { code: 'config' },
       );
   }
@@ -106,7 +142,11 @@ async function prepareTable(
     const unfit = columns !== CANONICAL_COLUMNS && unfitRow(err, columns);
     throw (
       unfit ||
-      new StepError('SQLite prepare failed', { code: 'transport', cause: err })
+      new StepError('SQLite prepare failed', {
+        code: 'transport',
+        ...failureOf(err),
+        cause: err,
+      })
     );
   }
 }
@@ -137,16 +177,6 @@ function insertOf(
     ready = preparing;
   }
   return ready;
-}
-
-/**
- * A constraint violation (a duplicate id under the setup's unique index, a
- * NOT NULL column) fails the same way on every attempt: not retryable.
- */
-function isConstraintError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const code: unknown = Reflect.get(error, 'code');
-  return typeof code === 'string' && code.startsWith('SQLITE_CONSTRAINT');
 }
 
 // A silent rule has no INSERT of its own: nothing to write.
@@ -203,7 +233,7 @@ const insert: PushFn = async function (event, context) {
       (mapped.data && unfitRow(error, columns, row)) ||
       new StepError('SQLite INSERT failed', {
         code: 'transport',
-        retryable: !isConstraintError(error),
+        ...failureOf(error),
         cause: error,
       })
     );

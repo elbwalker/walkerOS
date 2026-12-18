@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import { createEvent } from '@walkeros/core';
+import { createEvent, Level } from '@walkeros/core';
 import { destinationSegment } from '..';
 
 /**
@@ -70,6 +70,75 @@ describe('segment retry within config.timeout', () => {
     expect(result.ok).toBe(true);
     expect(vendor.requests()).toBe(3);
     expect(ms).toBeLessThan(30_000);
+  });
+
+  it.each([
+    [400, 1, false],
+    [401, 1, false],
+    [404, 1, false],
+    [413, 1, false],
+    [503, 2, true],
+  ])(
+    'fails a %i answer with its status, after %i request(s), retryable %s',
+    async (status, requests, retryable) => {
+      const vendor = endpoint([status]);
+      const collector = await flowWith();
+
+      const { value: result } = await settle(
+        collector.push(createEvent({ name: 'product view' })),
+      );
+
+      expect(result.failed?.segment?.reason).toMatchObject({
+        code: 'transport',
+        status,
+        retryable,
+      });
+      expect(vendor.requests()).toBe(requests);
+    },
+  );
+
+  it('sends a call over 32 KB in a request of its own, with one WARN', async () => {
+    // Segment refuses a request with a call over 32 KB as a whole.
+    const bodies: number[] = [];
+    jest.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const size = String(init?.body).length;
+      bodies.push(size);
+      return Promise.resolve(
+        new Response('{}', { status: size > 32 * 1024 ? 400 : 200 }),
+      );
+    });
+    const warns: string[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        level: 'WARN',
+        handler: (level, message) => {
+          if (level === Level.WARN) warns.push(message);
+        },
+      },
+      destinations: {
+        segment: {
+          code: destinationSegment,
+          config: { settings: { writeKey: 'w' } },
+        },
+      },
+    });
+
+    for (const id of ['a', 'x'.repeat(33 * 1024), 'b'])
+      await settle(
+        collector.push(createEvent({ name: 'product view', user: { id } })),
+      );
+    const { value: flushed } = await settle(collector.command('flush'));
+
+    const status = collector.status.destinations.segment;
+    expect(status.count).toBe(2);
+    expect(status.failed).toBe(1);
+    expect(flushed.failed?.segment?.reason).toMatchObject({
+      code: 'transport',
+      status: 400,
+      retryable: false,
+    });
+    expect(bodies.filter((size) => size > 32 * 1024)).toHaveLength(1);
+    expect(warns).toEqual([expect.stringMatching(/^Segment call over 32 KB/)]);
   });
 
   it('fails timeout once when Segment never answers, before the race', async () => {

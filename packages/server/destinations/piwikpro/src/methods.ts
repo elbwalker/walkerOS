@@ -46,7 +46,10 @@ export const DIMENSIONS_ARG: Partial<Record<MethodName, number>> = {
   trackLink: 2,
 };
 
-export type MethodResult = { params: Hit } | { invalid: string };
+/** `warned` names the values sent as mapped outside their documented type. */
+export type MethodResult =
+  | { params: Hit; warned: string[] }
+  | { invalid: string };
 
 interface Field {
   /** Tracking API parameter. */
@@ -58,8 +61,28 @@ interface Field {
   type?: 'number' | 'integer' | 'currency';
 }
 
-/** Renders fields in order; a missing required or malformed value is invalid. */
-function toParams(method: MethodName, fields: Field[]): MethodResult {
+/** Why a present value is outside its documented type; `cur` takes three uppercase letters. */
+function typeProblem(value: unknown, type: Field['type']): string | undefined {
+  if (type === 'currency')
+    return typeof value === 'string' && /^[A-Z]{3}$/.test(value)
+      ? undefined
+      : 'not an ISO 4217 code';
+  if (!type) return undefined;
+  const number = toNumber(value);
+  if (number === undefined) return 'not numeric';
+  if (type === 'integer' && !Number.isInteger(number)) return 'not an integer';
+  return undefined;
+}
+
+/**
+ * Renders fields in order; a missing required value is invalid, a value
+ * outside its type is sent as mapped and its reason added to warned.
+ */
+function toParams(
+  method: MethodName,
+  fields: Field[],
+  warned: string[] = [],
+): MethodResult {
   const params: Hit = [];
 
   for (const { param, arg, value, required, type } of fields) {
@@ -68,28 +91,14 @@ function toParams(method: MethodName, fields: Field[]): MethodResult {
       continue;
     }
 
-    if (!type) {
-      params.push([param, String(value)]);
-      continue;
-    }
-
-    // `cur` takes three uppercase letters; anything else fails loudly.
-    if (type === 'currency') {
-      if (typeof value !== 'string' || !/^[A-Z]{3}$/.test(value))
-        return { invalid: `${method}: ${arg} not an ISO 4217 code` };
-      params.push([param, value]);
-      continue;
-    }
-
-    const number = toNumber(value);
-    if (number === undefined)
-      return { invalid: `${method}: ${arg} not numeric` };
-    if (type === 'integer' && !Number.isInteger(number))
-      return { invalid: `${method}: ${arg} not an integer` };
-    params.push([param, String(number)]);
+    const problem = typeProblem(value, type);
+    if (problem) warned.push(`${method}: ${arg} ${problem}`);
+    const number =
+      type === 'number' || type === 'integer' ? toNumber(value) : undefined;
+    params.push([param, String(number ?? value)]);
   }
 
-  return { params };
+  return { params, warned };
 }
 
 function isPrimitive(value: unknown): value is string | number | boolean {
@@ -106,7 +115,7 @@ function toSearchCategories(category: unknown): string | undefined {
   return categories.length ? JSON.stringify(categories) : undefined;
 }
 
-/** `cur`: the `currencyCode` of an ecommerce method's trailing options object. */
+/** `cur`: the `currencyCode` of a method's trailing options object. */
 function currency(options: unknown): Field {
   return {
     param: 'cur',
@@ -130,6 +139,7 @@ function ecommerce(
   return toParams(
     method,
     fields({ param: 'ec_products', arg: 'products', value: result.value }),
+    result.warned.map((reason) => `${method}: ${reason}`),
   );
 }
 
@@ -149,10 +159,11 @@ const METHODS: Record<MethodName, Translate> = {
       { param: 'e_v', arg: 'value', value, type: 'number' },
     ]),
 
-  trackGoal: ([goalId, value]) =>
+  trackGoal: ([goalId, value, , options]) =>
     toParams('trackGoal', [
       { param: 'idgoal', arg: 'goalId', value: goalId, required: true },
       { param: 'revenue', arg: 'value', value, type: 'number' },
+      currency(options),
     ]),
 
   trackSiteSearch: ([keyword, category, count]) =>

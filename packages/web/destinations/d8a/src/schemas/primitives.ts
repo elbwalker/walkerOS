@@ -26,6 +26,12 @@ export const SettingsSchema = z
       .string()
       .describe('Name of the global d8a function (default: d8a)')
       .optional(),
+    gtagDataLayerName: z
+      .string()
+      .describe(
+        'Name of the gtag dataLayer d8a reads consent commands from. Default: the command queue name plus Gtag, so d8a follows only the consent this destination sends; set dataLayer to follow the gtag consent state of the page',
+      )
+      .optional(),
     send_page_view: z
       .boolean()
       .describe(
@@ -80,11 +86,22 @@ export const SettingsSchema = z
     language: z.string().optional(),
     screen_resolution: z.string().optional(),
     ignore_referrer: z.boolean().optional(),
-    site_search_enabled: z.boolean().optional(),
+    site_search_enabled: z
+      .boolean()
+      .describe(
+        "d8a's own view_search_results events from the page URL. Default false",
+      )
+      .optional(),
     site_search_query_params: csvOrArray.optional(),
-    outbound_clicks_enabled: z.boolean().optional(),
+    outbound_clicks_enabled: z
+      .boolean()
+      .describe("d8a's own click events for outbound links. Default false")
+      .optional(),
     outbound_exclude_domains: csvOrArray.optional(),
-    file_downloads_enabled: z.boolean().optional(),
+    file_downloads_enabled: z
+      .boolean()
+      .describe("d8a's own file_download events. Default false")
+      .optional(),
     file_download_extensions: csvOrArray.optional(),
   })
   // Pass-through settings are loose: every other d8a config key is

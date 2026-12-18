@@ -458,9 +458,8 @@ describe('Server Destination Meta', () => {
     const result = await elb(event);
 
     const requestBody = JSON.parse(mockSendServer.mock.calls[0][1]);
-    // The rule's user_data replaces config.data's (fn): the collector layers
-    // data one level deep.
     expect(requestBody.data[0].user_data).toEqual({
+      fn: expect.any(String), // from destination config data
       external_id: [
         'cc8e27118413234d4297ed00a02711365312c79325df9b5b8f4199cbd0b96e7e',
         '9176e6f336dbdb4f99b0e45cbd7e41e0e2323812b236822842a61ffbd362ac8c',
@@ -542,6 +541,101 @@ describe('Server Destination Meta', () => {
     expect((await pushed).done?.meta).toBeDefined();
     fetch.mockRestore();
     jest.useRealTimers();
+  });
+});
+
+describe('Meta event root', () => {
+  const settings: Settings = { accessToken: 's3cr3t', pixelId: 'p1x3l1d' };
+
+  /** One product add mapped by `map`: the bodies sent and the ERROR lines. */
+  async function push(map: Mapping.Map) {
+    const bodies: string[] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        meta: {
+          code: destinationMeta,
+          config: {
+            settings,
+            mapping: { product: { add: { data: { map } } } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(
+      getEvent('product add', { user: { email: 'person@example.com' } }),
+    );
+    return { result, bodies, errors };
+  }
+
+  it.each<[string, Mapping.Value]>([
+    ['opt_out', { value: 'yes' }],
+    ['data_processing_options', { value: 'LDU' }],
+    ['data_processing_options_country', { value: '1' }],
+  ])(
+    'fails a protection field of the wrong type before the send: %s',
+    async (field, value) => {
+      const { result, bodies } = await push({ [field]: value });
+
+      expect(bodies).toEqual([]);
+      const reason = result.failed?.meta?.reason;
+      expect(reason).toMatchObject({ code: 'mapping', retryable: false });
+      expect(reason?.message).toContain(field);
+      expect(reason?.message).not.toMatch(/yes|LDU|'1'|"1"/);
+    },
+  );
+
+  it('sends protection fields of their documented type at the root', async () => {
+    const { result, bodies } = await push({
+      opt_out: { value: true },
+      data_processing_options: { set: [{ value: 'LDU' }] },
+      data_processing_options_country: { value: 1 },
+      data_processing_options_state: { value: 1000 },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(bodies[0]).data[0]).toMatchObject({
+      opt_out: true,
+      data_processing_options: ['LDU'],
+      data_processing_options_country: 1,
+      data_processing_options_state: 1000,
+    });
+  });
+
+  it('leaves out mapped root keys Meta does not define and names them in one ERROR line', async () => {
+    const { result, bodies, errors } = await push({
+      custom_data: { map: { value: 'data.price' } },
+      value: 'data.price',
+      email: 'user.email',
+      opt_out: { value: true },
+    });
+
+    expect(result.ok).toBe(true);
+    const [sent] = JSON.parse(bodies[0]).data;
+    expect(sent).toMatchObject({ custom_data: { value: 420 }, opt_out: true });
+    expect(sent).not.toHaveProperty('value');
+    expect(sent).not.toHaveProperty('email');
+    expect(bodies[0]).not.toContain('person@example.com');
+    expect(errors).toEqual([
+      [
+        expect.stringContaining(
+          'Meta event keys value, email left out: map business data under custom_data and identity under user_data',
+        ),
+        { step: 'destination.meta', code: 'not-sent', event: 'product add' },
+      ],
+    ]);
+    expect(JSON.stringify(errors)).not.toContain('person@example.com');
   });
 });
 

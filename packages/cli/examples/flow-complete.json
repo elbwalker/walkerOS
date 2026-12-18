@@ -1511,6 +1511,15 @@
                 [
                   "window.dataLayer.push",
                   {
+                    "consent": null,
+                    "globals": null,
+                    "user": null,
+                    "data": null
+                  }
+                ],
+                [
+                  "window.dataLayer.push",
+                  {
                     "event": "elb product add",
                     "consent": {
                       "functional": true,
@@ -4348,12 +4357,16 @@
                   "name": "AddToCart",
                   "data": {
                     "map": {
-                      "content_ids": {
-                        "set": ["data.id"]
-                      },
-                      "value": "data.price",
-                      "currency": {
-                        "value": "$var.currency"
+                      "custom_data": {
+                        "map": {
+                          "content_ids": {
+                            "set": ["data.id"]
+                          },
+                          "value": "data.price",
+                          "currency": {
+                            "value": "$var.currency"
+                          }
+                        }
                       }
                     }
                   }
@@ -4367,14 +4380,18 @@
                   },
                   "data": {
                     "map": {
-                      "value": "data.value",
-                      "currency": [
-                        "data.currency",
-                        {
-                          "value": "$var.currency"
+                      "custom_data": {
+                        "map": {
+                          "value": "data.value",
+                          "currency": [
+                            "data.currency",
+                            {
+                              "value": "$var.currency"
+                            }
+                          ],
+                          "order_id": "data.id"
                         }
-                      ],
-                      "order_id": "data.id"
+                      }
                     }
                   }
                 }
@@ -4417,14 +4434,18 @@
                 },
                 "data": {
                   "map": {
-                    "value": "data.value",
-                    "currency": [
-                      "data.currency",
-                      {
-                        "value": "$var.currency"
+                    "custom_data": {
+                      "map": {
+                        "value": "data.value",
+                        "currency": [
+                          "data.currency",
+                          {
+                            "value": "$var.currency"
+                          }
+                        ],
+                        "order_id": "data.id"
                       }
-                    ],
-                    "order_id": "data.id"
+                    }
                   }
                 }
               },
@@ -4490,7 +4511,7 @@
                 [
                   "sendServer",
                   "https://graph.facebook.com/v22.0/1234567890/events",
-                  "{\"data\":[{\"event_name\":\"Purchase\",\"event_id\":\"ORD-100\",\"event_time\":1700000000,\"action_source\":\"website\",\"value\":149.8,\"currency\":\"EUR\",\"order_id\":\"ORD-100\",\"user_data\":{\"client_ip_address\":\"203.0.113.42\",\"client_user_agent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36\",\"em\":\"8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d\"},\"event_source_url\":\"https://www.example.com/checkout/thanks\"}]}",
+                  "{\"data\":[{\"event_name\":\"Purchase\",\"event_id\":\"ORD-100\",\"event_time\":1700000000,\"action_source\":\"website\",\"custom_data\":{\"value\":149.8,\"currency\":\"EUR\",\"order_id\":\"ORD-100\"},\"user_data\":{\"client_ip_address\":\"203.0.113.42\",\"client_user_agent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36\",\"em\":\"8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d\"},\"event_source_url\":\"https://www.example.com/checkout/thanks\"}]}",
                   {
                     "headers": {
                       "Authorization": "Bearer meta-access-token"
@@ -4715,7 +4736,7 @@
                 [
                   "sendServer",
                   "https://example.piwik.pro/ppms.php",
-                  "{\"requests\":[\"?idsite=e8f3a1c2-0b4d-4e5f-9a6b-7c8d9e0f1a2b&rec=1&send_image=0&ts_n=walkerOS&ts_v=4.6.1&e_t=order&ec_id=ORD-100&revenue=149.8&ec_products=%5B%5B%22SKU-1%22%2C%22Trail+Runner%22%2Cnull%2C129.9%2C1%2Cnull%2Cnull%2Cnull%5D%2C%5B%22SKU-2%22%2C%22Running+Socks%22%2Cnull%2C9.95%2C2%2Cnull%2Cnull%2Cnull%5D%5D&dimension1=loyal&url=https%3A%2F%2Fwww.example.com%2Fcheckout%2Fthanks&cip=203.0.113.42&ua=Mozilla%2F5.0+%28Macintosh%3B+Intel+Mac+OS+X+10_15_7%29+AppleWebKit%2F537.36+%28KHTML%2C+like+Gecko%29+Chrome%2F128.0.0.0+Safari%2F537.36&_id=174c88fbd5a4b357&uid=cust-42&cdt=1700000000\",\"?idsite=e8f3a1c2-0b4d-4e5f-9a6b-7c8d9e0f1a2b&rec=1&send_image=0&ts_n=walkerOS&ts_v=4.6.1&idgoal=6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c&revenue=149.8&dimension1=loyal&url=https%3A%2F%2Fwww.example.com%2Fcheckout%2Fthanks&cip=203.0.113.42&ua=Mozilla%2F5.0+%28Macintosh%3B+Intel+Mac+OS+X+10_15_7%29+AppleWebKit%2F537.36+%28KHTML%2C+like+Gecko%29+Chrome%2F128.0.0.0+Safari%2F537.36&_id=174c88fbd5a4b357&uid=cust-42&cdt=1700000000\"]}",
+                  "{\"requests\":[\"?idsite=e8f3a1c2-0b4d-4e5f-9a6b-7c8d9e0f1a2b&rec=1&send_image=0&ts_n=walkerOS&ts_v=<walkerOS version>&e_t=order&ec_id=ORD-100&revenue=149.8&ec_products=%5B%5B%22SKU-1%22%2C%22Trail+Runner%22%2Cnull%2C129.9%2C1%2Cnull%2Cnull%2Cnull%5D%2C%5B%22SKU-2%22%2C%22Running+Socks%22%2Cnull%2C9.95%2C2%2Cnull%2Cnull%2Cnull%5D%5D&dimension1=loyal&url=https%3A%2F%2Fwww.example.com%2Fcheckout%2Fthanks&_id=174c88fbd5a4b357&uid=cust-42&cdt=1700000000&sh=0\",\"?idsite=e8f3a1c2-0b4d-4e5f-9a6b-7c8d9e0f1a2b&rec=1&send_image=0&ts_n=walkerOS&ts_v=<walkerOS version>&idgoal=6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c&revenue=149.8&dimension1=loyal&url=https%3A%2F%2Fwww.example.com%2Fcheckout%2Fthanks&_id=174c88fbd5a4b357&uid=cust-42&cdt=1700000000&sh=0\"]}",
                   {
                     "timeout": 5000
                   }

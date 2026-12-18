@@ -34,7 +34,7 @@ import { startFlow } from '@walkeros/collector';
 import { applyExample } from '@walkeros/core/dev';
 import { examples } from './dev';
 import { destinationD8a, resetConsentState } from './index';
-import type { Env, Rule } from './types';
+import type { Env, Rule, Settings } from './types';
 
 const INIT_DATE_MS = 1700000000000;
 
@@ -43,18 +43,23 @@ type CallRecord = [string, ...unknown[]];
 const initExample = examples.step.init;
 const initOwn = applyExample(initExample);
 const initConfig = { ...initOwn.config, settings: initOwn.settings };
+const initSettings = isObject(initOwn.settings) ? initOwn.settings : {};
 const initOut = (initExample.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createMockLogger();
 
-function createInstallD8a(calls: CallRecord[]): Env['installD8a'] {
+function createInstallD8a(
+  calls: CallRecord[],
+  installs: InstallD8aOptions[] = [],
+): Env['installD8a'] {
   return (opts?: InstallD8aOptions): InstallD8aResult => {
+    installs.push(opts ?? {});
     const windowRef = opts?.windowRef as Env['window'];
     const globalName = opts?.globalName || 'd8a';
     const dataLayerName = opts?.dataLayerName || 'd8aLayer';
     const d8a: D8aFn = Object.assign(
       (...args: unknown[]) => {
-        calls.push(['d8a', ...args]);
+        calls.push(['window.d8a', ...args]);
       },
       {
         js: jest.fn(),
@@ -182,7 +187,7 @@ describe('d8a web destination -- step examples', () => {
       ([, command, target]) => command === 'consent' && target === 'update',
     );
     expect(updates[updates.length - 1]).toEqual([
-      'd8a',
+      'window.d8a',
       'consent',
       'update',
       { analytics_storage: 'granted' },
@@ -213,6 +218,81 @@ describe('d8a web destination -- step examples', () => {
   );
 });
 
+describe('d8a web destination -- consent bridge', () => {
+  it.each<[string, Partial<Settings>, string]>([
+    ['the own queue name', {}, 'd8aLayerGtag'],
+    ['a set queue name', { dataLayerName: 'd8bLayer' }, 'd8bLayerGtag'],
+    ['a named gtag layer', { gtagDataLayerName: 'dataLayer' }, 'dataLayer'],
+  ])(
+    'installs the consent bridge on %s',
+    async (_, settings, gtagDataLayerName) => {
+      const calls: CallRecord[] = [];
+      const installs: InstallD8aOptions[] = [];
+      const env = { installD8a: createInstallD8a(calls, installs), window: {} };
+      const { elb } = await startFlow({
+        destinations: {
+          d8a: {
+            code: { ...destinationD8a, env },
+            config: { settings: { ...initSettings, ...settings } },
+          },
+        },
+      });
+      await elb(getEvent('page view'));
+
+      expect(installs).toEqual([
+        expect.objectContaining({ gtagDataLayerName }),
+      ]);
+      const [, , , params] = calls.find(([, c]) => c === 'config') ?? [];
+      expect(params).not.toHaveProperty('gtagDataLayerName');
+    },
+  );
+});
+
+describe('d8a web destination -- page_location', () => {
+  const pageView = getEvent('page view', {
+    source: { type: 'browser', schema: '4', url: 'https://www.example.com/a' },
+  });
+
+  it.each<[string, WalkerOS.Event, Rule, Partial<Settings>, unknown]>([
+    [
+      'a mapped page_location wins',
+      pageView,
+      { data: { map: { page_location: { value: 'https://mapped/' } } } },
+      {},
+      'https://mapped/',
+    ],
+    [
+      'settings.page_location set',
+      pageView,
+      {},
+      { page_location: 'https://set/' },
+      undefined,
+    ],
+    ['no source.url', getEvent('page view'), {}, {}, undefined],
+  ])('%s', async (_, event, rule, settings, expected) => {
+    const { env, calls } = makeTestEnv();
+    const { elb } = await startFlow({
+      destinations: {
+        d8a: {
+          code: { ...destinationD8a, env },
+          config: {
+            ...initConfig,
+            settings: { ...initSettings, ...settings },
+            mapping: { page: { view: rule } },
+          },
+        },
+      },
+    });
+
+    await elb(event);
+
+    const [, , , params] = calls.find(([, c]) => c === 'event') ?? [];
+    expect(isObject(params) ? params.page_location : 'no event').toEqual(
+      expected,
+    );
+  });
+});
+
 describe('d8a web destination -- several properties', () => {
   it('sends each event of two destinations on one globalName only to their own property', async () => {
     const calls: CallRecord[] = [];
@@ -237,16 +317,16 @@ describe('d8a web destination -- several properties', () => {
     await elb(getEvent('product add'));
 
     expect(calls.filter(([, command]) => command === 'event')).toEqual([
-      ['d8a', 'event', 'page_view', { send_to: 'property-1' }],
-      ['d8a', 'event', 'page_view', { send_to: 'property-2' }],
+      ['window.d8a', 'event', 'page_view', { send_to: 'property-1' }],
+      ['window.d8a', 'event', 'page_view', { send_to: 'property-2' }],
       [
-        'd8a',
+        'window.d8a',
         'event',
         'product_add',
         expect.objectContaining({ send_to: 'property-1' }),
       ],
       [
-        'd8a',
+        'window.d8a',
         'event',
         'product_add',
         expect.objectContaining({ send_to: 'property-2' }),

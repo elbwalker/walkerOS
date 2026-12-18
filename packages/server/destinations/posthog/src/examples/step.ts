@@ -1,32 +1,34 @@
-import type { Flow, WalkerOS } from '@walkeros/core';
+import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Config, Settings } from '../types';
 
 /*
  * At push time the destination invokes methods on a `client` constructed
- * via `env.PostHog`. Each `out` tuple is `['client.<method>', ...args]`
+ * via `env.PostHog`. Each `out` tuple is `['PostHog.<method>', ...args]`
  * matching the underlying SDK signature. Multiple calls (identify +
  * capture, groupIdentify + capture) are expressed as a tuple list.
  */
 
 /**
  * Default event forwarding - every walkerOS event becomes
- * client.capture({ distinctId, event, properties }). With no mapping
- * and no include, properties is {}. distinctId falls back to event.user.id.
+ * client.capture({ distinctId, event, properties, timestamp }). With no
+ * mapping and no include, properties is {}. distinctId falls back to
+ * event.user.id.
  */
 export const defaultCapture: Flow.StepExample<Partial<Settings>> = {
   title: 'Default capture',
   description:
-    'A walker event becomes a PostHog capture call with the user id as distinctId and no extra properties.',
+    'A walker event becomes a PostHog capture call with the user id as distinctId, the event time as timestamp and no extra properties.',
   in: getEvent('product view', {
     id: 'ev1700000100',
     timestamp: 1700000100000,
   }),
   out: [
     [
-      'client.capture',
+      'PostHog.capture',
       {
         uuid: 'b8a7f21f-1a9f-8aa7-8480-8d16fb64c44c',
+        timestamp: new Date(1700000100000),
         distinctId: 'us3r',
         event: 'product view',
         properties: {},
@@ -53,9 +55,10 @@ export const captureWithInclude: Flow.StepExample<
   config: { include: ['data', 'globals'] },
   out: [
     [
-      'client.capture',
+      'PostHog.capture',
       {
         uuid: 'a5a5ede9-4f3b-85f4-b30f-3da8773fabfa',
+        timestamp: new Date(1700000101000),
         distinctId: 'us3r',
         event: 'order complete',
         properties: {
@@ -84,7 +87,7 @@ export const identifyWithSetAndSetOnce: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     timestamp: 1700000102000,
     data: { plan: 'premium' },
-    user: { id: 'new-user-123', email: 'user@acme.com' },
+    user: { id: 'new-user-123' },
   }),
   mapping: {
     silent: true,
@@ -94,7 +97,6 @@ export const identifyWithSetAndSetOnce: Flow.StepExample<Partial<Settings>> = {
           distinctId: 'user.id',
           $set: {
             map: {
-              email: 'user.email',
               plan: 'data.plan',
             },
           },
@@ -109,12 +111,11 @@ export const identifyWithSetAndSetOnce: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'client.identify',
+      'PostHog.identify',
       {
         distinctId: 'new-user-123',
         properties: {
           $set: {
-            email: 'user@acme.com',
             plan: 'premium',
           },
           $set_once: {
@@ -163,7 +164,7 @@ export const groupIdentifyWithProperties: Flow.StepExample<Partial<Settings>> =
     },
     out: [
       [
-        'client.groupIdentify',
+        'PostHog.groupIdentify',
         {
           groupType: 'company',
           groupKey: 'company_123',
@@ -199,9 +200,10 @@ export const captureWithGroupContext: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'client.capture',
+      'PostHog.capture',
       {
         uuid: 'c6a47305-44fc-8835-b15f-3f494c1f9e20',
+        timestamp: new Date(1700000104000),
         distinctId: 'us3r',
         event: 'page view',
         properties: {},
@@ -211,42 +213,147 @@ export const captureWithGroupContext: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
-const analyticsDenied: WalkerOS.Consent = { analytics: false };
-const analyticsGranted: WalkerOS.Consent = { analytics: true };
-
 /**
- * Consent revoked - after analytics consent is granted (PostHog loads and is
- * enabled), revoking it calls client.disable() via the on('consent') handler.
- * The destination is never loaded under denied consent, so the disable is a
- * real revocation of an already-granted destination.
+ * An event without user.id, user.hash or user.session is anonymous: its
+ * distinctId is derived from the event id, like its uuid, and PostHog makes
+ * no person profile for it.
  */
-export const consentRevoke: Flow.StepExample<
-  Partial<Settings>,
-  Partial<Config>
-> = {
-  title: 'Consent revoked',
+export const anonymousCapture: Flow.StepExample<Partial<Settings>> = {
+  title: 'Anonymous capture',
   description:
-    'With consent: { analytics: true } in the destination config, revoking analytics consent after a grant calls client.disable on the PostHog client.',
-  command: 'consent',
-  in: analyticsDenied,
-  config: { consent: { analytics: true } },
-  out: [['client.disable']],
+    'An event without a user id, hash or session is sent as an anonymous PostHog event: a distinctId of its own, derived from the event id, and no person profile.',
+  in: createEvent({
+    name: 'product view',
+    id: 'ev1700000120',
+    timestamp: 1700000120000,
+    user: {},
+  }),
+  out: [
+    [
+      'PostHog.capture',
+      {
+        uuid: 'b964e125-2916-8279-873d-fc8dbc039320',
+        distinctId: 'b964e125-2916-8279-873d-fc8dbc039320',
+        event: 'product view',
+        properties: { $process_person_profile: false },
+        timestamp: new Date(1700000120000),
+      },
+    ],
+  ],
 };
 
 /**
- * Consent granted - client.enable() is called.
+ * An identify mapping gated on a consent the event does not grant names a
+ * distinctId: only that mapping identifies the event, so the capture is
+ * anonymous, never refilled from event.user.
  */
-export const consentGrant: Flow.StepExample<
+export const identifyDeniedSendsAnonymous: Flow.StepExample<Partial<Settings>> =
+  {
+    title: 'Identify denied',
+    description:
+      'An identify mapping gated on marketing consent, on an event that grants only analytics, makes no identify call and sends the capture anonymous instead of with the user id.',
+    in: createEvent({
+      name: 'user login',
+      id: 'ev1700000121',
+      timestamp: 1700000121000,
+      consent: { analytics: true },
+    }),
+    mapping: {
+      settings: {
+        identify: {
+          map: {
+            distinctId: 'user.id',
+            $set: { map: { plan: { value: 'premium' } } },
+          },
+          consent: { marketing: true },
+        },
+      },
+    },
+    out: [
+      [
+        'PostHog.capture',
+        {
+          uuid: 'f90f0a6e-4308-8845-af29-5163b257e8ca',
+          distinctId: 'f90f0a6e-4308-8845-af29-5163b257e8ca',
+          event: 'user login',
+          properties: { $process_person_profile: false },
+          timestamp: new Date(1700000121000),
+        },
+      ],
+    ],
+  };
+
+/** The same with the consent gate on the distinctId alone. */
+export const identityGateDeniedSendsAnonymous: Flow.StepExample<
+  Partial<Settings>
+> = {
+  title: 'Distinct id denied',
+  description:
+    'A distinctId gated on marketing consent, on an event that grants only analytics, makes no identify call and sends the capture anonymous instead of with the user id.',
+  in: createEvent({
+    name: 'user login',
+    id: 'ev1700000122',
+    timestamp: 1700000122000,
+    consent: { analytics: true },
+  }),
+  mapping: {
+    settings: {
+      identify: {
+        map: {
+          distinctId: { key: 'user.id', consent: { marketing: true } },
+          $set: { map: { plan: { value: 'premium' } } },
+        },
+      },
+    },
+  },
+  out: [
+    [
+      'PostHog.capture',
+      {
+        uuid: '642dd387-7aca-8b65-9e48-50b74f99418e',
+        distinctId: '642dd387-7aca-8b65-9e48-50b74f99418e',
+        event: 'user login',
+        properties: { $process_person_profile: false },
+        timestamp: new Date(1700000122000),
+      },
+    ],
+  ],
+};
+
+/**
+ * A revocation calls nothing on the PostHog client: the collector stops
+ * sending, and the SDK stays on for events whose own consent still grants.
+ */
+export const consentRevokeCallsNothing: Flow.StepExample<
   Partial<Settings>,
   Partial<Config>
 > = {
-  title: 'Consent granted',
+  public: false,
   description:
-    'With consent: { analytics: true } in the destination config, a walker consent command that grants analytics calls client.enable on the PostHog client.',
+    'For a destination with config.consent { analytics: true }, revoking analytics makes no PostHog call: the collector stops sending events without their own analytics consent.',
   command: 'consent',
-  in: analyticsGranted,
+  in: { analytics: false },
   config: { consent: { analytics: true } },
-  out: [['client.enable']],
+  out: [],
+};
+
+/**
+ * The silent identify rule of identifyWithSetAndSetOnce on an event without
+ * user ids: no distinctId resolves, so no identify is made, and the rule
+ * suppresses the capture, so nothing is sent.
+ */
+export const identifyWithoutUser: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A silent identify rule on an event without a user id sends nothing: PostHog takes no identify without a distinctId. An unmet mapping, not a failure, so the push returns normally.',
+  in: {
+    name: 'user login',
+    entity: 'user',
+    action: 'login',
+    timestamp: 1700000107000,
+  },
+  mapping: identifyWithSetAndSetOnce.mapping,
+  out: [],
 };
 
 /** A silent rule without identify or group mappings calls nothing. */

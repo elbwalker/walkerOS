@@ -4,17 +4,17 @@ import type {
   Mapping as WalkerOSMapping,
 } from '@walkeros/core';
 import {
+  createMappingRoot,
   getMappingValue,
   isObject,
+  isString,
   mappedData,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { sendServer } from '@walkeros/server-core';
+import { getHashServer, sendServer } from '@walkeros/server-core';
 import type {
-  CommerceEventData,
-  ConsentState,
   CustomEventType,
   Mapping,
   MParticleEvent,
@@ -34,6 +34,11 @@ import {
 /** The identities when neither the settings nor the rule set userIdentities. */
 const DEFAULT_IDENTITIES: WalkerOSMapping.Map = { customer_id: 'user.id' };
 
+/** mParticle drops events older than this after its 202. */
+const WINDOW = 30 * 24 * 60 * 60 * 1000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // A silent rule has no mparticle call of its own: nothing to send.
 export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await send(event, context);
@@ -41,7 +46,7 @@ export const push: PushFn = async function (event, context) {
 
 const send: PushFn = async function (
   event,
-  { config, rule, data, env, logger, collector, id },
+  { config, rule, data, env, logger, collector, id, ingest },
 ) {
   const {
     apiKey,
@@ -50,7 +55,7 @@ const send: PushFn = async function (
     environment = 'production',
     userIdentities: settingsIdentities,
     userAttributes: settingsUserAttributes,
-    consent,
+    deviceId: deviceIdSetting,
     ip: ipSetting,
     sourceRequestId: sourceRequestIdSetting,
   } = config.settings ?? {};
@@ -62,11 +67,14 @@ const send: PushFn = async function (
     });
 
   const ruleSettings: Mapping = (rule?.settings || {}) as Mapping;
+  const step = stepId('destination', id);
 
   const customAttributes =
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
 
+  // Fields sent as mapped although outside mParticle's documented type.
+  const warned: string[] = [];
   const unknown: string[] = [];
   const userIdentities = await resolveIdentities(
     event,
@@ -74,12 +82,13 @@ const send: PushFn = async function (
     ruleSettings.userIdentities,
     collector,
     unknown,
+    warned,
   );
   if (unknown.length)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'not-sent' },
+      { step, code: 'not-sent' },
       `mParticle user identities dropped, not in its identity table: ${unknown.join(', ')}`,
       { event: event.name },
     );
@@ -91,15 +100,32 @@ const send: PushFn = async function (
     collector,
   );
 
+  const deviceId = await resolveDeviceId(
+    event,
+    deviceIdSetting,
+    collector,
+    warned,
+  );
+
   const ip = ipSetting
-    ? toStringValue(await getMappingValue(event, ipSetting, { collector }))
+    ? asMapped(
+        'ip',
+        await getMappingValue(createMappingRoot(ingest, event), ipSetting, {
+          collector,
+        }),
+        warned,
+      )
     : undefined;
 
-  const sourceRequestIdRaw = sourceRequestIdSetting
-    ? await getMappingValue(event, sourceRequestIdSetting, { collector })
-    : undefined;
   const sourceRequestId =
-    toStringValue(sourceRequestIdRaw) ?? (event.id || undefined);
+    (sourceRequestIdSetting
+      ? asMapped(
+          'sourceRequestId',
+          await getMappingValue(event, sourceRequestIdSetting, { collector }),
+          warned,
+        )
+      : undefined) ??
+    (event.id || undefined);
 
   const eventName = rule?.name || event.name;
   const timestamp = event.timestamp || Date.now();
@@ -108,21 +134,27 @@ const send: PushFn = async function (
 
   let mpEvent: MParticleEvent;
   if (eventType === 'screen_view') {
+    const screenName = ruleSettings.screenName
+      ? asMapped(
+          'screenName',
+          await getMappingValue(event, ruleSettings.screenName, { collector }),
+          warned,
+        )
+      : undefined;
     mpEvent = buildScreenViewEvent(
-      eventName,
+      screenName ?? eventName,
       customAttributes,
       timestamp,
       sourceMessageId,
     );
   } else if (eventType === 'commerce_event') {
-    const commerceResolved = ruleSettings.commerce
+    const commerce = ruleSettings.commerce
       ? await getMappingValue(event, ruleSettings.commerce, { collector })
       : undefined;
-    const commerceData = isObject(commerceResolved)
-      ? (commerceResolved as Partial<CommerceEventData>)
-      : undefined;
+    if (commerce !== undefined && commerce !== null && !isObject(commerce))
+      throw notAnObject('commerce');
     mpEvent = buildCommerceEvent(
-      commerceData,
+      isObject(commerce) ? commerce : undefined,
       customAttributes,
       timestamp,
       sourceMessageId,
@@ -139,16 +171,32 @@ const send: PushFn = async function (
     );
   }
 
+  if (warned.length)
+    reportCause(
+      collector,
+      logger,
+      { step, code: 'mapping' },
+      'mParticle got mapped values outside its documented type',
+      { event: event.name, error: warned.join(', ') },
+      'warn',
+    );
+
+  if (Date.now() - timestamp > WINDOW)
+    reportCause(
+      collector,
+      logger,
+      { step, code: 'outside-window' },
+      'mParticle drops events older than 30 days',
+      { event: event.name },
+      'warn',
+    );
+
   const batch = buildBatch(
     [mpEvent],
     userIdentities,
     userAttributes,
     environment,
-    {
-      ip,
-      sourceRequestId,
-      consent: consent as ConsentState | undefined,
-    },
+    { deviceId, ip, sourceRequestId },
   );
 
   const endpoint = buildEndpoint(pod);
@@ -183,7 +231,8 @@ async function resolveIdentities(
   ruleIdentities: WalkerOSMapping.Map | undefined,
   collector: Collector.Instance,
   unknown: string[],
-): Promise<Record<string, string | number> | undefined> {
+  warned: string[],
+): Promise<Record<string, unknown> | undefined> {
   const merged: WalkerOSMapping.Map =
     settingsIdentities === undefined && ruleIdentities === undefined
       ? DEFAULT_IDENTITIES
@@ -199,13 +248,43 @@ async function resolveIdentities(
   });
   if (keys.length === 0) return undefined;
 
-  const out: Record<string, string | number> = {};
+  const out: Record<string, unknown> = {};
   for (const key of keys) {
-    const raw = await getMappingValue(event, merged[key], { collector });
-    const coerced = toIdentityValue(raw);
-    if (coerced !== undefined) out[key] = coerced;
+    const value = asMapped(
+      `userIdentities.${key}`,
+      await getMappingValue(event, merged[key], { collector }),
+      warned,
+    );
+    if (value !== undefined) out[key] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * mp_deviceid: by default user.device as a UUID; a mapped value as resolved,
+ * warned when it is no UUID; false sends none.
+ */
+async function resolveDeviceId(
+  event: WalkerOS.Event,
+  setting: WalkerOSMapping.Value | false | undefined,
+  collector: Collector.Instance,
+  warned: string[],
+): Promise<unknown> {
+  if (setting === false) return undefined;
+  const value = await getMappingValue(event, setting ?? 'user.device', {
+    collector,
+  });
+  if (value === undefined || value === null || value === '') return undefined;
+  if (setting === undefined) return toDeviceUuid(String(value));
+  if (!isString(value) || !UUID.test(value)) warned.push('deviceId');
+  return value;
+}
+
+/** A UUID as it is, anything else as the first 32 hex of its sha256, 8-4-4-4-12. */
+async function toDeviceUuid(value: string): Promise<string> {
+  if (UUID.test(value)) return value;
+  const hex = await getHashServer(value, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 async function resolveUserAttributes(
@@ -221,29 +300,28 @@ async function resolveUserAttributes(
     ? await getMappingValue(event, ruleAttributes, { collector })
     : undefined;
 
-  const merged: Record<string, unknown> = {
-    ...(isObject(settingsResolved)
-      ? (settingsResolved as Record<string, unknown>)
-      : {}),
-    ...(isObject(ruleResolved)
-      ? (ruleResolved as Record<string, unknown>)
-      : {}),
-  };
+  const merged: Record<string, unknown> = {};
+  for (const resolved of [settingsResolved, ruleResolved]) {
+    if (resolved === undefined || resolved === null) continue;
+    if (!isObject(resolved)) throw notAnObject('userAttributes');
+    Object.assign(merged, resolved);
+  }
   return Object.keys(merged).length > 0 ? merged : undefined;
 }
 
-function toStringValue(value: unknown): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value === 'string') return value || undefined;
-  if (typeof value === 'number' || typeof value === 'boolean')
-    return String(value);
-  return undefined;
+/** A resolved value as it is; undefined, null and '' send nothing, a non-string is warned. */
+function asMapped(field: string, value: unknown, warned: string[]): unknown {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (!isString(value)) warned.push(field);
+  return value;
 }
 
-function toIdentityValue(value: unknown): string | number | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value === 'string') return value || undefined;
-  if (typeof value === 'number') return value;
-  if (typeof value === 'boolean') return String(value);
-  return undefined;
+/** A mapped value mParticle needs as an object: no request can carry it. */
+function notAnObject(field: string): StepError {
+  return new StepError(
+    `mParticle cannot send the event: ${field} is not an object`,
+    {
+      code: 'missing-input',
+    },
+  );
 }

@@ -14,6 +14,8 @@ description:
 - Creating or updating skills
 - Reviewing documentation for quality
 - Documenting Phase 7 of create-destination or create-source
+- Writing a recipe: a checked flow in `packages/core/recipes/` and its page
+  under `website/docs/recipes/`
 
 ## Prerequisites
 
@@ -486,6 +488,123 @@ Note: `hints` is a direct export (not `* as`), because it's already a
 - [ ] Headings use sentence case (e.g., "Next steps" not "Next Steps")
 - [ ] `walkerOS.json` convention followed (walkerOS field in package.json,
       buildDev in tsup)
+
+---
+
+## Recipe articles
+
+A recipe is code first. It lives in `packages/core/recipes/<id>/` as a complete,
+checked flow plus a description of what it adds; its page under
+`website/docs/recipes/` tells the story around it and places the checked pieces
+by id. The page holds no JSON block, no pasted output and no version: the test
+suite proves the flow on every change. Read `keep-broken-events-from-vendors`
+(folder and page) as the worked example, with
+`write-your-tracking-plan-as-a-contract` and `send-purchases-with-items-to-ga4`
+beside it.
+
+### The folder
+
+- `flow.json`: a complete flow that passes
+  `validateFlow(file, { strict: true })` with 0 errors and 0 warnings. It names
+  packages on its steps only (no `config.bundle.packages`, no versions, no
+  paths), and every `@walkeros/*` package it names is a cli devDependency. Its
+  proof is step examples on its steps: each has a `title`, a `description` and a
+  complete event as `in` (`name`, `entity`, `action`, `id`, `timestamp`,
+  `consent`, `user`), and examples with one name on several steps carry equal
+  `in`. A destination example with an empty `out` needs a contrast sibling with
+  a non-empty `out` whose `in` differs in one leaf besides `id`, so the claim is
+  what the route reads. A variation is an example with its own `settings` or
+  `config`. A contract rule names only events and keys of the default contracts,
+  with their `type`; its `required` and `enum` are subsets of theirs. A
+  destination mapping for an event the contract lists reads only paths that rule
+  defines. A transformer example's returned event differs from its `in` in at
+  most three leaves: more means the `in` lacks fields the collector fills, so
+  add them to the `in`. Neither file holds an em or en dash. A file with no
+  steps, such as a contract, has one empty flow and no examples.
+- `recipe.json`: `id` (the folder name), `question` (the reader's question in
+  their words), `summary` (one line: where it runs and the answer), `when` and
+  `skip` (up to four lines each; every skip names the cheaper alternative),
+  `needs` and `parts`.
+- A `need` is a role the reader's flow fills, not a name:
+  `{ id, what, pointer, from }`. `what` is the line an agent matches by kind and
+  meaning, `pointer` says where this file has it, and `from` names its one
+  provider, either `{ "recipe": "<id>" }` or
+  `{ "package": "<name>", "export"?: "<export>" }`. A value is defined once, in
+  its provider; the file holds a copy that the unit suite keeps equal and that
+  `RECORD=1` writes. Never edit a copy by hand. A recipe provider's value is
+  read at the same pointer in its file, so name the flow by its platform
+  (`server`) and the needed step as the provider does. The copy leaves out
+  `examples` and this recipe's own parts below the pointer.
+- A `part` is what the recipe adds: `{ id, pointer, note, docs, chain? }`, a
+  stable id the page uses, a JSON Pointer into `flow.json`, one line, and the
+  owner pages. A pointer ending in `/next` or `/before` carries
+  `chain: "first" | "last"`, where it goes in a chain that already has entries,
+  and nothing else carries it.
+- The platform, the packages, the proof, the variations and "Used by" are
+  derived. Do not write them.
+
+### The page
+
+Start from `website/docs/recipes/_template.mdx` (Docusaurus skips files that
+start with `_`). The front matter is `id`, `title`, `sidebar_label` and
+`description`: the title and the description must equal the recipe's `question`
+and `summary`, and the build fails when they differ. Keep the label to about 30
+characters.
+
+The page carries four tags, each resolved at build time, and fails the build on
+an unknown recipe or part, an inline use or an extra attribute:
+
+| Tag                                   | Gives                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `<RecipeFacts id />`                  | Facts table (adds, platform, packages, needs, used by), when and skip |
+| `<RecipeFlow id />`                   | The flow as canvas and code, with the parts table                     |
+| `<RecipeProof id />`                  | One row per example; leave it out for a file with no examples         |
+| `<FlowSlice recipe="id" part="id" />` | One part's slice with its note, where the prose discusses it          |
+
+`<RecipeFacts>`, `<RecipeFlow>` and, with examples, `<RecipeProof>` are
+required, once each. The Markdown export of the page carries the complete flow,
+its file URL, the parts and the proof as plain text for assistants, so write
+every section to stand alone: no Tabs, no `<details>`, no "see above".
+
+Headings and anchors, in this order: the question (H1, from the title), Why it
+matters `{#why}` (at most 60 words, the answer first), At a glance
+`{#at-a-glance}`, The flow `{#flow}`, Proof `{#proof}`, What to watch in
+production `{#watch}`, Next steps `{#next}` (owner pages, the section roots and
+"What is walkerOS", then the GitHub Discussions line).
+
+Words: the walkerOS "we" speaks to "you", plain and factual. Start from the
+reader's words (tracking plan, GA4, Meta) and explain our nouns once. Gloss
+`collector.next` and a destination's `before` once on each page that uses them:
+`collector.next` is the chain that runs once per event, after the collector
+completed it and before any destination; a destination's `before` is the chain
+that runs for that destination only. Link each concept to its owner page. Tell a
+value once: a page shows a need under Needs and links its provider instead of
+repeating it. No em or en dashes, and none of "simply", "just" or "easy".
+
+### Add one
+
+1. Create `packages/core/recipes/<id>/` with `flow.json` and `recipe.json`, and
+   import both in `packages/core/src/recipes.ts`, the way the shipped three are.
+   Write `"out": []` on each example that claims the event is not sent.
+2. From `packages/cli`, run
+   `RECORD=1 npx jest src/__tests__/unit/examples/recipes.test.ts` to write each
+   provider's value into its dependents, then
+   `RECORD=1 npx jest src/__tests__/integration/examples/recipes-simulate.test.ts`
+   to write each example's `out`. Run prettier on the files. The record refuses
+   to turn an `out` from not sent (`[]`, or a transformer's
+   `[["return", false]]`) into sent or back, because sent or not sent is the
+   claim and the payload is a recording: fix the flow, not the file. The suites
+   give every `$secret` a test value.
+3. Run both suites again without `RECORD`, and read the diff of the recorded
+   outs as the review.
+4. Write the page from the template and add it to
+   `website/docs/recipes/index.mdx` and the Recipes category in
+   `website/sidebars.ts`.
+5. Build core first (`npx turbo run build --filter=@walkeros/core`), because the
+   website reads the recipes from core's build. Then run `npm test` in `website`
+   and, from the repository root, `npx tsx apps/scripts/validate-docs.ts`.
+6. When a package the recipe uses changes, the suites fail where the recipe
+   drifts; fix the recipe, never the copy.
 
 ---
 

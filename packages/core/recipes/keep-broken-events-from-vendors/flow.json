@@ -1,0 +1,624 @@
+{
+  "version": 4,
+  "contract": {
+    "default": {
+      "description": "The tracking plan: what each event must carry.",
+      "events": {
+        "order": {
+          "complete": {
+            "required": ["data", "nested"],
+            "properties": {
+              "data": {
+                "type": "object",
+                "required": ["id", "value", "currency"],
+                "properties": {
+                  "id": {
+                    "type": ["string", "number"]
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "currency": {
+                    "type": "string"
+                  }
+                }
+              },
+              "nested": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "required": ["entity", "data"],
+                  "properties": {
+                    "entity": {
+                      "type": "string",
+                      "enum": ["product"]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": ["id"],
+                      "properties": {
+                        "id": {
+                          "type": ["string", "number"]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "flows": {
+    "server": {
+      "config": {
+        "platform": "server"
+      },
+      "collector": {
+        "next": "validate"
+      },
+      "transformers": {
+        "validate": {
+          "package": "@walkeros/transformer-validate",
+          "config": {
+            "settings": {
+              "contract": ["$contract.default"],
+              "mode": "pass"
+            }
+          },
+          "examples": {
+            "orderWithoutCurrency": {
+              "title": "An order without a currency",
+              "description": "Breaks the plan; pass mode keeps it and writes the verdict.",
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-no-currency",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": [
+                [
+                  "return",
+                  {
+                    "event": {
+                      "name": "order complete",
+                      "entity": "order",
+                      "action": "complete",
+                      "id": "ev-order-no-currency",
+                      "timestamp": 1700000000000,
+                      "trigger": "load",
+                      "data": {
+                        "id": "ORD-100",
+                        "value": 149.8
+                      },
+                      "nested": [
+                        {
+                          "entity": "product",
+                          "data": {
+                            "id": "SKU-1",
+                            "name": "Trail Runner",
+                            "price": 129.9,
+                            "quantity": 1
+                          }
+                        },
+                        {
+                          "entity": "product",
+                          "data": {
+                            "id": "SKU-2",
+                            "name": "Running Socks",
+                            "price": 9.95,
+                            "quantity": 2
+                          }
+                        }
+                      ],
+                      "user": {
+                        "device": "d3v1c3",
+                        "session": "s3ss10n"
+                      },
+                      "consent": {
+                        "analytics": true
+                      },
+                      "source": {
+                        "valid": false
+                      }
+                    }
+                  }
+                ]
+              ]
+            },
+            "orderComplete": {
+              "title": "An order with its currency",
+              "description": "Keeps the plan.",
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-complete",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8,
+                  "currency": "EUR"
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": [
+                [
+                  "return",
+                  {
+                    "event": {
+                      "name": "order complete",
+                      "entity": "order",
+                      "action": "complete",
+                      "id": "ev-order-complete",
+                      "timestamp": 1700000000000,
+                      "trigger": "load",
+                      "data": {
+                        "id": "ORD-100",
+                        "value": 149.8,
+                        "currency": "EUR"
+                      },
+                      "nested": [
+                        {
+                          "entity": "product",
+                          "data": {
+                            "id": "SKU-1",
+                            "name": "Trail Runner",
+                            "price": 129.9,
+                            "quantity": 1
+                          }
+                        },
+                        {
+                          "entity": "product",
+                          "data": {
+                            "id": "SKU-2",
+                            "name": "Running Socks",
+                            "price": 9.95,
+                            "quantity": 2
+                          }
+                        }
+                      ],
+                      "user": {
+                        "device": "d3v1c3",
+                        "session": "s3ss10n"
+                      },
+                      "consent": {
+                        "analytics": true
+                      },
+                      "source": {
+                        "valid": true
+                      }
+                    }
+                  }
+                ]
+              ]
+            },
+            "strictDropsBrokenOrder": {
+              "title": "Strict mode: a broken order is dropped",
+              "description": "In strict mode the step drops the broken order instead of passing it on. Pick it only when no destination, your warehouse included, may keep a broken event.",
+              "settings": {
+                "mode": "strict"
+              },
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-no-currency",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": [["return", false]]
+            }
+          }
+        }
+      },
+      "destinations": {
+        "ga4": {
+          "package": "@walkeros/server-destination-ga4",
+          "config": {
+            "consent": {
+              "analytics": true
+            },
+            "settings": {
+              "measurementId": "G-TEST123",
+              "apiSecret": "$secret.GA4_API_SECRET"
+            },
+            "mapping": {
+              "order": {
+                "complete": {
+                  "name": "purchase",
+                  "data": {
+                    "map": {
+                      "params": {
+                        "map": {
+                          "transaction_id": "data.id",
+                          "value": "data.value",
+                          "currency": "data.currency",
+                          "items": {
+                            "loop": [
+                              "nested",
+                              {
+                                "condition": "$code:(entity) => entity && entity.entity === 'product'",
+                                "map": {
+                                  "item_id": "data.id",
+                                  "item_name": "data.name",
+                                  "price": "data.price",
+                                  "quantity": {
+                                    "key": "data.quantity",
+                                    "value": 1
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "before": {
+            "match": {
+              "key": "event.source.valid",
+              "operator": "eq",
+              "value": "false"
+            },
+            "stop": true
+          },
+          "examples": {
+            "orderWithoutCurrency": {
+              "title": "An order without a currency",
+              "description": "GA4's before stops an event whose verdict is false.",
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-no-currency",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": []
+            },
+            "orderComplete": {
+              "title": "An order with its currency",
+              "description": "Sent as a purchase with its two items.",
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-complete",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8,
+                  "currency": "EUR"
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": [
+                [
+                  "sendServer",
+                  "https://region1.google-analytics.com/mp/collect?measurement_id=G-TEST123&api_secret=s3cr3t",
+                  "{\"client_id\":\"390891772.1436857177\",\"timestamp_micros\":1700000000000000,\"consent\":{\"ad_user_data\":\"DENIED\",\"ad_personalization\":\"DENIED\"},\"events\":[{\"name\":\"purchase\",\"params\":{\"transaction_id\":\"ORD-100\",\"value\":149.8,\"currency\":\"EUR\",\"items\":[{\"item_id\":\"SKU-1\",\"item_name\":\"Trail Runner\",\"price\":129.9,\"quantity\":1},{\"item_id\":\"SKU-2\",\"item_name\":\"Running Socks\",\"price\":9.95,\"quantity\":2}],\"session_id\":2559037869878718}}]}",
+                  {
+                    "headers": {
+                      "Content-Type": "application/json"
+                    }
+                  }
+                ]
+              ]
+            }
+          }
+        },
+        "warehouse": {
+          "package": "@walkeros/server-destination-gcp",
+          "import": "destinationBigQuery",
+          "config": {
+            "settings": {
+              "projectId": "YOUR_PROJECT_ID"
+            }
+          },
+          "examples": {
+            "orderWithoutCurrency": {
+              "title": "An order without a currency",
+              "description": "Stored with its verdict, so the break can be counted.",
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-no-currency",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": [
+                [
+                  "JSONWriter.appendRows",
+                  [
+                    {
+                      "name": "order complete",
+                      "data": "{\"id\":\"ORD-100\",\"value\":149.8}",
+                      "context": null,
+                      "globals": null,
+                      "custom": null,
+                      "user": "{\"device\":\"d3v1c3\",\"session\":\"s3ss10n\"}",
+                      "nested": "[{\"entity\":\"product\",\"data\":{\"id\":\"SKU-1\",\"name\":\"Trail Runner\",\"price\":129.9,\"quantity\":1}},{\"entity\":\"product\",\"data\":{\"id\":\"SKU-2\",\"name\":\"Running Socks\",\"price\":9.95,\"quantity\":2}}]",
+                      "consent": "{\"analytics\":true}",
+                      "id": "ev-order-no-currency",
+                      "trigger": "load",
+                      "entity": "order",
+                      "action": "complete",
+                      "timestamp": 1700000000000000,
+                      "timing": 0,
+                      "source": "{\"type\":\"collector\",\"schema\":\"4\",\"count\":1,\"release\":{\"default\":\"<walkerOS version>\"},\"valid\":false}"
+                    }
+                  ]
+                ]
+              ]
+            },
+            "orderComplete": {
+              "title": "An order with its currency",
+              "description": "Stored with source.valid true.",
+              "in": {
+                "name": "order complete",
+                "entity": "order",
+                "action": "complete",
+                "id": "ev-order-complete",
+                "timestamp": 1700000000000,
+                "trigger": "load",
+                "data": {
+                  "id": "ORD-100",
+                  "value": 149.8,
+                  "currency": "EUR"
+                },
+                "nested": [
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-1",
+                      "name": "Trail Runner",
+                      "price": 129.9,
+                      "quantity": 1
+                    }
+                  },
+                  {
+                    "entity": "product",
+                    "data": {
+                      "id": "SKU-2",
+                      "name": "Running Socks",
+                      "price": 9.95,
+                      "quantity": 2
+                    }
+                  }
+                ],
+                "user": {
+                  "device": "d3v1c3",
+                  "session": "s3ss10n"
+                },
+                "consent": {
+                  "analytics": true
+                }
+              },
+              "out": [
+                [
+                  "JSONWriter.appendRows",
+                  [
+                    {
+                      "name": "order complete",
+                      "data": "{\"id\":\"ORD-100\",\"value\":149.8,\"currency\":\"EUR\"}",
+                      "context": null,
+                      "globals": null,
+                      "custom": null,
+                      "user": "{\"device\":\"d3v1c3\",\"session\":\"s3ss10n\"}",
+                      "nested": "[{\"entity\":\"product\",\"data\":{\"id\":\"SKU-1\",\"name\":\"Trail Runner\",\"price\":129.9,\"quantity\":1}},{\"entity\":\"product\",\"data\":{\"id\":\"SKU-2\",\"name\":\"Running Socks\",\"price\":9.95,\"quantity\":2}}]",
+                      "consent": "{\"analytics\":true}",
+                      "id": "ev-order-complete",
+                      "trigger": "load",
+                      "entity": "order",
+                      "action": "complete",
+                      "timestamp": 1700000000000000,
+                      "timing": 0,
+                      "source": "{\"type\":\"collector\",\"schema\":\"4\",\"count\":1,\"release\":{\"default\":\"<walkerOS version>\"},\"valid\":true}"
+                    }
+                  ]
+                ]
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

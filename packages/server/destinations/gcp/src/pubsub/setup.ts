@@ -31,6 +31,14 @@ export const DEFAULT_SETUP: Required<Pick<Setup, 'messageStoragePolicy'>> &
   },
 };
 
+/** The keys of `SetupSchema` (a test pins them), checked without zod at runtime. */
+export const SETUP_KEYS = [
+  'messageStoragePolicy',
+  'messageRetentionDuration',
+  'kmsKeyName',
+  'labels',
+];
+
 export interface SetupResult {
   topicCreated: boolean;
 }
@@ -63,6 +71,13 @@ export async function setup(
   const merged = resolveSetup(config.setup, DEFAULT_SETUP);
   if (!merged) {
     logger.debug('setup: skipped (config.setup is false or unset)');
+    return;
+  }
+  const unknown = Object.keys(merged).filter(
+    (key) => !SETUP_KEYS.includes(key),
+  );
+  if (unknown.length > 0) {
+    logger.throw(`setup: unknown keys in config.setup: ${unknown.join(', ')}`);
     return;
   }
 

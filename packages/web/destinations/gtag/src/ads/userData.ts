@@ -9,8 +9,9 @@ import type { AdsSettings } from '../types';
  * resolved against the event via getMappingValue. Map from event.user
  * (like `user.email`), event.data, or anywhere a mapping value can reach.
  *
- * Returns undefined if no enhanced conversions configured or no user
- * data resolved (the set user_data call should be skipped in that case).
+ * Returns undefined without enhanced conversions, and `{}` when nothing
+ * resolves: user_data is page-wide, so an empty one clears the previous
+ * conversion's.
  */
 export async function resolveUserData(
   event: WalkerOS.Event,
@@ -41,5 +42,5 @@ export async function resolveUserData(
     if (Object.keys(address).length > 0) userData.address = address;
   }
 
-  return Object.keys(userData).length > 0 ? userData : undefined;
+  return userData;
 }

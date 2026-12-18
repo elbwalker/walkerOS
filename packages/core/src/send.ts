@@ -16,6 +16,17 @@ export function transformData(data?: SendDataValue): string | undefined {
   return isSameType(data, '' as string) ? data : JSON.stringify(data);
 }
 
+/** A transformed body as a batch item: JSON object or array text becomes its value. */
+export function fromBody(body: SendDataValue): unknown {
+  if (typeof body !== 'string') return body;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return typeof parsed === 'object' && parsed !== null ? parsed : body;
+  } catch {
+    return body;
+  }
+}
+
 /**
  * Gets the headers for a request.
  *

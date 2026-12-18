@@ -1,4 +1,5 @@
 import type { Flow } from '@walkeros/core';
+import type { Settings } from '../types';
 import { createEvent, getEvent } from '@walkeros/core';
 
 /**
@@ -38,7 +39,7 @@ export const fullEvent: Flow.StepExample = {
   ],
 };
 
-export const customHeaders: Flow.StepExample = {
+export const customHeaders: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom headers',
   description:
     'A form submission is sent to the API with the request headers from settings.headers, here { "X-API-Key": "YOUR_API_KEY" } for authentication.',
@@ -48,6 +49,7 @@ export const customHeaders: Flow.StepExample = {
     data: { id: 'contact-form', name: 'contact' },
     source: { type: 'express', platform: 'server' },
   }),
+  settings: { headers: { 'X-API-Key': 'YOUR_API_KEY' } },
   mapping: {
     data: 'data',
   },

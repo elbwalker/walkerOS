@@ -29,16 +29,12 @@ export const SettingsSchema = z
     test_event_code: z
       .string()
       .describe(
-        'Test event code for debugging Meta Conversions API events (like TEST12345)',
+        'Test event code from Events Manager > Test Events, sent at the top level of every request (like TEST123). Test mode while set: Meta records these events and shows them under Test Events',
       )
       .optional(),
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom URL for Meta Conversions API endpoint (like https://graph.facebook.com/v22.0)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom URL for Meta Conversions API endpoint (like https://graph.facebook.com/v22.0)',
+    ).optional(),
     user_data: z
       .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(

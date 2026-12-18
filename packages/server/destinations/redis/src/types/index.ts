@@ -26,17 +26,19 @@ export interface RedisClientMock {
   quit: () => Promise<string>;
   /** Closes at once, without waiting for queued commands (ioredis). */
   disconnect?: () => void;
+  /** Connects a client in `wait` (ioredis `lazyConnect`); ends at `ready`. */
+  connect?: () => Promise<void>;
   /** The connection state (ioredis): `ready` once it can send. */
   status?: string;
   on?: (event: string, listener: (...args: unknown[]) => void) => unknown;
 }
 
 /**
- * Constructor signature for the Redis client. Accepts either a URL
- * string or an options object, matching ioredis's dual signature.
+ * Constructor signature for the Redis client. Accepts a URL string with
+ * options, or an options object, matching ioredis's signatures.
  */
 export interface RedisClientConstructor {
-  new (url: string): RedisClientMock;
+  new (url: string, options: RedisClientOptions): RedisClientMock;
   new (options: RedisClientOptions): RedisClientMock;
 }
 

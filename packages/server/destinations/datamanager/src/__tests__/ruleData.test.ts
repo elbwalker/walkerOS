@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import type { Logger } from '@walkeros/core';
+import type { Logger, Mapping } from '@walkeros/core';
 import { clone, getEvent, Level } from '@walkeros/core';
 import { destinationDataManager } from '..';
 import { examples } from '../dev';
@@ -22,47 +22,57 @@ function record<T extends object>(env: T, calls: unknown[][], path = ''): T {
 }
 
 describe('datamanager rule data', () => {
-  it('reports a rule data that is not an object once and sends the event without it', async () => {
-    const run = async (rule: object) => {
-      const calls: unknown[][] = [];
-      const errors: Array<[string, unknown]> = [];
-      const handler: Logger.Handler = (level, message, context) => {
-        if (level === Level.ERROR) errors.push([message, context]);
-      };
-      const { collector } = await startFlow({
-        logger: { handler },
-        destinations: {
-          dest: {
-            code: destinationDataManager,
-            config: {
-              settings: {
-                destinations: [
-                  {
-                    operatingAccount: {
-                      accountId: '1234567890',
-                      accountType: 'GOOGLE_ANALYTICS_PROPERTY',
-                    },
-                    productDestinationId: 'G-TEST',
-                  },
-                ],
-              },
-              mapping: { order: { complete: rule } },
-              batch: undefined,
-            },
-            env: record(clone(examples.env.push), calls),
-          },
-        },
-      });
-      await collector.push(
-        getEvent('order complete', {
-          consent: { marketing: true },
-          user: { device: '1234567.7654321' },
-        }),
-      );
-      await collector.command('shutdown');
-      return { calls, errors };
+  const run = async (rule: object, data?: Mapping.Value) => {
+    const calls: unknown[][] = [];
+    const errors: Array<[string, unknown]> = [];
+    const handler: Logger.Handler = (level, message, context) => {
+      if (level === Level.ERROR) errors.push([message, context]);
     };
+    const { collector } = await startFlow({
+      logger: { handler },
+      destinations: {
+        dest: {
+          code: destinationDataManager,
+          config: {
+            data,
+            settings: {
+              destinations: [
+                {
+                  operatingAccount: {
+                    accountId: '1234567890',
+                    accountType: 'GOOGLE_ANALYTICS_PROPERTY',
+                  },
+                  productDestinationId: 'G-TEST',
+                },
+              ],
+            },
+            mapping: { order: { complete: rule } },
+            batch: undefined,
+          },
+          env: record(clone(examples.env.push), calls),
+        },
+      },
+    });
+    await collector.push(
+      getEvent('order complete', {
+        consent: { marketing: true },
+        user: { device: '1234567.7654321' },
+      }),
+    );
+    await collector.command('shutdown');
+    return { calls, errors };
+  };
 
+  it("sends no hashed email config.data maps when the rule's remove names it", async () => {
+    const data = { map: { email: { value: 'person@example.com' } } };
+    const sent = async (rule: object) =>
+      JSON.stringify((await run(rule, data)).calls);
+
+    expect(await sent({})).toContain('emailAddress');
+    expect(await sent({ remove: ['email'] })).not.toContain('emailAddress');
+  });
+
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
     const plain = await run({});
     const bad = await run({ data: 'data.id' });
 

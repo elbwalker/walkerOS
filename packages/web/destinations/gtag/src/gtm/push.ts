@@ -20,8 +20,13 @@ export function pushGTMEvent(
   const dataLayerArray: unknown[] = isArray(existing) ? existing : [];
   window[dataLayerName] = dataLayerArray;
 
-  return dataLayerArray.push({
-    ...obj,
-    ...(isObject(data) ? data : event),
-  });
+  const pushed = isObject(data) ? data : event;
+  // GTM merges an object or array into the previous one's value, so a first
+  // push clears each, as Google's ecommerce pattern does with ecommerce: null.
+  const cleared = Object.entries(pushed)
+    .filter(([, value]) => isObject(value) || isArray(value))
+    .map(([key]) => [key, null]);
+  if (cleared.length) dataLayerArray.push(Object.fromEntries(cleared));
+
+  return dataLayerArray.push({ ...obj, ...pushed });
 }

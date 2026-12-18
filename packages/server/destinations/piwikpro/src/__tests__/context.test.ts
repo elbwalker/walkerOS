@@ -50,7 +50,7 @@ describe('context', () => {
 
   it('renders every parameter in the fixed order', async () => {
     const hit = await resolveContext({
-      settings: base,
+      settings: { ...base, ip: 'ingest.ip', userAgent: 'ingest.userAgent' },
       event: event({
         source: {
           type: 'browser',
@@ -81,24 +81,53 @@ describe('context', () => {
     ]);
   });
 
-  it.each([
-    ['ip', 'cip', '203.0.113.9', '198.51.100.7'],
-    ['userAgent', 'ua', 'Mozilla/5.0', 'curl/8.0'],
-    ['language', 'lang', 'de-DE', 'en-US'],
+  it.each<[Partial<Settings>, string | undefined, string | undefined]>([
+    [{}, undefined, undefined],
+    [
+      { ip: 'ingest.ip', userAgent: 'ingest.userAgent' },
+      '203.0.113.9',
+      'Mozilla/5.0',
+    ],
   ])(
-    '%s reads ingest first, then event.user',
-    async (name, param, fromIngest, fromUser) => {
-      const user = { [name]: fromUser };
-      const withIngest = await context({ user }, {}, { [name]: fromIngest });
-      const withoutIngest = await context({ user }, {}, {});
-      expect(withIngest.get(param)).toBe(fromIngest);
-      expect(withoutIngest.get(param)).toBe(fromUser);
+    'settings %j send cip %s and ua %s, sh=0 after cdt without cip',
+    async (settings, cip, ua) => {
+      const hit = await context({}, settings, {
+        ip: '203.0.113.9',
+        userAgent: 'Mozilla/5.0',
+      });
+      expect([hit.get('cip'), hit.get('ua')]).toEqual([cip, ua]);
+      expect([...hit].slice(-2)).toEqual(
+        cip
+          ? [
+              ['uid', 'us3r'],
+              ['cdt', '1700000300'],
+            ]
+          : [
+              ['cdt', '1700000300'],
+              ['sh', '0'],
+            ],
+      );
     },
   );
 
+  it('language reads ingest first, then event.user', async () => {
+    const user = { language: 'en-US' };
+    const withIngest = await context({ user }, {}, { language: 'de-DE' });
+    const withoutIngest = await context({ user }, {}, {});
+    expect(withIngest.get('lang')).toBe('de-DE');
+    expect(withoutIngest.get('lang')).toBe('en-US');
+  });
+
+  it.each([
+    [{ device: 'c00k13', session: 's3ss10n' }, 'cc8e27118413234d'],
+    [{ session: 's3ss10n' }, '9176e6f336dbdb4f'],
+  ])('sends _id of user %j as %s', async (user, id) => {
+    expect((await context({ user })).get('_id')).toBe(id);
+  });
+
   it('switches an input off with false', async () => {
-    const hit = await context({}, { ip: false }, { ip: '203.0.113.9' });
-    expect(hit.has('cip')).toBe(false);
+    const hit = await context({}, { language: false }, { language: 'de-DE' });
+    expect(hit.has('lang')).toBe(false);
   });
 
   it('skips an input that resolves to an object', async () => {
@@ -112,7 +141,12 @@ describe('context', () => {
   });
 
   it('omits _id and uid on anonymous hits and keeps cip', async () => {
-    const hit = await context({}, {}, { ip: '203.0.113.9' }, false);
+    const hit = await context(
+      {},
+      { ip: 'ingest.ip' },
+      { ip: '203.0.113.9' },
+      false,
+    );
     expect(hit.has('_id')).toBe(false);
     expect(hit.has('uid')).toBe(false);
     expect(hit.get('cip')).toBe('203.0.113.9');

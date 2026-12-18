@@ -49,7 +49,6 @@ export {
   flowCompleteCoverage,
   flowCompleteCli,
   isFeatureId,
-  resolvePointer,
 } from './flow-complete.manifest.js';
 export type {
   ChapterId,

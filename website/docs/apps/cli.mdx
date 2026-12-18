@@ -1452,7 +1452,7 @@ Validate and the bundle (so also `push` with or without `--simulate`, `setup` an
 
 Flow validation compares each step's example `out` with the `in` of the steps it connects to. An `out` written as effects (`[["elb", event]]`, `[["return", { "event": ... }]]`, `[["return", [...]]]`) contributes the events those effects pass on; other effects (`message.ack`, `response`, vendor calls, `["return", false]`) pass nothing on.
 
-Contracts are checked where the runtime applies them: only in `@walkeros/transformer-validate` steps. Each validate step's own examples run through that step's `contract`, `mode`, `format` and `output` settings, and the example `out` must agree with the verdict. See [Validate](/docs/getting-started/flow/validate#design-time-checks).
+Contracts are checked where the runtime applies them: only in `@walkeros/transformer-validate` steps. Each validate step's own examples run through that step's `contract`, `mode`, `format` and `output` settings, each key of an example's own `settings` in place of the step's, and the example `out` must agree with the verdict. An example `in` with only a `name` gets its entity and action from that name, as the collector gives them. See [Validate](/docs/getting-started/flow/validate#design-time-checks).
 
 ### Options
 

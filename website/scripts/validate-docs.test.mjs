@@ -1,5 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 // Run with tsx: the doc-lint is TypeScript.
 const ROOT = new URL('../..', import.meta.url).pathname;
@@ -7,7 +8,9 @@ const {
   findFlowJsonSchemaIssues,
   findHandWrittenQuickstart,
   findMissingQuickstart,
+  findFeatureDriftIssues,
   findPackageMismatch,
+  findRecipeDocsIssues,
   flowSnippetPage,
 } = await import(`${ROOT}apps/scripts/validate-docs.ts`);
 
@@ -241,6 +244,67 @@ describe('doc-lint: flow snippets, fragments included', () => {
     assert.deepEqual(
       flowSnippetPage('website/docs/guides/x.mdx', '', packages),
       {},
+    );
+  });
+});
+
+describe('doc-lint: recipe references', () => {
+  const PAGE = 'recipes/keep-broken-events-from-vendors';
+  const SOURCE = readFileSync(`${ROOT}website/docs/${PAGE}.mdx`, 'utf8');
+
+  test('reports nothing for the shipped recipe pages', () => {
+    assert.deepEqual(findRecipeDocsIssues(new Map([[PAGE, SOURCE]]), ROOT), []);
+  });
+
+  test('reports a part id the recipe no longer has, with file and line', () => {
+    const tag = 'part="vendor-stop"';
+    assert.ok(SOURCE.includes(tag), 'the page slices vendor-stop');
+    const line = SOURCE.slice(0, SOURCE.indexOf(tag)).split('\n').length;
+    const findings = findRecipeDocsIssues(
+      new Map([[PAGE, SOURCE.replace(tag, 'part="stop-vendor"')]]),
+      ROOT,
+    );
+    assert.deepEqual(
+      findings.map(({ file, line }) => ({ file, line })),
+      [{ file: `website/docs/${PAGE}.mdx`, line }],
+    );
+    assert.match(findings[0].message, /no part "stop-vendor"/);
+  });
+
+  test('reports a recipe page that lost a required tag, naming the page and the tag', () => {
+    const tag = '<RecipeFlow id="keep-broken-events-from-vendors" />';
+    assert.ok(SOURCE.includes(tag), 'the page renders its flow');
+    const findings = findRecipeDocsIssues(
+      new Map([[PAGE, SOURCE.replace(tag, '')]]),
+      ROOT,
+    );
+    assert.deepEqual(
+      findings.map(({ file }) => file),
+      [`website/docs/${PAGE}.mdx`],
+    );
+    assert.match(
+      findings[0].message,
+      /<RecipeFlow id="keep-broken-events-from-vendors">: a recipe page holds this tag once; this page holds it 0 times/,
+    );
+  });
+
+  test('reports a recipe attribute on FlowExample, which takes only feature', () => {
+    const page = 'getting-started/flow/routing';
+    const findings = findFeatureDriftIssues(
+      new Map([
+        [
+          page,
+          '# Routing\n\n<FlowExample recipe="keep-broken-events-from-vendors" />\n',
+        ],
+      ]),
+      JSON.parse(
+        readFileSync(`${ROOT}packages/cli/examples/flow-complete.json`, 'utf8'),
+      ),
+      readFileSync(`${ROOT}packages/cli/examples/flow-complete.md`, 'utf8'),
+    ).filter(({ file, line }) => file === `website/docs/${page}.mdx` && line);
+    assert.deepEqual(
+      findings.map(({ line, message }) => [line, message]),
+      [[3, '<FlowExample> needs a double-quoted literal feature="<id>"']],
     );
   });
 });

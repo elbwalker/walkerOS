@@ -344,10 +344,8 @@ describe('Server Destination Reddit', () => {
 
     const requestBody = JSON.parse(mockSendServer.mock.calls[0][1]);
     const user = requestBody.events[0].user;
-    // settings.user_data and the rule's user are merged (hashed); the rule's
-    // user replaces config.data's (email): the collector layers data one
-    // level deep.
-    expect(user.email).toBeUndefined();
+    // All three sources of user data are merged (email, external_id, aaid are hashed)
+    expect(user.email).toEqual(expect.any(String));
     expect(user.external_id).toEqual(expect.any(String));
     expect(user.aaid).toEqual(expect.any(String));
   });

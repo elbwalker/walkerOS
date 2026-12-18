@@ -7,11 +7,14 @@ import {
   isObject,
   mappedData,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import { claimVendorAccount, getEnv } from '@walkeros/web-core';
 import mixpanel from 'mixpanel-browser';
+import type { Callback } from 'mixpanel-browser';
 import type {
   Destination,
   Env,
@@ -227,6 +230,7 @@ export const destinationMixpanel: Destination = {
     const {
       apiKey,
       instanceName,
+      deleteOnRevoke: _deleteOnRevoke,
       identify: _identify,
       group: _group,
       _state: _existingState,
@@ -274,7 +278,7 @@ export const destinationMixpanel: Destination = {
   },
 
   async push(event, context) {
-    const { config, rule, env, collector, logger } = context;
+    const { config, rule, env, collector, logger, id } = context;
     const settings = (config.settings || {}) as Settings;
     const mp = getMixpanel(env as Env | undefined, settings);
     const mappingSettings = rule?.settings || {};
@@ -355,8 +359,26 @@ export const destinationMixpanel: Destination = {
     if (rule?.silent !== true) {
       const eventName = isString(rule?.name) ? rule.name : event.name;
       const properties = mappedData(context, { object: true }).data ?? {};
+      // Mixpanel answers a track only when it sends it on its own: a refusal
+      // is one ERROR line while the push, a hand-off, stays done.
+      const answered: Callback = (response) => {
+        if (isObject(response) ? response.status === 1 : response === 1) return;
+        reportCause(
+          collector,
+          logger,
+          { step: stepId('destination', id), code: 'vendor-error' },
+          'Mixpanel did not take the event',
+          {
+            event: event.name,
+            ...(isObject(response) ? { error: response.error } : {}),
+          },
+        );
+      };
       await stepCall(
-        () => mp.track(eventName, properties),
+        () =>
+          settings.batch_requests === false
+            ? mp.track(eventName, properties, answered)
+            : mp.track(eventName, properties),
         'transport',
         'Mixpanel track failed',
       );
@@ -369,7 +391,9 @@ export const destinationMixpanel: Destination = {
 
   // The destination's required consent decides on the whole consent state,
   // as it gates the pushes, and only a change that names a required key
-  // reaches Mixpanel: a revocation opts out, a grant opts back in.
+  // reaches Mixpanel: a revocation opts out and deletes the profile only with
+  // deleteOnRevoke, a grant opts in. Each opt-in tracks an $opt_in event, so
+  // only a visitor not opted in yet gets one.
   async on(type, { config, data, env, collector }) {
     const required = config.consent;
     if (type !== 'consent' || !required || !isObject(data)) return;
@@ -378,7 +402,15 @@ export const destinationMixpanel: Destination = {
     const mp = getMixpanel(env as Env | undefined, config.settings);
     const granted = getGrantedConsent(required, collector.consent) !== false;
     await stepCall(
-      () => (granted ? mp.opt_in_tracking() : mp.opt_out_tracking()),
+      () => {
+        if (!granted)
+          mp.opt_out_tracking({
+            delete_user:
+              isObject(config.settings) &&
+              config.settings.deleteOnRevoke === true,
+          });
+        else if (!mp.has_opted_in_tracking()) mp.opt_in_tracking();
+      },
       'consent-not-applied',
       'Mixpanel did not take the consent update',
     );

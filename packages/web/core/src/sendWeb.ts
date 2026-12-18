@@ -17,6 +17,7 @@ export interface SendWebOptions {
 
 export interface SendWebOptionsFetch extends SendWebOptions {
   credentials?: 'omit' | 'same-origin' | 'include'; // Add credentials option
+  referrerPolicy?: ReferrerPolicy; // Referer the browser sends (default: the page's policy)
   noCors?: boolean; // Add noCors option for fetch transport
   timeout?: number; // Abort the request after this many ms (default 10000)
 }
@@ -95,6 +96,7 @@ export async function sendWebAsFetch(
         headers,
         keepalive,
         credentials: options.credentials || 'same-origin',
+        referrerPolicy: options.referrerPolicy,
         mode: options.noCors ? 'no-cors' : 'cors',
         // A browser fails a cross-origin no-cors fetch unless it follows redirects.
         ...(!options.noCors && { redirect: 'manual' }),

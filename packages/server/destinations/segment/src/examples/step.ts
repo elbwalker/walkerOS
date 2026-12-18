@@ -11,6 +11,9 @@ import type { Settings } from '../types';
  *
  * Examples may emit multiple calls in order (e.g. identify + track), so
  * every `out` is wrapped as `[[callable, params], ...]`.
+ *
+ * Each messageId ends in `04c0218b`, the digest of the write key
+ * `test-write-key` the examples run with.
  */
 
 /**
@@ -30,7 +33,7 @@ export const defaultTrack: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.track',
       {
-        messageId: 'ev1700000100',
+        messageId: 'ev1700000100-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         event: 'product view',
@@ -60,7 +63,7 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.track',
       {
-        messageId: 'ev1700000101',
+        messageId: 'ev1700000101-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         event: 'Order Completed',
@@ -78,18 +81,18 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
 export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Destination identify',
   description:
-    "With settings.identify mapping the email trait to 'user.email', the first push fires Segment analytics.identify with the traits before the track call. Later pushes repeat it only when the userId or traits differ.",
+    "With settings.identify mapping the plan trait to 'user.plan', the first push fires Segment analytics.identify with the traits before the track call. Later pushes repeat it only when the visitor (userId or anonymousId) or the traits differ.",
   in: getEvent('page view', {
     id: 'ev1700000102',
     timestamp: 1700000102000,
-    user: { id: 'us3r', session: 's3ss10n', email: 'user@example.com' },
+    user: { id: 'us3r', session: 's3ss10n', plan: 'premium' },
   }),
   settings: {
     identify: {
       map: {
         traits: {
           map: {
-            email: 'user.email',
+            plan: 'user.plan',
           },
         },
       },
@@ -99,17 +102,17 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.identify',
       {
-        messageId: 'ev1700000102-identify',
+        messageId: 'ev1700000102-identify-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
-        traits: { email: 'user@example.com' },
+        traits: { plan: 'premium' },
         timestamp: new Date(1700000102000),
       },
     ],
     [
       'analytics.track',
       {
-        messageId: 'ev1700000102',
+        messageId: 'ev1700000102-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         event: 'page view',
@@ -134,7 +137,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     user: {
       id: 'new-user-123',
       session: 's3ss10n',
-      email: 'user@acme.com',
       name: 'Jane Doe',
     },
     data: { plan: 'premium' },
@@ -147,7 +149,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
           userId: 'user.id',
           traits: {
             map: {
-              email: 'user.email',
               name: 'user.name',
               plan: 'data.plan',
             },
@@ -160,10 +161,10 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.identify',
       {
-        messageId: 'ev1700000103-identify',
+        messageId: 'ev1700000103-identify-04c0218b',
         userId: 'new-user-123',
         anonymousId: 's3ss10n',
-        traits: { email: 'user@acme.com', name: 'Jane Doe', plan: 'premium' },
+        traits: { name: 'Jane Doe', plan: 'premium' },
         timestamp: new Date(1700000103000),
       },
     ],
@@ -210,7 +211,7 @@ export const companyGroup: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.group',
       {
-        messageId: 'ev1700000104-group',
+        messageId: 'ev1700000104-group-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         groupId: 'comp-456',
@@ -260,7 +261,7 @@ export const pageView: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.page',
       {
-        messageId: 'ev1700000105-page',
+        messageId: 'ev1700000105-page-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         category: 'docs',
@@ -310,7 +311,7 @@ export const screenView: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.screen',
       {
-        messageId: 'ev1700000106-screen',
+        messageId: 'ev1700000106-screen-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         name: 'Welcome',
@@ -341,7 +342,7 @@ export const anonymousOnly: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.track',
       {
-        messageId: 'ev1700000107',
+        messageId: 'ev1700000107-04c0218b',
         anonymousId: 's3ss10n',
         event: 'product view',
         properties: {},
@@ -375,7 +376,7 @@ export const consentForwarding: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.track',
       {
-        messageId: 'ev1700000108',
+        messageId: 'ev1700000108-04c0218b',
         userId: 'us3r',
         anonymousId: 's3ss10n',
         event: 'product view',
@@ -389,6 +390,141 @@ export const consentForwarding: Flow.StepExample<Partial<Settings>> = {
             },
           },
         },
+      },
+    ],
+  ],
+};
+
+/**
+ * Consent not decided yet -- with settings.consent set, every mapped category
+ * is sent, false for a key the event's consent lacks.
+ */
+export const consentUndecided: Flow.StepExample<Partial<Settings>> = {
+  title: 'Consent undecided',
+  description:
+    'With settings.consent set, an event whose consent holds none of the mapped keys is sent with every mapped Segment category set to false, so Segment filters the destinations mapped to them.',
+  in: getEvent('product view', {
+    id: 'ev1700000125',
+    timestamp: 1700000125000,
+    user: { id: 'us3r', session: 's3ss10n' },
+    consent: {},
+  }),
+  settings: {
+    consent: {
+      analytics: 'Analytics',
+      marketing: 'Advertising',
+    },
+  },
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000125-04c0218b',
+        userId: 'us3r',
+        anonymousId: 's3ss10n',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000125000),
+        context: {
+          consent: {
+            categoryPreferences: {
+              Analytics: false,
+              Advertising: false,
+            },
+          },
+        },
+      },
+    ],
+  ],
+};
+
+/**
+ * AnonymousId from the device -- the default anonymousId reads user.device
+ * first, then user.session.
+ */
+export const anonymousFromDevice: Flow.StepExample<Partial<Settings>> = {
+  title: 'Anonymous from device',
+  description:
+    'The anonymousId defaults to user.device, then user.session, so an anonymous visitor keeps one anonymousId across sessions.',
+  in: getEvent('product view', {
+    id: 'ev1700000123',
+    timestamp: 1700000123000,
+    user: { device: 'd3v1c3', session: 's3ss10n' },
+  }),
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000123-04c0218b',
+        anonymousId: 'd3v1c3',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000123000),
+      },
+    ],
+  ],
+};
+
+/**
+ * Integrations routing -- settings.integrations goes on every call, so
+ * Segment forwards the event only to the destinations it names.
+ */
+export const integrationsRouting: Flow.StepExample<Partial<Settings>> = {
+  title: 'Integrations routing',
+  description:
+    'settings.integrations is sent on every call: with All false and Mixpanel true, Segment forwards the event to Mixpanel only.',
+  in: getEvent('product view', {
+    id: 'ev1700000124',
+    timestamp: 1700000124000,
+    user: { id: 'us3r', session: 's3ss10n' },
+  }),
+  settings: {
+    integrations: { All: false, Mixpanel: true },
+  },
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000124-04c0218b',
+        userId: 'us3r',
+        anonymousId: 's3ss10n',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000124000),
+        integrations: { All: false, Mixpanel: true },
+      },
+    ],
+  ],
+};
+
+/**
+ * Mapped context -- settings.context resolves against { ingest, event }, so
+ * the visitor's IP reaches Segment as context.ip, the field it reads for
+ * geolocation. Nothing is filled unless mapped.
+ */
+export const mappedContext: Flow.StepExample<Partial<Settings>> = {
+  title: 'Mapped context',
+  description:
+    "settings.context maps the call's context from { ingest, event }: the IP from ingest.ip, else event.user.ip, is sent as context.ip, which Segment reads for geolocation.",
+  in: getEvent('product view', {
+    id: 'ev1700000126',
+    timestamp: 1700000126000,
+    user: { id: 'us3r', session: 's3ss10n', ip: '192.0.2.1' },
+  }),
+  settings: {
+    context: { map: { ip: ['ingest.ip', 'event.user.ip'] } },
+  },
+  out: [
+    [
+      'analytics.track',
+      {
+        messageId: 'ev1700000126-04c0218b',
+        userId: 'us3r',
+        anonymousId: 's3ss10n',
+        event: 'product view',
+        properties: {},
+        timestamp: new Date(1700000126000),
+        context: { ip: '192.0.2.1' },
       },
     ],
   ],

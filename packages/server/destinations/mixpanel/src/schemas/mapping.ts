@@ -10,7 +10,7 @@ export const MappingSchema = z.object({
   people: z
     .unknown()
     .describe(
-      'Per-event people operations. Resolves to an object with any of: set, set_once, increment, append, union, remove, unset, delete_user. Each key fires a separate mp.people.* call with distinct_id as first arg.',
+      'Per-event people operations. Resolves to an object with any of: set, set_once, increment, append, union, remove, unset, delete_user. Each key fires a separate mp.people.* call with distinct_id as first arg. remove takes string or number values, union also non-empty lists of them; any other value fails the event (missing-input) before anything is sent.',
     )
     .optional(),
   group: z
@@ -22,7 +22,7 @@ export const MappingSchema = z.object({
   groupProfile: z
     .unknown()
     .describe(
-      'Per-event group profile operations. Resolves to { key, id, set?, set_once?, union?, remove?, unset?, delete? }. Fires mp.groups.* calls.',
+      'Per-event group profile operations. Resolves to { key, id, set?, set_once?, union?, remove?, unset?, delete? }. Fires mp.groups.* calls. remove and union take the values people takes.',
     )
     .optional(),
   useImport: z

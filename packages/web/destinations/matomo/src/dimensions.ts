@@ -1,28 +1,32 @@
 import type { Collector, WalkerOS } from '@walkeros/core';
 import type { CustomDimensions } from './types';
-import { getMappingValue } from '@walkeros/core';
+import { getMappingValue, isArray, isObject } from '@walkeros/core';
 
 /** Bare dimension id to its resolved value, undefined when nothing resolved. */
-export type DimensionValues = Record<string, string | undefined>;
+export type DimensionValues = Record<string, WalkerOS.Property | undefined>;
 
 // A bare dimension id, the same rule as the settings schema.
 const DIMENSION_ID = /^\d+$/;
 
-/** Resolves every Mapping Value of a dimension map against the event. */
+/**
+ * Resolves every Mapping Value of a dimension map against the event, values
+ * as resolved; `crossed` gets each key whose value is no string, number or
+ * boolean, which Matomo documents as a dimension's value.
+ */
 export async function resolveDimensionMap(
   map: CustomDimensions | undefined,
   event: WalkerOS.Event,
   collector: Collector.Instance,
+  crossed: string[] = [],
 ): Promise<DimensionValues> {
   const values: DimensionValues = {};
   if (!map) return values;
 
   for (const [id, value] of Object.entries(map)) {
     const resolved = await getMappingValue(event, value, { collector });
-    values[id] =
-      resolved === undefined || resolved === null
-        ? undefined
-        : String(resolved);
+    values[id] = resolved ?? undefined;
+    if (isObject(resolved) || isArray(resolved))
+      crossed.push(`customDimensions.${id}`);
   }
 
   return values;
@@ -68,7 +72,7 @@ export function sequence(
 /** Entries with a bare integer id, ascending by id; any other key is ignored. */
 function sortedEntries(
   values: DimensionValues,
-): Array<[string, string | undefined]> {
+): Array<[string, WalkerOS.Property | undefined]> {
   return Object.entries(values)
     .filter(([id]) => DIMENSION_ID.test(id))
     .sort(([a], [b]) => Number(a) - Number(b));

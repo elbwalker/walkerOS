@@ -3,7 +3,9 @@ import type { Collector, Mapping as WalkerOSMapping } from '@walkeros/core';
 import {
   createMappingRoot,
   getMappingValue,
+  isArray,
   isObject,
+  isString,
   mappedData,
   reportCause,
   StepError,
@@ -45,14 +47,10 @@ const send: PushFn = async function (
   const eventData =
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
-  const configData = config.data
-    ? await getMappingValue(event, config.data, { collector })
-    : {};
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Merge user_data from config.data, settings.user_data, and event mapping
   // Client IP and user agent auto-fill, overridden by any mapped value
   const root = createMappingRoot(ingest, event);
   const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
@@ -68,13 +66,9 @@ const send: PushFn = async function (
     ...(clientUserAgent !== undefined
       ? { client_user_agent: clientUserAgent }
       : {}),
-    // Destination config
-    ...(isObject(configData) && isObject(configData.user_data)
-      ? configData.user_data
-      : {}),
     // Custom user_data from settings
     ...(isObject(userDataCustom) ? userDataCustom : {}),
-    // Event mapping
+    // config.data, then the rule's, as the collector layered them
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
 
@@ -124,6 +118,17 @@ const send: PushFn = async function (
     serverEvent.partner_name = partner_name;
   }
 
+  const offType = offTypeValues(hashedUserData, eventCustomData);
+  if (offType.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'mapping' },
+      `Pinterest values sent as mapped outside its documented type: ${offType.join(', ')}`,
+      { event: event.name },
+      'warn',
+    );
+
   const body: RequestBody = { data: [serverEvent] };
 
   // Build endpoint URL
@@ -161,6 +166,35 @@ function checkResponse(data: unknown): void {
     retryable: false,
     body: data,
   });
+}
+
+/**
+ * The mapped values whose type is not the one Pinterest documents, named for
+ * the WARN: a hashed user_data key takes a list, value, predicted_ltv and an
+ * item_price a string.
+ */
+function offTypeValues(
+  userData: Record<string, unknown>,
+  customData: unknown,
+): string[] {
+  const names = Object.keys(normalizers)
+    .filter((key) => userData[key] !== undefined && !isArray(userData[key]))
+    .map((key) => `${key} (not a list)`);
+  if (!isObject(customData)) return names;
+  for (const key of ['value', 'predicted_ltv'])
+    if (customData[key] !== undefined && !isString(customData[key]))
+      names.push(`${key} (not a string)`);
+  if (
+    isArray(customData.contents) &&
+    customData.contents.some(
+      (item) =>
+        isObject(item) &&
+        item.item_price !== undefined &&
+        !isString(item.item_price),
+    )
+  )
+    names.push('contents[].item_price (not a string)');
+  return names;
 }
 
 const DEFAULT_IP: WalkerOSMapping.Value = ['ingest.ip', 'event.user.ip'];

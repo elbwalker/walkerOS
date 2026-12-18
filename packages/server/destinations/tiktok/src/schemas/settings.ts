@@ -16,11 +16,13 @@ export const SettingsSchema = z
       .string()
       .min(1)
       .describe('Events API access token from TikTok Events Manager'),
-    url: z.string().url().describe('Custom Events API endpoint URL').optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom Events API endpoint URL',
+    ).optional(),
     test_event_code: z
       .string()
       .describe(
-        'Test event code for debugging in TikTok Events Manager (like TEST12345)',
+        'Test event code from Events Manager > Test Events > Test Server Events, sent at the top level of every request (like TEST123). Test mode while set: TikTok shows these events under Test Events; remove it before going live',
       )
       .optional(),
     ...schemas.createHashSettingsSchema(doNotHashKeys).shape,

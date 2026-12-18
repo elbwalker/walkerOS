@@ -106,6 +106,24 @@ describe('sendWeb', () => {
     expect(response).toStrictEqual({ data: dataStringified });
   });
 
+  test('fetch takes a referrerPolicy; credentials stay same-origin by default', async () => {
+    await sendWeb(url, data, { transport: 'fetch' });
+    expect(mockFetch.mock.lastCall?.[1]).toMatchObject({
+      credentials: 'same-origin',
+      referrerPolicy: undefined,
+    });
+
+    await sendWeb(url, data, {
+      transport: 'fetch',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+    expect(mockFetch.mock.lastCall?.[1]).toMatchObject({
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+  });
+
   test('a noCors fetch resolves once the request completes (opaque counts as sent)', async () => {
     mockFetch.mockResolvedValueOnce(new FakeResponse('', 0));
     const response = await sendWeb(url, data, {

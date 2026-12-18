@@ -51,10 +51,12 @@ export interface Settings {
 
   // --- SDK config (Web API only) ---
   /** Retry policy passed to WebClient. Default: 'default'. */
-  retryConfig?: 'default' | 'fiveRetriesInFiveMinutes' | 'none';
+  retryConfig?: 'default' | 'none';
 
   // --- Runtime (not user-facing) ---
   _client?: WebClient;
+  /** The same client with one attempt and no retry, for a late DM post. */
+  _clientOnce?: WebClient;
 }
 
 export type InitSettings = Partial<Settings>;

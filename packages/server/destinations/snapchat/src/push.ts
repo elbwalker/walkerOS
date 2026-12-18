@@ -11,9 +11,12 @@ import type { Collector, Mapping as WalkerOSMapping } from '@walkeros/core';
 import {
   createMappingRoot,
   getMappingValue,
+  isArray,
   isObject,
+  isString,
   mappedData,
   reportCause,
+  StepError,
   stepId,
 } from '@walkeros/core';
 import {
@@ -47,14 +50,29 @@ const send: PushFn = async function (
   const eventData =
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
-  const configData = config.data
-    ? await getMappingValue(event, config.data, { collector })
+
+  // Snap's root fields go to the event root, every other key into custom_data
+  const rootData: Record<string, unknown> = {};
+  const customData: CustomData = isObject(eventData.custom_data)
+    ? { ...eventData.custom_data }
     : {};
+  for (const [key, value] of Object.entries(eventData)) {
+    if (key === 'user_data' || key === 'custom_data') continue;
+    if (ROOT_KEYS.some((root) => root === key)) rootData[key] = value;
+    else customData[key] = value;
+  }
+  const options = rootData.data_processing_options;
+  if (options !== undefined && !(isArray(options) && options.every(isString)))
+    throw new StepError(
+      'Snapchat data_processing_options is not a list of strings',
+      { code: 'mapping', retryable: false },
+    );
+
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Build user_data from three merge sources (priority: later overrides earlier)
+  // config.data, then the rule's, as the collector layered them
   const eventMappedUserData = isObject(eventData.user_data)
     ? (eventData.user_data as UserData)
     : {};
@@ -73,10 +91,6 @@ const send: PushFn = async function (
     ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
     ...(clientUserAgent !== undefined
       ? { client_user_agent: clientUserAgent }
-      : {}),
-    // Destination config data
-    ...(isObject(configData) && isObject(configData.user_data)
-      ? (configData.user_data as UserData)
       : {}),
     // Custom user_data from settings
     ...(isObject(userDataCustom) ? (userDataCustom as UserData) : {}),
@@ -100,35 +114,28 @@ const send: PushFn = async function (
       { event: event.name },
     );
 
-  // Build custom_data from mapped event data, excluding the user_data key
-  // and any explicit custom_data nesting from the mapping
-  const customData: CustomData = {};
-  if (isObject(eventData.custom_data)) {
-    Object.assign(customData, eventData.custom_data);
-  }
-  for (const [key, value] of Object.entries(eventData)) {
-    if (key === 'user_data' || key === 'custom_data') continue;
-    customData[key] = value;
-  }
-
-  // Build Snapchat event
   const snapchatEvent: SnapchatEvent = {
     event_name: event.name,
     event_time: Math.round((event.timestamp || Date.now()) / 1000),
     action_source,
     event_id: event.id,
+    ...rootData,
     user_data: hashedUserData,
     custom_data: customData,
   };
 
-  if (action_source === 'WEB' && event.source?.url) {
+  if (
+    snapchatEvent.action_source === 'WEB' &&
+    snapchatEvent.event_source_url === undefined &&
+    event.source?.url
+  )
     snapchatEvent.event_source_url = event.source.url;
-  }
 
   const body: RequestBody = { data: [snapchatEvent] };
 
   const path = testMode ? 'events/validate' : 'events';
-  const endpoint = `${url}${pixelId}/${path}?access_token=${accessToken}`;
+  // Logged without its query: the access token travels there.
+  const endpoint = `${url}${pixelId}/${path}`;
 
   logger.debug('Calling Snapchat Conversions API', {
     endpoint,
@@ -138,10 +145,31 @@ const send: PushFn = async function (
   });
 
   const sendServerFn = (env as Env)?.sendServer || sendServer;
-  await sendServerFn(endpoint, JSON.stringify(body), {
-    timeout: config.timeout,
-  });
+  const response = await sendServerFn(
+    `${endpoint}?access_token=${accessToken}`,
+    JSON.stringify(body),
+    { timeout: config.timeout },
+  );
+  // Snap can refuse an event inside a 2xx answer.
+  if (isObject(response.data) && response.data.status === 'INVALID')
+    throw new StepError('Snapchat Conversions API rejected the event', {
+      code: 'transport',
+      retryable: false,
+      body: response.data,
+    });
 };
+
+/** The fields Snapchat reads at the event root, mapped over the defaults. */
+const ROOT_KEYS: ReadonlyArray<keyof SnapchatEvent> = [
+  'event_name',
+  'event_time',
+  'action_source',
+  'event_id',
+  'event_source_url',
+  'app_data',
+  'integration',
+  'data_processing_options',
+];
 
 const DEFAULT_IP: WalkerOSMapping.Value = ['ingest.ip', 'event.user.ip'];
 const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [

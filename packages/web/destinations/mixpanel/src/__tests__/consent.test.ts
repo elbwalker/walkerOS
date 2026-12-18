@@ -33,6 +33,75 @@ describe('mixpanel destination consent', () => {
 
     expect(calls).toEqual(['opt_in', 'opt_out']);
   });
+
+  it.each<[string, boolean | undefined, { delete_user: boolean }]>([
+    ['absent', undefined, { delete_user: false }],
+    ['true', true, { delete_user: true }],
+  ])('revokes with delete_user %s', async (_, deleteOnRevoke, options) => {
+    const optOuts: unknown[] = [];
+    const inits: unknown[] = [];
+    const env = clone(examples.env.push);
+    env.document = mockScriptDocument();
+    const mixpanel = env.mixpanel;
+    if (!mixpanel) throw new Error('env.mixpanel missing');
+    mixpanel.init = (_token, config) => {
+      inits.push(config);
+    };
+    mixpanel.opt_out_tracking = (optOut) => {
+      optOuts.push(optOut);
+    };
+    const { elb } = await startFlow({
+      destinations: {
+        mixpanel: {
+          code: { ...destinationMixpanel, env },
+          config: {
+            consent: { analytics: true },
+            settings: { apiKey: 'k', deleteOnRevoke },
+          },
+        },
+      },
+    });
+
+    await elb('walker consent', { analytics: true });
+    await elb('walker consent', { analytics: false });
+
+    expect(optOuts).toEqual([options]);
+    expect(inits).toHaveLength(1);
+    expect(inits[0]).not.toHaveProperty('deleteOnRevoke');
+  });
+
+  it('opts in only while not opted in', async () => {
+    const calls: string[] = [];
+    let optedIn = false;
+    const env = clone(examples.env.push);
+    env.document = mockScriptDocument();
+    const mixpanel = env.mixpanel;
+    if (!mixpanel) throw new Error('env.mixpanel missing');
+    mixpanel.has_opted_in_tracking = () => optedIn;
+    mixpanel.opt_in_tracking = () => {
+      optedIn = true;
+      calls.push('opt_in');
+    };
+    mixpanel.opt_out_tracking = () => {
+      optedIn = false;
+      calls.push('opt_out');
+    };
+    const { elb } = await startFlow({
+      destinations: {
+        mixpanel: {
+          code: { ...destinationMixpanel, env },
+          config: { consent: { analytics: true }, settings: { apiKey: 'k' } },
+        },
+      },
+    });
+
+    await elb('walker consent', { analytics: true });
+    await elb('walker consent', { analytics: true });
+    await elb('walker consent', { analytics: false });
+    await elb('walker consent', { analytics: true });
+
+    expect(calls).toEqual(['opt_in', 'opt_out', 'opt_in']);
+  });
 });
 
 describe('mixpanel destination rule data', () => {
