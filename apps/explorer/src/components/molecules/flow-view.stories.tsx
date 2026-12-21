@@ -3,9 +3,9 @@ import { FlowView } from './flow-view';
 import { contract, keepBroken } from './__stories__/recipes';
 
 /**
- * FlowView - one flow of a flow file as a canvas or as its code, with the
- * parts it adds below. The steps a part sits in are highlighted; a needed
- * step is drawn plain, with the provider it comes from.
+ * FlowView - one flow of a flow file as a canvas or as its code. The steps a
+ * highlighted pointer sits in stand out; a step the reader's flow already
+ * has is drawn plain as "already in your flow", linked to its page.
  */
 const meta: Meta<typeof FlowView> = {
   title: 'Molecules/FlowView',
@@ -17,14 +17,14 @@ export default meta;
 type Story = StoryObj<typeof FlowView>;
 
 /**
- * A validate step on collector.next, a stop in GA4's before, and GA4 and the
- * warehouse from their providers.
+ * A validate step on collector.next and a stop in GA4's before, with GA4 and
+ * the warehouse already in the reader's flow.
  */
 export const Recipe: Story = {
   args: {
     flow: keepBroken.flow,
     flowName: 'server',
-    parts: keepBroken.parts,
+    highlight: keepBroken.highlight,
     from: keepBroken.from,
   },
 };
@@ -36,6 +36,5 @@ export const WithoutSteps: Story = {
   args: {
     flow: contract.flow,
     flowName: 'default',
-    parts: contract.parts,
   },
 };

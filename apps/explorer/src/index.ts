@@ -39,10 +39,7 @@ export type {
   ProofRow,
 } from './components/molecules/flow-map';
 export type { FlowProofProps } from './components/molecules/flow-proof';
-export type {
-  FlowViewPart,
-  FlowViewProps,
-} from './components/molecules/flow-view';
+export type { FlowViewProps } from './components/molecules/flow-view';
 export type { PropertyTableProps } from './components/molecules/property-table';
 export type { StepExampleProps } from './components/molecules/step-example';
 

@@ -143,8 +143,8 @@ The codebase strictly follows **Atomic Design** principles:
    - Code: `code-box.tsx` (Monaco editor with formatting controls),
      `code-diff-box.tsx`, `code-snippet.tsx`, `code-view.tsx`
    - Docs blocks: `property-table`, `step-example`, `flow-view` (a flow as a
-     canvas or its code, the parts it adds below) and `flow-proof` (its step
-     examples as one row per event)
+     canvas or its complete code) and `flow-proof` (its step examples as one row
+     per event, the first outcome open)
    - `view-source.tsx`: wraps one element of a page; its toolbar switches it to
      its live HTML, editable in place, then re-registers the edit's triggers
      with `elb('walker init', element)`

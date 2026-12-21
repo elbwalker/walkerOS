@@ -1,5 +1,5 @@
 import React, { Fragment, useState } from 'react';
-import { isObject } from '@walkeros/core';
+import { isObject, type Flow } from '@walkeros/core';
 import { Icon, type IconName } from '../../design/components/atoms/Icon';
 import { InlineCode } from '../../design/components/atoms/InlineCode';
 import type { ProofRow } from './flow-map/fromFlow';
@@ -28,6 +28,12 @@ const entries = (value: unknown) =>
         .join(', ')
     : JSON.stringify(value);
 
+// The cell above the open example already says what the step did.
+const withoutDescription = ({
+  description,
+  ...example
+}: Flow.StepExample): Flow.StepExample => example;
+
 function Status({ status }: { status: string }) {
   const cue = CUES[status];
   return cue ? (
@@ -47,10 +53,15 @@ function Status({ status }: { status: string }) {
 /**
  * FlowProof - a flow's proof, one row per event and one cell per step: what
  * the step did with it and why. A cell opens its example (event in, what
- * came out) below its row.
+ * came out) below its row; the first row's first cell with an outcome starts
+ * open, so the outcome reads without a click.
  */
 export function FlowProof({ rows, className }: FlowProofProps) {
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState(() => {
+    const [row] = rows;
+    const cell = row?.cells.find((item) => item.example.out?.length);
+    return cell && `${row.exampleName}/${cell.step}`;
+  });
   if (!rows.length) return null;
   const steps = [
     ...new Set(rows.flatMap((row) => row.cells.map((cell) => cell.step))),
@@ -83,6 +94,13 @@ export function FlowProof({ rows, className }: FlowProofProps) {
                     {row.event.data !== undefined && (
                       <InlineCode>{entries(row.event.data)}</InlineCode>
                     )}
+                    {row.event.nested?.map((entity, index) => (
+                      <InlineCode key={index}>
+                        {isObject(entity)
+                          ? `${typeof entity.entity === 'string' ? entity.entity : ''} ${entries(entity.data ?? {})}`.trim()
+                          : entries(entity)}
+                      </InlineCode>
+                    ))}
                     {row.differsIn && (
                       <span className="elb-flow-proof-note">
                         differs in <InlineCode>{row.differsIn}</InlineCode>
@@ -137,7 +155,9 @@ export function FlowProof({ rows, className }: FlowProofProps) {
                 {opened && (
                   <tr className="elb-flow-proof-open">
                     <td colSpan={steps.length + 1}>
-                      <StepExample example={opened.example} />
+                      <StepExample
+                        example={withoutDescription(opened.example)}
+                      />
                     </td>
                   </tr>
                 )}

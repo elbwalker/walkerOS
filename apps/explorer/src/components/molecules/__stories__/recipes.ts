@@ -1,6 +1,5 @@
-import { recipes, type Recipe, type RecipePart } from '@walkeros/core/dev';
+import { recipes, type Recipe } from '@walkeros/core/dev';
 import type { FlowProvider } from '../flow-map/fromFlow';
-import type { FlowViewPart } from '../flow-view';
 
 function recipe(id: string): Recipe {
   const found = recipes.find((r) => r.id === id);
@@ -8,25 +7,11 @@ function recipe(id: string): Recipe {
   return found;
 }
 
-function parts(list: RecipePart[]): FlowViewPart[] {
-  return list.map(({ id, pointer, note, chain, docs }) => ({
-    id,
-    pointer,
-    note,
-    ...(chain ? { chain } : {}),
-    docs: docs.map(({ page, anchor }) => ({
-      label: page,
-      href: `/docs/${page}${anchor ? `#${anchor}` : ''}`,
-    })),
-  }));
-}
-
 const contractRecipe = recipe('write-your-tracking-plan-as-a-contract');
 const keepBrokenRecipe = recipe('keep-broken-events-from-vendors');
 
 export const contract = {
   flow: contractRecipe.flow,
-  parts: parts(contractRecipe.meta.parts),
 };
 
 export const purchases = {
@@ -35,18 +20,18 @@ export const purchases = {
 
 export const keepBroken = {
   flow: keepBrokenRecipe.flow,
-  parts: parts(keepBrokenRecipe.meta.parts),
+  highlight: keepBrokenRecipe.meta.parts.map((part) => part.pointer),
   from: {
     '/contract/default': {
-      label: 'Write your tracking plan as a contract',
+      label: 'Tracking plan as a contract',
       href: '/docs/recipes/write-your-tracking-plan-as-a-contract',
     },
     '/flows/server/destinations/ga4': {
-      label: 'the GA4 purchase recipe',
+      label: 'GA4 purchases with items',
       href: '/docs/recipes/send-purchases-with-items-to-ga4',
     },
     '/flows/server/destinations/warehouse': {
-      label: 'the BigQuery package',
+      label: 'Google BigQuery',
       href: '/docs/destinations/server/gcp',
     },
   } satisfies Record<string, FlowProvider>,

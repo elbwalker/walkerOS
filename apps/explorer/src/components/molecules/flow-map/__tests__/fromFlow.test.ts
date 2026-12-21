@@ -2,13 +2,11 @@ import type { Flow } from '@walkeros/core';
 import { flowMapProps, proofRows } from '../fromFlow';
 import { contract, keepBroken, purchases } from '../../__stories__/recipes';
 
-const highlight = keepBroken.parts.map((part) => part.pointer);
-
 describe('flowMapProps', () => {
-  it('draws keep-broken: no source, validate on collector.next, a stop marker on GA4, needed steps plain with their provider', () => {
+  it('draws keep-broken: no source, validate on collector.next, a stop marker on GA4, needed steps plain and linked to their provider', () => {
     expect(
       flowMapProps(keepBroken.flow, 'server', {
-        highlight,
+        highlight: keepBroken.highlight,
         from: keepBroken.from,
       }),
     ).toEqual({
@@ -26,13 +24,15 @@ describe('flowMapProps', () => {
           label: 'ga4',
           highlight: false,
           link: '/docs/recipes/send-purchases-with-items-to-ga4',
-          text: 'from the GA4 purchase recipe',
+          text: 'already in your flow',
+          linkLabel: 'ga4, already in your flow: GA4 purchases with items',
         },
         warehouse: {
           label: 'warehouse',
           highlight: false,
           link: '/docs/destinations/server/gcp',
-          text: 'from the BigQuery package',
+          text: 'already in your flow',
+          linkLabel: 'warehouse, already in your flow: Google BigQuery',
         },
       },
       markers: [
@@ -133,7 +133,17 @@ describe('flowMapProps', () => {
 });
 
 describe('proofRows', () => {
-  it('reads keep-broken as one row per event, the variation last', () => {
+  it('reads keep-broken as one row per event with its products, the variation last', () => {
+    const nested = [
+      {
+        entity: 'product',
+        data: { id: 'SKU-1', name: 'Trail Runner', price: 129.9, quantity: 1 },
+      },
+      {
+        entity: 'product',
+        data: { id: 'SKU-2', name: 'Running Socks', price: 9.95, quantity: 2 },
+      },
+    ];
     const rows = proofRows(keepBroken.flow, 'server');
     expect(
       rows.map(({ cells, ...row }) => ({
@@ -147,6 +157,7 @@ describe('proofRows', () => {
         event: {
           name: 'order complete',
           data: { id: 'ORD-100', value: 149.8 },
+          nested,
         },
         differsIn: 'data.currency',
         cells: [
@@ -161,6 +172,7 @@ describe('proofRows', () => {
         event: {
           name: 'order complete',
           data: { id: 'ORD-100', value: 149.8, currency: 'EUR' },
+          nested,
         },
         cells: ['validate: source.valid: true', 'ga4: sent', 'warehouse: sent'],
       },
@@ -170,6 +182,7 @@ describe('proofRows', () => {
         event: {
           name: 'order complete',
           data: { id: 'ORD-100', value: 149.8 },
+          nested,
         },
         settings: { mode: 'strict' },
         cells: ['validate: dropped'],

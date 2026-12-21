@@ -7,17 +7,19 @@
  *
  * website/src/remark/flow-snippets.ts renders FlowSlice and FlowExample as
  * `figure.flow-slice` and `figure.flow-example` holding explorer CodeViews.
- * This plugin wraps each CodeView header label (the pointer, `Event`, `Out`)
- * in `code`, so it reads as an inline code caption. The fence languages come
+ * This plugin wraps each CodeView header label (the pointer or `flow.json`,
+ * `Event`, `Out`) in `code`, so it reads as an inline code caption. The fence languages come
  * from explorer's CodeStatic (`language-<lang>` on `pre > code`); a snippet
  * code block without one throws, since explorer's DOM no longer matches and
  * the export would ship fences without a language.
  *
  * RecipeFlow and RecipeProof render as `figure.recipe-flow` and
  * `figure.recipe-proof` with `data-recipe`. The twin of RecipeFlow is the
- * file's unversioned URL, the complete flow as fenced JSON and the parts
- * table with chain placement; the twin of RecipeProof is the proof table
- * (event, step, outcome) and each example's `in` and `out` as fenced JSON.
+ * file's unversioned URL, the complete flow as fenced JSON, the parts table
+ * with chain placement and the needs table (id, what, pointer, provider);
+ * the twin of RecipeProof is the proof table (event, step, outcome) and each
+ * example's `in` and `out` as fenced JSON. The page shows a person none of
+ * these ids and pointers, so the twin is where an agent finds them.
  *
  * Registered under the LLM export plugin's `content.beforeDefaultRehypePlugins`,
  * which run on the extracted hast before `rehype-remark`. It depends on
@@ -29,6 +31,7 @@
 import {
   recipeDocs,
   recipeFileUrl,
+  type DocLink,
   type RecipeDoc,
 } from '../remark/recipe-docs';
 
@@ -173,6 +176,8 @@ function table(head: string[], rows: unknown[][][]): Element {
   ]);
 }
 
+const link = ({ label, href }: DocLink) => h('a', [t(label)], { href });
+
 function flowTwin(doc: RecipeDoc): Element[] {
   const url = recipeFileUrl(doc.recipe.id);
   return [
@@ -189,12 +194,25 @@ function flowTwin(doc: RecipeDoc): Element[] {
         [code(part.pointer)],
         part.chain ? [t(part.chain)] : [],
         [t(part.note)],
-        part.links.flatMap((link, index) => [
+        part.links.flatMap((page, index) => [
           ...(index ? [t(', ')] : []),
-          h('a', [t(link.label)], { href: link.href }),
+          link(page),
         ]),
       ]),
     ),
+    ...(doc.needs.length
+      ? [
+          table(
+            ['Need', 'What', 'Where', 'From'],
+            doc.needs.map((need) => [
+              [code(need.id)],
+              [t(need.what)],
+              [code(need.pointer)],
+              [link(need.provider)],
+            ]),
+          ),
+        ]
+      : []),
   ];
 }
 

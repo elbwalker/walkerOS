@@ -1,27 +1,36 @@
 {
   "id": "write-your-tracking-plan-as-a-contract",
   "question": "How do I write my tracking plan down once, as rules walkerOS can check?",
-  "summary": "In a walkerOS flow file, a contract at the root names per event the fields it must carry, as JSON Schema; a validate step checks events against it as $contract.default, and your mappings use the same field names.",
+  "summary": "In your flow file, a contract writes your tracking plan as rules for each event; a validate step checks events against it, and your mappings can use the same field names.",
   "when": [
     "Your tracking plan says which fields an event must carry, and more than one step or tool depends on it.",
     "Your checks and your vendor mappings should name an event's fields the same way, from one written plan."
   ],
   "skip": [
-    "One validate step checks one shape for every event: an inline JSON Schema in that step's contract setting is shorter."
+    "One check applies one shape to every event: write that shape as an inline JSON Schema in the validate step's own setting, which is shorter.",
+    "You only want a plan your team can read: a spreadsheet is enough, and a contract earns its place once a step checks events against it."
   ],
   "needs": [],
   "parts": [
     {
       "id": "rule",
       "pointer": "/contract/default",
-      "note": "One named rule; a validate step reads it as $contract.default. Only the events you list are checked, so list the events you want guarded.",
-      "docs": [{ "page": "getting-started/flow/contract" }]
+      "note": "The contract: one named set of rules, called default, that a validate step refers to by that name. Only the events you list are checked, so list each event you want guarded.",
+      "docs": [
+        {
+          "page": "getting-started/flow/contract"
+        }
+      ]
     },
     {
       "id": "order-complete",
       "pointer": "/contract/default/events/order/complete",
-      "note": "An order complete carries an id, a value and a currency, and at least one product with an id.",
-      "docs": [{ "page": "getting-started/flow/contract" }]
+      "note": "The rule for a finished order: it must carry an id, a value and a currency, and at least one product with an id. That product's name, price and quantity must have the right type when they are there. Other products are not checked.",
+      "docs": [
+        {
+          "page": "getting-started/flow/contract"
+        }
+      ]
     }
   ]
 }

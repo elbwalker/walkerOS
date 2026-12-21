@@ -9,7 +9,10 @@ type ContextualMessage = {
   body: React.ReactNode;
 };
 
-function getContextualMessage(docId: string): ContextualMessage {
+function getContextualMessage(docId: string): ContextualMessage | undefined {
+  // A recipe answers a question for someone building a flow and sells nothing.
+  if (docId.startsWith('recipes/')) return undefined;
+
   if (docId.startsWith('comparisons/')) {
     return {
       heading: 'Migrating from an existing setup?',
@@ -85,9 +88,11 @@ function getContextualMessage(docId: string): ContextualMessage {
   };
 }
 
-export default function SupportNotice(): React.JSX.Element {
+export default function SupportNotice(): React.JSX.Element | null {
   const { metadata } = useDoc();
-  const { heading, body } = getContextualMessage(metadata.id);
+  const message = getContextualMessage(metadata.id);
+  if (!message) return null;
+  const { heading, body } = message;
 
   return (
     <div

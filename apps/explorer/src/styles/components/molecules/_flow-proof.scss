@@ -91,3 +91,8 @@
 .elb-flow-proof-open > td {
   padding: 12px 8px 16px;
 }
+
+// Outranks the shared table look's last-row padding.
+.elb-flow-proof .elb-flow-proof-open:last-child > td {
+  padding-bottom: 16px;
+}

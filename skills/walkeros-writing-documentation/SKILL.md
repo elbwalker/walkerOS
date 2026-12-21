@@ -526,22 +526,22 @@ beside it.
   `skip` (up to four lines each; every skip names the cheaper alternative),
   `needs` and `parts`.
 - A `need` is a role the reader's flow fills, not a name:
-  `{ id, what, pointer, from }`. `what` is the line an agent matches by kind and
-  meaning, `pointer` says where this file has it, and `from` names its one
-  provider, either `{ "recipe": "<id>" }` or
-  `{ "package": "<name>", "export"?: "<export>" }`. A value is defined once, in
-  its provider; the file holds a copy that the unit suite keeps equal and that
-  `RECORD=1` writes. Never edit a copy by hand. A recipe provider's value is
-  read at the same pointer in its file, so name the flow by its platform
-  (`server`) and the needed step as the provider does. The copy leaves out
-  `examples` and this recipe's own parts below the pointer.
+  `{ id, what, pointer, from }`. `what` is one sentence a reader new to walkerOS
+  reads under "You need" and an agent matches by kind and meaning, `pointer`
+  says where this file has it, and `from` names its one provider, either
+  `{ "recipe": "<id>" }` or `{ "package": "<name>", "export"?: "<export>" }`. A
+  value is defined once, in its provider; the file holds a copy that the unit
+  suite keeps equal and that `RECORD=1` writes. Never edit a copy by hand. A
+  recipe provider's value is read at the same pointer in its file, so name the
+  flow by its platform (`server`) and the needed step as the provider does. The
+  copy leaves out `examples` and this recipe's own parts below the pointer.
 - A `part` is what the recipe adds: `{ id, pointer, note, docs, chain? }`, a
-  stable id the page uses, a JSON Pointer into `flow.json`, one line, and the
-  owner pages. A pointer ending in `/next` or `/before` carries
-  `chain: "first" | "last"`, where it goes in a chain that already has entries,
-  and nothing else carries it.
-- The platform, the packages, the proof, the variations and "Used by" are
-  derived. Do not write them.
+  stable id the page uses, a JSON Pointer into `flow.json`, one line a person
+  reads as the caption of its code, and the owner pages. A pointer ending in
+  `/next` or `/before` carries `chain: "first" | "last"`, where it goes in a
+  chain that already has entries, and nothing else carries it.
+- The proof, its variations and the recipes that build on one are derived. Do
+  not write them.
 
 ### The page
 
@@ -552,34 +552,55 @@ and `summary`, and the build fails when they differ. Keep the label to about 30
 characters.
 
 The page carries four tags, each resolved at build time, and fails the build on
-an unknown recipe or part, an inline use or an extra attribute:
+an unknown recipe or part, an inline use or an extra attribute. None shows a
+person an id or a pointer; the Markdown twin carries them for agents. A test in
+`website/scripts/flow-snippets.test.mjs` fails a recipe page that shows a JSON
+Pointer (`/flows`, `/contract`, `/variables`, `/definitions`) in its text, code
+or a string attribute, a part or need id as inline code or as an attribute
+value, or a hyphenated part or need id in its text. A need id that is also the
+name of a step in the recipe's flow, such as `ga4`, is exempt, since the code
+shows that step's name anyway. The tags render:
 
-| Tag                                   | Gives                                                                 |
-| ------------------------------------- | --------------------------------------------------------------------- |
-| `<RecipeFacts id />`                  | Facts table (adds, platform, packages, needs, used by), when and skip |
-| `<RecipeFlow id />`                   | The flow as canvas and code, with the parts table                     |
-| `<RecipeProof id />`                  | One row per example; leave it out for a file with no examples         |
-| `<FlowSlice recipe="id" part="id" />` | One part's slice with its note, where the prose discusses it          |
+| Tag                                   | Gives                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<RecipeFacts id />`                  | "You need:", each need's `what` with a link to its provider; "Use it when:" and "Skip it when:"; the recipes that build on this one, if any |
+| `<RecipeFlow id />`                   | The flow as a canvas (the parts' steps stand out, needed steps read "already in your flow" and link their provider) and its complete code   |
+| `<RecipeProof id />`                  | One row per event with its products, the first outcome open; leave it out for a file with no examples                                       |
+| `<FlowSlice recipe="id" part="id" />` | One part nested in its keys from below its flow, labelled `flow.json`, captioned with its note                                              |
 
 `<RecipeFacts>`, `<RecipeFlow>` and, with examples, `<RecipeProof>` are
 required, once each. The Markdown export of the page carries the complete flow,
-its file URL, the parts and the proof as plain text for assistants, so write
-every section to stand alone: no Tabs, no `<details>`, no "see above".
+its file URL, the parts and needs with their ids and pointers, and the proof as
+plain text for assistants, so write every section to stand alone: no Tabs, no
+`<details>`, no "see above".
 
-Headings and anchors, in this order: the question (H1, from the title), Why it
-matters `{#why}` (at most 60 words, the answer first), At a glance
-`{#at-a-glance}`, The flow `{#flow}`, Proof `{#proof}`, What to watch in
-production `{#watch}`, Next steps `{#next}` (owner pages, the section roots and
-"What is walkerOS", then the GitHub Discussions line).
+Sections and anchors, in this order: the question (H1, from the title); an
+opening without a heading, the answer first in the reader's words; Before you
+start `{#before}` with `<RecipeFacts>` (prose before it may name what else the
+reader needs, such as a flow on their server); The event `{#event}`, what goes
+in; one section per part with its `<FlowSlice>` and prose that reads the code;
+What the tool receives `{#proof}` (named, such as What GA4 receives) with
+`<RecipeProof>` and the check on your own flow; The whole flow `{#flow}` with
+`<RecipeFlow>`; What to watch `{#watch}`; Next steps `{#next}` (owner pages, the
+section roots and "What is walkerOS", then the GitHub Discussions line). No
+section that tours walkerOS before the answer.
 
-Words: the walkerOS "we" speaks to "you", plain and factual. Start from the
-reader's words (tracking plan, GA4, Meta) and explain our nouns once. Gloss
-`collector.next` and a destination's `before` once on each page that uses them:
-`collector.next` is the chain that runs once per event, after the collector
-completed it and before any destination; a destination's `before` is the chain
-that runs for that destination only. Link each concept to its owner page. Tell a
-value once: a page shows a need under Needs and links its provider instead of
-repeating it. No em or en dashes, and none of "simply", "just" or "easy".
+Words: the walkerOS "we" speaks to "you", plain and factual. Write for a reader
+who knows their own tools (GA4, GTM, a data layer, a tracking plan, JSON) and
+nothing of walkerOS. Start from the reader's words and explain each walkerOS
+term (flow, step, source, collector, transformer, destination, mapping,
+contract, chain, `collector.next`, `before`, entity, action, `nested`) in a
+clause where the page first needs it, with the link on the words that name it,
+never on a bare label. Gloss `collector.next` and a destination's `before` on
+each page that uses them: `collector.next` is the chain that runs once per
+event, after the collector completed it and before any destination; a
+destination's `before` is the chain that runs for that destination only. Tell a
+value once: a need appears under "You need" with its provider's page instead of
+being repeated. No em or en dashes, and none of "simply", "just" or "easy".
+
+A page is read cold before it ships: someone new to walkerOS reads the rendered
+page, and every term they did not understand is explained where it is first
+used, or cut.
 
 ### Add one
 

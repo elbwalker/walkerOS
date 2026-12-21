@@ -9,7 +9,7 @@ import { VizFrame } from './parts/VizFrame';
 export type AgentEventVizProps = HTMLAttributes<HTMLDivElement>;
 
 const EVENT =
-  'id: "9f2c41" · data: { total: 89.9, currency: "EUR" } · consent: { analytics: true, marketing: true }';
+  'id: "9f2c41" · data: { value: 89.9, currency: "EUR" } · consent: { analytics: true, marketing: true }';
 
 const DELIVERIES = [
   {

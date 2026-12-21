@@ -18,26 +18,68 @@
   border: 0;
 }
 
-// A table of words in the page theme (FlowView's parts, FlowProof's rows).
-// `display: table` and the row rules outrank the docs theme's block and
-// striped tables.
+// One table look for PropertyTable and `.elb-explorer-table`: a surface with a
+// header band in uppercase captions, product-small cells and hairline rows.
+// It sits before the components, so their own cell rules still win.
+.elb-property-table,
 .elb-explorer-table {
   display: table;
   width: 100%;
-  margin: 0;
+  table-layout: auto;
   border-collapse: collapse;
-  font-family: var(--font-sans);
   font-size: var(--type-product-small-size);
-  line-height: var(--type-product-small-line-height);
-  color: var(--fg);
+  background: var(--surface);
+
+  thead {
+    background: var(--bg-2);
+  }
+
+  thead th {
+    padding: 12px 16px;
+    text-align: left;
+    font-weight: 600;
+    color: var(--fg-2);
+    border-bottom: 2px solid var(--border);
+    font-size: var(--type-product-caption-size);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  td,
+  tbody th {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  tbody tr:last-child {
+    td,
+    th {
+      border-bottom: none;
+      padding-bottom: 12px;
+    }
+  }
+}
+
+// A table of words in the page theme (FlowProof's rows) in that look.
+// PropertyTable's frame sits on its container; this table draws its own, so
+// its cells keep separate borders under the radius. `display: table` and the
+// cell and row rules outrank the docs theme's block, bordered and striped
+// tables.
+.elb-explorer-table {
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
 
   th,
   td {
-    padding: 8px 12px;
     text-align: left;
-    vertical-align: top;
-    border: 0;
-    border-bottom: 1px solid var(--border);
+    border-top: 0;
+    border-inline: 0;
   }
 
   tr,
@@ -46,9 +88,8 @@
     border: 0;
   }
 
-  thead th {
-    color: var(--fg-2);
+  // Code in a cell at the size of PropertyTable's names and types.
+  code {
     font-size: var(--type-product-caption-size);
-    font-weight: 600;
   }
 }

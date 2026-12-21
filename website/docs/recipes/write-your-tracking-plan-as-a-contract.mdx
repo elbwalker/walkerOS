@@ -2,43 +2,57 @@
 id: write-your-tracking-plan-as-a-contract
 title: "How do I write my tracking plan down once, as rules walkerOS can check?"
 sidebar_label: Tracking plan as a contract
-description: "In a walkerOS flow file, a contract at the root names per event the fields it must carry, as JSON Schema; a validate step checks events against it as $contract.default, and your mappings use the same field names."
+description: "In your flow file, a contract writes your tracking plan as rules for each event; a validate step checks events against it, and your mappings can use the same field names."
 ---
 
-## Why it matters {#why}
+Write your tracking plan, the list of events and fields you now keep in a sheet or a document, as a contract: a block in your flow file that lists, for each event, the fields it must carry, as [JSON Schema](https://json-schema.org/). A validate step checks events against it as written, and when the mappings that send events to your tools use the same field names, your checks and your vendor data describe an event the same way.
 
-Write your tracking plan once, as a contract in your flow file. A validate step reads the contract by name and checks events against it as written. A mapping uses the field names the contract defines, so your checks and your vendor data describe an event the same way.
+The flow file is the one JSON file that sets up [walkerOS](/docs/), an open-source event data collection platform you run as code. The contract is a block at its root, beside `flows`, and it runs nothing by itself: a validate step reads it. This page has one event, a finished order, and the rule for it.
 
-## At a glance {#at-a-glance}
+## Before you start {#before}
+
+You need a flow file to add the contract to. If you have none, the [Docker quickstart](/docs/getting-started/quickstart/docker) builds one.
 
 <RecipeFacts id="write-your-tracking-plan-as-a-contract" />
 
-## The flow {#flow}
+## The event {#event}
+
+walkerOS [names an event by an entity and an action](/docs/getting-started/event-model#entity-action-approach), so a finished order is `order complete`, and the contract is keyed the same way: each event sits under its entity, then its action. The order's own fields sit in its `data`. Its products sit in `nested`, the event's [list of the things inside it](/docs/getting-started/event-model#event-structure), each an entry whose `entity` is `product` and which has its own `data`.
+
+## The whole flow {#flow}
+
+The file holds the contract and an empty flow, since a contract runs nothing by itself. Copy the `contract` block to the root of your own flow file, beside `flows`.
 
 <RecipeFlow id="write-your-tracking-plan-as-a-contract" />
 
-The file holds the contract and an empty flow, since a contract runs nothing by itself. Copy the `contract` block to the root of your own flow file, beside `flows`. Inside it, `default` is the rule's name, and each event sits under its entity, then its action. A validate step points at the rule as `$contract.default`; a mapping names the same fields as paths, such as `data.currency`.
+Read it from the top:
 
-<FlowSlice recipe="write-your-tracking-plan-as-a-contract" part="order-complete" />
+- `version` is the file format's version, and `flows` holds your flows: here one flow with no steps.
+- Inside `contract`, `default` is the name of this set of rules. A file can hold several named sets. A validate step refers to one by its name, as `$contract.default`.
+- Under `events`, the rule for a finished order sits under `order`, then `complete`.
+- `required` on the event lists the parts that must be present: `data` and `nested`.
+- Inside `data`, `required` lists `id`, `value` and `currency`, and `properties` gives each a type: `id` is text or a number, `value` is a number and `currency` is text.
+- `nested` must be an array, and `contains` asks for at least one entry in it that is a `product` with an `id`. That entry's `name`, `price` and `quantity` must have the types shown when they are there, but they are not required. Only one matching entry is needed: the other entries in `nested`, and their types, are not checked.
 
-In JSON Schema, `required` names the fields that must be present, and `contains` asks for at least one entry in `nested` that is a product with an id. A product's `name`, `price` and `quantity` have types but are not required.
+Only the events you list are checked. An event with no rule passes unchecked, so list each event you want guarded. A [mapping](/docs/mapping) names the same fields as paths, such as `data.currency`, so keep its paths equal to the contract's field names.
 
-## Proof {#proof}
+## How it is checked {#check}
 
-A contract checks nothing alone, so this page has no examples to run. Its proof is strict validation of the file and the proofs of the recipes that use it, listed under Used by above.
+A validate step does the checking. It tests each event against the contract while the flow runs. [Keep broken events from vendors](/docs/recipes/keep-broken-events-from-vendors) shows it at work, with one order that breaks this contract and one that keeps it, each followed through a flow.
 
-To check your own flow, run `walkeros validate --strict flow.json`, or call `flow_validate` with `strict: true` on the walkerOS MCP.
+Before you run anything, `walkeros validate --strict flow.json` with the [walkerOS command line tool](/docs/apps/cli) checks that the file is well formed and that every validate step's examples agree with the contract. Or ask an assistant connected to the [walkerOS MCP server](/docs/apps/mcp) to call `flow_validate` with `strict: true`. Our test suite runs the same validation on this file on every change.
 
-## What to watch in production {#watch}
+## What to watch {#watch}
 
 - An event you do not list has no rule, so it passes unchecked.
-- Nothing in your flow compares a mapping's paths with the plan: a contract binds only through a validate step ([Design-time checks](/docs/getting-started/flow/validate#design-time-checks)). When you rename a field in the plan, change the paths in every mapping that reads it.
+- A contract binds only through a validate step ([what the validator checks before you run](/docs/getting-started/flow/validate#design-time-checks)). Nothing in your flow compares a mapping's paths with the contract, so when you rename a field in the plan, change the paths in every mapping that reads it.
 
 ## Next steps {#next}
 
-- [Contract](/docs/getting-started/flow/contract)
-- [Validate](/docs/getting-started/flow/validate)
-- [Validate transformer](/docs/transformers/validate)
+- [The contract page](/docs/getting-started/flow/contract): the full shape, inheritance and wildcards
+- [How a contract is enforced and checked](/docs/getting-started/flow/validate)
+- [The validate transformer](/docs/transformers/validate): the step that checks events against a contract
+- [How mapping rules read an event's fields](/docs/mapping)
 
 More in the docs: [Flow](/docs/getting-started/flow), [Mapping](/docs/mapping), [Transformers](/docs/transformers) and [What is walkerOS](/docs/) for everything else.
 

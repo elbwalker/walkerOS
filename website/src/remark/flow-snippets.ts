@@ -10,12 +10,18 @@
  *   a `figure.flow-example` holding a `StepExample` and a caption naming the
  *   example and its step.
  * - `<FlowSlice recipe="id" part="id" />` renders a part of a recipe in
- *   packages/core/recipes the same way, captioned with the part note
- *   and its owner pages.
+ *   packages/core/recipes as a `figure.flow-slice` too, labelled `flow.json`:
+ *   the value nested in its keys from below its flow (from the root for a
+ *   pointer outside `/flows/`), captioned with the part note and its owner
+ *   pages.
  * - `<RecipeFlow id="id" />` becomes a `figure.recipe-flow` holding explorer's
  *   `FlowView`, `<RecipeProof id="id" />` a `figure.recipe-proof` holding
- *   `FlowProof`, and `<RecipeFacts id="id" />` a Markdown facts table with
- *   the recipe's when and skip lists.
+ *   `FlowProof`, and `<RecipeFacts id="id" />` Markdown: what the recipe
+ *   needs with each provider's page, when to use it and when to skip it, and
+ *   the recipes that build on it.
+ *
+ * A person new to walkerOS cannot read a recipe's ids and pointers, so no
+ * tag shows them; the Markdown twin carries them for agents.
  *
  * website/src/rehype/export-flow-snippets.ts finds the figures by class in
  * the Markdown export, which is converted from the rendered HTML.
@@ -99,15 +105,6 @@ interface ParagraphNode {
   children: PhrasingNode[];
 }
 
-interface TableNode {
-  type: 'table';
-  align: null[];
-  children: {
-    type: 'tableRow';
-    children: { type: 'tableCell'; children: PhrasingNode[] }[];
-  }[];
-}
-
 interface ListNode {
   type: 'list';
   ordered: false;
@@ -156,7 +153,7 @@ interface JsxElement {
   children: (JsxElement | PhrasingNode)[];
 }
 
-type FlowNode = JsxElement | ParagraphNode | TableNode | ListNode;
+type FlowNode = JsxElement | ParagraphNode | ListNode;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -415,6 +412,33 @@ function parseUsage(
   return usage;
 }
 
+function valueAt(flow: unknown, pointer: string): unknown {
+  const value = resolvePointer(flow, pointer);
+  if (value === undefined)
+    throw new SnippetError(`pointer ${pointer} does not resolve`);
+  return value;
+}
+
+function sliceFigure(
+  label: string,
+  code: string,
+  caption: PhrasingNode[],
+): JsxElement {
+  // No height: CodeView sizes a slice to its code and scrolls past its cap.
+  return element(
+    'figure',
+    [attribute('className', 'flow-slice')],
+    [
+      element('CodeView', [
+        attribute('label', label),
+        attribute('code', code),
+        attribute('language', 'json'),
+      ]),
+      figcaption(caption),
+    ],
+  );
+}
+
 /** The value at `pointer` in `flow`, captioned with `caption`. */
 function sliceNode(
   pointer: string,
@@ -422,10 +446,7 @@ function sliceNode(
   flow: unknown,
   depth: number,
 ): JsxElement | ParagraphNode {
-  const value = resolvePointer(flow, pointer);
-  if (value === undefined)
-    throw new SnippetError(`pointer ${pointer} does not resolve`);
-
+  const value = valueAt(flow, pointer);
   if (!Array.isArray(value) && !isRecord(value))
     return paragraph([
       inlineCode(pointer),
@@ -434,19 +455,63 @@ function sliceNode(
       text('. '),
       ...caption,
     ]);
+  return sliceFigure(pointer, renderSlice(value, depth), caption);
+}
 
-  // No height: CodeView sizes a slice to its code and scrolls past its cap.
-  return element(
-    'figure',
-    [attribute('className', 'flow-slice')],
-    [
-      element('CodeView', [
-        attribute('label', pointer),
-        attribute('code', renderSlice(value, depth)),
-        attribute('language', 'json'),
-      ]),
-      figcaption(caption),
-    ],
+/**
+ * The code of a recipe part as the file holds it: its value nested in its
+ * keys from below `/flows/<flowName>`, or from the root for a pointer outside
+ * that flow, so a reader sees where it sits. `depth` counts from the value. A
+ * step's examples are left out, since the proof shows them.
+ */
+export function partCode(
+  flow: unknown,
+  flowName: string,
+  pointer: string,
+  depth: number = Infinity,
+): string {
+  const value = valueAt(flow, pointer);
+  const tokens = pointer
+    .slice(1)
+    .split('/')
+    .map((key) => key.replace(/~1/g, '/').replace(/~0/g, '~'));
+  // Keys nest as objects: a list index or an examples record would read wrong.
+  tokens.reduce<unknown>((parent, token) => {
+    const through = Array.isArray(parent)
+      ? 'a list'
+      : token === 'examples'
+        ? 'examples'
+        : undefined;
+    if (through)
+      throw new SnippetError(
+        `part pointer ${pointer} runs through ${through}; point a part at an object key outside them`,
+      );
+    return isRecord(parent) ? parent[token] : undefined;
+  }, flow);
+  const keys = pointer.startsWith(`/flows/${flowName}/`)
+    ? tokens.slice(2)
+    : tokens;
+  const shown = isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(([key]) => key !== 'examples'),
+      )
+    : value;
+  const placed = keys.reduceRight<unknown>(
+    (inner, key) => ({ [key]: inner }),
+    shown,
+  );
+  return renderSlice(placed, depth + keys.length);
+}
+
+function partNode(
+  doc: RecipeDoc,
+  part: RecipeDoc['parts'][number],
+  depth: number,
+): JsxElement {
+  return sliceFigure(
+    'flow.json',
+    partCode(doc.recipe.flow, doc.flowName, part.pointer, depth),
+    [text(`${part.note} `), ...joined(part.links.map((l) => [docLink(l)]))],
   );
 }
 
@@ -502,13 +567,6 @@ function recipeFlow(
   doc: RecipeDoc,
   base: (href: string) => string,
 ): JsxElement {
-  const parts = doc.parts.map(({ id, pointer, note, chain, links }) => ({
-    id,
-    pointer,
-    note,
-    chain,
-    docs: links.map(({ label, href }) => ({ label, href: base(href) })),
-  }));
   const from = Object.fromEntries(
     doc.needs.map(({ pointer, provider }) => [
       pointer,
@@ -521,7 +579,10 @@ function recipeFlow(
     element('FlowView', [
       expressionAttribute('flow', doc.recipe.flow),
       attribute('flowName', doc.flowName),
-      expressionAttribute('parts', parts),
+      expressionAttribute(
+        'highlight',
+        doc.parts.map((part) => part.pointer),
+      ),
       expressionAttribute('from', from),
     ]),
   );
@@ -539,20 +600,7 @@ function recipeProof(doc: RecipeDoc): JsxElement {
   );
 }
 
-function cells(
-  label: string,
-  value: PhrasingNode[],
-): TableNode['children'][number] {
-  return {
-    type: 'tableRow',
-    children: [
-      { type: 'tableCell', children: [text(label)] },
-      { type: 'tableCell', children: value },
-    ],
-  };
-}
-
-function list(items: string[]): ListNode {
+function list(items: PhrasingNode[][]): ListNode {
   return {
     type: 'list',
     ordered: false,
@@ -560,49 +608,43 @@ function list(items: string[]): ListNode {
     children: items.map((item) => ({
       type: 'listItem',
       spread: false,
-      children: [paragraph([text(item)])],
+      children: [paragraph(item)],
     })),
   };
 }
 
-/** The facts as a table, then when to use the recipe and when to skip it. */
+const texts = (items: string[]) => items.map((item) => [text(item)]);
+
+/**
+ * What the recipe needs, each with its provider's page, when to use it and
+ * when to skip it, and the recipes that build on it.
+ */
 function recipeFacts(doc: RecipeDoc): FlowNode[] {
-  const { meta, flow: file } = doc.recipe;
-  const flow = file.flows[doc.flowName];
-  const steps = [
-    ...Object.values(flow.sources ?? {}),
-    ...Object.values(flow.transformers ?? {}),
-    ...Object.values(flow.destinations ?? {}),
-    ...Object.values(flow.stores ?? {}),
-  ];
-  const packages = [...new Set(steps.flatMap((step) => step.package ?? []))];
-  const rows = [
-    cells('Fact', [text('Value')]),
-    cells('Adds', joined(meta.parts.map((part) => [inlineCode(part.id)]))),
-    cells('Platform', [text(flow.config?.platform ?? 'web or server')]),
-    ...(packages.length
-      ? [cells('Packages', joined(packages.map((name) => [inlineCode(name)])))]
-      : []),
-    ...doc.needs.map((need) =>
-      cells('Needs', [
-        inlineCode(need.id),
-        text(`: ${need.what} At `),
-        inlineCode(need.pointer),
-        text(' in this flow; from '),
-        docLink(need.provider),
-        text(', or your own.'),
-      ]),
-    ),
-    ...(doc.usedBy.length
-      ? [cells('Used by', joined(doc.usedBy.map((page) => [docLink(page)])))]
-      : []),
-  ];
+  const { meta } = doc.recipe;
+  const needs = doc.needs.map(({ what, from, provider }) =>
+    'recipe' in from
+      ? [
+          text(`${what} The recipe `),
+          docLink(provider),
+          text(' writes one, or use your own.'),
+        ]
+      : [text(`${what} Set it up as `), docLink(provider), text(' shows.')],
+  );
   return [
-    { type: 'table', align: [null, null], children: rows },
+    ...(needs.length ? [paragraph([text('You need:')]), list(needs)] : []),
     paragraph([text('Use it when:')]),
-    list(meta.when),
+    list(texts(meta.when)),
     ...(meta.skip.length
-      ? [paragraph([text('Skip it when:')]), list(meta.skip)]
+      ? [paragraph([text('Skip it when:')]), list(texts(meta.skip))]
+      : []),
+    ...(doc.usedBy.length
+      ? [
+          paragraph([
+            text('Recipes that build on this one: '),
+            ...joined(doc.usedBy.map((page) => [docLink(page)])),
+            text('.'),
+          ]),
+        ]
       : []),
   ];
 }
@@ -638,14 +680,7 @@ function replacement(usage: Usage, context: Context): FlowNode[] {
       throw new SnippetError(
         `recipe "${doc.recipe.id}" has no part "${strings.part}"`,
       );
-    return [
-      sliceNode(
-        part.pointer,
-        [text(`${part.note} `), ...joined(part.links.map((l) => [docLink(l)]))],
-        doc.recipe.flow,
-        depth,
-      ),
-    ];
+    return [partNode(doc, part, depth)];
   }
   const entry = isFeatureId(strings.feature)
     ? flowCompleteFeatures.find((f) => f.id === strings.feature)

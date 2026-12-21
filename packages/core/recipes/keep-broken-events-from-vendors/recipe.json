@@ -1,32 +1,36 @@
 {
   "id": "keep-broken-events-from-vendors",
   "question": "How do I keep broken events away from GA4 and other vendors without losing them?",
-  "summary": "In a walkerOS server flow, a validate step in pass mode on collector.next writes each event's verdict to source.valid; each vendor's before stops a false verdict, and your own warehouse keeps every event with it.",
+  "summary": "On your server, one check marks every event as valid or broken, each vendor skips the broken ones, and your own warehouse keeps every event with its mark.",
   "when": [
-    "A server flow sends your events to GA4 or other vendors, and your tracking plan is a contract.",
-    "A broken event must still reach your warehouse, so you can count the breaks and fix them.",
+    "Your server flow sends events to GA4 or other vendors, and your tracking plan is written as a contract, rules that say which fields each event must carry.",
+    "A broken event should still reach your warehouse, so you can count the breaks and fix their cause.",
     "Several vendors get the same events, and each should skip the broken ones."
   ],
   "skip": [
-    "The break has one cause you control, such as a field missing from one data layer push: fix it there.",
-    "You need an alert when an event breaks: nothing here alerts anyone; chart source.valid in your warehouse."
+    "The break has one cause you control, such as a field missing from one dataLayer push: fix it where it breaks, which is shorter.",
+    "You need an alert when an event breaks: nothing here alerts anyone, so chart the mark in your warehouse and alert from there."
   ],
   "needs": [
     {
       "id": "plan",
-      "what": "A contract rule the validate step checks every event against.",
+      "what": "Your tracking plan as a contract: the rules the check tests every event against.",
       "pointer": "/contract/default",
-      "from": { "recipe": "write-your-tracking-plan-as-a-contract" }
+      "from": {
+        "recipe": "write-your-tracking-plan-as-a-contract"
+      }
     },
     {
       "id": "vendor",
-      "what": "A vendor destination that should skip broken events.",
+      "what": "A vendor destination, such as GA4, that should skip broken events.",
       "pointer": "/flows/server/destinations/ga4",
-      "from": { "recipe": "send-purchases-with-items-to-ga4" }
+      "from": {
+        "recipe": "send-purchases-with-items-to-ga4"
+      }
     },
     {
       "id": "warehouse",
-      "what": "A destination of your own that keeps every event.",
+      "what": "A destination of your own, such as a BigQuery table, that keeps every event.",
       "pointer": "/flows/server/destinations/warehouse",
       "from": {
         "package": "@walkeros/server-destination-gcp",
@@ -38,21 +42,29 @@
     {
       "id": "validate-step",
       "pointer": "/flows/server/transformers/validate",
-      "note": "Checks each event against $contract.default in pass mode: the verdict goes onto the event as source.valid, and nothing is dropped.",
-      "docs": [{ "page": "transformers/validate" }]
+      "note": "The check. It tests each event against your tracking plan and writes the result onto the event as source.valid, true or false. It only marks events and drops none.",
+      "docs": [
+        {
+          "page": "transformers/validate"
+        }
+      ]
     },
     {
       "id": "every-event",
       "pointer": "/flows/server/collector/next",
       "chain": "last",
-      "note": "Runs validate once per event, after the collector and before any destination; after the steps your flow already runs there, so the verdict covers what they add.",
-      "docs": [{ "page": "getting-started/flow/routing" }]
+      "note": "Where the check runs: once for every event, after walkerOS has completed the event and before any destination gets it. If your flow already runs steps there, add the check after them, so its result covers what they add.",
+      "docs": [
+        {
+          "page": "getting-started/flow/routing"
+        }
+      ]
     },
     {
       "id": "vendor-stop",
       "pointer": "/flows/server/destinations/ga4/before",
       "chain": "first",
-      "note": "This vendor skips an event whose verdict is false. Put it first in a before that already has entries, as [<this stop>, <your entries>], on every vendor and never on the warehouse.",
+      "note": "On each vendor: skip an event whose result is false. Put it first in the list the vendor runs before it sends, ahead of your own entries there, and never on the warehouse.",
       "docs": [
         {
           "page": "getting-started/flow/routing",

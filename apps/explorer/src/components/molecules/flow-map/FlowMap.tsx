@@ -365,6 +365,8 @@ export interface FlowStageConfig {
   highlight?: boolean;
   /** Makes box clickable. undefined = default URL, false = not clickable, string = custom URL */
   link?: false | string;
+  /** The link's accessible name, when the box's words do not say where it goes. */
+  linkLabel?: string;
 }
 
 export interface FlowSourceConfig extends FlowStageConfig {
@@ -1845,6 +1847,7 @@ export function FlowMap({
               <a
                 key={key}
                 href={linkUrl}
+                aria-label={config?.linkLabel}
                 style={{ cursor: 'pointer', textDecoration: 'none' }}
               >
                 {stageContent}

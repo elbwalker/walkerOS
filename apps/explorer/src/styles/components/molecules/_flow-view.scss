@@ -1,4 +1,4 @@
-// FlowView: a flow as a canvas or as its code, the parts it adds below.
+// FlowView: a flow as a canvas or as its code.
 .elb-flow-view {
   display: flex;
   flex-direction: column;
@@ -22,28 +22,4 @@
   justify-content: center;
   padding: 16px;
   overflow-x: auto;
-}
-
-// The parts table (`.elb-explorer-table`) scrolls on its own when narrow.
-.elb-flow-view-parts {
-  overflow-x: auto;
-
-  tbody th {
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  code {
-    overflow-wrap: break-word;
-  }
-}
-
-.elb-flow-view-chain {
-  display: block;
-  margin-top: 4px;
-  color: var(--fg-2);
-}
-
-.elb-flow-view-doc {
-  display: block;
 }

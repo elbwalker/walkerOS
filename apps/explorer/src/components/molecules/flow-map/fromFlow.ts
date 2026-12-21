@@ -8,7 +8,7 @@ import type {
   FlowTransformerConfig,
 } from './FlowMap';
 
-/** Where a needed step comes from: its label and the page it links to. */
+/** Where a needed step comes from: the page it links to and that page's name. */
 export interface FlowProvider {
   label: string;
   href?: string;
@@ -21,7 +21,7 @@ export interface FlowMapOptions {
    * no step, since the chain is drawn by its own steps and markers.
    */
   highlight?: string[];
-  /** Needed steps by JSON Pointer: drawn plain as "from <label>", linked to `href`. */
+  /** Needed steps by JSON Pointer: drawn plain as "already in your flow", linked to `href`. */
   from?: Record<string, FlowProvider>;
 }
 
@@ -37,7 +37,8 @@ export interface ProofCell {
 export interface ProofRow {
   exampleName: string;
   title: string;
-  event: { name: string; data?: unknown };
+  /** The event in: its name, its `data` and the entities `nested` in it. */
+  event: { name: string; data?: unknown; nested?: unknown[] };
   /** The one leaf, besides `id`, this event's `in` differs in from the sibling a step sends. */
   differsIn?: string;
   /** A variation's own settings. */
@@ -179,7 +180,12 @@ export function flowMapProps(
       highlight: own,
       link: provider?.href ?? false,
       // Inside the box: a description below it would run into a stacked step.
-      ...(provider ? { text: `from ${provider.label}` } : {}),
+      ...(provider
+        ? {
+            text: 'already in your flow',
+            linkLabel: `${id}, already in your flow: ${provider.label}`,
+          }
+        : {}),
     };
   };
   const chain = (chains: [string, string[]][]) => {
@@ -322,6 +328,7 @@ export function proofRows(file: Flow.Json, flowName: string): ProofRow[] {
           event: {
             name: typeof event.name === 'string' ? event.name : exampleName,
             ...(event.data !== undefined ? { data: event.data } : {}),
+            ...(Array.isArray(event.nested) ? { nested: event.nested } : {}),
           },
           cells: [],
         };

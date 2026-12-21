@@ -35,3 +35,23 @@ it.each<[string, Flow.StepExample, string[]]>([
     expect(html).not.toContain('Loading');
   },
 );
+
+it('shows a string argument that holds a JSON object or list as formatted JSON, any other string as a string', () => {
+  const html = renderToString(
+    <StepExample
+      example={{
+        in: { name: 'order complete' },
+        out: [
+          ['sendServer', 'https://x', '{"client_id":"1","items":[]}', '42'],
+        ],
+      }}
+    />,
+  );
+  const out = new DOMParser()
+    .parseFromString(html, 'text/html')
+    .querySelectorAll('pre')[1].textContent;
+
+  expect(out).toBe(
+    'sendServer("https://x", {\n  "client_id": "1",\n  "items": []\n}, "42")',
+  );
+});

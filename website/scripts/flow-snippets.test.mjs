@@ -35,7 +35,7 @@ const ROOT = join(WEBSITE, '..');
 const FIXTURES = join(WEBSITE, 'scripts/fixtures/flow-snippets');
 const FLOW_FILE = join(ROOT, 'packages/cli/examples/flow-complete.json');
 
-const { default: flowSnippets } = await import(
+const { default: flowSnippets, partCode } = await import(
   `${WEBSITE}src/remark/flow-snippets.ts`
 );
 const { default: exportDropComments } = await import(
@@ -1007,7 +1007,7 @@ const jsonProp = (node, name) => JSON.parse(attr(node, name).value.value);
 const pageUrl = (id) => `/docs/recipes/${id}`;
 
 describe('recipe tags', () => {
-  test('RecipeFlow becomes figure.recipe-flow > FlowView with the file, its parts and its needed steps', () => {
+  test('RecipeFlow becomes figure.recipe-flow > FlowView with the file, its parts to highlight and its needed steps', () => {
     const tree = transform(`<RecipeFlow id="${KEEP}" />\n`);
     const [figure] = findAll(tree, isJsx('figure'));
     assert.deepEqual(
@@ -1022,30 +1022,10 @@ describe('recipe tags', () => {
     assert.deepEqual(jsonProp(view, 'flow'), recipe(KEEP).flow);
     assert.equal(attrValue(view, 'flowName'), 'server');
     assert.deepEqual(
-      jsonProp(view, 'parts').map(({ id, chain, docs }) => [id, chain, docs]),
-      [
-        [
-          'validate-step',
-          undefined,
-          [{ label: 'Validate', href: '/docs/transformers/validate' }],
-        ],
-        [
-          'every-event',
-          'last',
-          [{ label: 'Routing', href: '/docs/getting-started/flow/routing' }],
-        ],
-        [
-          'vendor-stop',
-          'first',
-          [
-            {
-              label: 'Routing',
-              href: '/docs/getting-started/flow/routing#dropping-an-event-with-stop',
-            },
-          ],
-        ],
-      ],
+      jsonProp(view, 'highlight'),
+      recipe(KEEP).meta.parts.map((part) => part.pointer),
     );
+    assert.equal(attr(view, 'parts'), undefined);
     assert.deepEqual(jsonProp(view, 'from'), {
       '/contract/default': {
         label: 'Tracking plan as a contract',
@@ -1067,12 +1047,8 @@ describe('recipe tags', () => {
       baseUrl: '/preview/pr-1/',
     });
     const [view] = findAll(tree, isJsx('FlowView'));
-    const hrefs = [
-      ...jsonProp(view.node, 'parts').flatMap((part) =>
-        part.docs.map((doc) => doc.href),
-      ),
-      ...Object.values(jsonProp(view.node, 'from')).map((p) => p.href),
-    ];
+    const hrefs = Object.values(jsonProp(view.node, 'from')).map((p) => p.href);
+    assert.equal(hrefs.length, 3);
     for (const href of hrefs) assert.match(href, /^\/preview\/pr-1\/docs\//);
   });
 
@@ -1094,63 +1070,44 @@ describe('recipe tags', () => {
     );
   });
 
-  test('RecipeFacts becomes a facts table and the when and skip lists', () => {
+  test('RecipeFacts becomes what the recipe needs with its providers, then the when and skip lists', () => {
     const { meta } = recipe(KEEP);
     const tree = transform(`<RecipeFacts id="${KEEP}" />\n`);
-    assert.deepEqual(
-      tree.children.map((node) => node.type),
-      ['table', 'paragraph', 'list', 'paragraph', 'list'],
-    );
-    const [table, , when, , skip] = tree.children;
-    assert.deepEqual(
-      table.children.map((row) => row.children.map(mdastText)),
+    assert.deepEqual(tree.children.map(mdastText), [
+      'You need:',
       [
-        ['Fact', 'Value'],
-        ['Adds', 'validate-step, every-event, vendor-stop'],
-        ['Platform', 'server'],
-        [
-          'Packages',
-          '@walkeros/transformer-validate, @walkeros/server-destination-ga4, @walkeros/server-destination-gcp',
-        ],
-        ...meta.needs.map((need, index) => [
-          'Needs',
-          `${need.id}: ${need.what} At ${need.pointer} in this flow; from ${
-            [
-              'Tracking plan as a contract',
-              'GA4 purchases with items',
-              'Google BigQuery',
-            ][index]
-          }, or your own.`,
-        ]),
-      ],
-    );
+        `${meta.needs[0].what} The recipe Tracking plan as a contract writes one, or use your own.`,
+        `${meta.needs[1].what} The recipe GA4 purchases with items writes one, or use your own.`,
+        `${meta.needs[2].what} Set it up as Google BigQuery shows.`,
+      ].join(''),
+      'Use it when:',
+      meta.when.join(''),
+      'Skip it when:',
+      meta.skip.join(''),
+    ]);
     assert.deepEqual(
-      findAll(table, (n) => n.type === 'link').map((l) => l.node.url),
+      findAll(tree.children[1], (n) => n.type === 'link').map(
+        (l) => l.node.url,
+      ),
       [pageUrl(CONTRACT), pageUrl(PURCHASES), '/docs/destinations/server/gcp'],
     );
-    assert.deepEqual(when.children.map(mdastText), meta.when);
-    assert.deepEqual(skip.children.map(mdastText), meta.skip);
   });
 
-  test('a recipe that others need lists them under Used by', () => {
+  test('a recipe that others need names them, and needs nothing itself', () => {
     const tree = transform(`<RecipeFacts id="${CONTRACT}" />\n`);
-    const [table] = tree.children;
-    const usedBy = table.children.find(
-      (row) => mdastText(row.children[0]) === 'Used by',
+    const last = tree.children.at(-1);
+    assert.equal(tree.children[0].children[0].value, 'Use it when:');
+    assert.equal(
+      mdastText(last),
+      'Recipes that build on this one: GA4 purchases with items, Keep broken events from vendors.',
     );
     assert.deepEqual(
-      findAll(usedBy, (n) => n.type === 'link').map((l) => [
-        l.node.url,
-        mdastText(l.node),
-      ]),
-      [
-        [pageUrl(PURCHASES), 'GA4 purchases with items'],
-        [pageUrl(KEEP), 'Keep broken events from vendors'],
-      ],
+      findAll(last, (n) => n.type === 'link').map((l) => l.node.url),
+      [pageUrl(PURCHASES), pageUrl(KEEP)],
     );
   });
 
-  test('FlowSlice with recipe and part slices the recipe file, captioned with the part note and its owner pages', () => {
+  test('FlowSlice with recipe and part shows the part nested in its keys, labelled flow.json, captioned with the part note and its owner pages', () => {
     const { flow, meta } = recipe(KEEP);
     const part = meta.parts.find((p) => p.id === 'vendor-stop');
     const tree = transform(
@@ -1158,10 +1115,14 @@ describe('recipe tags', () => {
     );
     const [figure] = findAll(tree, isJsx('figure'));
     const [code, caption] = figure.node.children;
-    assert.equal(attrValue(code, 'label'), part.pointer);
+    assert.equal(attrValue(code, 'label'), 'flow.json');
     assert.equal(
       attrValue(code, 'code'),
-      oracle(resolvePointer(flow, part.pointer)),
+      oracle({
+        destinations: {
+          ga4: { before: resolvePointer(flow, part.pointer) },
+        },
+      }),
     );
     assert.ok(mdastText(caption).startsWith(`${part.note} `));
     assert.deepEqual(
@@ -1169,6 +1130,54 @@ describe('recipe tags', () => {
       ['/docs/getting-started/flow/routing#dropping-an-event-with-stop'],
     );
   });
+
+  test('a recipe part outside the flow nests from the root, and depth counts from the part', () => {
+    const { flow } = recipe(CONTRACT);
+    const tree = transform(
+      `<FlowSlice recipe="${CONTRACT}" part="rule" depth={1} />\n`,
+    );
+    const [code] = findAll(tree, isJsx('CodeView'));
+    assert.equal(
+      attrValue(code.node, 'code'),
+      oracle({ contract: { default: flow.contract.default } }, 3),
+    );
+  });
+
+  test('a scalar part is nested the same way', () => {
+    assert.equal(
+      partCode(recipe(KEEP).flow, 'server', '/flows/server/config/platform'),
+      oracle({ config: { platform: 'server' } }),
+    );
+  });
+
+  test('a step part leaves out its examples, which the proof shows', () => {
+    const { flow } = recipe(KEEP);
+    const pointer = '/flows/server/transformers/validate';
+    const { examples, ...step } = resolvePointer(flow, pointer);
+    assert.ok(examples, 'the step has examples');
+    assert.equal(
+      partCode(flow, 'server', pointer),
+      oracle({ transformers: { validate: step } }),
+    );
+  });
+
+  for (const [through, pointer, flow] of [
+    [
+      'a list',
+      '/flows/server/collector/next/0',
+      { flows: { server: { collector: { next: ['validate'] } } } },
+    ],
+    [
+      'examples',
+      '/flows/server/transformers/v/examples/a',
+      { flows: { server: { transformers: { v: { examples: { a: {} } } } } } },
+    ],
+  ])
+    test(`a part pointer through ${through} fails, since nested code cannot show it`, () =>
+      assert.throws(
+        () => partCode(flow, 'server', pointer),
+        new RegExp(`${pointer}.*runs through ${through}`),
+      ));
 
   for (const [name, source, line, pattern] of [
     [
@@ -1304,11 +1313,78 @@ describe('recipe tags', () => {
   });
 });
 
+// A reader new to walkerOS cannot read ids and pointers: they stay in the
+// twin and the recipe files. JSX expressions (flow, highlight, from, rows)
+// are data a person never reads; text, code and string attributes count.
+const POINTER = /(^|[\s`"'(])\/(flows|contract|variables|definitions)(\/|\b)/;
+function idsAndPointers(tree, ids) {
+  const read = [];
+  walk(tree, (node) => {
+    if (node.type === 'text' || node.type === 'inlineCode')
+      read.push([node.type, node.value]);
+    if (node.type === 'code') read.push(['code', node.value]);
+    for (const a of node.attributes ?? [])
+      if (a.type === 'mdxJsxAttribute' && typeof a.value === 'string')
+        read.push([a.name === 'code' ? 'code' : 'inlineCode', a.value]);
+  });
+  // In prose only a hyphenated id is surely an id; plan or rule is a word.
+  const hyphenated = (value) =>
+    value.split(/[^\w-]+/).some((word) => word.includes('-') && ids.has(word));
+  return read.filter(
+    ([type, value]) =>
+      POINTER.test(value) ||
+      (type === 'inlineCode' && ids.has(value)) ||
+      (type === 'text' && hyphenated(value)),
+  );
+}
+
+describe('recipe pages: a person reads no id and no pointer', () => {
+  test('the check reads code blocks, string attributes, every root pointer and a hyphenated id in text', () => {
+    const tree = transform(
+      '```json\n{ "rule": "/variables/x" }\n```\n\n<Note title="/contract" />\n\nSee /definitions/a, /contracts and `vendor-stop`.\n\nThe vendor-stop part, a pre-vendor-stop note, the rule.\n',
+    );
+    assert.deepEqual(
+      idsAndPointers(tree, new Set(['vendor-stop', 'rule'])).map(
+        ([, value]) => value,
+      ),
+      [
+        '{ "rule": "/variables/x" }',
+        '/contract',
+        'See /definitions/a, /contracts and ',
+        'vendor-stop',
+        'The vendor-stop part, a pre-vendor-stop note, the rule.',
+      ],
+    );
+  });
+
+  for (const { id } of recipes)
+    test(id, () => {
+      const { meta, flow } = recipe(id);
+      // A need named like a step of the flow (ga4, warehouse) is that step's
+      // name, which the code on the page shows anyway.
+      const steps = new Set(
+        Object.values(flow.flows).flatMap((steps) =>
+          ['sources', 'transformers', 'destinations', 'stores'].flatMap(
+            (kind) => Object.keys(steps[kind] ?? {}),
+          ),
+        ),
+      );
+      const ids = new Set([
+        ...meta.parts.map((part) => part.id),
+        ...meta.needs.map((need) => need.id).filter((need) => !steps.has(need)),
+      ]);
+      const tree = transform(escapeMarkdownHeadingIds(recipePage(id)), {
+        path: `docs/recipes/${id}.mdx`,
+      });
+      assert.deepEqual(idsAndPointers(tree, ids), []);
+    });
+});
+
 describe('recipe twin: the Markdown export is written from the recipe files', () => {
   const cell = (text) => `\\|\\s*${text}\\s*`;
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-  test('the twin of keep-broken holds the complete flow, its file URL, the parts with their chain placement, the needs and every in and out of the proof', async () => {
+  test('the twin of keep-broken holds the complete flow, its file URL, the parts with their chain placement, the needs with their pointers and providers and every in and out of the proof', async () => {
     const { flow, meta } = recipe(KEEP);
     const tags = recipePage(KEEP).match(SELF_CLOSING_TAGS);
     const { html } = await compileAndRender(`${tags.join('\n\n')}\n`);
@@ -1333,7 +1409,16 @@ describe('recipe twin: the Markdown export is written from the recipe files', ()
         part.id,
       );
     for (const need of meta.needs)
-      assert.ok(read.includes(`\`${need.id}\`: ${need.what}`), need.id);
+      assert.match(
+        read,
+        new RegExp(
+          cell(`\`${need.id}\``) +
+            cell(escape(need.what)) +
+            cell(`\`${escape(need.pointer)}\``) +
+            cell('\\[.+?\\]\\(.+?\\)'),
+        ),
+        need.id,
+      );
     for (const row of proofRows(flow, 'server')) {
       for (const { step, status, description, example } of row.cells) {
         assert.match(
@@ -1353,6 +1438,24 @@ describe('recipe twin: the Markdown export is written from the recipe files', ()
       }
     }
     assert.doesNotMatch(md, /<svg|Canvas/);
+  });
+
+  test('the twin of a recipe part is its flow.json caption and the nested code as a json fence', async () => {
+    const { flow, meta } = recipe(KEEP);
+    const part = meta.parts.find((p) => p.id === 'vendor-stop');
+    const { html } = await compileAndRender(
+      `<FlowSlice recipe="${KEEP}" part="vendor-stop" />\n`,
+    );
+    const md = toMarkdown(html);
+    assert.ok(
+      md.includes(
+        '`flow.json`\n\n```json\n' +
+          partCode(flow, 'server', part.pointer) +
+          '\n```',
+      ),
+      md,
+    );
+    assert.ok(md.includes(part.note), 'caption');
   });
 
   test('a recipe figure naming no shipped recipe throws', () => {

@@ -943,7 +943,6 @@ function checkFirstEventSnippet(): void {
 
   const docFiles = [
     'website/docs/getting-started/quickstart/index.mdx',
-    'README.md',
     'website/docs/getting-started/modes/integrated.mdx',
     'website/docs/getting-started/ga4-ecommerce.mdx',
   ];

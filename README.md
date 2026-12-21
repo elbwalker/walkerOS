@@ -115,7 +115,7 @@ Validate it, test an event, and build it:
 ```sh
 npx @walkeros/cli validate flow.json
 npx @walkeros/cli push flow.json -e event.json --simulate destination.meta
-npx @walkeros/cli bundle flow.json
+npx @walkeros/cli bundle flow.json -o dist/
 ```
 
 Prefer TypeScript? Import the same packages into your app with `startFlow` from
@@ -183,7 +183,7 @@ walkerOS is built by [elbwalker](https://www.elbwalker.com), the analytics
 engineers from Hamburg.
 
 - **Support packages**: fixed response times and ongoing maintenance, from the
-  people who build walkerOS. See [Services](https://www.walkeros.io/#services).
+  people who build walkerOS. See [Services](https://www.walkeros.io/#plans).
 - **walkerOS app**: collaboration, governance and an optional managed service in
   the EU, on top of the same open-source pipeline.
   [Book a demo](https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ25Wb2VGGd0tgYcvwjx2bliKtzcI4u5cnwHoU83E0wUlulyTkldeWyt-7-NfoDj3t8k7PhSZ3ME).

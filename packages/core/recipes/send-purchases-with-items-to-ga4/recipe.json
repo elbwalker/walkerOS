@@ -1,35 +1,46 @@
 {
   "id": "send-purchases-with-items-to-ga4",
   "question": "How do I send each order to GA4 as a purchase with its items, from my server?",
-  "summary": "In a walkerOS server flow, one mapping rule on the GA4 destination turns order complete into a purchase with its id, value, currency and one item per product, reading only fields your contract defines.",
+  "summary": "On your server, one rule on the GA4 destination sends each finished order to GA4 as a purchase with its id, value, currency and one item per product.",
   "when": [
-    "Your server flow should send each order to GA4 with its items, and your site runs Google's tag: map the purchase's client id to the one that tag uses (the GA4 destination's Identity section).",
-    "Your tracking plan defines the order's fields, and the mapping should read exactly those."
+    "You send orders to GA4 from your server and want each product as its own item in the purchase.",
+    "Your site already runs Google's tag, and you can send the client id it uses with each order: the GA4 destination's page shows how."
   ],
   "skip": [
-    "Google is your only server-side target for ads and analytics: the Data Manager destination is the default for Google from a server.",
-    "You only need the order total, not its items: the GA4 package's own purchase example is shorter."
+    "Google is your only server-side target for ads and analytics: the Data Manager destination, Google's newer way to send data from a server, is the default for that, so start there.",
+    "You only need the order total, not its items: the GA4 destination's own purchase example is shorter."
   ],
   "needs": [
     {
       "id": "plan",
-      "what": "Your tracking plan's order complete: the fields the mapping reads.",
+      "what": "Your tracking plan's definition of a finished order: the fields the rule reads, which are the order's id, value and currency and its products.",
       "pointer": "/contract/default",
-      "from": { "recipe": "write-your-tracking-plan-as-a-contract" }
+      "from": {
+        "recipe": "write-your-tracking-plan-as-a-contract"
+      }
     },
     {
       "id": "ga4",
-      "what": "A GA4 destination on your server flow.",
+      "what": "A GA4 destination in your server flow, the step that sends events from your server to GA4.",
       "pointer": "/flows/server/destinations/ga4",
-      "from": { "package": "@walkeros/server-destination-ga4" }
+      "from": {
+        "package": "@walkeros/server-destination-ga4"
+      }
     }
   ],
   "parts": [
     {
       "id": "purchase-rule",
       "pointer": "/flows/server/destinations/ga4/config/mapping/order/complete",
-      "note": "order complete goes out as purchase; params map the order's id, value and currency, and items loops over the order's products. Change the paths when your plan names the fields differently.",
-      "docs": [{ "page": "mapping" }, { "page": "destinations/server/ga4" }]
+      "note": "The rule for a finished order. It sends the event to GA4 as a purchase, fills the purchase from the order's id, value and currency, and builds one item for each product. Change a path when your orders name a field differently.",
+      "docs": [
+        {
+          "page": "mapping"
+        },
+        {
+          "page": "destinations/server/ga4"
+        }
+      ]
     }
   ]
 }

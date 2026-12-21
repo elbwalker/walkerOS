@@ -28,7 +28,7 @@ export const HERO_DIFF: readonly DiffLine[] = [
   context('}'),
 ];
 
-/** What the agent adds in the run demo; the mapping reads the order's total and currency. */
+/** What the agent adds in the run demo; the mapping reads the order's value and currency. */
 export const RUN_DIFF: readonly DiffLine[] = [
   context('"destinations": {'),
   added('  "meta": {'),

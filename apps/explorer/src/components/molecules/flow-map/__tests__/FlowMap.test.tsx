@@ -48,6 +48,25 @@ describe('FlowMap collector chain', () => {
     );
   });
 
+  it('names a stage link by its linkLabel', () => {
+    const { container } = render(
+      <FlowMap
+        destinations={{
+          ga4: {
+            label: 'ga4',
+            text: 'already in your flow',
+            link: '/docs/recipes/ga4',
+            linkLabel: 'ga4, already in your flow: GA4 purchases',
+          },
+        }}
+      />,
+    );
+    const link = container.querySelector('a[href="/docs/recipes/ga4"]');
+    expect(link?.getAttribute('aria-label')).toBe(
+      'ga4, already in your flow: GA4 purchases',
+    );
+  });
+
   it('draws no collector group without collectorTransformers', () => {
     const { container } = render(
       <FlowMap postTransformers={{ redactor: { label: 'Redactor' } }} />,
