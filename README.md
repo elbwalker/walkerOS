@@ -4,137 +4,84 @@
   </a>
 </p>
 
-# Event collection you own, version, and trust
+# Open-source tag management your agents can build
 
 <div align="left">
   <a href="https://github.com/elbwalker/walkerOS/blob/main/LICENSE">
     <img src="https://img.shields.io/github/license/elbwalker/walkerOS" alt="License" />
   </a>
-  <a href="https://www.walkeros.io/docs/">
-    <img src="https://img.shields.io/badge/docs-www.walkeros.io/docs-yellow" alt="walkerOS Documentation" />
-  </a>
-  <a href="https://github.com/elbwalker/walkerOS/tree/main/apps/demos/react">
-    <img src="https://img.shields.io/badge/React_demo-blue" alt="React demo" />
-  </a>
-  <a href="https://storybook.walkeros.io/">
-    <img src="https://img.shields.io/badge/Storybook_demo-pink" alt="Storybook demo" />
-  </a>
   <a href="https://www.npmjs.com/package/@walkeros/collector">
     <img src="https://img.shields.io/npm/v/@walkeros/collector" alt="npm version" />
   </a>
+  <a href="https://www.walkeros.io/docs/">
+    <img src="https://img.shields.io/badge/docs-walkeros.io-yellow" alt="Documentation" />
+  </a>
+  <a href="https://github.com/elbwalker/walkerOS/discussions">
+    <img src="https://img.shields.io/badge/discussions-GitHub-blue" alt="GitHub Discussions" />
+  </a>
 </div>
 
-From browser to BigQuery and ad platforms - warehouse-native, and ready for AI
-agents via MCP.
+walkerOS replaces your tag manager with code you own. Collect events, enforce
+consent and route data to any tool, client- and server-side, first-party, on
+your own infrastructure. Because it's all code, your agent can set it up.
 
-## The problem
+- **MIT-licensed**: the full pipeline, free forever
+- **Client- and server-side**: one config for the browser and your server
+- **First-party, on your infrastructure**: your domain, your cloud, your data
+- **Fully typed**: TypeScript packages, a JSON schema and `walkeros validate`
 
-GA4, custom tags, ad pixels - each one a separate setup, none of them agreeing
-on the same numbers. When something breaks, you can't see where.
-
-walkerOS is one collection layer for all of them.
+[Website](https://www.walkeros.io) · [Docs](https://www.walkeros.io/docs/) ·
+[Quickstart](https://www.walkeros.io/docs/getting-started/quickstart/) ·
+[Playground](https://www.walkeros.io/playground/) ·
+[Comparison with GTM](https://www.walkeros.io/docs/comparisons/gtm)
 
 ## Why walkerOS?
 
-- **Config-as-code** - version control your tracking, review it in PRs, deploy
-  with confidence
-- **Declarative tagging** - tag your UI in HTML, not scattered JavaScript
-- **Consent-native** - events queue until consent is given, then flush correctly
-  to every destination
-- **Schema validation** - catch bad events at collection time, not weeks later
-  in a dashboard
-- **One layer, many destinations** - send to your warehouse and ad platforms
-  from a single event definition
-- **Warehouse-native** - events land clean and structured in your data
-  warehouse, ready to query
-- **MIT licensed** - self-host anywhere, no vendor lock-in
+Your tag manager shouldn't be a black box.
 
-## How it works
+| The problem                                                                                                       | With walkerOS                                        |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Your data gets worse, and nothing warns you.** Events stop arriving or go unmatched, and you find out later.    | Config in git, validated and tested before it ships. |
+| **Nobody can see what the server does.** A container you can't inspect, no npm, no real way to keep it in git.    | Data flows anyone can read, as plain code.           |
+| **Setup takes days.** Cloud, DNS and a second container before a single event is right.                           | Your agent sets it up. You review the diff.          |
+| **Costs you can't fully control.** Setup, logging and pricing are decided by a cloud template or hosting partner. | Your infrastructure, sized your way.                 |
 
-![walkerOS Architecture](https://raw.githubusercontent.com/elbwalker/walkerOS/main/website/static/diagrams/walkeros_readme.png)
+## Get started
 
-- **Sources:** Where events come from (browser, dataLayer, Express, AWS Lambda,
-  GCP Functions, and more)
-- **Collector:** The processing engine (consent, validation, mapping, routing,
-  enrichment)
-- **Destinations:** Where events go (GA4, Google Ads, Meta CAPI, BigQuery, and
-  more)
+### With your agent
 
-## Two ways to install walkerOS
+In Claude Code, install the walkerOS plugin. It adds the walkerOS MCP servers
+and agent skills:
 
-Choose one based on your workflow and integration possibilities:
-
-| Mode           | Description                                                  | Best For                                |
-| -------------- | ------------------------------------------------------------ | --------------------------------------- |
-| **Integrated** | Import directly into your TypeScript application             | React/Next.js apps, TypeScript projects |
-| **Bundled**    | Build a standalone script from JSON config with npx walkeros | Static sites, Docker deployments, CI/CD |
-
-**Integrated** (import into your app):
-
-```typescript
-import { startFlow } from '@walkeros/collector';
-
-const { elb } = await startFlow({
-  destinations: {
-    console: {
-      code: {
-        type: 'console',
-        config: {},
-        push: (event) => console.log('Event:', event.name),
-      },
-    },
-  },
-});
-
-await elb({ name: 'page view', data: { title: 'Home' } });
-// -> logs: Event: page view
+```
+/plugin marketplace add elbwalker/walkerOS
+/plugin install walkeros@elbwalker
 ```
 
-Wire a real source and destination once you are ready:
+Then ask:
 
-```typescript
-import { startFlow } from '@walkeros/collector';
-import { sourceBrowser } from '@walkeros/web-source-browser';
-import { destinationGtag } from '@walkeros/web-destination-gtag';
+> Set up walkerOS for GA4 and Meta. GA4 needs analytics consent, Meta needs
+> marketing consent. Validate the flow and simulate a purchase.
 
-await startFlow({
-  sources: {
-    browser: {
-      code: sourceBrowser,
-      config: { settings: { pageview: true } },
-    },
-  },
-  destinations: {
-    ga4: {
-      code: destinationGtag,
-      config: {
-        settings: { ga4: { measurementId: 'G-XXX' } },
-      },
-    },
-  },
-});
-```
+In other MCP clients, add the local server `npx @walkeros/mcp`. See the
+[MCP docs](https://www.walkeros.io/docs/apps/mcp).
 
-**Bundled** (build from JSON config):
+### By hand
+
+A flow is one JSON file: where events come from, the rules they pass, and where
+they go.
 
 ```json
 {
+  "$schema": "https://walkeros.io/schema/flow/v4.json",
   "version": 4,
   "flows": {
-    "default": {
-      "config": {
-        "platform": "web",
-        "bundle": {
-          "packages": {
-            "@walkeros/collector": {},
-            "@walkeros/web-source-browser": {},
-            "@walkeros/web-destination-gtag": {}
-          }
-        }
-      },
+    "web": {
+      "config": { "platform": "web" },
       "sources": {
         "browser": {
           "package": "@walkeros/web-source-browser",
+          "primary": true,
           "config": { "settings": { "pageview": true } }
         }
       },
@@ -142,7 +89,19 @@ await startFlow({
         "ga4": {
           "package": "@walkeros/web-destination-gtag",
           "config": {
-            "settings": { "ga4": { "measurementId": "G-XXX" } }
+            "consent": { "analytics": true },
+            "settings": {
+              "ga4": { "measurementId": "$env.GA4_MEASUREMENT_ID" }
+            },
+            "mapping": { "order": { "complete": { "name": "purchase" } } }
+          }
+        },
+        "meta": {
+          "package": "@walkeros/web-destination-meta",
+          "config": {
+            "consent": { "marketing": true },
+            "settings": { "pixelId": "$env.META_PIXEL_ID" },
+            "mapping": { "order": { "complete": { "name": "Purchase" } } }
           }
         }
       }
@@ -151,68 +110,84 @@ await startFlow({
 }
 ```
 
-Then: `npx walkeros bundle flow.json`
+Validate it, test an event, and build it:
 
-- **[Operating Modes](https://www.walkeros.io/docs/getting-started/modes/)**
-- **[Quickstart guide for React](https://www.walkeros.io/docs/getting-started/quickstart/react)**
-- **[Full Documentation](https://www.walkeros.io/docs/)** - Complete guides and
-  API reference
-- **[Destinations](https://www.walkeros.io/docs/destinations/)** - GA4, Meta,
-  BigQuery, and more
-- **[React Demo](https://github.com/elbwalker/walkerOS/tree/main/apps/demos/react)**
-- **[Storybook](https://storybook.walkeros.io/)**
-
-## AI-ready via MCP
-
-walkerOS exposes a Model Context Protocol (MCP) interface. AI agents can read
-your event schema, suggest tracking definitions, and generate integration code -
-making your event layer programmable, not just configurable.
-
-In Claude Code, one plugin installs both MCP servers and the walkerOS skills:
-
-```
-/plugin marketplace add elbwalker/walkerOS
-/plugin install walkeros@elbwalker
+```sh
+npx @walkeros/cli validate flow.json
+npx @walkeros/cli push flow.json -e event.json --simulate destination.meta
+npx @walkeros/cli bundle flow.json
 ```
 
-For any other MCP client, add the servers to its configuration:
+Prefer TypeScript? Import the same packages into your app with `startFlow` from
+`@walkeros/collector`. See
+[Operating modes](https://www.walkeros.io/docs/getting-started/modes/).
 
-```json
-{
-  "mcpServers": {
-    "walkeros-flow": {
-      "command": "npx",
-      "args": ["@walkeros/mcp"]
-    },
-    "walkeros-source-browser": {
-      "command": "npx",
-      "args": ["@walkeros/mcp-source-browser"]
-    }
-  }
-}
-```
+Already on GTM? Start with
+[walker.js](https://www.walkeros.io/docs/getting-started/quickstart/walkerjs),
+one script tag that sends clean events into your existing dataLayer.
 
-Loading a flow, validating it, and simulating an event all run locally, no
-account needed. See the [MCP docs](https://www.walkeros.io/docs/apps/mcp).
+## How it works
 
-Coming from Google Tag Manager? See
-[walkerOS vs. GTM](https://www.walkeros.io/docs/comparisons/gtm).
+![walkerOS Architecture](https://raw.githubusercontent.com/elbwalker/walkerOS/main/website/static/diagrams/walkeros_readme.png)
 
-## Contributing
+- **Collect**: events from the browser, your dataLayer, your server or your
+  apps. Tag components declaratively with `data-elb` attributes, or send from
+  the backend.
+- **Process**: one collector for consent, mapping and enrichment. Events wait
+  until consent is granted, and every rule is code you can review.
+- **Deliver**: GA4, Meta, Google Ads, BigQuery and many more, from the browser
+  or the server. A new vendor is a mapping, not a rebuild.
 
-⭐️ Help us grow and star us. See our
-[Contributing Guidelines](https://www.walkeros.io/docs/contributing) to get
-involved.
+Server-side, the same pipeline runs on Express, AWS Lambda or GCP Functions:
+your cloud, with no hosting partner in between.
 
-## Support
+## Switch at your own pace
 
-Need help? Start a
-[discussion](https://github.com/elbwalker/walkerOS/discussions), or reach out
-via [email](mailto:hello@elbwalker.com).
+Nobody does a big-bang migration. Every step works on its own:
 
-For more insights, visit the
-[talks repository](https://github.com/elbwalker/talks).
+1. **Keep GTM, enhance the dataLayer.** walker.js replaces gtag and manual
+   pushes. GTM keeps firing your tags.
+2. **Move destinations one by one.** Send GA4 or Meta directly from walkerOS and
+   compare.
+3. **Run next to sGTM.** Route one destination server-side while sGTM keeps
+   running.
+4. **Switch off when you're ready.** Or keep GTM as a destination for good.
+
+## Packages
+
+| Area            | Packages                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Core            | [`collector`](packages/collector), [`core`](packages/core), [`cli`](packages/cli)                                               |
+| Browser sources | browser (`data-elb`), dataLayer, session, consent tools (Cookiebot, Usercentrics, and more)                                     |
+| Server sources  | Express, Fetch, AWS Lambda and SQS, GCP Functions and Pub/Sub                                                                   |
+| Destinations    | GA4, Google Ads, Meta, TikTok, Pinterest, LinkedIn, BigQuery, Kafka and [many more](https://www.walkeros.io/docs/destinations/) |
+| Agents          | [`mcp`](packages/mcps/mcp), [`mcp-source-browser`](packages/mcps/source-browser), Claude Code plugin                            |
+
+All packages are published under
+[`@walkeros`](https://www.npmjs.com/org/walkeros) on npm.
+
+## Community and support
+
+- Questions and ideas:
+  [GitHub Discussions](https://github.com/elbwalker/walkerOS/discussions)
+- Bugs: [GitHub Issues](https://github.com/elbwalker/walkerOS/issues)
+- Contributing: see the
+  [contributing guide](https://www.walkeros.io/docs/contributing)
+- Talks and slides: [elbwalker/talks](https://github.com/elbwalker/talks)
+
+⭐️ If walkerOS is useful to you, star the repo. It helps others find it.
+
+## Need more?
+
+walkerOS is built by [elbwalker](https://www.elbwalker.com), the analytics
+engineers from Hamburg.
+
+- **Support packages**: fixed response times and ongoing maintenance, from the
+  people who build walkerOS. See [Services](https://www.walkeros.io/#services).
+- **walkerOS app**: collaboration, governance and an optional managed service in
+  the EU, on top of the same open-source pipeline.
+  [Book a demo](https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ25Wb2VGGd0tgYcvwjx2bliKtzcI4u5cnwHoU83E0wUlulyTkldeWyt-7-NfoDj3t8k7PhSZ3ME).
 
 ## License
 
-Licensed under the [MIT License](./LICENSE).
+[MIT](./LICENSE). Use it, fork it, self-host it.
