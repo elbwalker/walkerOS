@@ -10,9 +10,11 @@ export interface PlanCardProps extends Omit<
   HTMLAttributes<HTMLDivElement>,
   'title'
 > {
-  label: string;
+  label?: string;
   title: ReactNode;
   children: ReactNode;
+  /** The amount and what it is per, between the text and the features. */
+  price?: { amount: ReactNode; period?: ReactNode };
   features?: ReactNode[];
   cta?: CallToAction;
   /** The one recommended plan: primary CTA, ring, link-coloured label. */
@@ -20,11 +22,12 @@ export interface PlanCardProps extends Omit<
   linkComponent?: LinkComponent;
 }
 
-/** A service tier: label, name, description, checked features and a CTA. */
+/** A service tier: label, name, description, price, checked features and a CTA. */
 export function PlanCard({
   label,
   title,
   children,
+  price,
   features,
   cta,
   highlight = false,
@@ -37,13 +40,27 @@ export function PlanCard({
       {...rest}
       padding="md"
       highlight={highlight}
-      className={cx('elb-plan', className)}
+      className={cx(
+        'elb-plan',
+        price !== undefined && 'elb-plan--priced',
+        className,
+      )}
     >
-      <Eyebrow variant="label" tone={highlight ? 'link' : 'muted'}>
-        {label}
-      </Eyebrow>
+      {label !== undefined && (
+        <Eyebrow variant="label" tone={highlight ? 'link' : 'muted'}>
+          {label}
+        </Eyebrow>
+      )}
       <h3 className="elb-plan__title">{title}</h3>
       <p className="elb-plan__text">{children}</p>
+      {price !== undefined && (
+        <p className="elb-plan__price">
+          {price.amount}
+          {price.period !== undefined && (
+            <span className="elb-plan__period">{price.period}</span>
+          )}
+        </p>
+      )}
       {features && <CheckList items={features} layout="stack" />}
       {cta && (
         <Button

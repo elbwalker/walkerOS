@@ -16,7 +16,6 @@ import normalizeExportLinks from './src/remark/normalize-export-links';
 import prependExportContext from './src/remark/prepend-export-context';
 import { prismTheme } from './src/prism-theme';
 import { EXTERNAL, ROUTES } from './src/components/landing/links';
-import { releaseLine } from './src/components/landing/release';
 import {
   fontSans,
   vizBg,
@@ -50,9 +49,9 @@ const vars = {
   npm: 'https://www.npmjs.com/org/walkeros',
 };
 
-// The announcement bar names the release line; each new minor shows it again
-// (the bar's id changes), patches do not.
-const release = releaseLine(walkerosVersion);
+/** A Product menu entry: its name and what it is for, in two lines. */
+const productItem = (name: string, text: string): string =>
+  `<span class="product-menu__name">${name}</span><span class="product-menu__text">${text}</span>`;
 
 // The llms.txt header is a single blockquote: the plugin writes one `> ` in
 // front of `siteDescription` and nothing else, so a multi-paragraph preamble
@@ -261,8 +260,8 @@ const config: Config = {
     },
     image: 'img/elbwalker_socialcard.png',
     announcementBar: {
-      id: `release-v${release}`,
-      content: `What's new: walkerOS v${release} is out · <a href="${EXTERNAL.releases}">Read the release notes</a>`,
+      id: 'walkeros-app',
+      content: `New: the walkerOS app for teams · <a href="${EXTERNAL.talk}">Book a demo</a>`,
       isCloseable: true,
     },
     navbar: {
@@ -271,6 +270,40 @@ const config: Config = {
         src: 'img/walkerOS_logo.svg',
       },
       items: [
+        {
+          type: 'dropdown',
+          label: 'Product',
+          position: 'left',
+          className: 'product-menu',
+          items: [
+            {
+              type: 'html',
+              className: 'product-menu__group',
+              value: 'Open source',
+            },
+            {
+              to: ROUTES.taggingPage,
+              className: 'product-menu__item',
+              html: productItem(
+                'Design system tagging',
+                'Tag a component once. Every page is tracked.',
+              ),
+            },
+            {
+              type: 'html',
+              className: 'product-menu__group',
+              value: 'For teams',
+            },
+            {
+              href: EXTERNAL.app,
+              className: 'product-menu__item',
+              html: productItem(
+                'walkerOS app',
+                'Plan, Pipeline and Observe for teams.',
+              ),
+            },
+          ],
+        },
         {
           type: 'docSidebar',
           sidebarId: 'docsSidebar',
@@ -294,6 +327,13 @@ const config: Config = {
     footer: {
       style: 'dark',
       links: [
+        {
+          title: 'Products',
+          items: [
+            { label: 'Tagging', to: ROUTES.taggingPage },
+            { label: 'walkerOS app', href: EXTERNAL.app },
+          ],
+        },
         {
           title: 'Learn',
           items: [

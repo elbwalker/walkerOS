@@ -13,6 +13,7 @@ import { ProblemCard } from '../ProblemCard';
 import { QuickstartSteps } from '../QuickstartSteps';
 import { SectionHeading } from '../SectionHeading';
 import { Slide } from '../Slide';
+import { StepList } from '../StepList';
 import { StepMarker } from '../StepMarker';
 import { StepPills } from '../StepPills';
 import { TagTree } from '../TagTree';
@@ -101,6 +102,11 @@ it.each<[string, ReactElement, string]>([
     'div',
   ],
   ['Terminal', <Terminal lines={[]} {...PROBE} />, 'div'],
+  [
+    'StepList',
+    <StepList steps={[{ title: 'T', content: 'Text' }]} {...PROBE} />,
+    'ol',
+  ],
   ['StepPills', <StepPills steps={['A']} {...PROBE} />, 'ol'],
 ])(
   '%s passes every attribute it does not own to its root',

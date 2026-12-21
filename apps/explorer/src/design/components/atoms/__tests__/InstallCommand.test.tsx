@@ -43,6 +43,17 @@ describe('InstallCommand', () => {
     expect(button).toHaveAccessibleDescription('Copy install command');
   });
 
+  it('shows another prompt and copies the command without it', () => {
+    const writeText = jest.fn((_text: string) => Promise.resolve());
+    useClipboard(writeText);
+    const { container, getByRole } = render(
+      <InstallCommand command="/plugin install x" prompt=">" />,
+    );
+    expect(container.querySelector('.elb-cmd__prompt')?.textContent).toBe('> ');
+    fireEvent.click(getByRole('button'));
+    expect(writeText).toHaveBeenCalledWith('/plugin install x');
+  });
+
   it('keeps its action description beside a caller description', () => {
     const { getByRole } = render(
       <>

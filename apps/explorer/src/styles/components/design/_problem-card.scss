@@ -32,4 +32,22 @@
     line-height: var(--type-body-line-height);
     font-weight: var(--type-body-weight);
   }
+
+  .elb-problem-card__answer {
+    display: flex;
+    gap: 10px;
+    margin: auto 0 0;
+    padding-top: var(--space-3);
+    color: var(--fg);
+    border-top: 1px solid var(--border);
+    font-family: var(--type-ui-family);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line-height);
+    font-weight: 400;
+
+    > .elb-icon {
+      flex: none;
+      margin-top: 3px;
+    }
+  }
 }

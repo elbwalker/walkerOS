@@ -8,6 +8,7 @@ import { HighlightCard } from '../HighlightCard';
 import { PlanCard } from '../PlanCard';
 import { ProblemCard } from '../ProblemCard';
 import { SectionHeading } from '../SectionHeading';
+import { StepList } from '../StepList';
 import { Icon } from '../../atoms/Icon';
 
 describe('CheckList', () => {
@@ -90,6 +91,24 @@ describe('ProblemCard', () => {
       '01Every feature needs a tracking ticket',
     );
     expect(getByText('01')).toHaveClass('elb-problem-card__number');
+  });
+
+  it('shows its answer on a checked line, and no number or answer without them', () => {
+    const { container, getByRole, getByText, rerender } = render(
+      <ProblemCard title="Setup takes days" answer="You review the diff.">
+        Text
+      </ProblemCard>,
+    );
+    expect(getByRole('heading', { level: 3 }).textContent).toBe(
+      'Setup takes days',
+    );
+    expect(
+      getByText('You review the diff.').parentElement?.querySelector(
+        '.elb-icon--check',
+      ),
+    ).not.toBeNull();
+    rerender(<ProblemCard title="Setup takes days">Text</ProblemCard>);
+    expect(container.querySelector('.elb-problem-card__answer')).toBeNull();
   });
 });
 
@@ -185,9 +204,52 @@ describe('PlanCard', () => {
       'elb-btn--secondary',
     );
   });
+
+  it('shows a price with its period, and no label when it has none', () => {
+    const { container } = render(
+      <PlanCard title="Base" price={{ amount: '10 EUR', period: '/month' }}>
+        Text
+      </PlanCard>,
+    );
+    expect(container.firstElementChild).toHaveClass('elb-plan--priced');
+    expect(container.querySelector('.elb-plan__price')?.textContent).toBe(
+      '10 EUR/month',
+    );
+    expect(container.querySelector('.elb-eyebrow')).toBeNull();
+  });
 });
 
 describe('CaseCard', () => {
+  it('can be a label and a headline alone', () => {
+    const { container } = render(
+      <CaseCard label="Media" title="Tagged once." />,
+    );
+    expect(container.querySelector('.elb-case-card__text')).toBeNull();
+    expect(container.textContent).toBe('MediaTagged once.');
+  });
+
+  it('lists its tags, without stats or a label when it has none', () => {
+    const { container, getByText } = render(
+      <CaseCard
+        title="Two brands"
+        tags={[
+          { label: 'Server-side' },
+          { label: 'Next to GTM', highlight: true },
+        ]}
+      >
+        Text
+      </CaseCard>,
+    );
+    expect(getByText('Server-side')).not.toHaveClass(
+      'elb-case-card__tag--highlight',
+    );
+    expect(getByText('Next to GTM')).toHaveClass(
+      'elb-case-card__tag--highlight',
+    );
+    expect(container.querySelector('.elb-case-card__stats')).toBeNull();
+    expect(container.querySelector('.elb-eyebrow')).toBeNull();
+  });
+
   it('lays out its own stat tiles', () => {
     const { container } = render(
       <CaseCard
@@ -236,5 +298,27 @@ describe('HighlightCard', () => {
       'elb-highlight-card__cta',
     );
     expect(cta.textContent).toBe('Explore warehouse destinations →');
+  });
+});
+
+describe('StepList', () => {
+  it('numbers its steps from 01', () => {
+    const { container, getAllByRole } = render(
+      <StepList
+        steps={[
+          { title: 'Keep it', content: 'Text' },
+          { title: 'Move it', content: 'Text' },
+        ]}
+      />,
+    );
+    expect(
+      Array.from(
+        container.querySelectorAll('.elb-step-list__number'),
+        (number) => number.textContent,
+      ),
+    ).toEqual(['01', '02']);
+    expect(
+      getAllByRole('heading', { level: 3 }).map((title) => title.textContent),
+    ).toEqual(['Keep it', 'Move it']);
   });
 });

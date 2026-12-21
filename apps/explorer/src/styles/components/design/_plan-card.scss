@@ -19,4 +19,44 @@
     line-height: var(--type-body-line-height);
     font-weight: var(--type-body-weight);
   }
+
+  // With a price the features take the free height and the text two lines, so
+  // prices line up across cards.
+  .elb-plan--priced {
+    > .elb-plan__text {
+      flex: none;
+
+      @media (min-width: 640px) {
+        min-height: calc(
+          2 * var(--type-body-size) * var(--type-body-line-height)
+        );
+      }
+    }
+
+    > .elb-checklist {
+      flex: 1;
+    }
+  }
+
+  .elb-plan__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    color: var(--fg);
+    font-family: var(--type-heading-md-family);
+    font-size: var(--type-heading-md-size);
+    line-height: var(--type-heading-md-line-height);
+    font-weight: var(--type-heading-md-weight);
+    letter-spacing: var(--type-heading-md-tracking);
+  }
+
+  .elb-plan__period {
+    color: var(--fg-2);
+    font-family: var(--type-ui-family);
+    font-size: var(--type-ui-size);
+    font-weight: 600;
+    letter-spacing: normal;
+  }
 }

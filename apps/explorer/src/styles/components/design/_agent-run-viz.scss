@@ -1,0 +1,134 @@
+// AgentRunViz (@walkeros/explorer/design/components): one change in four steps,
+// each a label beside what happens in the terminal.
+@layer components {
+  .elb-viz-run {
+    background: var(--viz-code-bg);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-chip-size);
+    line-height: 1.7;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .elb-viz-run__bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 12px 16px;
+    color: var(--viz-fg-2);
+    background: var(--viz-bg);
+    border-bottom: 1px solid var(--viz-border);
+    font-size: var(--type-viz-code-size);
+  }
+
+  .elb-viz-run__dots {
+    display: flex;
+    flex: none;
+    gap: 7px;
+
+    > span {
+      width: 10px;
+      height: 10px;
+      background: var(--viz-border);
+      border-radius: var(--radius-full);
+    }
+  }
+
+  .elb-viz-run__steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .elb-viz-run__step {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    margin: 0;
+
+    + .elb-viz-run__step {
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  .elb-viz-run__label {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 0 16px 20px;
+    border-right: 1px solid var(--viz-border);
+    font-family: var(--type-viz-body-family);
+    font-size: var(--type-viz-body-size);
+    font-weight: 600;
+  }
+
+  .elb-viz-run__number {
+    color: var(--primary);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+    font-weight: 400;
+  }
+
+  .elb-viz-run__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: 16px 24px;
+  }
+
+  .elb-viz-run__caret {
+    color: var(--primary);
+  }
+
+  .elb-viz-run__answer {
+    color: var(--viz-punct);
+
+    > strong {
+      color: var(--viz-fg);
+      font-weight: 500;
+    }
+  }
+
+  .elb-viz-run__command {
+    overflow-wrap: anywhere;
+  }
+
+  .elb-viz-run__highlight {
+    color: var(--viz-string);
+  }
+
+  .elb-viz-run__output {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--viz-punct);
+
+    > .elb-icon {
+      flex: none;
+    }
+
+    > span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  @container (max-width: 639px) {
+    .elb-viz-run__step {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .elb-viz-run__label {
+      flex-direction: row;
+      align-items: baseline;
+      gap: var(--space-2);
+      padding: 14px 14px 0;
+      border-right: 0;
+    }
+
+    .elb-viz-run__content {
+      padding: var(--space-2) 14px 14px;
+    }
+  }
+}

@@ -161,18 +161,19 @@ The codebase strictly follows **Atomic Design** principles:
 ### Design components (`@walkeros/explorer/design/components`)
 
 A second, React-only entry with the building blocks of walkerOS pages on the
-design tokens; walkeros.io's home page is built from it.
+design tokens; walkeros.io's home and tagging pages are built from it.
 
 - Folders follow the atomic order: `atoms/` (Button, InlineCode, EventLegend,
-  Icon, InstallCommand, Card, Eyebrow, Stat, Text, TextLink, PhotoPlaceholder,
-  StepNumber, TagChip, Tabs, ToggleButton), `molecules/` (CheckList,
-  SectionHeading, ProblemCard, FeatureItem, FaqItem, PlanCard, CaseCard,
-  HighlightCard, BrowserFrame, EventLog, TagTree, QuickstartSteps, and the
-  walk-through parts TitleCover, Slide, Captions, StepMarker, EndCard, Terminal,
-  StepPills), `layout/` (Section, CardGrid, Split, Cluster (`separated` sets a
-  call to action apart from the content above), Hero, PostPage) and `viz/`
-  (TaggingViz, HeroTaggingViz, ArticleTeaserTracking, DestinationMappingViz).
-  Nothing imports upward; a demo may use atoms.
+  Icon, InstallCommand, CopyButton, Card, Eyebrow, Stat, Text, TextLink,
+  PhotoPlaceholder, StepNumber, TagChip, Tabs, ToggleButton), `molecules/`
+  (CheckList, SectionHeading, ProblemCard, FeatureItem, FaqItem, PlanCard,
+  CaseCard, HighlightCard, StepList, BrowserFrame, EventLog, TagTree,
+  QuickstartSteps, and the walk-through parts TitleCover, Slide, Captions,
+  StepMarker, EndCard, Terminal, StepPills), `layout/` (Section, CardGrid,
+  Split, Cluster (`separated` sets a call to action apart from the content
+  above), Hero, PostPage) and `viz/` (TaggingViz, HeroTaggingViz,
+  ArticleTeaserTracking, DestinationMappingViz, FlowBuilder, AgentEventViz,
+  AgentRunViz, ServerPathViz). Nothing imports upward; a demo may use atoms.
 - A document post or carousel page is a `PostPage` (the ground and its glow, the
   header with the logo, the progress and the counter, an optional foot and next
   pill) around parts in their `post` variant, which the caller places: the cover
@@ -201,8 +202,9 @@ design tokens; walkeros.io's home page is built from it.
   demos' shared `_viz-*` parts; see STYLE.md "Design component styles".
 - Demos are dark islands (`data-theme="dark"` on their root). The server render
   equals the first client frame. The hero and teaser demos animate only while
-  visible and show a still frame with reduced motion; the mapping demo changes
-  only on a click.
+  visible and show a still frame with reduced motion; the mapping demo and the
+  flow builder change only on a click, and the agent and server demos are still
+  pictures.
 - `TaggingViz` keeps no clock: it shows a `TaggingScript` (markup lines with
   typing times, the card's parts, the events, an optional click) at a time `t`,
   through the pure `taggingFrame()`, so the caller owns time and every frame can
@@ -213,8 +215,11 @@ design tokens; walkeros.io's home page is built from it.
 - A fidelity test holds what each demo shows to what walkerOS does: the hero and
   teaser markup runs through the real browser source and collector, the mapping
   demo's rules through the real destinations
-  (`website/scripts/landing-mapping.test.mjs`). When one fails, the demo data is
-  wrong: fix the data, never the test.
+  (`website/scripts/landing-mapping.test.mjs`), and every option of the flow
+  builder and every config the agent demos show through walkerOS's validator
+  (`website/scripts/landing-flow-builder.test.mjs`). A new package joins the
+  builder as one entry in `viz/data/flow-builder.ts`. When one fails, the demo
+  data is wrong: fix the data, never the test.
 - Stories sit next to their component, titled `Design/<Folder>/<Name>`.
 
 ### State Management

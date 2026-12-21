@@ -1,19 +1,9 @@
 import React from 'react';
-import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { CodeSnippet } from '@walkeros/explorer';
+import { useWalkerosVersion } from './useWalkerosVersion';
 import { walkerjsPinnedUrl, walkerjsUrl } from './walkerjs-url';
 
 export { WALKERJS_HOST, walkerjsPinnedUrl, walkerjsUrl } from './walkerjs-url';
-
-// Set in docusaurus.config.ts from website/package.json. Without it a page
-// would publish a URL for no release, so the build fails instead.
-function useWalkerosVersion(): string {
-  const { siteConfig } = useDocusaurusContext();
-  const version = siteConfig.customFields?.walkerosVersion;
-  if (typeof version !== 'string')
-    throw new Error('customFields.walkerosVersion is not set');
-  return version;
-}
 
 /** The one-line install for the current release line. */
 export function WalkerjsSnippet(): React.JSX.Element {

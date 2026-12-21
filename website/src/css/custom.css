@@ -204,7 +204,59 @@ html[data-theme] {
   display: none;
 }
 
-/* The release announcement in primary. html[data-theme] beats the bar's own
+/* The Product menu: a named group over each entry, side by side where there
+   is room, and an entry's name over what it is for. */
+.product-menu__group {
+  padding: 4px 12px;
+  color: var(--fg-3);
+  font-family: var(--type-label-family);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line-height);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+}
+
+.product-menu__name,
+.product-menu__text {
+  display: block;
+  white-space: normal;
+}
+
+.product-menu__name {
+  color: var(--fg);
+  font-family: var(--type-ui-family);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+  font-weight: 600;
+}
+
+.product-menu__text {
+  color: var(--fg-2);
+  font-family: var(--type-product-small-family);
+  font-size: var(--type-product-small-size);
+  line-height: var(--type-product-small-line-height);
+}
+
+.navbar__item.dropdown:has(.product-menu) > .dropdown__menu {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  grid-auto-columns: 240px;
+  gap: 2px var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+}
+
+.dropdown__link.product-menu__item {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+}
+
+/* The app announcement in primary. html[data-theme] beats the bar's own
    module class, which would otherwise tie on specificity. */
 html[data-theme] .theme-announcement-bar {
   color: var(--on-primary);

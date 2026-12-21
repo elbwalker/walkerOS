@@ -26,4 +26,30 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
     gap: 10px;
   }
+
+  .elb-case-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .elb-case-card__tag {
+    margin: 0;
+    padding: 3px 10px;
+    color: var(--fg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    font-family: var(--type-label-family);
+    font-size: var(--type-label-size);
+    line-height: var(--type-label-line-height);
+    font-weight: 600;
+  }
+
+  .elb-case-card__tag--highlight {
+    color: var(--link);
+    border-color: var(--primary);
+  }
 }

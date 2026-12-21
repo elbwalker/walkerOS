@@ -1,0 +1,77 @@
+// CopyButton (@walkeros/explorer/design/components): a button that copies a
+// longer text, with a preview on hover and focus and a visually hidden status.
+@use './visually-hidden' as a11y;
+
+@layer components {
+  .elb-copy-button {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+
+    // On the button's own ground the check would vanish in primary.
+    .elb-btn > .elb-icon {
+      color: inherit;
+    }
+  }
+
+  .elb-copy-button__status {
+    @include a11y.visually-hidden;
+  }
+
+  // The padding bridges the gap, so the pointer can move onto the preview.
+  .elb-copy-button__preview {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    z-index: var(--z-dropdown);
+    box-sizing: border-box;
+    width: min(420px, calc(100vw - 2 * var(--gutter)));
+    padding-top: var(--space-3);
+    translate: -50% 0;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--motion) var(--ease);
+
+    // Beside other actions the button stands left of the middle, where a
+    // centred preview would leave the page.
+    @media (min-width: 742px) {
+      left: 0;
+      translate: none;
+    }
+  }
+
+  .elb-copy-button:not(.elb-copy-button--dismissed):is(
+      :hover,
+      :has(:focus-visible)
+    )
+    > .elb-copy-button__preview {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .elb-copy-button__card {
+    display: block;
+    padding: 14px 16px;
+    color: var(--fg);
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-faq);
+    font-family: var(--type-code-step-family);
+    font-size: var(--type-code-step-size);
+    line-height: var(--type-code-step-line-height);
+    font-weight: var(--type-code-step-weight);
+  }
+
+  .elb-copy-button__hint {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--fg-3);
+    font-family: var(--type-label-family);
+    font-size: var(--type-label-size);
+    line-height: var(--type-label-line-height);
+    font-weight: var(--type-label-weight);
+    letter-spacing: var(--type-label-tracking);
+    text-transform: uppercase;
+  }
+}

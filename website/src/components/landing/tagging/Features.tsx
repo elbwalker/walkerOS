@@ -6,13 +6,13 @@ import {
   SectionHeading,
   Split,
 } from '@walkeros/explorer/design/components';
-import { ROUTES, SECTION_ID } from './links';
-import { actionTags, cardTags, sectionTags } from './tags';
+import { ROUTES } from '../links';
+import { actionTags, cardTags, sectionTags } from '../tags';
 
 const FEATURES = [
   {
     topic: 'consent',
-    title: 'Consent handling',
+    title: 'Consent before data moves',
     href: ROUTES.consent,
     text: "Set the consent each destination needs. Until a visitor grants it, that destination's events wait in a queue and nothing is sent to it.",
   },
@@ -20,48 +20,37 @@ const FEATURES = [
     topic: 'storybook',
     title: 'Storybook addon',
     href: ROUTES.storybook,
-    text: "See and test a component's tracking in isolation, in the same review as its design.",
+    text: "See every component's events while you build it.",
   },
   {
     topic: 'session',
     title: 'Session detection',
     href: ROUTES.session,
-    text: 'Session starts with referrer, UTMs and click IDs. Works without storage, and switches to device IDs once consent is granted.',
+    text: 'Sessions and new visits, without extra setup.',
   },
   {
     topic: 'datalayer',
     title: 'dataLayer migration',
     href: ROUTES.dataLayer,
-    text: 'Existing GTM and GA4 pushes become walkerOS events. Migrate component by component instead of all at once.',
+    text: 'Run next to your existing dataLayer and move over step by step.',
   },
   {
     topic: 'flow',
-    title: 'Version controlled',
+    title: 'Version-controlled tracking',
     href: ROUTES.flow,
-    text: 'Tracking config lives in your repo and goes through the same PR review, tests and deploys as your code.',
-  },
-  {
-    topic: 'mcp',
-    title: 'AI-readiness',
-    href: ROUTES.mcp,
-    text: 'Fully typed, plus MCP servers and skills, so your coding agent can tag components and simulate flows.',
+    text: 'Your tracking config lives in your repo and goes through review.',
   },
 ];
 
-export default function MoreFeaturesSection() {
+export default function FeaturesSection() {
   return (
-    <Section
-      {...sectionTags('features')}
-      id={SECTION_ID.moreFeatures}
-      tone="alt"
-    >
+    <Section {...sectionTags('features')} tone="alt">
       <Split
         variant="aside"
         start={
           <SectionHeading
             eyebrow="More features"
             title="Everything around the event, built in."
-            lead="Same packages, same config."
           />
         }
         end={

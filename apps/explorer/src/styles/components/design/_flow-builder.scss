@@ -1,0 +1,199 @@
+// FlowBuilder (@walkeros/explorer/design/components): the package picker beside
+// the flow file it makes; one above the other in a narrow frame.
+@layer components {
+  .elb-viz-flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: 860px;
+  }
+
+  .elb-viz-flow__pick,
+  .elb-viz-flow__result {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .elb-viz-flow__pick {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--viz-border) transparent;
+  }
+
+  .elb-viz-flow__result {
+    background: var(--viz-code-bg);
+    border-left: 1px solid var(--viz-border);
+  }
+
+  .elb-viz-flow__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    padding: 14px 20px;
+  }
+
+  .elb-viz-flow__stage {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .elb-viz-flow__stage-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+
+  .elb-viz-flow__number {
+    color: var(--primary);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+  }
+
+  .elb-viz-flow__title {
+    margin: 0;
+    color: var(--fg);
+    font-family: var(--type-product-title-family);
+    font-size: var(--type-product-title-size);
+    line-height: var(--type-product-title-line-height);
+    font-weight: var(--type-product-title-weight);
+  }
+
+  .elb-viz-flow__text {
+    color: var(--viz-fg-2);
+    font-size: var(--type-viz-chip-size);
+  }
+
+  .elb-viz-flow__group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .elb-viz-flow__group-name {
+    width: 100%;
+    color: var(--viz-fg-2);
+    font-size: var(--type-viz-legend-size);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .elb-viz-flow__chip {
+    margin: 0;
+    padding: 5px 10px;
+    color: var(--viz-punct);
+    background: var(--viz-code-bg);
+    border: 1px solid var(--viz-border);
+    border-radius: var(--radius-md);
+    font-family: inherit;
+    font-size: var(--type-viz-chip-size);
+    line-height: var(--type-viz-chip-line-height);
+    font-weight: var(--type-viz-chip-weight);
+    cursor: pointer;
+    transition:
+      border-color var(--motion) var(--ease),
+      background var(--motion) var(--ease);
+
+    &:hover {
+      border-color: var(--viz-comment);
+    }
+
+    &[aria-pressed='true'] {
+      color: var(--fg);
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      border-color: var(--primary);
+    }
+  }
+
+  .elb-viz-flow__prompt {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--viz-border);
+  }
+
+  .elb-viz-flow__ask {
+    margin: 0;
+    color: var(--fg);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+    line-height: 1.6;
+  }
+
+  .elb-viz-flow__file {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px var(--space-3);
+    padding: 10px 18px;
+    color: var(--viz-fg-2);
+    border-bottom: 1px solid var(--viz-border);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+  }
+
+  .elb-viz-flow__file-name {
+    color: var(--viz-fg);
+  }
+
+  .elb-viz-flow__code {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 14px 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--viz-border) transparent;
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+    line-height: 1.6;
+  }
+
+  .elb-viz-flow__line {
+    width: max-content;
+    min-width: 100%;
+    padding: 0 18px 0 16px;
+    white-space: pre;
+    border-left: 2px solid transparent;
+  }
+
+  .elb-viz-flow__line--changed {
+    background: var(--code-selection);
+    border-left-color: var(--primary);
+  }
+
+  .elb-viz-flow__command {
+    flex: none;
+    padding: 12px 18px;
+    border-top: 1px solid var(--viz-border);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+  }
+
+  @container (max-width: 859px) {
+    .elb-viz-flow {
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+    }
+
+    .elb-viz-flow__result {
+      border-top: 1px solid var(--viz-border);
+      border-left: 0;
+    }
+
+    .elb-viz-flow__code {
+      flex: none;
+      height: 420px;
+    }
+  }
+}

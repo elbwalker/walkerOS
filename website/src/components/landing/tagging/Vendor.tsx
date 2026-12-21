@@ -9,12 +9,12 @@ import {
   Text,
   TextLink,
 } from '@walkeros/explorer/design/components';
-import { ROUTES, SECTION_ID } from './links';
-import { actionTags, sectionTags } from './tags';
+import { ROUTES } from '../links';
+import { actionTags, sectionTags } from '../tags';
 
 export default function VendorSection() {
   return (
-    <Section {...sectionTags('vendor')} id={SECTION_ID.vendor}>
+    <Section {...sectionTags('vendor')} tone="alt">
       <Split
         start={
           <SectionHeading
