@@ -37,7 +37,7 @@ export default function HeroSection() {
             href={ROUTES.quickstart}
             linkComponent={Link}
           >
-            Follow the quickstart manually
+            Follow the quickstart
           </Button>
         </>
       }
@@ -49,7 +49,7 @@ export default function HeroSection() {
             arrow
             linkComponent={Link}
           >
-            See how to install the plugin
+            Install the walkerOS plugin for Claude Code
           </TextLink>
           <CheckList
             align="center"
