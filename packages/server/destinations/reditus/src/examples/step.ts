@@ -157,6 +157,16 @@ export const silentRule: StepExample = {
   out: [],
 };
 
+/** An event no rule maps sends nothing: Reditus takes no event name. */
+export const unmappedEvent: StepExample = {
+  public: false,
+  title: 'Unmapped event',
+  description:
+    'Reditus takes no event name, so every event it gets is a conversion or a payment: an event no rule maps is not sent and leaves a DEBUG line.',
+  in: getEvent('page view', { timestamp: 1700000991000 }),
+  out: [],
+};
+
 /* Answers outside 2xx that count as delivered, told apart by their body. */
 
 export const referralExists: StepExample = {
@@ -173,7 +183,7 @@ export const paymentReplayed: StepExample = {
   public: false,
   title: 'Payment sent again',
   description:
-    'Reditus answers 400 "idempotency_key has already been taken" to a payment it already has: it counts as delivered.',
+    'Reditus answers 400 "idempotency_key has already been taken" to a payment it already has: it counts as delivered and is reported at WARN, since a key mapped from a field that repeats gets the same answer.',
   respond: {
     status: 400,
     body: {

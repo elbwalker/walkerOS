@@ -13,6 +13,14 @@ const B = {
   source: { type: 'browser', platform: 'web', url: URL },
   consent: { marketing: true },
 };
+// md5, sha256 and sha256(md5) of 'user@example.com'
+const EMAIL = {
+  md5: 'b58996c504c5638798eb6b511e6f49af',
+  sha256: 'b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514',
+  sha256_md5:
+    '7f7892563bd354c8aa47ec54a5ce8c6100c6258089273db2f8c777e1853d365b',
+};
+const user = { email: 'user@example.com' };
 
 describe('criteo conformance', () => {
   beforeEach(() => {
@@ -37,21 +45,23 @@ describe('criteo conformance', () => {
       'a page view',
       getEvent('page view', {
         ...B,
-        user: { device: 'c00k13', session: 's3ss10n' },
+        user: { ...user, device: 'c00k13', session: 's3ss10n' },
       }),
       {
         account: '12345',
-        id: { mapping_key: 'CALLER_ID' },
+        id: { mapping_key: 'CALLER_ID', email: EMAIL },
         full_url: URL,
         ip: IP,
-        useragent: UA,
+        user_agent: UA,
+        site_type: 'd',
         events: [{ event: 'viewPage' }],
       },
     ],
     [
       'an order',
-      getEvent('order complete', B),
+      getEvent('order complete', { ...B, user }),
       {
+        id: { mapping_key: 'CALLER_ID', email: EMAIL },
         events: [
           {
             event: 'trackTransaction',

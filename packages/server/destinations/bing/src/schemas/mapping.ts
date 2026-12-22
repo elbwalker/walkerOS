@@ -3,11 +3,11 @@ import { EventTypeSchema } from './primitives';
 
 /**
  * Bing UET CAPI Mapping Schema
- * Per-event overrides. Use `eventType: 'pageLoad'` for page view events.
+ * Per-event overrides.
  */
 export const MappingSchema = z.object({
   eventType: EventTypeSchema.describe(
-    'Override event type: "pageLoad" for page views, "custom" (default) otherwise',
+    'Event type, pageLoad or custom. Default: pageLoad for a page view, custom for every other event',
   ).optional(),
 });
 

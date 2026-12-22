@@ -1,8 +1,10 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
-import { ClickHouseLogLevel } from '@clickhouse/client';
 import { getEvent } from '@walkeros/core';
 import { eventToRow } from '../eventToRow';
 import { deduplicationToken } from '../insert';
+
+// Build-time version define: the collector stamps it as source.release.
+declare const __VERSION__: string;
 
 /**
  * The endpoint, database and table the examples below write to. The table is
@@ -23,7 +25,7 @@ const settings = {
  * database and table to write to, and the credentials slot backed by a managed
  * secret. Init creates exactly one ClickHouse client from it and holds that
  * client on the resolved config, so every insert reuses the same connection
- * pool.
+ * pool. Its out is empty: init sends nothing.
  *
  * Three options the user did not write reach the client. `request_timeout` is
  * derived from the collector's per-delivery timeout (10000 ms by default) minus
@@ -39,7 +41,7 @@ const settings = {
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    'Init creates a single ClickHouse client for the configured endpoint, database and credentials. The client is held on the resolved config and reused by every insert. Its request timeout is derived from the collector timeout so a retried insert cannot outlive the delivery it belongs to, and request compression is enabled.',
+    'Init creates a single ClickHouse client for the configured endpoint, database and credentials. The client is held on the resolved config and reused by every insert. Its request timeout is derived from the collector timeout (4812 ms per attempt at the default 10 s) so a retried insert cannot outlive the delivery it belongs to, and request compression is enabled. Nothing is sent until the first event.',
   settings,
   config: {
     credentials: {
@@ -47,20 +49,7 @@ export const init: Flow.StepExample = {
       password: '$secret.CLICKHOUSE_PASSWORD',
     },
   },
-  out: [
-    [
-      'createClient',
-      {
-        url: 'https://clickhouse.example.com:8443',
-        database: 'analytics',
-        username: 'walkeros_writer',
-        password: '$secret.CLICKHOUSE_PASSWORD',
-        request_timeout: 4812,
-        compression: { request: true },
-        log: { level: ClickHouseLogLevel.OFF },
-      },
-    ],
-  ],
+  out: [],
 };
 
 /**
@@ -97,22 +86,7 @@ export const initPassthrough: Flow.StepExample = {
       password: '$secret.CLICKHOUSE_PASSWORD',
     },
   },
-  out: [
-    [
-      'createClient',
-      {
-        url: 'https://clickhouse.example.com:8443',
-        database: 'analytics',
-        username: 'walkeros_writer',
-        password: '$secret.CLICKHOUSE_PASSWORD',
-        request_timeout: 60000,
-        max_open_connections: 25,
-        application: 'walkeros',
-        compression: { request: true },
-        log: { level: ClickHouseLogLevel.OFF },
-      },
-    ],
-  ],
+  out: [],
 };
 
 /**
@@ -133,20 +107,7 @@ export const initIngest: Flow.StepExample = {
   config: {
     credentials: { token: '$secret.CLICKHOUSE_TOKEN' },
   },
-  out: [
-    [
-      'createClient',
-      {
-        url: 'https://clickhouse-proxy.example.com',
-        pathname: '/events',
-        database: 'default',
-        access_token: '$secret.CLICKHOUSE_TOKEN',
-        request_timeout: 4812,
-        compression: { request: true },
-        log: { level: ClickHouseLogLevel.OFF },
-      },
-    ],
-  ],
+  out: [],
 };
 
 /**
@@ -247,13 +208,10 @@ export const refusedSignedWithoutHost: Flow.StepExample = {
   outcome: refusedOutcome,
 };
 
-// Event step examples belong below this line. The step-example test iterates
-// every entry exported from this module and slices the captured calls by
-// `init.out.length`, so an appended entry needs no test change.
-
 /**
  * The insert one event produces. Rows come from `eventToRow`, so an example can
- * never claim a column shape the destination does not emit.
+ * never claim a column shape the destination does not emit. The collector adds
+ * its release to the event's `source` before the row is built.
  *
  * The per-insert settings are spelled out here rather than read from the code
  * on purpose. They are the three settings that make a schema mismatch loud
@@ -266,12 +224,14 @@ export const refusedSignedWithoutHost: Flow.StepExample = {
  * reads it from the destination rather than restating a digest.
  */
 function expectedInsert(event: WalkerOS.Event): Flow.StepOut {
+  const release = { [event.source.platform ?? 'default']: __VERSION__ };
+  const source = { ...event.source, release };
   return [
     [
-      'insert',
+      'ClickHouseClient.insert',
       {
         table: settings.table,
-        values: [eventToRow(event)],
+        values: [eventToRow({ ...event, source })],
         format: 'JSONEachRow',
         clickhouse_settings: {
           async_insert: 0,

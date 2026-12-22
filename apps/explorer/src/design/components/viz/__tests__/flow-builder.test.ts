@@ -26,6 +26,19 @@ describe('flow builder data', () => {
     expect(FLOW_START.picked.filter((key) => !keys.includes(key))).toEqual([]);
   });
 
+  // Both send only events a rule maps.
+  it.each(['linkedin', 'x'])('server %s maps an order', (step) => {
+    const flow = buildFlow({
+      ...SERVER,
+      mapping: false,
+      picked: [`server.destination.${step}`],
+    });
+
+    expect(JSON.stringify(flow)).toContain(
+      '"mapping":{"order":{"complete":{}}}',
+    );
+  });
+
   it('puts consent, settings and mapping inside config', () => {
     expect(buildFlow(FLOW_START)).toEqual({
       $schema: 'https://walkeros.io/schema/flow/v4.json',

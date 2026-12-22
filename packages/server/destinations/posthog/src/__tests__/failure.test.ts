@@ -44,6 +44,30 @@ function failingEnv(failing: Failing): Env {
   };
 }
 
+it('takes a numeric user id as the distinct id, as text', async () => {
+  const ids: unknown[] = [];
+  const { collector } = await startFlow({
+    destinations: {
+      posthog: {
+        code: destinationPostHog,
+        config: { settings: { apiKey: 'phc_test' }, batch: undefined },
+        env: failingEnv({
+          capture: (distinctId) => {
+            ids.push(distinctId);
+            return false;
+          },
+        }),
+      },
+    },
+  });
+
+  // As tagging casts it: data-elbuser="id:12345"
+  const user = JSON.parse('{"id":12345,"session":"s3ss10n"}');
+  await collector.push(getEvent('page view', { user }));
+
+  expect(ids).toEqual(['12345']);
+});
+
 describe('posthog send failures', () => {
   it('fails a single push (batching off) when its flush fails', async () => {
     const { collector } = await startFlow({

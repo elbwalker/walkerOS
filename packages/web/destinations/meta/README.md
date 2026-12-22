@@ -33,6 +33,7 @@ npm install @walkeros/web-destination-meta
         "meta": {
           "package": "@walkeros/web-destination-meta",
           "config": {
+            "consent": { "marketing": true },
             "loadScript": true,
             "settings": { "pixelId": "1234567890" }
           }
@@ -43,8 +44,8 @@ npm install @walkeros/web-destination-meta
 }
 ```
 
-This quick start sets no consent: add `consent: { marketing: true }` to `config`
-before you go live, see the docs.
+This quick start waits for `marketing` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

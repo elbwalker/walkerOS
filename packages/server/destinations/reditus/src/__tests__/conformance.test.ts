@@ -27,7 +27,12 @@ describe('reditus conformance', () => {
     await runExamples(
       'destination',
       destinationReditus,
-      { quickStart: { in: signUp.in, out: signUp.out } },
+      {
+        quickStart: {
+          in: { ...signUp.in, consent: { marketing: true } },
+          out: signUp.out,
+        },
+      },
       { settings, config: examples.minimal.config, env: examples.env },
     );
     expect(signUp.out).toEqual([

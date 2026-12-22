@@ -19,6 +19,15 @@
       }
     },
     {
+      "id": "event-root-fields",
+      "claim": "Besides user_data and custom_data, an event takes event_name, event_time, event_id, action_source, event_source_url, opt_out (a boolean), partner_name, language, wifi, os_version, app_id, app_name, app_version, device_brand, device_carrier, device_model, device_type, app_info and device_info; advertiser_tracking_enabled stands only in the request example.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml",
+        "read": "2026-12-21",
+        "quote": "advertiser_tracking_enabled: true"
+      }
+    },
+    {
       "id": "ldp-opt-out-type",
       "claim": "The Limited Data Processing flag is custom_data.opt_out_type = LDP, with the user's st and country hashed; it only takes effect for US residents of listed states.",
       "source": {

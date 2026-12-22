@@ -588,6 +588,8 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
     step: 'linkedin',
     package: '@walkeros/server-destination-linkedin',
     consent: 'marketing',
+    // Sends only the events a rule maps.
+    config: { mapping: { order: { complete: {} } } },
     settings: {
       accessToken: '$secret.LINKEDIN_TOKEN',
       conversionRuleId: '$env.LINKEDIN_CONVERSION_RULE',
@@ -652,6 +654,8 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
     step: 'x',
     package: '@walkeros/server-destination-twitter',
     consent: 'marketing',
+    // Sends only the events a rule maps.
+    config: { mapping: { order: { complete: {} } } },
     settings: {
       pixelId: '$env.X_PIXEL_ID',
       eventId: '$env.X_EVENT_ID',

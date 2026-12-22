@@ -7,4 +7,5 @@ import type { Flow } from '@walkeros/core';
 export const minimal: Flow.MinimalExample = {
   settings: { writeKey: 'test-write-key' },
   secrets: { writeKey: 'SEGMENT_WRITE_KEY' },
+  config: { consent: { analytics: true } },
 };

@@ -42,7 +42,7 @@ npm install @walkeros/server-destination-piwikpro
               "url": "https://your_account_name.piwik.pro/",
               "appId": "XXX-XXX-XXX-XXX-XXX"
             },
-            "batch": { "size": 100, "wait": 1000 }
+            "consent": { "analytics": true }
           }
         }
       }
@@ -50,6 +50,13 @@ npm install @walkeros/server-destination-piwikpro
   }
 }
 ```
+
+This config waits for `analytics` consent. It sends no IP address or user agent
+until you map `ip` and `userAgent` from your server source's request data
+(`ingest.ip`, `ingest.userAgent`); see the
+[ingest prerequisite](https://www.walkeros.io/docs/destinations/server/piwikpro#ingest-prerequisite).
+Add `"batch": { "size": 100, "wait": 1000 }` to the destination's `config` to
+send each flushed batch as one bulk request.
 
 ## Documentation
 

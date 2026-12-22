@@ -2,7 +2,11 @@ import type { DestinationServer } from '@walkeros/server-core';
 import type { Env, Setup, Types } from './types';
 import type { LifecycleContext, Logger } from '@walkeros/core';
 import { resolveSetup } from '@walkeros/core';
-import { parseCredentials, resolveCredentials } from './config';
+import {
+  buildClientOptions,
+  parseCredentials,
+  resolveCredentials,
+} from './config';
 import {
   PubSub,
   type PubSub as PubSubClient,
@@ -111,15 +115,13 @@ export async function setup(
     );
   }
   if (!client) {
-    const credentials = parseCredentials(resolveCredentials(config, logger));
-    const clientOptions = {
-      projectId,
-      ...(credentials !== undefined && typeof credentials !== 'string'
-        ? { credentials }
-        : {}),
-      ...(settings.apiEndpoint ? { apiEndpoint: settings.apiEndpoint } : {}),
-    };
-    client = new PubSub(clientOptions);
+    client = new PubSub(
+      buildClientOptions({
+        projectId,
+        credentials: parseCredentials(resolveCredentials(config, logger)),
+        apiEndpoint: settings.apiEndpoint,
+      }),
+    );
     createdClient = true;
   }
 

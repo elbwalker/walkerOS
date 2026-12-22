@@ -35,12 +35,12 @@ describe('tiktok conformance', () => {
     });
   });
 
-  it('fails an event TikTok rejects in its HTTP 200 body', async () => {
-    const { rejectedEvent, busy } = examples.step;
+  it('reads the code of a TikTok answer, whatever its HTTP status', async () => {
+    const { rejectedEvent, busy, rateLimited, qpsLimited } = examples.step;
     await runExamples(
       'destination',
       destinationTikTok,
-      { rejectedEvent, busy },
+      { rejectedEvent, busy, rateLimited, qpsLimited },
       { settings },
     );
   });

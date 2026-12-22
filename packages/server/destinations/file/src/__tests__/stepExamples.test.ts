@@ -50,13 +50,42 @@ describe('@walkeros/server-destination-file step examples', () => {
     });
   });
 
+  it.each([
+    ['a key', { key: 'data.tenant' }],
+    ['a function', { fn: () => 'events.jsonl' }],
+  ])(
+    'rejects a filename mapped by %s without basePath in init',
+    async (_, filename) => {
+      const dest = jest.requireActual('../').default;
+      const env = makeSpyEnv();
+      await expect(
+        dest.init({
+          id: 'test-no-base-path',
+          config: { settings: { filename } },
+          env,
+          logger: createMockLogger(),
+        }),
+      ).rejects.toMatchObject({
+        name: 'StepError',
+        code: 'config',
+        message: expect.stringContaining('basePath'),
+      });
+      expect(env._spy.mkdirCalls).toEqual([]);
+    },
+  );
+
   it('ends the least recently used stream past 256 open files', async () => {
     const env = makeSpyEnv();
     const { collector } = await startFlow({
       destinations: {
         file: {
           code: jest.requireActual('../').default,
-          config: { settings: { filename: { key: 'data.tenant' } } },
+          config: {
+            settings: {
+              filename: { key: 'data.tenant' },
+              basePath: 'tenants',
+            },
+          },
           env,
         },
       },
@@ -66,12 +95,12 @@ describe('@walkeros/server-destination-file step examples', () => {
 
     for (let index = 0; index <= 256; index++) await pushTenant(`t${index}`);
     const files = env._spy.captured;
-    expect(files.get('t0')?.ended).toBe(true);
-    expect(files.get('t1')?.ended).toBe(false);
+    expect(files.get('tenants/t0')?.ended).toBe(true);
+    expect(files.get('tenants/t1')?.ended).toBe(false);
 
     expect((await pushTenant('t0')).ok).toBe(true);
-    expect(files.get('t0')?.lines).toHaveLength(2);
-    expect(files.get('t1')?.ended).toBe(true);
+    expect(files.get('tenants/t0')?.lines).toHaveLength(2);
+    expect(files.get('tenants/t1')?.ended).toBe(true);
   });
 
   it.each([

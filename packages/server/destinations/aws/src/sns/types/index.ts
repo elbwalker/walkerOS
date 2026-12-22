@@ -9,7 +9,10 @@ import type {
   CreateTopicCommandInput,
   PublishCommandInput,
   GetTopicAttributesCommandInput,
+  SetSubscriptionAttributesCommandInput,
+  SetTopicAttributesCommandInput,
   SubscribeCommandInput,
+  TagResourceCommandInput,
 } from '@aws-sdk/client-sns';
 import type {
   STSClientConfig,
@@ -71,11 +74,10 @@ export interface Runtime {
 
 export interface Mapping {
   /**
-   * Per-event message attributes resolved via mapping. Each attribute value
-   * resolves to the SDK's expected `{ DataType, StringValue }` shape; operators
-   * write either a literal `{ DataType: 'String', StringValue: '$path' }` value
-   * or use `{ value: { DataType: 'String', StringValue: '$user.id' } }` style
-   * to drive the StringValue from event data.
+   * Per-event message attributes resolved via mapping. A resolved string,
+   * number or list becomes a `String`, `Number` or `String.Array` attribute;
+   * the SDK's own `{ DataType, StringValue }` goes as written, any other value
+   * fails the push. SNS delivers at most ten with raw message delivery.
    */
   messageAttributes?: WalkerOSMapping.Map;
   /**
@@ -100,7 +102,10 @@ export interface Env extends DestinationServer.Env {
     CreateTopicCommand?: CommandConstructor<CreateTopicCommandInput>;
     PublishCommand?: CommandConstructor<PublishCommandInput>;
     GetTopicAttributesCommand?: CommandConstructor<GetTopicAttributesCommandInput>;
+    SetTopicAttributesCommand?: CommandConstructor<SetTopicAttributesCommandInput>;
+    TagResourceCommand?: CommandConstructor<TagResourceCommandInput>;
     SubscribeCommand?: CommandConstructor<SubscribeCommandInput>;
+    SetSubscriptionAttributesCommand?: CommandConstructor<SetSubscriptionAttributesCommandInput>;
     STSClient?: new (config: STSClientConfig) => SendClient;
     GetCallerIdentityCommand?: CommandConstructor<GetCallerIdentityCommandInput>;
   };

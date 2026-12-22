@@ -27,8 +27,11 @@ export * as DestinationFullStory from './types';
 type InitOptions = Parameters<FullStorySDK['init']>[0];
 type Identity = Parameters<FullStorySDK['setIdentity']>[0];
 
+/** The name of FullStory's global, which the SDK takes at its one init. */
+let namespace = 'FS';
+
 /** The FullStory global where the SDK calls it. */
-const sdkGlobal = (): unknown => getEnv().window[window._fs_namespace ?? 'FS'];
+const sdkGlobal = (): unknown => Reflect.get(getEnv().window, namespace);
 
 /**
  * The one call route for a mapped value outside the SDK's types, which goes
@@ -58,7 +61,10 @@ function notLoaded(): never {
 
 /** The real @fullstory/browser functions. */
 const realFS: FullStorySDK = {
-  init: fsInit,
+  init: (options) => {
+    namespace = options.namespace ?? 'FS';
+    return fsInit(options);
+  },
   trackEvent: (opts) =>
     FullStory('trackEvent', {
       name: opts.name,

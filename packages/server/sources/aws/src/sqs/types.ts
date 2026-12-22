@@ -147,7 +147,7 @@ export interface Env extends CoreSource.Env {
  * `queueName` lives in Settings (one source of truth for setup AND runtime poll).
  */
 export interface Setup {
-  /** AWS region. Default: 'eu-central-1'. */
+  /** AWS region. Default: `settings.region`, else 'eu-central-1'. */
   region?: string;
   /** FIFO queue with content-based deduplication. Default: false. */
   fifoQueue?: boolean;

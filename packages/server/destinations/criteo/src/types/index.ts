@@ -11,12 +11,11 @@ export interface Settings extends HashSettings<HashKey> {
   partnerId: string;
   /** Caller ID for user mapping (provided by Criteo) */
   callerId: string;
-  /** Site type: `d` (desktop), `m` (mobile web), `t` (tablet). Default `d`. */
+  /**
+   * Site type sent for every visitor: `d` (desktop), `m` (mobile web), `t`
+   * (tablet). Default: read from each visitor's user agent.
+   */
   siteType?: SiteType;
-  /** ISO 3166-1 alpha-2 country code */
-  country?: string;
-  /** 2-letter language code */
-  language?: string;
   /** API endpoint override (default: https://widget.criteo.com/m/event?version=s2s_v0) */
   url?: string;
   /** Mapping for identity fields (mapped_user_id, email, retailer_visitor_id) */
@@ -28,7 +27,7 @@ export interface Settings extends HashSettings<HashKey> {
    */
   ip?: WalkerOSMapping.Value | false;
   /**
-   * Client user agent, sent as useragent. Resolves against
+   * Client user agent, sent as user_agent. Resolves against
    * { ingest, event }. `false` switches it off.
    * @default ['ingest.userAgent', 'event.user.userAgent']
    */
@@ -71,7 +70,7 @@ export type SiteType = 'd' | 'm' | 't';
 
 /**
  * Criteo Events API (S2S v0)
- * https://guides.criteotilt.com/events-api/
+ * https://guides.criteotilt.com/onetag/s2s/
  */
 export interface CriteoRequestBody {
   /** Integration version identifier (e.g. `walkeros_criteo_1.0.0`) */
@@ -80,26 +79,32 @@ export interface CriteoRequestBody {
   /** Criteo Partner ID */
   account: string;
   id: CriteoIdentity;
+  /** The email next to a GUM ID, one entry per digest */
+  alternate_ids?: CriteoAlternateId[];
   ip?: string;
   full_url?: string;
   previous_url?: string;
-  useragent?: string;
+  user_agent?: string;
   retailer_visitor_id?: string;
-  country?: string;
-  language?: string;
   events: CriteoEvent[];
 }
 
 export interface CriteoIdentity {
-  /** GUM ID */
+  /** GUM ID, the user ID Criteo's GUM call returns; never the site's own */
   mapped_user_id?: string;
   /** Caller ID (provided by Criteo) */
   mapping_key: string;
+  /** Only without a GUM ID, else the email goes in alternate_ids */
   email?: CriteoEmailHashes;
 }
 
+export interface CriteoAlternateId {
+  type: 'email';
+  hash_method: keyof CriteoEmailHashes;
+  value: string;
+}
+
 export interface CriteoEmailHashes {
-  raw?: string;
   md5?: string;
   sha256?: string;
   sha256_md5?: string;
@@ -109,10 +114,33 @@ export interface CriteoEvent {
   event: CriteoEventName;
   /** ISO 8601 timestamp */
   timestamp?: string;
-  /** Transaction ID or event-level ID */
+  /** Order ID of a trackTransaction */
   id?: string;
-  item?: CriteoItem[];
-  deduplication_page_view_id?: string;
+  /**
+   * A product ID (viewItem), up to three of them (viewList), or the cart's
+   * or order's products
+   */
+  item?: string | string[] | CriteoItem[];
+  /** ISO 4217 code */
+  currency?: string;
+  /** 1 to attribute the sale to Criteo, 0 not to */
+  dd?: number;
+  /** Category of a listing page */
+  category?: string;
+  /** Searched keyword of a listing page */
+  keywords?: string;
+  store_id?: string | string[];
+  /** `store` for click and collect */
+  delivery?: string;
+  /** 19 for an offline sale */
+  user_segment?: number;
+  /** viewSearch: the searched dates, adults, children, infants and rooms */
+  checkin_date?: string;
+  checkout_date?: string;
+  nbra?: number;
+  nbrc?: number;
+  nbri?: number;
+  nbrr?: number;
 }
 
 export interface CriteoItem {

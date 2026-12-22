@@ -10,6 +10,7 @@ import { BigQuery } from '@google-cloud/bigquery';
 import {
   __getMockCalls,
   __resetMockCalls,
+  __setTableSchema,
   __setNextAppendRowErrors,
   __setNextAppendThrow,
   __setNextGetResultReject,
@@ -20,11 +21,16 @@ import {
 } from '@google-cloud/bigquery-storage';
 import {
   clone,
+  Level,
   createEvent,
   createMockContext,
   createMockLogger,
+  getEvent,
 } from '@walkeros/core';
-import type { MockLogger } from '@walkeros/core';
+import type { Logger, MockLogger } from '@walkeros/core';
+import { startFlow } from '@walkeros/collector';
+import { convertStorageSchemaToProto2Descriptor } from '@google-cloud/bigquery-storage/build/src/adapt';
+import { JSONEncoder } from '@google-cloud/bigquery-storage/build/src/managedwriter/encoder';
 import * as examples from '../examples';
 import { eventToRow } from '../eventToRow';
 import { ensureWriter, openWriter } from '../writer';
@@ -507,45 +513,44 @@ describe('Server Destination BigQuery', () => {
       expect(append?.args[0]).toEqual([{ a: 1 }]);
     });
 
-    test('returns a per-row outcome on partial row errors instead of throwing', async () => {
+    // Google appends no row of a request with row errors, whether or not an
+    // error status comes with them.
+    test('fails every row of a request with row errors, the refused rows not retryable', async () => {
       if (!destination.pushBatch) throw new Error('pushBatch missing');
 
       const config = await buildConfig();
       __resetMockCalls();
-
-      // Queue partial failure: row 0 fails, rows 1 and 2 succeed.
-      __setNextAppendRowErrors([{ index: 0, code: 3, message: 'invalid row' }]);
+      __setNextAppendRowErrors([{ index: 1, code: 3, message: 'invalid row' }]);
 
       const logger = createMockLogger();
       const events = [createEvent(), createEvent(), createEvent()];
       const data: Array<undefined> = events.map(() => undefined);
       const entries = events.map((event) => ({ event }));
 
-      // Partial row errors no longer throw: the destination reports the failed
-      // rows via a BatchOutcome so the collector DLQs only those rows and counts
-      // the succeeded rows as delivered (avoids duplicates on DLQ retry).
-      const outcome = await destination.pushBatch!(
+      const outcome = await destination.pushBatch(
         { key: 'k', events, data, entries },
-        createMockContext({
-          config,
-          env: testEnv,
-          logger,
-          id: 'test-bq',
-        }),
+        createMockContext({ config, env: testEnv, logger, id: 'test-bq' }),
       );
 
       // The row's own message can quote the row: only its code is named.
+      const refused = expect.objectContaining({
+        name: 'StepError',
+        code: 'transport',
+        retryable: false,
+        message: 'BigQuery row append failed (code 3)',
+      });
+      const beside = expect.objectContaining({
+        name: 'StepError',
+        code: 'transport',
+        retryable: true,
+        message:
+          'BigQuery row not appended: another row of its request was refused (row 2 of 3, code 3)',
+      });
       expect(outcome).toEqual({
         failed: [
-          {
-            index: 0,
-            error: expect.objectContaining({
-              name: 'StepError',
-              code: 'transport',
-              retryable: false,
-              message: 'BigQuery row append failed (code 3)',
-            }),
-          },
+          { index: 0, error: beside },
+          { index: 1, error: refused },
+          { index: 2, error: beside },
         ],
       });
 
@@ -615,6 +620,139 @@ describe('Server Destination BigQuery', () => {
         code: 'not-ready',
         message: 'BigQuery writer is not initialized',
       });
+    });
+  });
+
+  describe('a mapped row against the table schema', () => {
+    const schema = [
+      { name: 'timestamp', type: 'TIMESTAMP' as const },
+      { name: 'name', type: 'STRING' as const },
+    ];
+    const mapped = (
+      timestamp: number,
+      columns: WalkerOS.AnyObject<string> = {},
+    ) => ({
+      page: {
+        view: {
+          data: {
+            map: { timestamp: { value: timestamp }, name: 'name', ...columns },
+          },
+        },
+      },
+    });
+
+    // The encoder needs the protobuf extension the SDK's own entry loads.
+    beforeAll(() => {
+      jest.requireActual('@google-cloud/bigquery-storage');
+    });
+
+    /** A flow into the mocked table, with its ERROR lines and appended rows. */
+    async function flow(
+      mapping: ReturnType<typeof mapped> | undefined,
+      batch?: { size: number },
+    ) {
+      const errors: Array<{ message: string; context: unknown }> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        if (level === Level.ERROR) errors.push({ message, context });
+      };
+      const { collector, elb } = await startFlow({
+        logger: { level: 'WARN', handler },
+        destinations: {
+          bigquery: {
+            code: destination,
+            config: { settings: { projectId }, mapping, batch },
+            env: testEnv,
+          },
+        },
+      });
+      const rows = () =>
+        __getMockCalls()
+          .filter((call) => call.method === 'appendRows')
+          .flatMap((call) => (Array.isArray(call.args[0]) ? call.args[0] : []));
+      return { collector, elb, rows, errors };
+    }
+
+    /** The bytes the SDK's own encoder sends for a row. */
+    const encoded = (row: Parameters<JSONEncoder['encodeRows']>[0][number]) =>
+      new JSONEncoder({
+        protoDescriptor: convertStorageSchemaToProto2Descriptor(
+          { fields: schema },
+          'root',
+        ),
+      }).encodeRows([row])[0];
+
+    test.each([
+      ['push', undefined],
+      ['pushBatch', { size: 2 }],
+    ])(
+      'writes a mapped number in a TIMESTAMP column as milliseconds, names an unknown column (%s)',
+      async (_name, batch) => {
+        __setTableSchema(schema);
+        const { collector, elb, rows, errors } = await flow(
+          mapped(1700000000000, { extra: 'entity' }),
+          batch,
+        );
+
+        await elb(getEvent('page view'));
+        await elb(getEvent('page view'));
+        await collector.command('flush');
+
+        expect(rows()).toHaveLength(2);
+        for (const row of rows())
+          expect(encoded(row)).toEqual(
+            encoded({ timestamp: 1700000000000000, name: 'page view' }),
+          );
+        expect(errors).toEqual([
+          {
+            message: expect.stringContaining('extra'),
+            context: expect.objectContaining({ code: 'not-sent' }),
+          },
+        ]);
+      },
+    );
+
+    // Past the year 9999 as milliseconds, so the mapping already converted it.
+    test.each([
+      ['microseconds', 1700000000000000],
+      ['nanoseconds, which BigQuery refuses', 1700000000000000000],
+    ])('leaves %s as mapped', async (_unit, timestamp) => {
+      __setTableSchema(schema);
+      const { elb, rows } = await flow(mapped(timestamp));
+
+      await elb(getEvent('page view'));
+
+      expect(rows()).toEqual([{ timestamp, name: 'page view' }]);
+    });
+
+    test('keeps the microseconds of the default row', async () => {
+      __setTableSchema([{ name: 'timestamp', type: 7 }]);
+      const { elb, rows, errors } = await flow(undefined);
+
+      await elb(getEvent('page view', { timestamp: 1700000000000 }));
+
+      expect(rows()).toEqual([
+        expect.objectContaining({ timestamp: 1700000000000000 }),
+      ]);
+      expect(errors).toEqual([]);
+    });
+
+    // The line for an unknown column asks the operator to add it, and the SDK
+    // then encodes it without a restart.
+    test('follows a column added while the writer is open', async () => {
+      __setTableSchema([{ name: 'name', type: 1 }]);
+      const { elb, rows } = await flow(mapped(1700000000000));
+
+      await elb(getEvent('page view'));
+      __getLastConnection().__emitSchemaUpdated([
+        { name: 'name', type: 1 },
+        { name: 'timestamp', type: 7 },
+      ]);
+      await elb(getEvent('page view'));
+
+      expect(rows()).toEqual([
+        { timestamp: 1700000000000, name: 'page view' },
+        { timestamp: new Date(1700000000000), name: 'page view' },
+      ]);
     });
   });
 

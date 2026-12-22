@@ -32,7 +32,10 @@ npm install @walkeros/server-destination-amplitude
       "destinations": {
         "amplitude": {
           "package": "@walkeros/server-destination-amplitude",
-          "config": { "settings": { "apiKey": "YOUR_AMPLITUDE_API_KEY" } }
+          "config": {
+            "settings": { "apiKey": "YOUR_AMPLITUDE_API_KEY" },
+            "consent": { "analytics": true }
+          }
         }
       }
     }
@@ -40,9 +43,10 @@ npm install @walkeros/server-destination-amplitude
 }
 ```
 
-This config sends no `user_id` or `device_id`. Amplitude requires one of them on
-every event and answers 400, so every push fails until you map them in
-`settings.identify`, on the destination or per rule; see
+This config waits for `analytics` consent: it sends only events that carry it.
+The `user_id` defaults to the event's `user.id` and the `device_id` to its
+`user.device`; an event with neither fails with Amplitude's 400. Set
+`settings.identify` to map other ids; see
 [Identity](https://www.walkeros.io/docs/destinations/server/amplitude#identity).
 
 ## Documentation

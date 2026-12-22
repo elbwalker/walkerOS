@@ -70,6 +70,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
       calls.push(['posthog.reset']);
     }) as PostHogSDK['reset'],
     has_opted_in_capturing: () => optedIn,
+    get_explicit_consent_status: () => 'pending',
     opt_in_capturing: () => {
       optedIn = true;
       calls.push(['posthog.opt_in_capturing']);

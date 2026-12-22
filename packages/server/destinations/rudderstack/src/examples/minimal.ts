@@ -11,4 +11,5 @@ export const minimal: Flow.MinimalExample = {
     dataPlaneUrl: 'https://your-data-plane.invalid',
   },
   secrets: { writeKey: 'RUDDERSTACK_WRITE_KEY' },
+  config: { consent: { analytics: true } },
 };

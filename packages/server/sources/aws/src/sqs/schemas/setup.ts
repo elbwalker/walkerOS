@@ -10,7 +10,11 @@ import { z } from '@walkeros/core/dev';
 const TagsSchema = z.record(z.string(), z.string());
 
 export const SetupSchema = z.object({
-  region: z.string().min(1).describe('AWS region.').optional(),
+  region: z
+    .string()
+    .min(1)
+    .describe('AWS region. Default: settings.region, else eu-central-1.')
+    .optional(),
   fifoQueue: z
     .boolean()
     .describe(

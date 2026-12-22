@@ -40,11 +40,38 @@ describe('createCauseLog', () => {
   it.each([
     ['rule-not-applied', 'a rename fails nothing'],
     ['not-sent', 'the push was still done'],
+    ['vendor-error', 'the vendor reported it after the push'],
+    ['unconfirmed', 'the vendor confirmed nothing, the push was done'],
+    ['visitor-split', 'the event was sent'],
+    ['visitor-merge', 'the event was sent'],
+    ['identity-kept', 'the event was sent'],
+    ['field-warning', 'the event was sent'],
   ])('names no counter on a %s line: %s', (code) => {
     const { lines, logger } = recorder();
     const log = createCauseLog(logger, { windowMs: 60_000, now: () => 0 });
     log.report({ step: 'destination.meta', code }, 'left out', {});
     expect(lines[0].message).toBe('left out');
+  });
+
+  it('names no counter on a destination WARN: the event was still sent', () => {
+    const { lines, logger } = recorder();
+    const log = createCauseLog(logger, { windowMs: 60_000, now: () => 0 });
+    const key = { step: 'destination.meta', code: 'mapping' };
+    log.report(key, 'sent as mapped', {}, 'warn');
+    expect(lines).toEqual([
+      { level: 'warn', message: 'sent as mapped', context: key },
+    ]);
+  });
+
+  it('writes a failure although a WARN of the same cause came first', () => {
+    const { lines, logger } = recorder();
+    const log = createCauseLog(logger, { windowMs: 60_000, now: () => 0 });
+    const key = { step: 'destination.meta', code: 'mapping' };
+    log.report(key, 'sent as mapped', {}, 'warn');
+    log.report(key, 'push failed', {});
+    log.report(key, 'push failed', {});
+    expect(lines.map(({ level }) => level)).toEqual(['warn', 'error']);
+    expect(lines[1].message).toContain('status.destinations.meta.failed');
   });
 
   it('logs every occurrence of a key beyond the 100-key cap, never drops a line', () => {

@@ -41,16 +41,12 @@ To send from a server flow instead, without matomo.js on the page, see
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so `matomo.js` loads and Matomo receives
-every event without `analytics` consent, and a revocation changes nothing. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 <Configuration type="destination" data={data} />
 
 With `loadScript: true` the destination loads `matomo.js` from `url` and sets
 the tracker URL and site id; a missing `siteId` or `url` fails it with a
-`config` error. Without `loadScript`, your own Matomo snippet does both.
+`config` error. Without `loadScript`, your own Matomo snippet does both, and a `siteId` or `url`
+in the settings has no effect and writes one WARN each.
 Commands go onto Matomo's `_paq` queue, which the tracker works through once
 it has loaded, so events pushed before that count as sent. If the injected
 `matomo.js` fails to load, the pushes after its error fail with
@@ -60,7 +56,8 @@ nor fails), every event counts as sent and none reaches Matomo.
 
 A page runs one Matomo setup, as `_paq` drives one tracker: a second Matomo
 destination with `loadScript: true` and another `url`, `siteId`,
-`disableCookies`, `enableLinkTracking` or `enableHeartBeatTimer` fails its init
+`disableCookies`, `disableBrowserFeatureDetection`, `enableLinkTracking` or
+`enableHeartBeatTimer` fails its init
 with a `config` error, and the first keeps sending. walkerOS checks only the
 destinations it runs, not a tag the page adds itself, and setup the page pushes
 onto `_paq` itself applies to walkerOS's events too. Piwik PRO uses the same
@@ -77,7 +74,10 @@ stops link tracking too, and a grant sends `setConsentGiven`.
 
 ## Unmapped events
 
-A page view needs no rule: it sends `trackPageView` with the page title. Any
+A page view needs no rule: it sends `trackPageView` with the page title. Before
+it, the destination sets `setReferrerUrl` from the event's referrer and
+`setCustomUrl` from its `source.url`, because `matomo.js` reads the URL only at
+load and a single-page app's route change would otherwise keep the first one. Any
 other event without `rule.name` and without a tracking flag (`siteSearch`,
 `contentImpression` or `contentInteraction`) sends only its goal when the rule
 has `settings.goalId`, so a goal-only rule needs no name. Without a goal, such
@@ -101,7 +101,8 @@ event, so the destination cannot send these sequences.
 
 Custom dimensions are keyed by bare dimension id, like
 `{ "1": "data.category" }`. Each value is a mapping value, resolved for every
-event.
+event. A value is sent as resolved; an object or a list goes out with one WARN,
+because Matomo takes strings.
 
 - `settings.customDimensions` applies to every hit.
 - A rule's `settings.customDimensions` applies to that rule's hits and wins

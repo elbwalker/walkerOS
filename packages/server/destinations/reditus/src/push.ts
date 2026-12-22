@@ -1,5 +1,11 @@
 import type { CallType, ConversionBody, PaymentBody, PushFn } from './types';
-import { isObject, reportCause, StepError, stepId } from '@walkeros/core';
+import {
+  isObject,
+  isString,
+  reportCause,
+  StepError,
+  stepId,
+} from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
 
 const DEFAULT_URL = 'https://api.getreditus.com/api';
@@ -50,7 +56,9 @@ const ACCEPTED: Accepted[] = [
           Array.isArray(details.idempotency_key) &&
           details.idempotency_key.includes('has already been taken'),
       ),
-    skipped: 'idempotency_key already taken',
+    skipped:
+      'idempotency_key already taken (a resend, or a key mapped from a field that repeats)',
+    cause: 'idempotency-key-taken',
   },
   {
     type: 'payment',
@@ -72,58 +80,75 @@ function acceptedAnswer(type: CallType, error: unknown): Accepted | undefined {
   );
 }
 
-const text = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+/** Reditus' documented type of a field; one not listed is text. */
+const TYPES: Record<string, [string, (value: unknown) => boolean]> = {
+  interval: ['month or year', (value) => value === 'month' || value === 'year'],
+  interval_count: ['an integer', Number.isInteger],
+};
+
+/**
+ * A mapped field: text trimmed, nothing when blank, any other value as mapped.
+ * One outside Reditus' documented type is named in `warned`.
+ */
+function fieldOf(
+  data: Record<string, unknown>,
+  key: string,
+  warned: string[],
+): unknown {
+  const raw = data[key];
+  const value = isString(raw) ? raw.trim() : raw;
+  if (value === undefined || value === null || value === '') return undefined;
+  const [type, valid] = TYPES[key] ?? ['text', isString];
+  if (!valid(value)) warned.push(`${key} (not ${type})`);
+  return value;
+}
 
 function inputError(message: string): StepError {
   return new StepError(message, { code: 'missing-input' });
 }
 
-function conversionCall(data: Record<string, unknown>): Call {
+function conversionCall(data: Record<string, unknown>, warned: string[]): Call {
   const body: ConversionBody = {
-    affiliate_slug: text(data.affiliate_slug),
-    advocate_slug: text(data.advocate_slug),
-    email: text(data.email),
-    uid: text(data.uid),
-    gr_id: text(data.gr_id),
+    affiliate_slug: fieldOf(data, 'affiliate_slug', warned),
+    advocate_slug: fieldOf(data, 'advocate_slug', warned),
+    email: fieldOf(data, 'email', warned),
+    uid: fieldOf(data, 'uid', warned),
+    gr_id: fieldOf(data, 'gr_id', warned),
   };
-  if (!body.email && !body.uid)
+  if (body.email === undefined && body.uid === undefined)
     throw inputError('Reditus conversion needs email or uid');
-  if (!body.affiliate_slug && !body.advocate_slug)
+  if (body.affiliate_slug === undefined && body.advocate_slug === undefined)
     throw inputError(
       'Reditus conversion needs affiliate_slug or advocate_slug',
     );
   return { path: '/v2/tracking/conversion', body };
 }
 
-function paymentCall(data: Record<string, unknown>): Call {
-  const referral_uid = text(data.uid);
-  const referral_email = text(data.email);
-  const idempotency_key = text(data.idempotency_key);
-  const currency = text(data.currency);
-  const { amount, interval, interval_count } = data;
-  if (!referral_uid && !referral_email)
+function paymentCall(data: Record<string, unknown>, warned: string[]): Call {
+  const { amount } = data;
+  const referral_uid = fieldOf(data, 'uid', warned);
+  const referral_email = fieldOf(data, 'email', warned);
+  const idempotency_key = fieldOf(data, 'idempotency_key', warned);
+  const currency = fieldOf(data, 'currency', warned);
+  if (referral_uid === undefined && referral_email === undefined)
     throw inputError('Reditus payment needs uid or email');
-  if (!idempotency_key)
+  if (idempotency_key === undefined)
     throw inputError('Reditus payment needs idempotency_key');
   if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0)
     throw inputError(
       'Reditus payment needs amount as a positive integer in minor units',
     );
-  if (!currency) throw inputError('Reditus payment needs currency');
+  if (currency === undefined)
+    throw inputError('Reditus payment needs currency');
   const body: PaymentBody = {
     idempotency_key,
     amount,
-    currency: currency.toLowerCase(),
+    currency: isString(currency) ? currency.toLowerCase() : currency,
     referral_uid,
     referral_email,
-    subscription_id: text(data.subscription_id),
-    interval:
-      interval === 'month' || interval === 'year' ? interval : undefined,
-    interval_count:
-      typeof interval_count === 'number' && Number.isInteger(interval_count)
-        ? interval_count
-        : undefined,
+    subscription_id: fieldOf(data, 'subscription_id', warned),
+    interval: fieldOf(data, 'interval', warned),
+    interval_count: fieldOf(data, 'interval_count', warned),
   };
   return { path: '/v1/payments', body };
 }
@@ -147,10 +172,31 @@ const send: PushFn = async function (
       code: 'not-ready',
     });
 
-  const type: CallType = rule?.settings?.type ?? defaultType ?? 'conversion';
+  // Reditus takes no event name: every event it gets is a conversion or payment.
+  if (!rule) {
+    logger.debug('Reditus skipped an event no rule maps', {
+      event: event.name,
+    });
+    return;
+  }
+
+  const type: CallType = rule.settings?.type ?? defaultType ?? 'conversion';
   const mapped = isObject(data) ? data : {};
+  const warned: string[] = [];
   const call =
-    type === 'payment' ? paymentCall(mapped) : conversionCall(mapped);
+    type === 'payment'
+      ? paymentCall(mapped, warned)
+      : conversionCall(mapped, warned);
+  const step = stepId('destination', id);
+  if (warned.length)
+    reportCause(
+      collector,
+      logger,
+      { step, code: 'mapping' },
+      `Reditus sent as mapped: ${warned.join(', ')}`,
+      { event: event.name },
+      'warn',
+    );
   const endpoint = `${url.replace(/\/$/, '')}${call.path}`;
 
   logger.debug('Calling Reditus API', {
@@ -177,11 +223,7 @@ const send: PushFn = async function (
       reportCause(
         collector,
         logger,
-        {
-          step: stepId('destination', id),
-          code: accepted.cause,
-          status: accepted.status,
-        },
+        { step, code: accepted.cause, status: accepted.status },
         message,
         { event: event.name },
         'warn',

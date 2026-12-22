@@ -26,11 +26,16 @@ npm install @walkeros/server-destination-criteo
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "criteo": {
           "package": "@walkeros/server-destination-criteo",
           "config": {
+            "consent": {
+              "marketing": true
+            },
             "mapping": {
               "*": {
                 "*": {
@@ -39,7 +44,16 @@ npm install @walkeros/server-destination-criteo
               },
               "page": {
                 "view": {
-                  "name": "viewPage"
+                  "name": "viewPage",
+                  "data": {
+                    "map": {
+                      "user_data": {
+                        "map": {
+                          "email": "user.email"
+                        }
+                      }
+                    }
+                  }
                 }
               },
               "order": {
@@ -47,6 +61,11 @@ npm install @walkeros/server-destination-criteo
                   "name": "trackTransaction",
                   "data": {
                     "map": {
+                      "user_data": {
+                        "map": {
+                          "email": "user.email"
+                        }
+                      },
                       "id": "data.id",
                       "item": {
                         "loop": [
@@ -82,8 +101,11 @@ npm install @walkeros/server-destination-criteo
 
 It sends page views as `viewPage` and orders as `trackTransaction` with their
 products, and skips every other event, as Criteo lists a closed set of event
-names. Criteo addresses a visitor only by `mapped_user_id` (GUM) or email in
-`settings.user_data`, which this quick start leaves unset.
+names. Criteo addresses a visitor only by `mapped_user_id` (GUM) or email: this
+quick start sends the hashed `user.email`, and Criteo refuses an event that has
+neither.
+
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 Behind Express, the visitor's IP and user agent arrive only through the source's
 `ingest`, see

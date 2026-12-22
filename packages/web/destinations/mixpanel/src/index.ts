@@ -44,27 +44,32 @@ function isMixpanelSDK(value: unknown): value is MixpanelSDK {
   return isObject(value) && typeof value.track === 'function';
 }
 
-/**
- * Resolve the distinctId from an identify mapping value and call
- * mixpanel.identify() only if the value changed since the last call.
- * Returns the updated lastIdentity snapshot.
- */
+/** An id as text: walkerOS's tagging casts `id:12345` to a number. */
+function idText(value: unknown): string | undefined {
+  if (Number.isFinite(value)) return String(value);
+  return isString(value) && value !== '' ? value : undefined;
+}
+
+/** Calls mixpanel.identify() only for an id that changed since the last call. */
 async function applyIdentify(
   mp: MixpanelSDK,
-  resolved: Record<string, unknown>,
-  lastIdentity: RuntimeState['lastIdentity'] = {},
-): Promise<NonNullable<RuntimeState['lastIdentity']>> {
-  const updated = { ...lastIdentity };
-  const distinctId = resolved.distinctId;
-  if (!isString(distinctId) || distinctId === '') return updated;
-  if (distinctId === lastIdentity.distinctId) return updated;
+  distinctId: string,
+  state: RuntimeState,
+): Promise<void> {
+  if (distinctId === state.lastIdentity?.distinctId) return;
   await stepCall(
     () => mp.identify(distinctId),
     'transport',
     'Mixpanel identify failed',
   );
-  updated.distinctId = distinctId;
-  return updated;
+  state.lastIdentity = { distinctId };
+}
+
+/** Releases the identified person: Mixpanel starts a new anonymous visitor. */
+async function release(mp: MixpanelSDK, state: RuntimeState): Promise<void> {
+  await stepCall(() => mp.reset(), 'transport', 'Mixpanel reset failed');
+  state.lastIdentity = {};
+  state.identified = false;
 }
 
 type PeopleObjectOp =
@@ -289,28 +294,25 @@ export const destinationMixpanel: Destination = {
       const resolved = isBoolean(mappingSettings.reset)
         ? mappingSettings.reset
         : await getMappingValue(event, mappingSettings.reset, { collector });
-      if (resolved) {
-        await stepCall(() => mp.reset(), 'transport', 'Mixpanel reset failed');
-        state.lastIdentity = {};
-      }
+      if (resolved) await release(mp, state);
     }
 
-    // 2. Identity - rule-level override wins over destination-level.
+    // 2. Identity - rule-level override wins over destination-level. The id
+    // settings.identify set is released once it resolves none (a withdrawn
+    // consent, a logout); a rule's identify says nothing about other events.
     const identifyMapping = mappingSettings.identify ?? settings.identify;
     if (identifyMapping !== undefined) {
       const resolved = await getMappingValue(event, identifyMapping, {
         collector,
       });
-      if (
-        isObject(resolved) &&
-        isString(resolved.distinctId) &&
-        resolved.distinctId !== ''
-      )
-        state.lastIdentity = await applyIdentify(
-          mp,
-          resolved,
-          state.lastIdentity,
-        );
+      const distinctId = idText(
+        isObject(resolved) ? resolved.distinctId : undefined,
+      );
+      const everyEvent = identifyMapping === settings.identify;
+      if (distinctId) {
+        await applyIdentify(mp, distinctId, state);
+        if (everyEvent) state.identified = true;
+      } else if (everyEvent && state.identified) await release(mp, state);
       else skipped(logger, event, 'identify', 'identify');
     }
 

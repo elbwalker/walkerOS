@@ -99,13 +99,55 @@ describe('file destination on a failing disk', () => {
   );
 
   it('writes a mapped filename inside basePath', async () => {
-    const example = examples.step.jsonlTenantShardBase;
+    const example = examples.step.jsonlTenantShardKey;
     const env = makeSpyEnv();
     const collector = await fileFlow(tenantSettings(example), env);
     if (!isEvent(example.in)) throw new Error('example without an event');
 
     expect((await collector.push(example.in)).ok).toBe(true);
-    expect([...env._spy.captured.keys()]).toEqual(['tenants/acme']);
+    expect([...env._spy.captured.keys()]).toEqual(['../tenants/acme']);
+    await collector.command('shutdown');
+  });
+
+  it('opens a new file once for two concurrent first pushes', async () => {
+    const env = makeSpyEnv();
+    const open = jest.spyOn(env.fs, 'createWriteStream');
+    const collector = await fileFlow(
+      { filename: { key: 'data.tenant' }, basePath: 'tenants' },
+      env,
+    );
+    const event = getEvent('page view', { data: { tenant: 'acme' } });
+
+    const results = await Promise.all([
+      collector.push(event),
+      collector.push(event),
+    ]);
+
+    expect(results.map(({ ok }) => ok)).toEqual([true, true]);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(env._spy.captured.get('tenants/acme')?.lines).toHaveLength(2);
+    await collector.command('shutdown');
+  });
+
+  it('opens a file again after a failed open two pushes shared', async () => {
+    const env = makeSpyEnv();
+    const mkdir = jest
+      .spyOn(env.fs, 'mkdir')
+      .mockRejectedValueOnce(new Error('refused'));
+    const collector = await fileFlow(
+      { filename: { key: 'data.tenant' }, basePath: 'tenants' },
+      env,
+    );
+    const event = getEvent('page view', { data: { tenant: 'acme' } });
+
+    const failed = await Promise.all([
+      collector.push(event),
+      collector.push(event),
+    ]);
+    expect(failed.map(({ ok }) => ok)).toEqual([false, false]);
+
+    expect((await collector.push(event)).ok).toBe(true);
+    expect(mkdir).toHaveBeenCalledTimes(2);
     await collector.command('shutdown');
   });
 
@@ -146,7 +188,7 @@ describe('file destination on a failing disk', () => {
         },
       };
       const collector = await fileFlow(
-        { filename: { key: 'data.tenant' } },
+        { filename: { key: 'data.tenant' }, basePath: 'tenants' },
         failing,
       );
 

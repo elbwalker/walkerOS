@@ -79,6 +79,35 @@ describe('Server Destination Pub/Sub init', () => {
     expect(methods).toContain('PubSub.ctor');
   });
 
+  // The SDK drops TLS and credentials for every endpoint outside
+  // googleapis.com unless it is told not to.
+  test.each([
+    ['localhost:8085', true],
+    ['http://127.0.0.1:8085', true],
+    ['pubsub.example.com:443', false],
+    ['https://pubsub.example.com', false],
+    ['europe-west3-pubsub.googleapis.com', false],
+  ])(
+    'sets emulator mode only for a local endpoint (%s)',
+    async (apiEndpoint, emulatorMode) => {
+      const settings = { projectId: 'p', topic: 'events', apiEndpoint };
+      const options = { projectId: 'p', apiEndpoint, emulatorMode };
+
+      await callInit(destination, settings);
+      await destination.setup?.({
+        id: 'test-pubsub',
+        config: { settings, setup: true },
+        env: {},
+        logger: createMockLogger(),
+      });
+
+      const created = __getMockCalls().filter(
+        (call) => call.method === 'PubSub.ctor',
+      );
+      expect(created.map((call) => call.args)).toEqual([[options], [options]]);
+    },
+  );
+
   test('init populates settings.client', async () => {
     const result = await callInit(destination, {
       projectId: 'p',

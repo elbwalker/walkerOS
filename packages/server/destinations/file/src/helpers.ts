@@ -61,6 +61,7 @@ export function createState(
   };
   return {
     handles: new Map(),
+    opening: new Map(),
     fs: fsOverride ?? defaultFs,
     onError,
   };
@@ -70,7 +71,7 @@ export function createState(
  * Idempotent open-or-cache. Ensures the parent directory exists and
  * appends to the file via flag 'a' (creates the file if missing).
  * Used by both init() (eager static open) and push() (lazy per-event open).
- * At MAX_OPEN_FILES a new name ends the least recently used stream.
+ * Concurrent first calls for one name share its open.
  */
 export async function ensureHandle(
   state: State,
@@ -82,6 +83,20 @@ export async function ensureHandle(
     state.handles.set(filename, cached);
     return cached;
   }
+  const pending = state.opening.get(filename);
+  if (pending) return pending;
+  const opening = openHandle(state, filename).finally(() =>
+    state.opening.delete(filename),
+  );
+  state.opening.set(filename, opening);
+  return opening;
+}
+
+/** At MAX_OPEN_FILES a new name ends the least recently used stream. */
+async function openHandle(
+  state: State,
+  filename: string,
+): Promise<FileWriteStream> {
   await state.fs.mkdir(dirname(filename) || '.', { recursive: true });
   const [oldest] = state.handles;
   if (oldest && state.handles.size >= MAX_OPEN_FILES) {

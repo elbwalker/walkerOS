@@ -31,6 +31,7 @@ import {
 import {
   hashUserData,
   leftOutMessage,
+  mapsKey,
   sendServer,
 } from '@walkeros/server-core';
 import { hashedFields, hashKeys, normalizers } from './hash';
@@ -537,11 +538,22 @@ const send: PushFn = async function (
     leftOut.push('the rule data (not an object)');
 
   const root = createMappingRoot(ingest, event);
+  // A key a mapping names gets no default, so a consent gate or condition there
+  // that drops the value stays in force.
+  const named = (key: string) => mapsKey([config.data, rule.data], [key]);
+  // The rule's `remove` holds over the settings and defaults too.
+  const removed = (key: string) => rule.remove?.includes(key);
   const client = {
-    ip: await resolveClient(ip, DEFAULT_IP, root, collector, event),
+    ip: await resolveClient(
+      removed('ip_address') ? false : ip,
+      named('ip_address') ? undefined : DEFAULT_IP,
+      root,
+      collector,
+      event,
+    ),
     userAgent: await resolveClient(
-      userAgent,
-      DEFAULT_USER_AGENT,
+      removed('user_agent') ? false : userAgent,
+      named('user_agent') ? undefined : DEFAULT_USER_AGENT,
       root,
       collector,
       event,
@@ -628,10 +640,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
   event: WalkerOS.Event,

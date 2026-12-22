@@ -13,6 +13,7 @@ export const minimal: Flow.MinimalExample = {
   },
   secrets: { accessToken: 'HUBSPOT_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       '*': { '*': { ignore: true } },
       order: { complete: { settings: { eventName: 'order_complete' } } },

@@ -60,7 +60,7 @@ export type Rule = WalkerOSMapping.Rule<Mapping>;
 export type Rules = WalkerOSMapping.Rules<Rule>;
 
 // Pinterest Conversions API types
-// https://developers.pinterest.com/docs/conversions/conversions/
+// https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml
 
 export type ActionSource = 'app_android' | 'app_ios' | 'web' | 'offline';
 
@@ -100,6 +100,7 @@ export interface ConversionEvent {
   // Optional
   event_source_url?: string;
   opt_out?: boolean;
+  advertiser_tracking_enabled?: boolean;
   partner_name?: string;
   app_id?: string;
   app_name?: string;
@@ -111,6 +112,8 @@ export interface ConversionEvent {
   os_version?: string;
   language?: string;
   wifi?: boolean;
+  device_info?: Record<string, unknown>;
+  app_info?: Record<string, unknown>;
   custom_data?: CustomData;
 }
 

@@ -10,6 +10,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { apiKey: '123456' },
   config: {
     loadScript: true,
+    consent: { marketing: true },
     mapping: {
       order: {
         complete: {

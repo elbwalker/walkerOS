@@ -24,6 +24,7 @@ jest.mock('ioredis', () => ({
   },
 }));
 
+import { inspect } from 'util';
 import { createEvent, createMockContext } from '@walkeros/core';
 import { destinationRedis } from '..';
 import type {
@@ -44,13 +45,17 @@ function connectingEnv(fails?: Error): {
   env: Env;
   xadds: XaddArg[][];
   disconnected: () => boolean;
+  /** The client's `error` event, as after a lost connection. */
+  emit: (error: Error) => void;
 } {
   const xadds: XaddArg[][] = [];
   let disconnected = false;
+  let emit: (error: Error) => void = () => undefined;
   class ConnectingRedis implements RedisClientMock {
     status = 'connecting';
     private listeners: Record<string, ((...args: unknown[]) => void)[]> = {};
     constructor(...args: unknown[]) {
+      emit = (error) => this.emit('error', error);
       if (args.some((arg) => (arg as RedisClientOptions)?.lazyConnect))
         this.status = 'wait';
       else this.open();
@@ -97,6 +102,7 @@ function connectingEnv(fails?: Error): {
     env: { Redis: { Client } },
     xadds,
     disconnected: () => disconnected,
+    emit: (error) => emit(error),
   };
 }
 
@@ -245,6 +251,53 @@ describe('init', () => {
     expect(mockRedisArgs[0]).toEqual(['redis://localhost:6379', budgetOptions]);
   });
 
+  it('passes url and options together to ioredis', async () => {
+    mockRedisArgs.length = 0;
+    await destinationRedis.init!({
+      config: {
+        settings: {
+          redis: {
+            streamKey: 'walkeros:events',
+            url: 'redis://localhost:6379',
+            options: { keyPrefix: 'app:', commandTimeout: 50 },
+          },
+        },
+      },
+      logger: makeLogger(),
+      id: 'test',
+    } as never);
+
+    expect(mockRedisArgs[0]).toEqual([
+      'redis://localhost:6379',
+      { ...budgetOptions, keyPrefix: 'app:', commandTimeout: 50 },
+    ]);
+  });
+
+  it.each([
+    ['rediss', false, true],
+    ['rediss', { servername: 'redis' }, { servername: 'redis' }],
+    ['redis', false, false],
+  ])(
+    'keeps the TLS a url asks for (%s url, options.tls %j)',
+    async (scheme, tls, expected) => {
+      mockRedisArgs.length = 0;
+      await destinationRedis.init({
+        ...createMockContext({ id: 'test' }),
+        config: {
+          settings: {
+            redis: {
+              streamKey: 'walkeros:events',
+              url: `${scheme}://redis:6380`,
+              options: { tls },
+            },
+          },
+        },
+      });
+
+      expect(mockRedisArgs[0][1]).toMatchObject({ tls: expected });
+    },
+  );
+
   it('lets a set option win', async () => {
     mockRedisArgs.length = 0;
     await destinationRedis.init!({
@@ -323,8 +376,93 @@ describe('init', () => {
       } as never),
     ).rejects.toMatchObject({ code: 'transport', retryable: true });
     expect(disconnected()).toBe(true);
-    // The failed init is the one report; the client's error is its cause.
+    // The failed init is the one report.
     expect(reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe('credentials in the settings', () => {
+  /** What init rejects with, for a client env. */
+  const initFailure = (env: Env, redis: Partial<Settings['redis']>) =>
+    Promise.resolve(
+      destinationRedis.init({
+        ...createMockContext({ id: 'test', env }),
+        config: { settings: { redis: { streamKey: 's', ...redis } } },
+      }),
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+  it('refuses a url it cannot read without quoting it', async () => {
+    // As ioredis reads a url: Node keeps the refused text on `input`.
+    class ParsingRedis implements RedisClientMock {
+      constructor(url: string | RedisClientOptions) {
+        new URL(String(url));
+      }
+      xadd = async () => null;
+      pipeline(): never {
+        throw new Error('not used');
+      }
+      quit = async () => 'OK';
+    }
+
+    const error = await initFailure(
+      { Redis: { Client: ParsingRedis } },
+      { url: 'redis://svc-user:s3cret@redis:notaport' },
+    );
+
+    expect(error).toMatchObject({
+      name: 'StepError',
+      code: 'config',
+      retryable: false,
+      message: 'Redis client refused settings.redis.url or redis.options',
+    });
+    expect(inspect(error, { depth: null })).not.toMatch(/svc-user|s3cret/);
+  });
+
+  it('fails a refused login by its reply, without the AUTH command', async () => {
+    const refused = Object.assign(
+      new Error('WRONGPASS invalid username-password pair'),
+      {
+        name: 'ReplyError',
+        command: { name: 'auth', args: ['svc-user', 's3cret'] },
+      },
+    );
+
+    const error = await initFailure(connectingEnv(refused).env, {});
+
+    expect(error).toMatchObject({
+      code: 'transport',
+      message: 'Redis connection failed (WRONGPASS)',
+      retryable: false,
+    });
+    expect(inspect(error, { depth: null })).not.toMatch(/svc-user|s3cret/);
+  });
+
+  it('reports a lost connection by its kind only', async () => {
+    const { env, emit } = connectingEnv();
+    const reportError = jest.fn();
+    await destinationRedis.init({
+      ...createMockContext({ id: 'test', env }),
+      reportError,
+      config: { settings: { redis: { streamKey: 's' } } },
+    });
+
+    emit(
+      Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:6379'), {
+        code: 'ECONNREFUSED',
+      }),
+    );
+    emit(new Error('Ready check failed: NOPERM User svc-user has no'));
+
+    expect(reportError.mock.calls.map(([error]) => error.message)).toEqual([
+      'Redis connection failed (ECONNREFUSED)',
+      'Redis connection failed',
+    ]);
+    expect(inspect(reportError.mock.calls, { depth: null })).not.toMatch(
+      /svc-user/,
+    );
   });
 });
 

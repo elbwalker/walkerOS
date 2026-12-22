@@ -536,3 +536,192 @@ describe('TikTok user_data order and rule data', () => {
     ]);
   });
 });
+
+describe('TikTok event root', () => {
+  /** One product view through a real collector: the result, the events sent and the WARN and ERROR lines. */
+  async function push(
+    map: Mapping.Map,
+    source: WalkerOS.DeepPartialEvent['source'] = {
+      type: 'express',
+      platform: 'server',
+    },
+    user: WalkerOS.User = {},
+  ) {
+    const events: unknown[] = [];
+    const lines: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        level: Logger.Level.WARN,
+        handler: (level, message, context) =>
+          lines.push([level, message, context]),
+      },
+      destinations: {
+        tiktok: {
+          code: destinationTikTok,
+          config: {
+            settings: { accessToken: 's3cr3t', pixelCode: 'C0ABC123' },
+            mapping: { product: { view: { data: { map } } } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              events.push(JSON.parse(body).data[0]);
+              return { data: { code: 0, message: 'OK' } };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(
+      getEvent('product view', { id: 'ev3nt', source, user }),
+    );
+    await collector.command('shutdown');
+    return { result, events, lines };
+  }
+
+  it('sends root fields of another type as mapped with one WARN line', async () => {
+    const { result, events, lines } = await push({
+      event_time: { value: '1700000900' },
+      event_id: { value: true },
+      page: { value: 'https://shop.example.com/b' },
+      ad: { value: 'cmp_1' },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(events).toEqual([
+      expect.objectContaining({
+        event_time: '1700000900',
+        event_id: true,
+        page: 'https://shop.example.com/b',
+        ad: 'cmp_1',
+        properties: {},
+      }),
+    ]);
+    expect(lines).toEqual([
+      [
+        Logger.Level.WARN,
+        expect.stringContaining(
+          'TikTok sent as mapped: event_time (not an integer), event_id (not text), page (not an object), ad (not an object)',
+        ),
+        { step: 'destination.tiktok', code: 'mapping', event: 'product view' },
+      ],
+    ]);
+  });
+
+  const url = 'https://shop.example.com/a';
+  const referrer = 'https://shop.example.com/';
+  it.each<[string, Mapping.Map, WalkerOS.DeepPartialEvent['source'], object]>([
+    [
+      'the mapped page over the source',
+      { page: { map: { url: { value: `${url}?b` } } } },
+      { type: 'browser', url, referrer },
+      { page: { url: `${url}?b`, referrer } },
+    ],
+    [
+      'no page for a source with a referrer only',
+      {},
+      { type: 'browser', referrer },
+      {},
+    ],
+    [
+      'no page when the mapped URL is missing',
+      { page: { map: { url: 'data.url' } } },
+      { type: 'express' },
+      {},
+    ],
+    [
+      'the walkerOS id when the mapped event_id is empty',
+      { event_id: { value: '' } },
+      { type: 'express' },
+      {},
+    ],
+    [
+      'limited_data_use false',
+      { limited_data_use: { value: false } },
+      { type: 'express' },
+      { limited_data_use: false },
+    ],
+  ])('sends %s', async (_, map, source, expected) => {
+    const { events, lines } = await push(map, source);
+    expect(events).toEqual([
+      {
+        event: 'product view',
+        event_time: 1700000000,
+        event_id: 'ev3nt',
+        properties: {},
+        ...expected,
+      },
+    ]);
+    expect(lines).toEqual([]);
+  });
+
+  it.each<[string, Mapping.Map, WalkerOS.User, boolean]>([
+    ['no IP', {}, {}, true],
+    ['the default IP', {}, { ip: '198.51.100.2' }, false],
+    [
+      'an IP behind a denied consent gate',
+      {
+        user_data: {
+          map: { ip: { key: 'user.ip', consent: { marketing: true } } },
+        },
+      },
+      { ip: '198.51.100.2' },
+      true,
+    ],
+  ])(
+    'names a limited_data_use without the IP it needs in one ERROR line (%s)',
+    async (_, map, user, named) => {
+      const { events, lines } = await push(
+        { limited_data_use: { value: true }, ...map },
+        undefined,
+        user,
+      );
+
+      expect(events).toEqual([
+        expect.objectContaining({ limited_data_use: true }),
+      ]);
+      expect(lines).toEqual(
+        named
+          ? [
+              [
+                Logger.Level.ERROR,
+                // No failure counter: the event is sent
+                'TikTok limited_data_use does not apply: the event has no ip',
+                expect.objectContaining({ code: 'not-sent' }),
+              ],
+            ]
+          : [],
+      );
+    },
+  );
+
+  it('names a left-out user key and a limited_data_use without an IP in one ERROR line', async () => {
+    const { lines } = await push({
+      limited_data_use: { value: true },
+      user_data: { map: { em: { value: 'person@example.com' } } },
+    });
+
+    expect(lines).toEqual([
+      [
+        Logger.Level.ERROR,
+        'TikTok user data keys dropped, not in its key table: em. TikTok limited_data_use does not apply: the event has no ip',
+        expect.objectContaining({ code: 'not-sent' }),
+      ],
+    ]);
+  });
+
+  it('fails a limited_data_use that is not true or false before the send', async () => {
+    const { result, events } = await push({
+      limited_data_use: { value: 'yes' },
+    });
+
+    expect(events).toEqual([]);
+    expect(result.failed?.tiktok?.reason).toEqual(
+      expect.objectContaining({
+        code: 'mapping',
+        retryable: false,
+        message: expect.stringContaining('limited_data_use'),
+      }),
+    );
+    expect(result.failed?.tiktok?.reason?.message).not.toContain('yes');
+  });
+});

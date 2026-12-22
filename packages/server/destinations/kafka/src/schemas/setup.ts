@@ -11,7 +11,12 @@
 import { z } from '@walkeros/core/dev';
 
 const SchemaRegistrySchema = z.object({
-  url: z.string().url().describe('Schema Registry URL.'),
+  url: z
+    .string()
+    .url()
+    .describe(
+      'Schema Registry URL. Credentials belong in auth; a URL that carries them is refused.',
+    ),
   subject: z
     .string()
     .min(1)
@@ -29,7 +34,9 @@ const SchemaRegistrySchema = z.object({
       'FULL_TRANSITIVE',
     ])
     .optional()
-    .describe('Subject compatibility level set after registration.'),
+    .describe(
+      'Subject compatibility level, set before the schema is registered.',
+    ),
   auth: z
     .object({ username: z.string(), password: z.string() })
     .optional()

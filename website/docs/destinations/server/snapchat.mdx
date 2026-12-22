@@ -39,17 +39,17 @@ Behind Express, the visitor's IP and user agent arrive only through the source's
 
 ## Failures
 
-A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Any 2xx answer counts as delivered: the destination does not read the response body. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. A 2xx answer whose body says `status: INVALID` also fails the push as `transport`, and the event is not retried. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
-The access token travels as a query parameter of the request URL, and at the DEBUG log level the destination logs that URL with the token in it. Keep DEBUG off wherever logs are stored or shared.
+The access token travels as a query parameter of the request URL. The destination's log lines leave it out.
 
 ## Client IP and user agent
 
-The destination sends the client IP as `user_data.client_ip_address` and the user agent as `user_data.client_user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A value your mapping sets for `user_data.client_ip_address` or `user_data.client_user_agent` wins. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
+The destination sends the client IP as `user_data.client_ip_address` and the user agent as `user_data.client_user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A key that `settings.user_data`, `config.data` or the rule's `data` names under `user_data` (`client_ip_address` or `client_user_agent`) gets no default, also when that mapping resolves to nothing, such as behind a denied consent gate. Write the keys in a `map`: a function or a path to a whole object names no key, so the default stays. To gate the default itself, set `config.consent`, or give the setting a consent value such as `{ "key": "ingest.ip", "consent": { "marketing": true } }`, which follows each visitor's own consent. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
 
 ## Consent
 
-The quickstart sets no `config.consent`, so Snapchat receives every event, whatever consent the event carries. To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+The quickstart waits for `marketing` consent. To change the key, set `consent` in `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Event mapping
 
@@ -79,16 +79,21 @@ Map walkerOS events to Snapchat standard event names via each rule's `name` fiel
 
 ### custom_data structure
 
-The destination sends every mapped key except `user_data` inside `custom_data`: keys under `custom_data` and keys at the top level of the mapped data both land there, and a top-level key wins over the same key under `custom_data`. Map business data under `custom_data.map`, as above, to keep it in one place.
+Snapchat's event-level fields go to the event root, replacing the defaults: `event_name`, `event_time`, `action_source`, `event_id`, `event_source_url`, `app_data`, `integration` and `data_processing_options`. Every other mapped key except `user_data` goes inside `custom_data`: keys under `custom_data` and the other top-level keys both land there, and a top-level key wins over the same key under `custom_data`. Map business data under `custom_data.map`, as above, to keep it in one place.
+
+For `action_source: "MOBILE_APP"`, map `app_data` at the root and set `pixelId` to your Snap App ID.
+
+`data_processing_options` keeps data from Snapchat, so a value that is not a list of strings fails the event with the code `mapping` before anything is sent. To opt a person out, send `["LMU"]`.
 
 ## Hashing
 
-The destination SHA-256 hashes these `user_data` keys before sending: `em`, `ph`, `fn`, `ln`, `db`, `ge`, `ct`, `st`, `zp`, `country`, `external_id`. Map personal data only to these keys, in `settings.user_data`, or under `user_data` in a rule's `data` or the destination's `config.data`.
+The destination SHA-256 hashes these `user_data` keys before sending: `em`, `ph`, `fn`, `ln`, `db`, `ge`, `ct`, `st`, `zp`, `country`, `external_id`. Map personal data only to these keys, in `settings.user_data`, or under `user_data` in a rule's `data` or the destination's `config.data`. When the same key is mapped in more than one place, `settings.user_data` is replaced by `config.data`, and that by the rule's `data`.
 
-- **Every other key is sent in clear text.** `sc_cookie1`, `client_ip_address`, `client_user_agent`, `sc_click_id`, `idfv` and `madid` are sent as mapped, and so is any other key: nothing checks the names under `user_data`, so `email` or `phone` instead of `em` and `ph` reaches Snapchat unhashed. A key mapped outside `user_data` lands in `custom_data`, unhashed.
-- **Values are hashed exactly as mapped**, without normalization. Map them in the form Snapchat expects, for example the email trimmed and lowercased and the phone number as digits with the country code (see [CAPI parameters](https://developers.snap.com/api/marketing-api/Conversions-API/Parameters)).
-- **A list is hashed item by item**, except under `external_id`, which Snapchat takes as one value: a list there is left out, and the collector logs one ERROR line naming the key.
-- **An empty value under a hashed key is left out.** Other keys are sent as mapped.
+- **The keys are a closed table.** Besides the hashed keys, `sc_cookie1`, `client_ip_address`, `client_user_agent`, `sc_click_id`, `idfv`, `madid`, `subscription_id`, `lead_id`, `anon_id`, `download_id` and `partner_id` are sent as mapped. Any other key under `user_data`, such as `email` or `phone` instead of `em` and `ph`, is left out, and one ERROR line (code `not-sent`, which moves no failure counter) names it. A key mapped outside `user_data` lands in `custom_data`, unhashed, so map personal data only under `user_data`.
+- **Values are normalized as Snapchat documents, then hashed.** `em` is trimmed and lowercased. `fn` and `ln` are lowercased, trimmed and stripped of punctuation. `ct` and `st` are lowercased without punctuation or spaces. `zp` is lowercased without spaces or dashes, and a U.S. ZIP+4 keeps its first 5 digits. `country` is trimmed and lowercased. `db`, `ge` and `external_id` are hashed as mapped.
+- **A phone is brought to digits with the country code.** A phone after `+` or `00` is international. Digits that start with 1 to 9 are taken to include the country code, so map them with it (`4915123456789`). A number that starts with a single `0` (national, such as `0151 23456789`) is left out. A `(0)` right after the country code is dropped, and `00` followed by `1` counts as +1 only for a ten-digit North American number. walkerOS never adds or guesses a country code. A phone stored as a number is read as its digits.
+- **A list is hashed item by item**, except under `external_id`, which Snapchat takes as one value.
+- **Some values are left out of the request.** A list under `external_id`, a value that is empty after normalizing, and a phone that cannot be brought to E.164 are left out. The same ERROR line names each key with its reason.
 
 If a value is already hashed, add its key to `doNotHash`: it is sent as mapped, so it must already be a SHA-256 digest.
 
@@ -107,7 +112,7 @@ Each event is sent with `event_id` set to the walkerOS event `id`. If you also r
 
 ## Test mode
 
-Set `testMode: true` to send events to Snapchat's `/events/validate` endpoint for validation instead of the live `/events` endpoint. Useful during development.
+Set `testMode: true` to send events to Snapchat's `/events/validate` endpoint for validation instead of the live `/events` endpoint. Snapchat records none of these events, and the destination writes one WARN line every time it starts. Useful during development.
 
 <CodeSnippet
   code={`"settings": {

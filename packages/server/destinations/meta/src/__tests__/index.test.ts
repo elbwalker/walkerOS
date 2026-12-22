@@ -613,6 +613,27 @@ describe('Meta event root', () => {
     });
   });
 
+  it('sends a business messaging event as Meta documents it', async () => {
+    const { result, bodies, errors } = await push({
+      action_source: { value: 'business_messaging' },
+      messaging_channel: { value: 'whatsapp' },
+      user_data: {
+        map: {
+          whatsapp_business_account_id: { value: 'w4b4' },
+          ctwa_clid: { value: 'cl1ck' },
+        },
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(errors).toEqual([]);
+    expect(JSON.parse(bodies[0]).data[0]).toMatchObject({
+      action_source: 'business_messaging',
+      messaging_channel: 'whatsapp',
+      user_data: { whatsapp_business_account_id: 'w4b4', ctwa_clid: 'cl1ck' },
+    });
+  });
+
   it('leaves out mapped root keys Meta does not define and names them in one ERROR line', async () => {
     const { result, bodies, errors } = await push({
       custom_data: { map: { value: 'data.price' } },
@@ -716,5 +737,39 @@ describe('Meta user_data order and rule data', () => {
         expect.objectContaining({ code: 'not-sent' }),
       ],
     ]);
+  });
+});
+
+describe('Meta add to cart example', () => {
+  it.each<[string, WalkerOS.Properties, number | undefined]>([
+    ['numbers', { price: 420, quantity: 2 }, 840],
+    ['strings', { price: '420', quantity: '2' }, 840],
+    ['no quantity', { price: '420' }, 420],
+    ['a price of zero', { price: 0, quantity: 2 }, 0],
+    ['no price', { quantity: 2 }, undefined],
+    ['an empty price', { price: '', quantity: 2 }, undefined],
+    ['a price that is no number', { price: 'n/a', quantity: 2 }, undefined],
+  ])('multiplies price and quantity: %s', async (_, data, value) => {
+    const bodies: string[] = [];
+    const rule = examples.step.addToCart.mapping as Rule;
+    const { collector } = await startFlow({
+      destinations: {
+        meta: {
+          code: destinationMeta,
+          config: {
+            settings: { accessToken: 's3cr3t', pixelId: 'p1x3l1d' },
+            mapping: { product: { add: rule } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    await collector.push(getEvent('product add', { data }));
+    expect(JSON.parse(bodies[0]).data[0].custom_data.value).toBe(value);
   });
 });

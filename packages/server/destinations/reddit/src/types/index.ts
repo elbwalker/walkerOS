@@ -60,7 +60,7 @@ export type Rule = WalkerOSMapping.Rule<Mapping>;
 export type Rules = WalkerOSMapping.Rules<Rule>;
 
 // Reddit Conversions API types
-// https://ads-api.reddit.com/docs/v2/#tag/Conversions-API
+// https://ads-api.reddit.com/docs/v2/api/posts-conversion-events-ready-to-be-processed
 
 export type ActionSource = 'WEBSITE' | 'APP' | 'PHYSICAL_STORE' | 'OTHER';
 
@@ -126,12 +126,14 @@ export interface UserData {
 }
 
 export interface ConversionEvent {
-  click_id?: string;
+  /** Text; a mapped value of another type is sent as mapped */
+  click_id?: unknown;
   event_at: string;
   event_at_ms?: number;
   event_type: EventType;
   action_source?: ActionSource;
-  event_metadata?: EventMetadata;
+  /** EventMetadata; a mapped value of another type is sent as mapped */
+  event_metadata?: unknown;
   user: UserData;
 }
 

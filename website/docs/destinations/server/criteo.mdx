@@ -29,7 +29,7 @@ Server-side event delivery to Criteo's Events API (S2S v0) for retargeting. Send
 
 <Quickstart data={data} />
 
-The quickstart sends page views as `viewPage` and orders as `trackTransaction`, with the order ID as `id` and its products as `item`. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Criteo lists a closed set of event names: add a rule with a Criteo `name` for each event you want to send (see [Event mapping](#event-mapping)). Criteo addresses a visitor only by `mapped_user_id` (GUM) or email in `settings.user_data`, which the quickstart leaves unset: Criteo takes its events but ties them to no visitor until you map one (see [User identity](#user-identity)).
+The quickstart sends page views as `viewPage` and orders as `trackTransaction`, with the order ID as `id` and its products as `item`. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Criteo lists a closed set of event names: add a rule with a Criteo `name` for each event you want to send (see [Event mapping](#event-mapping)). Criteo addresses a visitor by `mapped_user_id` (GUM) or email. The quickstart identifies people by the hashed `user.email`, so an event without one fails until you map the GUM ID (see [User identity](#user-identity)).
 
 Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
 
@@ -39,15 +39,15 @@ Behind Express, the visitor's IP and user agent arrive only through the source's
 
 ## Failures
 
-A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Any 2xx answer counts as delivered: the destination does not read the response body. Without `partnerId` or `callerId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Criteo answers 200 even when it refuses an event and names the refusal in the body's `errors` list. A non-empty `errors` list fails the push as `transport`, not retryable, with the body on the error. The one exception is `UserIdentifierMissing` for an event that carries a GUM ID, which Criteo takes by that ID. An empty body also counts as delivered, with one WARN line that the payload may be malformed. Without `partnerId` or `callerId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
 ## Client IP and user agent
 
-The destination sends the client IP as `ip` and the user agent as `useragent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A value that `user_data` in settings maps to `ip` or `useragent` wins; a rule's `data` is not read for them. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
+The destination sends the client IP as `ip` and the user agent as `useragent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A key that `settings.user_data`, `config.data` or the rule's `data` names under `user_data` (`ip` or `user_agent`) gets no default, also when that mapping resolves to nothing, such as behind a denied consent gate. Write the keys in a `map`: a function or a path to a whole object names no key, so the default stays. To gate the default itself, set `config.consent`, or give the setting a consent value such as `{ "key": "ingest.ip", "consent": { "marketing": true } }`, which follows each visitor's own consent. A value that resolves to nothing is not sent. The user agent also sets `site_type` (`d` for desktop, `m` for mobile, `t` for tablet) unless you set `siteType`. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
 
 ## Consent
 
-The quickstart sets no `config.consent`, so Criteo receives every event, whatever consent the event carries. To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+The quickstart waits for `marketing` consent. To change the key, set `consent` in `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Event mapping
 
@@ -66,6 +66,8 @@ Criteo uses its own standard event names. Set the Criteo event name via each rul
 | `user login`       | `login`                 |
 
 An event without a rule `name` is sent under its walkerOS name, such as `page view`, which is not a Criteo event name.
+
+The event fields Criteo defines are `id`, `item`, `currency`, `dd`, `category`, `keywords`, `store_id`, `delivery`, `user_segment`, `checkin_date`, `checkout_date`, `nbra`, `nbrc`, `nbri` and `nbrr`. `item` is a product ID, a list of IDs, or a list of `{ id, price, quantity }`. A mapped key outside this list is left out, and one ERROR line names it. A value in another form is sent as mapped, with one WARN line naming the field.
 
 <CodeSnippet
   code={`"mapping": {
@@ -97,22 +99,26 @@ An event without a rule `name` is sent under its walkerOS name, such as `page vi
 
 ## User identity
 
-Criteo matches users via three signals. Wire them through `user_data` in settings. Only these three keys are read there (besides `ip` and `useragent`), each as one value:
+Criteo matches users via three signals. Wire them through `user_data` in `settings`, in the destination's `config.data` or in a rule's `data`; a later one replaces the same key of an earlier one. Only these three keys are read there (besides `ip` and `user_agent`), each as one value:
 
 | Field                 | Description                                           |
 | --------------------- | ----------------------------------------------------- |
-| `mapped_user_id`      | Criteo GUM ID                                         |
+| `mapped_user_id`      | The GUM ID your GUM call returns, never your user ID  |
 | `email`               | Raw email. Hashed into MD5, SHA-256 and SHA-256(MD5)  |
 | `retailer_visitor_id` | Stable retailer visitor identifier                    |
 
-A list mapped to `email` is left out, and the collector logs one ERROR line naming the key, as Criteo takes one email. Any other key, a list under the other keys, and a `user_data` object in a rule's `data` are dropped without a log line.
+The GUM ID is Criteo's own ID for the visitor. Your site requests it in the browser with [Criteo's GUM call](https://guides.criteotilt.com/onetag/s2s/), stores it in a first-party cookie and sends it along with each event; the snippet reads it from `globals.criteo_gum_id`. walkerOS does not make this call. Your own user ID in its place ties events to a Criteo user that does not exist.
+
+With a GUM ID, the hashed email goes in `alternate_ids`; without one, or with an empty one, it goes in `id.email` and is the identifier.
+
+The keys of `user_data` are a closed table: `email`, `mapped_user_id`, `retailer_visitor_id`, `ip` and `user_agent`. A list mapped to `email` is left out, as Criteo takes one email. Any other key is left out too. One ERROR line (code `not-sent`, which moves no failure counter) names each left-out key.
 
 <CodeSnippet
   code={`"settings": {
   "partnerId": "12345",
   "callerId": "YOUR_CALLER_ID",
   "user_data": {
-    "mapped_user_id": "user.id",
+    "mapped_user_id": "globals.criteo_gum_id",
     "email": "user.email",
     "retailer_visitor_id": "user.device"
   }
@@ -139,7 +145,3 @@ An email that is empty after trimming is left out. `doNotHash: ['email']` takes 
 }`}
   language="json"
 />
-
-## Deduplication
-
-Criteo Events API supports deduplication with Criteo OneTag by sharing a `deduplication_page_view_id` across channels. Wire it via `data.map.deduplication_page_view_id` in the event mapping.

@@ -26,8 +26,9 @@ export interface Settings {
   fields?: string[];
 
   /**
-   * Folder a mapped filename resolves in and must stay inside. Default: the
-   * working folder. A static filename is used as given.
+   * Folder a mapped filename resolves in and must stay inside. Required for a
+   * mapped filename: use a folder of its own, outside the flow's folder. A
+   * static filename is used as given.
    */
   basePath?: string;
 
@@ -39,6 +40,8 @@ export interface Settings {
 export interface State {
   /** Open streams by filename, least recently used first. */
   handles: Map<string, FileWriteStream>;
+  /** Opens in progress by filename; a settled one leaves the map. */
+  opening: Map<string, Promise<FileWriteStream>>;
   fs: NonNullable<Env['fs']>;
   /** Receives a stream's `error` event (a failed open or write). */
   onError?: (error: unknown) => void;

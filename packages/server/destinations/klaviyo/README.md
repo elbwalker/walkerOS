@@ -30,13 +30,19 @@ npm install @walkeros/server-destination-klaviyo
       "destinations": {
         "klaviyo": {
           "package": "@walkeros/server-destination-klaviyo",
-          "config": { "settings": { "apiKey": "$secret.KLAVIYO_API_KEY" } }
+          "config": {
+            "settings": { "apiKey": "$secret.KLAVIYO_API_KEY" },
+            "consent": { "marketing": true }
+          }
         }
       }
     }
   }
 }
 ```
+
+This config waits for `marketing` consent. Only `email` has a default identifier
+(`user.email`); map `externalId` or `phoneNumber` to send them.
 
 ## Documentation
 

@@ -38,7 +38,6 @@
     "update": "npx npm-check-updates -u && npm update"
   },
   "dependencies": {
-    "@hotjar/browser": "^1.0.9",
     "@walkeros/core": "4.11.0",
     "@walkeros/web-core": "4.11.0"
   },

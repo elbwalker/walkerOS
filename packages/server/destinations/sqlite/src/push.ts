@@ -1,3 +1,4 @@
+import type { Logger } from '@walkeros/core';
 import type { PushFn, SqliteClient, SqliteSettings } from './types';
 import {
   getErrorMessage,
@@ -15,7 +16,7 @@ import {
   CANONICAL_COLUMNS,
   eventToRow,
 } from './serialize';
-import { tableExists } from './setup';
+import { hasUniqueEventId, tableExists } from './setup';
 import { databaseName } from './drivers';
 
 /** A column name the INSERT can carry as is. */
@@ -70,13 +71,13 @@ function failureOf(error: unknown): { status?: number; retryable?: boolean } {
 function unfitRow(
   error: unknown,
   columns: readonly string[],
-  row?: readonly unknown[],
+  row: readonly unknown[],
 ): StepError | undefined {
   const message = getErrorMessage(error);
   const missing = /has no column named (\w+)/.exec(message);
   const column =
     missing?.[1] ??
-    (row && /can only bind/.test(message)
+    (/can only bind/.test(message)
       ? columns.find((_, index) => !isBindable(row[index]))
       : undefined);
   if (column === undefined) return undefined;
@@ -89,7 +90,34 @@ function unfitRow(
 }
 
 /**
- * Check a table and prepare its insert: the legacy `schema: 'auto'` creates
+ * Whether the canonical insert can skip an event already stored. Where it
+ * cannot, or the indexes cannot be read, the plain insert loses no row.
+ */
+async function canSkipStored(
+  client: SqliteClient,
+  table: string,
+  logger: Logger.Instance,
+): Promise<boolean> {
+  try {
+    if (await hasUniqueEventId(client, table)) return true;
+    logger.warn(
+      `SQLite table "${table}" has no unique index on event_id alone, so a redelivered event is stored again. ` +
+        'Remove the duplicates, CREATE UNIQUE INDEX on event_id, then restart the flow.',
+    );
+  } catch (err) {
+    logger.warn(
+      `SQLite could not read the indexes of table "${table}", so a redelivered event is not skipped.`,
+      new StepError('SQLite index probe failed', {
+        code: 'transport',
+        cause: err,
+      }),
+    );
+  }
+  return false;
+}
+
+/**
+ * Check a table and build its insert: the legacy `schema: 'auto'` creates
  * the table, the default path probes it and fails with `config` when it is
  * missing (with the setup hint for the destination's own table, which setup
  * creates).
@@ -100,6 +128,7 @@ async function prepareTable(
   id: string,
   table: string,
   columns: readonly string[],
+  logger: Logger.Instance,
 ): Promise<RunInsert> {
   const own = table === (sqlite.table ?? 'events');
   if (sqlite._legacyAutoCreate) {
@@ -135,26 +164,16 @@ async function prepareTable(
         { code: 'config' },
       );
   }
-  try {
-    return await client.prepare(buildInsertSql(table, columns));
-  } catch (err) {
-    // A mapped row's columns; the canonical ones fail as before.
-    const unfit = columns !== CANONICAL_COLUMNS && unfitRow(err, columns);
-    throw (
-      unfit ||
-      new StepError('SQLite prepare failed', {
-        code: 'transport',
-        ...failureOf(err),
-        cause: err,
-      })
-    );
-  }
+  const skipStored =
+    columns === CANONICAL_COLUMNS &&
+    (await canSkipStored(client, table, logger));
+  const sql = buildInsertSql(table, columns, skipStored);
+  return (row) => client.execute(sql, row);
 }
 
 /**
- * The insert of a table and column list, checked and prepared at its first
- * push, once per table and column list. A failed attempt is retried at the
- * next push.
+ * The insert of a table and column list, checked at its first push, once per
+ * table and column list. A failed check is retried at the next push.
  */
 function insertOf(
   sqlite: SqliteSettings,
@@ -162,6 +181,7 @@ function insertOf(
   id: string,
   table: string,
   columns: readonly string[],
+  logger: Logger.Instance,
 ): Promise<RunInsert> {
   const inserts = (sqlite._ready ??= new Map());
   // shortcut: never evicted, so a data mapping whose keys come from the event
@@ -169,7 +189,7 @@ function insertOf(
   const key = `${table} (${columns.join(', ')})`;
   let ready = inserts.get(key);
   if (!ready) {
-    const preparing = prepareTable(sqlite, client, id, table, columns);
+    const preparing = prepareTable(sqlite, client, id, table, columns, logger);
     preparing.catch(() => {
       if (inserts.get(key) === preparing) inserts.delete(key);
     });
@@ -218,7 +238,14 @@ const insert: PushFn = async function (event, context) {
 
   // A rule may write to its own table; each table is checked once.
   const effectiveTable = ruleTable || sqlite.table || 'events';
-  const runInsert = await insertOf(sqlite, client, id, effectiveTable, columns);
+  const runInsert = await insertOf(
+    sqlite,
+    client,
+    id,
+    effectiveTable,
+    columns,
+    logger,
+  );
 
   logger.debug('SQLite INSERT', {
     table: effectiveTable,

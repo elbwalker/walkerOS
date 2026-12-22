@@ -39,20 +39,22 @@ identity, user/page properties, and consent gating via `start`/`shutdown`.
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so FullStory starts and receives every
-event without `analytics` consent, and a revocation changes nothing. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 <Configuration type="destination" data={data} />
 
-Without `settings.consent`, a destination with `config.consent` stops capture
-when the required consent is revoked (`shutdown`) and starts it on a grant
-(`start`). A missing `orgId` is a `config` error, and a FullStory call that
-throws fails the event. A FullStory script (`fs.js`) that an ad blocker or a
-Content Security Policy blocks is not reported: FullStory drops the calls
-without an error, so events count as delivered, the push result stays `ok` and
-no ERROR line is logged.
+A destination with `config.consent` always stops capture when the required
+consent is revoked (`shutdown`) and starts it on a grant (`start`), with or
+without `settings.consent`; the table below applies on top. A missing `orgId` is
+a `config` error, and a FullStory call that throws fails the event. A FullStory
+script (`fs.js`) that the destination inserted and that an ad blocker or a
+Content Security Policy blocks fails later events with the code
+`vendor-not-loaded` and writes one ERROR line. With FullStory's own snippet on
+the page, a blocked script writes the ERROR line only, and events stay `ok`. A
+session that FullStory refuses, for example for an unknown org, writes the ERROR
+`FullStory refused a call`.
+
+An org in FullStory's EU region has an `orgId` that ends in `-eu1`. Its script
+and its data go to that region without a setting; a `host` or `script` of your
+own proxy is used as given.
 
 A page runs one FullStory org: a second FullStory destination for another org fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself.
 
@@ -84,3 +86,21 @@ to delay recording until consent is granted:
 
 - `"capture"` toggles `start`/`shutdown` (recording on/off)
 - `"consent"` sets the `consent` flag on `setIdentity`
+
+A key takes `"capture"`, `"consent"` or both as an array. `startCaptureManually`
+without a route that calls `start` (`config.consent` or a `"capture"` key) writes
+one WARN. With FullStory already on the page, the destination applies
+`startCaptureManually` by calling `shutdown`, and every other init option writes
+a WARN that it was not applied.
+
+## Identity
+
+The destination sends the identity once per person: `setIdentity` runs again
+only when the `uid` or the `properties` change. A logout, meaning an `identify`
+that stops resolving or a rule with `reset: true`, releases the `uid` with
+`setIdentity({ anonymous: true })`. A `uid` that is not a string, or `properties`
+or `set` that are not an object, are sent as mapped with one WARN.
+
+A page-scoped rule can name the FullStory page with `pageName`, which overrides
+the pages defined by URL. FullStory keeps at most 7,500 unique page names, so
+give each rule one fixed page, never a title.

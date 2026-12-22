@@ -10,6 +10,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', conversionRuleId: '12345678' },
   secrets: { accessToken: 'LINKEDIN_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       order: {
         complete: {

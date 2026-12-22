@@ -5,7 +5,8 @@ export type Classification = 'retryable' | 'terminal';
 
 /**
  * A failed answer to a signed insert, which the destination sends itself
- * (`signed-insert.ts`): the status, the ClickHouse code from
+ * (`signed-insert.ts`), a 2xx that carries an exception code included: the
+ * status, the ClickHouse code from
  * `X-ClickHouse-Exception-Code`, a 503's `Retry-After` in seconds and a 403's
  * clock offset (its `Date` minus this clock, in seconds). The message is the
  * answer's body, which `deliver` never quotes but for a walkerOS proxy line.
@@ -118,7 +119,8 @@ export function errorCode(error: unknown): string | undefined {
 /**
  * Whether a failed insert is worth another attempt.
  *
- * The code is the classification input, never the HTTP status. ClickHouse maps
+ * Where ClickHouse gave a code, the code is the classification input, never
+ * the HTTP status. ClickHouse maps
  * a few dozen codes to a status of their own and sends everything else as a
  * plain 500, so a saturated queue and an unknown column arrive
  * indistinguishable; it emits no 429 and no Retry-After at all, those come from
@@ -135,7 +137,8 @@ export function errorCode(error: unknown): string | undefined {
  * having no retry of its own and never draining its dead letter queue.
  *
  * A signed insert's answer is read first: a 403 is terminal, a 503 with
- * `Retry-After` retryable; every other answer goes by its code as above.
+ * `Retry-After` retryable. Another answer goes by its code as above, and one
+ * without a code, a proxy's own, by its status: 429 and 5xx are retryable.
  */
 export function classify(error: unknown): Classification {
   // The data server's door refuses a signature it cannot accept with 403,
@@ -144,6 +147,10 @@ export function classify(error: unknown): Classification {
   if (error instanceof AnswerError) {
     if (error.status === 403) return 'terminal';
     if (error.retryAfter !== undefined) return 'retryable';
+    if (error.code === undefined)
+      return error.status === 429 || error.status >= 500
+        ? 'retryable'
+        : 'terminal';
   }
   if (error instanceof StepError)
     return error.retryable ? 'retryable' : 'terminal';

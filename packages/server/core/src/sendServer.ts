@@ -23,8 +23,8 @@ const NO_BODY_METHODS = ['GET', 'HEAD'];
  * otherwise: `transport` with `status` and `body` for any other status or a
  * network error (a 3xx is not followed and not retryable), `timeout` when no
  * answer arrives within `options.timeout`
- * (default: the destination default, 10 s), `config` for an invalid URL. The
- * body stays on the error, never in its message.
+ * (default: the destination default, 10 s), `config` for a URL, header or
+ * method fetch refuses. The body stays on the error, never in its message.
  */
 export async function sendServer(
   url: string,
@@ -38,13 +38,14 @@ export async function sendServer(
     ? undefined
     : transformData(data);
 
+  // What fetch would refuse. Its error quotes the URL or header, which can hold
+  // a credential, so it is dropped, not kept as a cause.
   try {
-    new URL(url);
-  } catch (err) {
-    throw new StepError('Invalid request URL', {
+    new Request(url, { method, headers });
+  } catch {
+    throw new StepError('Invalid request URL, header or method', {
       code: 'config',
       retryable: false,
-      cause: err,
     });
   }
 

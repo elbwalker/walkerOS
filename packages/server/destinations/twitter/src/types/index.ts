@@ -4,6 +4,7 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
+import type OAuth from 'oauth-1.0a';
 import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
@@ -35,9 +36,11 @@ export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
+/** Each setting wins over the conversion field of that name in mapped data. */
 export interface Mapping {
   eventId?: WalkerOSMapping.Value;
   value?: WalkerOSMapping.Value;
+  /** Sent as price_currency. */
   currency?: WalkerOSMapping.Value;
   number_items?: WalkerOSMapping.Value;
   description?: WalkerOSMapping.Value;
@@ -45,6 +48,8 @@ export interface Mapping {
 
 export interface Env extends DestinationServer.Env {
   sendServer?: typeof sendServer;
+  /** Pins the OAuth nonce and time, so a simulated request is reproducible. */
+  oauth?: Partial<Pick<OAuth, 'getNonce' | 'getTimeStamp'>>;
 }
 
 export type Types = CoreDestination.Types<Settings, Mapping, Env, InitSettings>;
@@ -98,9 +103,13 @@ export interface ConversionEvent {
   identifiers: Identifier[];
   conversion_id?: string;
   value?: string;
+  /** Currency of value, an uppercase ISO 4217 code */
+  price_currency?: string;
   number_items?: number;
   description?: string;
   contents?: Content[];
+  /** URL of the page the conversion happened on */
+  event_source_url?: string;
 }
 
 /** Top-level request body for X Conversions API */

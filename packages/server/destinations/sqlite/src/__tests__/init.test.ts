@@ -52,7 +52,7 @@ function makeClientSpy(): {
   return { client, calls };
 }
 
-/** The first push, which checks the table and prepares the insert. */
+/** The first push, which checks the table. */
 function firstPush(config: Awaited<ReturnType<typeof initOf>>) {
   if (!config) throw new Error('init returned no config');
   return destinationSQLite.push(
@@ -65,7 +65,7 @@ function firstPush(config: Awaited<ReturnType<typeof initOf>>) {
 const initOf = destinationSQLite.init;
 
 describe('init', () => {
-  it('stays offline: no query, no CREATE TABLE and no prepare', async () => {
+  it('stays offline: no query and no statement', async () => {
     const { client, calls } = makeClientSpy();
     const query = jest.fn(client.query);
     client.query = query;
@@ -127,7 +127,9 @@ describe('init', () => {
     await firstPush(result);
     expect(calls[0].kind).toBe('execute');
     expect(calls[0].sql).toMatch(/^CREATE TABLE IF NOT EXISTS events/);
-    expect(calls.some((c) => c.kind === 'prepare')).toBe(true);
+    expect(calls.some((c) => c.sql?.startsWith('INSERT INTO events'))).toBe(
+      true,
+    );
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('config.settings.sqlite.schema is deprecated'),
     );
@@ -179,7 +181,9 @@ describe('init', () => {
       (c) => c.kind === 'execute' && (c.sql ?? '').startsWith('CREATE TABLE'),
     );
     expect(tableCreate).toBeUndefined();
-    expect(calls.some((c) => c.kind === 'prepare')).toBe(true);
+    expect(calls.some((c) => c.sql?.startsWith('INSERT INTO events'))).toBe(
+      true,
+    );
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('config.settings.sqlite.schema is deprecated'),
     );
@@ -295,7 +299,9 @@ describe('init', () => {
       (c) => c.kind === 'execute' && (c.sql ?? '').startsWith('CREATE TABLE'),
     );
     expect(tableCreate).toBeUndefined();
-    expect(calls.some((c) => c.kind === 'prepare')).toBe(true);
+    expect(calls.some((c) => c.sql?.startsWith('INSERT INTO events'))).toBe(
+      true,
+    );
   });
 
   it('reuses pre-wired _client without creating a new one', async () => {
@@ -362,8 +368,8 @@ describe('push error handling', () => {
   it('fails the push on an insert failure, without a log line of its own', async () => {
     const logger = makeLogger();
     const failingClient: SqliteClient = {
-      execute: () => Promise.resolve(),
-      prepare: () => () => Promise.reject(new Error('disk I/O error')),
+      execute: () => Promise.reject(new Error('disk I/O error')),
+      prepare: () => () => Promise.resolve(),
       // Report the table exists so init() succeeds and we can exercise push().
       query: () => Promise.resolve([{ name: 'events' }]),
       close: () => Promise.resolve(),
@@ -404,8 +410,8 @@ describe('push error handling', () => {
   /** A client whose database holds only the events table. */
   function eventsOnly(run: () => Promise<void>): SqliteClient {
     return {
-      execute: () => Promise.resolve(),
-      prepare: () => run,
+      execute: run,
+      prepare: () => () => Promise.resolve(),
       query: (_sql, args) =>
         Promise.resolve(args?.[0] === 'events' ? [{ name: 'events' }] : []),
       close: () => Promise.resolve(),

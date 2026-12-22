@@ -38,7 +38,7 @@
     "update": "npx npm-check-updates -u && npm update"
   },
   "dependencies": {
-    "@fullstory/browser": "^2.0.8",
+    "@fullstory/browser": "^2.1.2",
     "@walkeros/core": "4.11.0",
     "@walkeros/web-core": "4.11.0"
   },

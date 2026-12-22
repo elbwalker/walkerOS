@@ -174,13 +174,11 @@ export const addToCart: Flow.StepExample = {
                 if (!('data' in event)) return;
                 const { data } = event;
                 if (typeof data !== 'object' || data === null) return;
-                if (!('price' in data) || typeof data.price !== 'number')
-                  return;
-                const quantity =
-                  'quantity' in data && typeof data.quantity === 'number'
-                    ? data.quantity
-                    : 1;
-                return data.price * quantity;
+                if (!('price' in data) || data.price === '') return;
+                if (data.price === null || data.price === undefined) return;
+                const quantity = 'quantity' in data ? data.quantity : 1;
+                const total = Number(data.price) * Number(quantity ?? 1);
+                return Number.isFinite(total) ? total : undefined;
               },
             },
             content_type: { value: 'product' },

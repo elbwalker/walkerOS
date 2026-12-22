@@ -37,6 +37,8 @@ export interface RuntimeState {
   lastIdentity?: {
     distinctId?: string;
   };
+  /** settings.identify set the id: once it resolves none, the id is released. */
+  identified?: boolean;
   /** The named instance init returned, which push, on and destroy call. */
   instance?: MixpanelSDK;
 }

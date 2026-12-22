@@ -41,6 +41,36 @@ function isPostHogSDK(value: unknown): value is PostHogSDK {
   return isObject(value) && typeof value.capture === 'function';
 }
 
+/** An id as text: walkerOS's tagging casts `id:12345` to a number. */
+function idText(value: unknown): string | undefined {
+  if (Number.isFinite(value)) return String(value);
+  return isString(value) && value !== '' ? value : undefined;
+}
+
+/**
+ * Releases the identified person: PostHog starts a new anonymous visitor.
+ * reset() also forgets the visitor's opt-in or opt-out, so it is given again.
+ */
+async function release(
+  posthog: PostHogSDK,
+  state: RuntimeState,
+): Promise<void> {
+  await stepCall(
+    () => {
+      const choice = posthog.get_explicit_consent_status();
+      posthog.reset();
+      if (choice === 'granted')
+        posthog.opt_in_capturing({ captureEventName: false });
+      if (choice === 'denied') posthog.opt_out_capturing();
+    },
+    'transport',
+    'PostHog reset failed',
+  );
+  state.lastIdentity = {};
+  state.lastGroup = {};
+  state.identified = false;
+}
+
 /**
  * Resolve the identify mapping value, call the right SDK method.
  *
@@ -63,7 +93,7 @@ async function applyIdentity(
   let applied = false;
   const updated = { ...lastIdentity };
 
-  const distinctId = resolved.distinctId;
+  const distinctId = idText(resolved.distinctId);
   const $set = isObject(resolved.$set)
     ? (resolved.$set as Record<string, unknown>)
     : undefined;
@@ -71,7 +101,7 @@ async function applyIdentity(
     ? (resolved.$set_once as Record<string, unknown>)
     : undefined;
 
-  if (isString(distinctId) && distinctId !== '') {
+  if (distinctId) {
     if (distinctId !== lastIdentity.distinctId || $set || $setOnce) {
       await stepCall(
         () =>
@@ -246,28 +276,28 @@ export const destinationPostHog: Destination = {
           : await getMappingValue(event, mappingSettings.reset, {
               collector,
             });
-      if (resolved) {
-        await stepCall(
-          () => posthog.reset(),
-          'transport',
-          'PostHog reset failed',
-        );
-        state.lastIdentity = {};
-        state.lastGroup = {};
-      }
+      if (resolved) await release(posthog, state);
     }
 
-    // 2. Identity - rule-level override wins over destination-level.
+    // 2. Identity - rule-level override wins over destination-level. The id
+    // settings.identify set is released once it resolves none (a withdrawn
+    // consent, a logout); a rule's identify says nothing about other events.
     const identifyMapping = mappingSettings.identify ?? settings.identify;
     if (identifyMapping !== undefined) {
       const resolved = await getMappingValue(event, identifyMapping, {
         collector,
       });
+      const everyEvent = identifyMapping === settings.identify;
+      const identified =
+        isObject(resolved) && idText(resolved.distinctId) !== undefined;
+      const released = everyEvent && !identified && state.identified;
+      if (released) await release(posthog, state);
       const identity = isObject(resolved)
         ? await applyIdentity(posthog, resolved, state.lastIdentity)
         : undefined;
       if (identity?.applied) state.lastIdentity = identity.lastIdentity;
-      else skipped(logger, event, 'identify', 'identify');
+      else if (!released) skipped(logger, event, 'identify', 'identify');
+      if (everyEvent && identified) state.identified = true;
     }
 
     // 3. Group - rule-level override wins over destination-level.

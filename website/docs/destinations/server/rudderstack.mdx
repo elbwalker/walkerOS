@@ -33,9 +33,17 @@ Server-side event delivery to [RudderStack](https://rudderstack.com/) via the of
 
 ## Identity
 
-Identity is resolved from each event: `userId` defaults to `user.id` and `anonymousId` defaults to `user.session`. Override these paths in settings to match your event structure. An event where neither resolves is not sent and fails with `missing-input`.
+Identity is resolved from each event: `userId` defaults to `user.id` and `anonymousId` defaults to `user.device`, then `user.session`. Override these paths in settings to match your event structure. An event where neither resolves is not sent and fails with `missing-input`. An id may be a number.
 
-An `identify` or `group` call is sent only when its `userId` (for a group, its `groupId`) or its traits differ from the previous call of that kind this destination sent. The `anonymousId` and, for a group, the user are not compared. When a second visitor without a `userId` has the same traits, or a second user joins the same group with the same traits, no `identify` or `group` call is sent for them and nothing reports it. Their `track` calls still go out.
+An `identify` or `group` call is sent again whenever the visitor (`userId` or `anonymousId`), the `groupId` or the traits differ from the previous call of that kind this destination sent. A server flow that interleaves visitors therefore sends an `identify` or `group` call with almost every event.
+
+## Calls
+
+Every call carries `integrations` when `settings.integrations` is set. `context` comes from `settings.context` and the rule's `context`, both resolved against `{ ingest, event }`; it is filled only with what you map.
+
+`dataPlaneUrl` is your workspace's data plane URL, shown at the top of the Connections page in the RudderStack dashboard. The quickstart's value is a placeholder. `logLevel` defaults to `none`, which keeps the SDK's own console lines off.
+
+A call over 32 KB is sent alone in its own request with one WARN, and the push fails with status 400. A 429 or 5xx answer, a 500 included, is retried within `config.timeout`.
 
 ## Batching and delivery
 
@@ -43,8 +51,8 @@ This destination batches by default: `config.batch` sends a batch at 20 events, 
 
 ## Consent
 
-The quickstart sets no `config.consent`, so RudderStack receives every event. Add `config.consent` to send only with consent ([consent management](/docs/guides/consent)).
+Add `config.consent` to choose which consent the destination waits for ([consent management](/docs/guides/consent)).
 
 ## Alias support
 
-Unlike the Segment destination, this destination also sends `alias()` calls, to link an anonymous identity to the user id after signup or login. Map `previousId` in a rule's `settings.alias`, as the Alias user example above does. The event needs a `userId` as well: an alias call without one fails the event with `transport`.
+Unlike the Segment destination, this destination also sends `alias()` calls, to link an anonymous identity to the user id after signup or login. Map `previousId` in a rule's `settings.alias`, as the Alias user example above does. The event needs a `userId` as well: an alias call without one fails the event with `missing-input`.

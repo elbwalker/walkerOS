@@ -49,25 +49,33 @@ export type Rules = WalkerOSMapping.Rules<Rule>;
 // Reditus API types
 // https://docs.getreditus.com
 
-/** POST /v2/tracking/conversion: a referred visitor signed up */
+/**
+ * POST /v2/tracking/conversion: a referred visitor signed up. Every field is
+ * text at Reditus; a mapped value of another type is sent as mapped.
+ */
 export interface ConversionBody {
-  affiliate_slug?: string;
-  advocate_slug?: string;
-  email?: string;
-  uid?: string;
-  gr_id?: string;
+  affiliate_slug?: unknown;
+  advocate_slug?: unknown;
+  email?: unknown;
+  uid?: unknown;
+  gr_id?: unknown;
 }
 
-/** POST /v1/payments: a referred customer paid */
+/**
+ * POST /v1/payments: a referred customer paid. A field without a type of its
+ * own is text at Reditus; a mapped value of another type is sent as mapped.
+ */
 export interface PaymentBody {
   /** The payment processor's payment id; a refund quotes it later */
-  idempotency_key: string;
+  idempotency_key: unknown;
   /** Integer in minor units (cents) */
   amount: number;
-  currency: string;
-  referral_uid?: string;
-  referral_email?: string;
-  subscription_id?: string;
-  interval?: 'month' | 'year';
-  interval_count?: number;
+  currency: unknown;
+  referral_uid?: unknown;
+  referral_email?: unknown;
+  subscription_id?: unknown;
+  /** month or year */
+  interval?: unknown;
+  /** Integer */
+  interval_count?: unknown;
 }

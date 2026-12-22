@@ -17,7 +17,7 @@ export const RedisSettingsSchema = z
     options: z
       .record(z.string(), z.unknown())
       .describe(
-        'ioredis connection options. Used when url is not provided. Supports host, port, password, db, tls, and all other ioredis options.',
+        'ioredis options: host, port, password, db, tls, keyPrefix and all others. Next to a url, the values the url holds win.',
       )
       .optional(),
     maxLen: z
@@ -38,6 +38,13 @@ export const RedisSettingsSchema = z
       .enum(['json', 'flat'])
       .describe(
         "Serialization mode. 'json' stores the full event as a single 'event' field (default). 'flat' stores top-level event fields as separate stream entry fields.",
+      )
+      .optional(),
+    producerId: z
+      .string()
+      .min(1)
+      .describe(
+        "Name of this producer (like 'walkeros-1'). Redis 8.6+: XADD carries IDMP with the event id, so a resent event is added once; older servers refuse it.",
       )
       .optional(),
   })

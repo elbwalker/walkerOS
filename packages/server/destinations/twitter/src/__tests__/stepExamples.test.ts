@@ -8,10 +8,8 @@ type Captured = [callable: string, ...args: unknown[]];
 
 /**
  * X (Twitter) Conversions API destination invokes
- * `env.sendServer(url, body, options)` once per push. OAuth 1.0a signing is
- * non-deterministic (fresh nonce + timestamp per call), so we normalize the
- * `Authorization` header to a stable marker before comparing. Other header
- * fields and the request body are byte-compared.
+ * `env.sendServer(url, body, options)` once per push. The example env pins
+ * the OAuth nonce and time, so the signed header is compared too.
  */
 describe('Step Examples', () => {
   const mockSendServer = jest.fn();
@@ -19,7 +17,7 @@ describe('Step Examples', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSendServer.mockResolvedValue({
-      data: { request_id: 'mock-request-id' },
+      data: { data: { conversions_processed: 1 } },
     });
   });
 
@@ -59,26 +57,10 @@ describe('Step Examples', () => {
 
     await elb(event);
 
-    // Normalize the OAuth Authorization header (non-deterministic) to the
-    // stable placeholder used in the example's expected `out`.
-    const captured: Captured[] = mockSendServer.mock.calls.map((args) => {
-      const [url, body, options] = args as [unknown, unknown, unknown];
-      if (isObject(options) && isObject(options.headers)) {
-        const headers = options.headers as Record<string, unknown>;
-        if (typeof headers.Authorization === 'string') {
-          return [
-            'sendServer',
-            url,
-            body,
-            {
-              ...options,
-              headers: { ...headers, Authorization: '<OAUTH_SIGNATURE>' },
-            },
-          ] as Captured;
-        }
-      }
-      return ['sendServer', url, body, options] as Captured;
-    });
+    const captured: Captured[] = mockSendServer.mock.calls.map((args) => [
+      'sendServer',
+      ...args,
+    ]);
 
     expect(captured).toEqual(example.out);
   });
@@ -89,7 +71,13 @@ it('declares simulation paths that resolve', () =>
 
 // The rule settings push.ts sends; a published example setting any other one
 // would teach a setting that has no effect.
-const sentRuleSettings = ['eventId', 'value', 'number_items', 'description'];
+const sentRuleSettings = [
+  'eventId',
+  'value',
+  'currency',
+  'number_items',
+  'description',
+];
 
 describe('Step example rule settings', () => {
   const published = Object.entries(examples.step).filter(

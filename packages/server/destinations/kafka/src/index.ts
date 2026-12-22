@@ -22,9 +22,14 @@ export const destinationKafka: Destination = {
 
   setup,
 
-  async init({ config: partialConfig, env }) {
+  async init({ config: partialConfig, env, logger }) {
     const config = getConfig(partialConfig);
     const kafka = config.settings.kafka;
+
+    if (kafka.acks === 0)
+      logger.warn(
+        'Kafka acks 0: the broker sends no answer, so every push counts delivered whether or not the broker wrote it',
+      );
 
     // Skip creation if a producer has already been wired in (testing).
     if (kafka._producer) return config;

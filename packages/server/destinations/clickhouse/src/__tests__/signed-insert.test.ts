@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders, Server } from 'node:http';
 import { createServer } from 'node:http';
+import { inspect } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import type { Authorize, Logger } from '@walkeros/core';
 import { getEvent, isObject } from '@walkeros/core';
@@ -322,23 +323,151 @@ describe('the signed insert', () => {
     },
   );
 
-  it.each<[string, Partial<InitSettings>, Credentials | undefined, boolean]>([
-    ['without a host that signs', { signed: true }, undefined, false],
+  // The answer decides as the client decides: a ClickHouse code by the code,
+  // an answer without one by its status. A 2xx that carries the exception
+  // header is a refusal too.
+  it.each<[string, Answer, { requests: number; reason: object }]>([
+    [
+      'a 401',
+      { status: 401 },
+      {
+        requests: 1,
+        reason: {
+          code: 'transport',
+          status: 401,
+          retryable: false,
+          message: 'ClickHouse insert failed (status 401)',
+        },
+      },
+    ],
+    [
+      'a 413',
+      { status: 413 },
+      { requests: 1, reason: { status: 413, retryable: false } },
+    ],
+    [
+      'a 429',
+      { status: 429 },
+      { requests: 2, reason: { status: 429, retryable: true } },
+    ],
+    [
+      'a 200 with an exception code',
+      {
+        status: 200,
+        headers: () => ({ 'X-ClickHouse-Exception-Code': '16' }),
+        body: 'Code: 16. No such column: person@example.com',
+      },
+      {
+        requests: 1,
+        reason: {
+          retryable: false,
+          message: 'ClickHouse insert failed (code 16)',
+        },
+      },
+    ],
+  ])(
+    'reports a refused signed insert by its status or code: %s',
+    async (_name, answer, { requests, reason }) => {
+      open = await door([answer, answer]);
+      const { authorize } = signer();
+
+      const { event, result, dlq } = await deliver({
+        url: open.url,
+        settings: { signed: true },
+        authorize,
+      });
+
+      expect(open.received).toHaveLength(requests);
+      expect(result.failed?.clickhouse?.reason).toMatchObject(reason);
+      expect(dlq.map(([dead]) => dead.id)).toEqual([event.id]);
+      expect(errors).toHaveLength(1);
+      expect(errors.join('\n')).not.toContain('person@example.com');
+    },
+  );
+
+  // What fetch or the URL parser refuses, their errors quote.
+  it('refuses a header fetch would refuse as code config and never quotes it', async () => {
+    open = await door();
+    const authorize: Authorize = async () => ({ Signature: 's3cr\n3t' });
+
+    const { result, dlq } = await deliver({
+      url: open.url,
+      settings: { signed: true },
+      authorize,
+    });
+
+    expect(open.received).toEqual([]);
+    expect(result.failed?.clickhouse?.reason).toMatchObject({
+      code: 'config',
+      retryable: false,
+    });
+    expect(inspect([result, dlq, errors], { depth: null })).not.toMatch(
+      /s3cr(\\n|\s)*3t/,
+    );
+  });
+
+  it.each<[string, string, boolean]>([
+    ['without a scheme, signed', 'writer:s3cr3t@127.0.0.1:9/events', true],
+    ['without a scheme', 'writer:s3cr3t@127.0.0.1:9/events', false],
+    [
+      'the parser refuses, signed',
+      'https//writer:s3cr3t@127.0.0.1:9/events',
+      true,
+    ],
+    ['the parser refuses', 'https//writer:s3cr3t@127.0.0.1:9/events', false],
+  ])(
+    'refuses a url %s at init as code config and never quotes it',
+    async (_name, url, signed) => {
+      const { result, dlq } = await deliver({
+        url,
+        ...(signed && { settings: { signed }, authorize: signer().authorize }),
+      });
+
+      expect(result.failed?.clickhouse?.reason).toEqual({
+        code: 'config',
+        retryable: false,
+        message: 'Config settings url is not an http(s) URL',
+      });
+      expect(inspect([result, dlq, errors], { depth: null })).not.toMatch(
+        /s3cr3t|writer/,
+      );
+    },
+  );
+
+  it.each<
+    [string, Partial<InitSettings>, Credentials | undefined, boolean, string]
+  >([
+    [
+      'without a host that signs',
+      { signed: true },
+      undefined,
+      false,
+      'no host signs',
+    ],
     [
       'beside credentials.token',
       { signed: true },
       { token: 'ingest-token-example' },
       true,
+      'credentials',
     ],
     [
       'beside a client option',
       { signed: true, clickhouse: { compression: { request: false } } },
       undefined,
       true,
+      'compression',
+    ],
+    [
+      'with a query in settings.url',
+      { signed: true, url: 'http://127.0.0.1:9/events?ch_async_insert=1' },
+      undefined,
+      true,
+      'clickhouseSettings',
     ],
   ])(
     'refuses settings.signed %s at init with one ERROR line',
-    async (_name, settings, credentials, withSigner) => {
+    async (_name, settings, credentials, withSigner, named) => {
       open = await door();
       const { signed, authorize } = signer();
 
@@ -354,6 +483,7 @@ describe('the signed insert', () => {
         message: expect.stringContaining('settings.signed'),
       });
       expect(errors).toEqual([expect.stringContaining('settings.signed')]);
+      expect(errors[0]).toContain(named);
       expect(errors.join('\n')).not.toContain('ingest-token-example');
       expect(open.received).toEqual([]);
       expect(signed).toEqual([]);

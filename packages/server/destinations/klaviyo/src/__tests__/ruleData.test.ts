@@ -43,7 +43,9 @@ describe('klaviyo rule data', () => {
           },
         },
       });
-      await collector.push(getEvent('product view'));
+      await collector.push(
+        getEvent('product view', { user: { email: 'a@x.com' } }),
+      );
       await collector.command('shutdown');
       return { calls, errors };
     };

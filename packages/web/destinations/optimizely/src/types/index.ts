@@ -12,7 +12,7 @@ export interface Settings {
   sdkKey: string;
   /** walkerOS mapping value to resolve userId for experiment bucketing. Required. */
   userId: WalkerOSMapping.Value;
-  /** User attributes for audience targeting, passed when the user context is created (first event, or a userId that differs from the previous event's); a changed value is set on the existing context. */
+  /** User attributes for audience targeting, passed when the user context is created (first event, or a userId that differs from the previous event's); a changed value is set on the existing context, one that stops resolving starts a new context without it. */
   attributes?: WalkerOSMapping.Value;
   /** Polling interval for datafile updates in ms. Default: 60000. */
   updateInterval?: number;
@@ -31,7 +31,7 @@ export interface Settings {
 export interface RuntimeState {
   /** The Optimizely client instance (typed as OptimizelyClient). */
   client?: OptimizelyClient;
-  /** Cached user context. Recreated when userId changes. */
+  /** Cached user context. Recreated when userId changes or an attribute stops resolving. */
   userContext?: OptimizelyUserContext;
   /** Last resolved userId to detect identity changes. */
   lastUserId?: string;

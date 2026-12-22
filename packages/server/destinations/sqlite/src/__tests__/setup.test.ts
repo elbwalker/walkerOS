@@ -1,7 +1,8 @@
-import { createMockLogger, getEvent } from '@walkeros/core';
+import { createMockLogger, getEvent, Level } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { destinationSQLite } from '..';
-import { createBetterSqliteClient } from '../drivers';
+import { createBetterSqliteClient, createLibsqlClient } from '../drivers';
+import { CANONICAL_COLUMNS } from '../serialize';
 import { setup, DEFAULT_SCHEMA, DEFAULT_PRAGMAS } from '../setup';
 import type { Config, Env, Settings, SqliteClient } from '../types';
 
@@ -345,8 +346,18 @@ describe('setup', () => {
 
 describe('the table setup creates, on a real database', () => {
   /** The destination on `client`, pushing one event at a time. */
-  async function flowOn(client: SqliteClient, settings: Settings) {
+  async function flowOn(
+    client: SqliteClient,
+    settings: Settings,
+    warnings: string[] = [],
+  ) {
     const { collector } = await startFlow({
+      logger: {
+        level: 'WARN',
+        handler: (level, message) => {
+          if (level === Level.WARN) warnings.push(message);
+        },
+      },
       destinations: {
         sqlite: {
           code: destinationSQLite,
@@ -389,5 +400,135 @@ describe('the table setup creates, on a real database', () => {
     expect(await client.query('SELECT count(*) AS n FROM events')).toEqual([
       { n: 1 },
     ]);
+  });
+
+  test('fails a push that conflicts on another unique index', async () => {
+    const client = await createBetterSqliteClient(':memory:');
+    const settings: Settings = { sqlite: { url: ':memory:' } };
+    await setup({
+      id: 'sqlite',
+      config: {
+        settings,
+        setup: {
+          indexes: [{ name: 'one_name', columns: ['name'], unique: true }],
+        },
+      },
+      env: { client },
+      logger: createMockLogger(),
+    });
+    const collector = await flowOn(client, settings);
+
+    await collector.push(getEvent('page view', { id: 'evt-1' }));
+    const result = await collector.push(getEvent('page view', { id: 'evt-2' }));
+
+    expect(result.failed?.sqlite?.reason).toMatchObject({
+      code: 'transport',
+      retryable: false,
+      message: 'SQLite INSERT failed',
+    });
+  });
+
+  const drivers = [
+    ['better-sqlite3', createBetterSqliteClient],
+    ['libSQL', createLibsqlClient],
+  ] as const;
+
+  /** Pushes one event twice into `events`, its `event_id` as given. */
+  async function redeliver(
+    connect: (url: string) => Promise<SqliteClient>,
+    eventId: string,
+    index?: string,
+  ) {
+    const client = await connect(':memory:');
+    const columns = CANONICAL_COLUMNS.map((name) =>
+      name === 'event_id' ? eventId : name,
+    );
+    await client.execute(`CREATE TABLE events (${columns.join(', ')})`);
+    if (index) await client.execute(index);
+    const warnings: string[] = [];
+    const collector = await flowOn(
+      client,
+      { sqlite: { url: ':memory:' } },
+      warnings,
+    );
+    const event = getEvent('page view', { id: 'evt-1' });
+    const results = [await collector.push(event), await collector.push(event)];
+    const [{ n }] = await client.query('SELECT count(*) AS n FROM events');
+    return { ok: results.map(({ ok }) => ok), rows: n, warnings };
+  }
+
+  describe.each(drivers)('on %s', (_, connect) => {
+    test.each([
+      ['a unique column', 'event_id TEXT UNIQUE', undefined],
+      ['a primary key', 'event_id TEXT PRIMARY KEY', undefined],
+      [
+        'a unique index',
+        'event_id TEXT',
+        'CREATE UNIQUE INDEX by_id ON events(event_id)',
+      ],
+    ])('stores a redelivered event once with %s', async (_, column, index) => {
+      expect(await redeliver(connect, column, index)).toEqual({
+        ok: [true, true],
+        rows: 1,
+        warnings: [],
+      });
+    });
+
+    test.each([
+      ['no index', undefined],
+      ['a plain index', 'CREATE INDEX by_id ON events(event_id)'],
+      [
+        'a partial unique index',
+        "CREATE UNIQUE INDEX by_id ON events(event_id) WHERE name = 'x'",
+      ],
+      [
+        'a unique index on two columns',
+        'CREATE UNIQUE INDEX by_id ON events(event_id, created_at)',
+      ],
+      [
+        'a unique index on a column and an expression',
+        'CREATE UNIQUE INDEX by_id ON events(event_id, lower(created_at))',
+      ],
+    ])(
+      'stores a redelivered event again with %s and warns once',
+      async (_, index) => {
+        const { ok, rows, warnings } = await redeliver(
+          connect,
+          'event_id TEXT, created_at',
+          index,
+        );
+        expect({ ok, rows }).toEqual({ ok: [true, true], rows: 2 });
+        expect(warnings).toEqual([
+          expect.stringMatching(/"events".*duplicates.*CREATE UNIQUE INDEX/),
+        ]);
+      },
+    );
+  });
+
+  test('stores the row and warns when the indexes cannot be read', async () => {
+    const client = await createBetterSqliteClient(':memory:');
+    const query = jest
+      .fn(client.query)
+      .mockImplementation((sql, args) =>
+        sql.includes('index_list')
+          ? Promise.reject(new Error('not authorized'))
+          : client.query(sql, args),
+      );
+    const warnings: string[] = [];
+    const collector = await flowOn(
+      { ...client, query },
+      { sqlite: { url: ':memory:', schema: 'auto' } },
+      warnings,
+    );
+
+    const result = await collector.push(getEvent('page view', { id: 'evt-1' }));
+
+    expect(result.ok).toBe(true);
+    expect(await client.query('SELECT event_id FROM events')).toEqual([
+      { event_id: 'evt-1' },
+    ]);
+    expect(warnings).toContainEqual(
+      expect.stringMatching(/could not read the indexes.*"events"/),
+    );
   });
 });

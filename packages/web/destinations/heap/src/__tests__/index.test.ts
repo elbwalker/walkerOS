@@ -3,7 +3,7 @@ import { startFlow } from '@walkeros/collector';
 import { createEvent, getEvent, Level } from '@walkeros/core';
 import { destinationHeap } from '..';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
-import type { HeapSDK, Rule, Settings } from '../types';
+import type { HeapSDK, Rule, Rules, Settings } from '../types';
 
 const SRC = 'https://cdn.heapanalytics.com/js/heap-APPID.js';
 
@@ -302,40 +302,37 @@ describe('heap destination', () => {
     expect(snippet.slice()).toEqual([['track', 'page view', {}]]);
   });
 
-  it.each<[string, string | undefined, boolean, Settings, string[]]>([
+  it.each<[string, string | undefined, boolean, Settings, string[], string[]]>([
     [
       'no loadScript',
       undefined,
       false,
       { appId: 'APPID', disableTextCapture: true, secureCookie: true },
-      [
-        'Heap disableTextCapture not applied without loadScript',
-        'Heap secureCookie not applied without loadScript',
-      ],
+      ['Heap disableTextCapture not applied without loadScript'],
+      ['Heap secureCookie not applied without loadScript'],
     ],
     [
       "loadScript over the page's Heap snippet",
       'APPID',
       true,
       { appId: 'APPID' },
-      [
-        'Heap already runs on this page: loadScript adds a second Heap SDK',
-        'Heap disableTextCapture not applied: Heap ran before this destination',
-      ],
+      ['Heap disableTextCapture not applied: Heap ran before this destination'],
+      ['Heap already runs on this page: loadScript adds a second Heap SDK'],
     ],
     [
       'another Heap app on the page',
       'OTHER',
       true,
       { appId: 'APPID' },
+      [],
       ['Heap app OTHER already runs on this page: app APPID is not loaded'],
     ],
   ])(
-    'warns at init about Heap settings that cannot apply: %s',
-    async (_, pageApp, loadScript, settings, warnings) => {
+    'reports at init Heap settings that cannot apply, text capture as an ERROR: %s',
+    async (_, pageApp, loadScript, settings, errors, warnings) => {
       if (pageApp) window.heap = heapSnippet(pageApp);
       const { handler, at } = capture();
-      await startFlow({
+      const { collector, elb } = await startFlow({
         logger: { level: 'WARN', handler },
         destinations: {
           heap: {
@@ -351,7 +348,12 @@ describe('heap destination', () => {
         },
       });
 
+      await elb(getEvent('page view'));
+
+      expect(at(Level.ERROR)).toEqual(errors);
       expect(at(Level.WARN)).toEqual(warnings);
+      expect(collector.status.failed).toBe(0);
+      expect(collector.status.destinations.heap?.failed ?? 0).toBe(0);
     },
   );
 
@@ -498,4 +500,92 @@ describe('heap destination', () => {
       ]);
     },
   );
+});
+
+describe('heap identity', () => {
+  const granted = getEvent('page view', { consent: { marketing: true } });
+  const withdrawn = getEvent('page view', { consent: {} });
+  const login = getEvent('user login', { consent: { marketing: true } });
+  const logout = createEvent({ name: 'user logout', user: {} });
+  const identify = { key: 'user.id', consent: { marketing: true } };
+
+  it.each<
+    [string, Partial<Settings>, Rules, WalkerOS.Event[], Array<unknown[]>]
+  >([
+    [
+      'releases an id settings.identify set, once, when it stops resolving',
+      { identify },
+      {},
+      [granted, withdrawn, withdrawn, granted],
+      [
+        ['identify', 'us3r'],
+        ['track', 'page view', {}],
+        ['resetIdentity'],
+        ['track', 'page view', {}],
+        ['track', 'page view', {}],
+        ['identify', 'us3r'],
+        ['track', 'page view', {}],
+      ],
+    ],
+    [
+      'sends the user properties again after the release',
+      { identify, userProperties: { map: { plan: { value: 'pro' } } } },
+      {},
+      [granted, withdrawn, withdrawn],
+      [
+        ['identify', 'us3r'],
+        ['addUserProperties', { plan: 'pro' }],
+        ['track', 'page view', {}],
+        ['resetIdentity'],
+        ['addUserProperties', { plan: 'pro' }],
+        ['track', 'page view', {}],
+        ['track', 'page view', {}],
+      ],
+    ],
+    [
+      'releases nothing when no id was set',
+      { identify },
+      {},
+      [withdrawn],
+      [['track', 'page view', {}]],
+    ],
+    [
+      'keeps the id of a login rule on events without that rule',
+      { identify: 'user.none' },
+      { user: { login: { settings: { identify } } } },
+      [login, withdrawn],
+      [
+        ['identify', 'us3r'],
+        ['track', 'user login', {}],
+        ['track', 'page view', {}],
+      ],
+    ],
+    [
+      'releases once on an event with a reset rule',
+      { identify },
+      { user: { logout: { silent: true, settings: { reset: true } } } },
+      [granted, logout, withdrawn],
+      [
+        ['identify', 'us3r'],
+        ['track', 'page view', {}],
+        ['resetIdentity'],
+        ['clearEventProperties'],
+        ['track', 'page view', {}],
+      ],
+    ],
+  ])('%s', async (_, settings, mapping, events, expected) => {
+    const heap = heapSnippet();
+    const { elb } = await startFlow({
+      destinations: {
+        heap: {
+          code: { ...destinationHeap, env: { window: { heap } } },
+          config: { settings: { appId: 'APPID', ...settings }, mapping },
+        },
+      },
+    });
+
+    for (const event of events) await elb(event);
+
+    expect(heap.slice()).toEqual(expected);
+  });
 });

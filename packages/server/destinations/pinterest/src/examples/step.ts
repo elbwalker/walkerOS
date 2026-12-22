@@ -19,10 +19,11 @@ import type { Settings } from '../types';
  *   2. event_id
  *   3. event_time (unix seconds; `Math.round(event.timestamp / 1000)`)
  *   4. action_source (default 'web')
- *   5. ...restEventData (from mapping.data, excluding user_data/custom_data)
+ *   5. Pinterest's other event fields from mapping.data
  *   6. user_data (hashed per Pinterest's PII requirements)
  *   7. custom_data (only when mapping sets custom_data)
- *   8. event_source_url (appended when action_source === 'web')
+ *   8. event_source_url (the page URL, when action_source is 'web' and none is
+ *      mapped)
  *
  * The `options` argument carries the Authorization header.
  */

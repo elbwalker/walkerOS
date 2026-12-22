@@ -19,35 +19,35 @@ import type { Env, SendClient } from '../types';
 
 const TOPIC_ARN = 'arn:aws:sns:eu-central-1:123456789012:walkeros-events';
 
-// The build minifies class names; the tag keeps the SDK command name in
-// printed simulate output (`{"PublishCommand":{"input":...}}`).
+// The build minifies class names; the JSON form keeps the SDK command name in
+// simulate output and the examples (`{"PublishCommand":{"input":...}}`).
 class MockCommand<Input> {
   constructor(public readonly input: Input) {}
 }
 
 class MockCreateTopicCommand extends MockCommand<CreateTopicCommandInput> {
-  get [Symbol.toStringTag](): string {
-    return 'CreateTopicCommand';
+  toJSON() {
+    return { CreateTopicCommand: { input: this.input } };
   }
 }
 class MockPublishCommand extends MockCommand<PublishCommandInput> {
-  get [Symbol.toStringTag](): string {
-    return 'PublishCommand';
+  toJSON() {
+    return { PublishCommand: { input: this.input } };
   }
 }
 class MockGetTopicAttributesCommand extends MockCommand<GetTopicAttributesCommandInput> {
-  get [Symbol.toStringTag](): string {
-    return 'GetTopicAttributesCommand';
+  toJSON() {
+    return { GetTopicAttributesCommand: { input: this.input } };
   }
 }
 class MockSubscribeCommand extends MockCommand<SubscribeCommandInput> {
-  get [Symbol.toStringTag](): string {
-    return 'SubscribeCommand';
+  toJSON() {
+    return { SubscribeCommand: { input: this.input } };
   }
 }
 class MockGetCallerIdentityCommand extends MockCommand<GetCallerIdentityCommandInput> {
-  get [Symbol.toStringTag](): string {
-    return 'GetCallerIdentityCommand';
+  toJSON() {
+    return { GetCallerIdentityCommand: { input: this.input } };
   }
 }
 

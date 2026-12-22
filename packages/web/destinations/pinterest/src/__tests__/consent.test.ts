@@ -1,5 +1,5 @@
 import { startFlow } from '@walkeros/collector';
-import type { Logger } from '@walkeros/core';
+import type { Logger, Mapping } from '@walkeros/core';
 import { clone, getEvent, Level } from '@walkeros/core';
 import { destinationPinterest } from '..';
 import { examples } from '../dev';
@@ -87,4 +87,63 @@ describe('pinterest destination rule data', () => {
     );
     expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
   });
+});
+
+describe('pinterest destination identity', () => {
+  const em = { key: 'user.email', consent: { marketing: true } };
+  const user = { id: 'us3r', email: 'a@b.de' };
+  const granted = getEvent('page view', { user, consent: { marketing: true } });
+  const withdrawn = getEvent('page view', { user, consent: {} });
+  const kept = (mappingKey: string) => [
+    'Pinterest keeps the identity set earlier: the tag has no call that removes it',
+    expect.objectContaining({ code: 'identity-kept', mappingKey }),
+  ];
+
+  it.each<[string, Mapping.Value | undefined, boolean, unknown[]]>([
+    ['every value of settings.identify', { map: { em } }, false, [kept('em')]],
+    [
+      'one value of settings.identify',
+      { map: { em, external_id: 'user.id' } },
+      false,
+      [kept('em')],
+    ],
+    ['the value of a rule on another event', undefined, true, []],
+  ])(
+    'writes one ERROR line for an identity Pinterest keeps: %s',
+    async (_, identify, byRule, expected) => {
+      const lines: unknown[] = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        if (level === Level.ERROR) lines.push([message, context]);
+      };
+      const env = clone(examples.env.push);
+      const login = getEvent('user login', {
+        user,
+        consent: { marketing: true },
+      });
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          pinterest: {
+            code: { ...destinationPinterest, env },
+            config: {
+              loadScript: false,
+              settings: { apiKey: '2612345678901', identify },
+              mapping: byRule
+                ? {
+                    user: {
+                      login: { settings: { identify: { map: { em } } } },
+                    },
+                  }
+                : {},
+            },
+          },
+        },
+      });
+
+      for (const event of [byRule ? login : granted, withdrawn, withdrawn])
+        expect((await elb(event)).ok).toBe(true);
+
+      expect(lines).toEqual(expected);
+    },
+  );
 });

@@ -49,9 +49,11 @@ const initRun = { ...initOwn.config, settings: initOwn.settings };
 const initConfig: Config = isConfig(initRun)
   ? { ...initRun, loadScript: false }
   : {};
-const initOut: Effect[] = [...(initExample.out ?? [])].map((effect) => [
-  ...effect,
-]);
+// What the first push sends before its event.
+const configured: Effect = [
+  'window.pa.setConfigurations',
+  examples.minimal.settings,
+];
 
 describe('piano destination — step examples', () => {
   // Non-public examples (silent, consent) run in the conformance test.
@@ -81,10 +83,10 @@ describe('piano destination — step examples', () => {
       ...effect,
     ]);
 
-    // init (setConfigurations) runs before push (sendEvent); assert both, in
+    // setConfigurations runs before sendEvent; assert both, in
     // the JSON form an out is published in, which drops the onBeforeBuild hook.
     expect(JSON.parse(JSON.stringify(calls))).toEqual([
-      ...initOut,
+      configured,
       ...expected,
     ]);
   });

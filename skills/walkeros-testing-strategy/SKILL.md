@@ -77,11 +77,8 @@ const claims: StandardEventName[] = [
   'order complete',
 ];
 
-// The init example takes a config as `in`, not an event
-const { init, ...events } = examples.step;
-
 it('runs the step examples', async () => {
-  await runExamples('destination', destinationMeta, events, {
+  await runExamples('destination', destinationMeta, examples.step, {
     settings: examples.minimal.settings,
     env: { push: examples.env.push, simulation: examples.env.simulation },
     page,
@@ -90,7 +87,7 @@ it('runs the step examples', async () => {
 });
 ```
 
-(`packages/web/destinations/meta/src/__tests__/conformance.test.ts` runs this
+(`packages/web/destinations/meta/src/__tests__/conformance.test.ts` is a full
 test.)
 
 A source's step examples run one test per example with
@@ -142,11 +139,12 @@ call. The `profile` states what the step talks to: for destinations `http`,
 `@walkeros/web-core/dev`, the browser it runs on; the browser profiles fail
 without it. A destination also passes `minimal: examples.minimal` (from
 `src/examples/minimal.ts`, only the settings the schema requires or `init`
-refuses to start without): the kit starts the destination with the settings its
-docs quickstart shows and requires one public example delivered. A package that
-cannot have a minimal example passes `withoutMinimal: '<reason>'` instead; with
-neither, or with an option that disagrees with the file, the test fails.
-`runExamples` runs the examples alone.
+refuses to start without): the kit starts the destination with the setup its
+docs quickstart shows, its own mapping included and its consent gate granted,
+and requires one public example delivered. A package that cannot have a minimal
+example passes `withoutMinimal: '<reason>'` instead; with neither, or with an
+option that disagrees with the file, the test fails. `runExamples` runs the
+examples alone.
 
 **Examples are the tests.** A destination's public examples (one per standard
 event it maps, from `getEvent(name)`) are asserted by `runExamples` with
@@ -171,8 +169,19 @@ from the vendor's own published examples, recorded with their source (see
 - Pin the vendor's example request or payload in the step example, verbatim.
 - Pin the vendor's example hashes, never a hash computed with the code under
   test.
+- Pin the vendor's documented answers the code reads (a refusal inside a 2xx, a
+  test-mode answer) as `public: false` examples whose `respond` is the vendor's
+  example response, verbatim. A 2xx `respond` with a `body` reaches the step
+  under `http` and `sdk-env` alike: as the response, or in place of the recorded
+  SDK call's result.
 - Where the vendor publishes no example, say so with the vendor facts; the
   test-mode check before release is then the only proof.
+- Before a release, one run can send a whole flow to the vendors' test modes
+  with no new key: each destination's test setting reads one flow variable
+  (`"test": "$var.vendorTest"`; a whole-string reference keeps the boolean), or
+  `$env` with an empty default for a code
+  (`"test_event_code": "$env.META_TEST_EVENT_CODE:"`; Meta, TikTok and Gravity
+  send no empty code).
 
 ### Rule 4: Test First, Watch It Fail
 

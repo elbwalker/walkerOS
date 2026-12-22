@@ -86,6 +86,16 @@ describe('@walkeros/mcp/specs', () => {
     expect(messages[0].content.text).toContain('"gtag"');
   });
 
+  it('the add-step prompt takes the consent key from the package', async () => {
+    const { PROMPTS } = await import('../specs.js');
+    const addStep = PROMPTS.find((prompt) => prompt.name === 'add-step');
+    if (!addStep) throw new Error('add-step missing');
+    const { messages } = await addStep.handler({});
+    const { text } = messages[0].content;
+    expect(text).toContain('minimal.config.consent');
+    expect(text).not.toContain('marketing');
+  });
+
   it('the guard is live: the main entry trips it', async () => {
     await expect(import('../index.js')).rejects.toThrow(/was loaded/);
   });

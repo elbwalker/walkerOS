@@ -31,13 +31,18 @@ npm install @walkeros/server-destination-segment
       "destinations": {
         "segment": {
           "package": "@walkeros/server-destination-segment",
-          "config": { "settings": { "writeKey": "YOUR_WRITE_KEY" } }
+          "config": {
+            "settings": { "writeKey": "YOUR_WRITE_KEY" },
+            "consent": { "analytics": true }
+          }
         }
       }
     }
   }
 }
 ```
+
+This config waits for `analytics` consent.
 
 ## Documentation
 

@@ -32,10 +32,10 @@ export const SettingsSchema = z
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     ip: InputSchema.describe(
-      'Client IP, sent as user.ip_address. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapped ip_address wins.',
+      'Client IP, sent as user.ip_address. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapping that names ip_address replaces the default, also when it resolves to nothing.',
     ).optional(),
     userAgent: InputSchema.describe(
-      'Client user agent, sent as user.user_agent. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off. A mapped user_agent wins.',
+      'Client user agent, sent as user.user_agent. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off. A mapping that names user_agent replaces the default, also when it resolves to nothing.',
     ).optional(),
   })
   .strict();

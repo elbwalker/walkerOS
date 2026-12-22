@@ -93,7 +93,20 @@ they go.
             "settings": {
               "ga4": { "measurementId": "$env.GA4_MEASUREMENT_ID" }
             },
-            "mapping": { "order": { "complete": { "name": "purchase" } } }
+            "mapping": {
+              "order": {
+                "complete": {
+                  "name": "purchase",
+                  "data": {
+                    "map": {
+                      "transaction_id": "data.id",
+                      "value": "data.value",
+                      "currency": "data.currency"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "meta": {
@@ -101,7 +114,19 @@ they go.
           "config": {
             "consent": { "marketing": true },
             "settings": { "pixelId": "$env.META_PIXEL_ID" },
-            "mapping": { "order": { "complete": { "name": "Purchase" } } }
+            "mapping": {
+              "order": {
+                "complete": {
+                  "name": "Purchase",
+                  "data": {
+                    "map": {
+                      "value": "data.value",
+                      "currency": "data.currency"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -109,6 +134,10 @@ they go.
   }
 }
 ```
+
+GA4 gets each order's id, value and currency, Meta its value and currency. To
+send the order's products to GA4 as well, see
+[Send purchases with items to GA4](https://www.walkeros.io/docs/recipes/send-purchases-with-items-to-ga4).
 
 Validate it, test an event, and build it:
 
@@ -155,13 +184,14 @@ Nobody does a big-bang migration. Every step works on its own:
 
 ## Packages
 
-| Area            | Packages                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Core            | [`collector`](packages/collector), [`core`](packages/core), [`cli`](packages/cli)                                               |
-| Browser sources | browser (`data-elb`), dataLayer, session, consent tools (Cookiebot, Usercentrics, and more)                                     |
-| Server sources  | Express, Fetch, AWS Lambda and SQS, GCP Functions and Pub/Sub                                                                   |
-| Destinations    | GA4, Google Ads, Meta, TikTok, Pinterest, LinkedIn, BigQuery, Kafka and [many more](https://www.walkeros.io/docs/destinations/) |
-| Agents          | [`mcp`](packages/mcps/mcp), [`mcp-source-browser`](packages/mcps/source-browser), Claude Code plugin                            |
+| Area                 | Packages                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core                 | [`collector`](packages/collector), [`core`](packages/core), [`cli`](packages/cli)                                                                                                                                                                                                                                                                                                                                                                        |
+| Browser sources      | [browser](packages/web/sources/browser) (`data-elb`), [dataLayer](packages/web/sources/dataLayer), [session](packages/web/sources/session), consent tools ([Cookiebot](packages/web/sources/cmps/cookiebot), [Usercentrics](packages/web/sources/cmps/usercentrics) and [more](packages/web/sources/cmps))                                                                                                                                               |
+| Server sources       | [Express](packages/server/sources/express), [Fetch](packages/server/sources/fetch), [AWS Lambda and SQS](packages/server/sources/aws), [GCP Functions and Pub/Sub](packages/server/sources/gcp)                                                                                                                                                                                                                                                          |
+| Browser destinations | [GA4, Google Ads and GTM](packages/web/destinations/gtag), [Meta](packages/web/destinations/meta), [TikTok](packages/web/destinations/tiktok), [Pinterest](packages/web/destinations/pinterest), [LinkedIn](packages/web/destinations/linkedin) and [many more](https://www.walkeros.io/docs/destinations/)                                                                                                                                              |
+| Server destinations  | [GA4](packages/server/destinations/ga4), [Google Ads](packages/server/destinations/datamanager), [Meta](packages/server/destinations/meta), [TikTok](packages/server/destinations/tiktok), [Pinterest](packages/server/destinations/pinterest), [LinkedIn](packages/server/destinations/linkedin), [BigQuery](packages/server/destinations/gcp), [Kafka](packages/server/destinations/kafka) and [many more](https://www.walkeros.io/docs/destinations/) |
+| Agents               | [`mcp`](packages/mcps/mcp), [`mcp-source-browser`](packages/mcps/source-browser), [Claude Code plugin](https://www.walkeros.io/docs/apps/mcp#claude-code-plugin)                                                                                                                                                                                                                                                                                         |
 
 All packages are published under
 [`@walkeros`](https://www.npmjs.com/org/walkeros) on npm.

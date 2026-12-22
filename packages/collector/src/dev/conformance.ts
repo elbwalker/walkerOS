@@ -112,13 +112,6 @@ export interface ConformanceOptions {
    * docs page then keeps a hand-written setup.
    */
   withoutMinimal?: string;
-  /**
-   * Destinations: problems known to fail until their fix lands, each the kit
-   * item and the example its problem names (`'*'` for the problems of that
-   * item that name none). A listed problem does not fail the run; an entry
-   * whose problem no longer occurs does, and so does every unlisted problem.
-   */
-  pending?: Array<{ item: number; example: string }>;
 }
 
 /** Every failed check of one conformance run: `items` lists their numbers. */
@@ -164,7 +157,7 @@ const KIT_INGEST = {
 /** Failure codes that mean the step did not start with its settings. */
 const NOT_STARTED = ['config', 'not-ready'];
 
-/** A list holds one problem per entry, so a pending entry matches each. */
+/** What an item found; a list holds one problem per entry. */
 type Problem = string | string[] | undefined;
 
 /** A success event example: an event, no declared outcome or failure answer. */
@@ -1985,44 +1978,14 @@ export async function conformance(...given: ConformanceArgs): Promise<void> {
   if (args[0] === 'destination') items.push(11, 12);
   items.push(13);
 
-  const pending = options.pending ?? [];
-  const seen = new Set<(typeof pending)[number]>();
-  const found = new Map<number, string[]>();
-  for (const item of items) {
+  const failures: Array<[number, string]> = [];
+  for (const item of items.sort((a, b) => a - b)) {
     const problem = await check(args, item, ctx).catch(
       (error: unknown) => `the check threw: ${textOf(error)}`,
     );
-    const unlisted = [problem ?? []].flat().filter((text) => {
-      const example = exampleOf(text, Object.keys(options.examples));
-      const entry = pending.find(
-        (known) => known.item === item && known.example === example,
-      );
-      if (entry) seen.add(entry);
-      return !entry;
-    });
-    if (unlisted.length) found.set(item, unlisted);
+    if (problem) failures.push([item, [problem].flat().join(', ')]);
   }
-  for (const entry of pending)
-    if (!seen.has(entry))
-      found.set(entry.item, [
-        ...(found.get(entry.item) ?? []),
-        `pending entry { item: ${entry.item}, example: '${entry.example}' } no longer fails: remove it`,
-      ]);
-  const failures = [...found]
-    .sort(([a], [b]) => a - b)
-    .map(([item, list]): [number, string] => [item, list.join(', ')]);
   if (failures.length) throw new ConformanceError(failures);
-}
-
-/** The example a problem opens with (`example <name>`), else `'*'`. */
-function exampleOf(problem: string, names: string[]): string {
-  const named = names.filter(
-    (name) =>
-      problem.startsWith(`example ${name}:`) ||
-      problem.startsWith(`example ${name} `),
-  );
-  // The longest name wins where one name starts another (page, page view).
-  return named.sort((a, b) => b.length - a.length)[0] ?? '*';
 }
 
 /**

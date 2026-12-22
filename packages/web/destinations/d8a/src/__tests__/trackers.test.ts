@@ -63,6 +63,10 @@ function lineLogger() {
       lines
         .filter(([level]) => level === Level.WARN)
         .map(([, message, context]) => [message, context]),
+    errors: () =>
+      lines
+        .filter(([level]) => level === Level.ERROR)
+        .map(([, message, context]) => [message, context]),
   };
 }
 
@@ -184,9 +188,9 @@ describe('d8a web destination -- trackers', () => {
     ]);
   });
 
-  it('writes one WARN that d8a pings on a revocation', async () => {
+  it('writes one ERROR that d8a pings on a revocation', async () => {
     const calls: Call[] = [];
-    const { logger, warns } = lineLogger();
+    const { logger, errors } = lineLogger();
     const { elb } = await startFlow({
       logger,
       destinations: {
@@ -204,7 +208,7 @@ describe('d8a web destination -- trackers', () => {
       'update',
       { analytics_storage: 'denied' },
     ]);
-    expect(warns()).toEqual([
+    expect(errors()).toEqual([
       [
         expect.stringMatching(
           /^d8a sends a consent ping when analytics_storage changes/,

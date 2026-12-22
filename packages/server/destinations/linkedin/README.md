@@ -27,11 +27,16 @@ npm install @walkeros/server-destination-linkedin
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "linkedin": {
           "package": "@walkeros/server-destination-linkedin",
           "config": {
+            "consent": {
+              "marketing": true
+            },
             "mapping": {
               "order": {
                 "complete": {
@@ -60,6 +65,8 @@ npm install @walkeros/server-destination-linkedin
 
 It sends the order complete as the conversion, which needs the event's
 `user.email` or a mapped click ID.
+
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 ## Documentation
 

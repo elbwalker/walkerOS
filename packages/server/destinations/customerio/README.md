@@ -36,7 +36,8 @@ npm install @walkeros/server-destination-customerio
             "settings": {
               "siteId": "YOUR_SITE_ID",
               "apiKey": "$secret.CUSTOMERIO_API_KEY"
-            }
+            },
+            "consent": { "marketing": true }
           }
         }
       }
@@ -44,6 +45,10 @@ npm install @walkeros/server-destination-customerio
   }
 }
 ```
+
+This config waits for `marketing` consent. An event for a person Customer.io
+does not know yet can add that person, who then counts toward your bill and can
+receive messages.
 
 ## Documentation
 

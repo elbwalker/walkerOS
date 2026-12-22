@@ -1,7 +1,7 @@
 import type { Destination } from '@walkeros/core';
 import path from 'path';
 import { startFlow } from '@walkeros/collector';
-import { conformance } from '@walkeros/collector/dev';
+import { conformance, runExamples } from '@walkeros/collector/dev';
 import { createIngest, getEvent } from '@walkeros/core';
 import { destinationLinkedIn } from '..';
 import { examples, schemas } from '../dev';
@@ -36,6 +36,16 @@ describe('linkedin conformance', () => {
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
     });
+  });
+
+  it('skips an event no rule maps', async () => {
+    const { unmappedEvent } = examples.step;
+    await runExamples(
+      'destination',
+      destinationLinkedIn,
+      { unmappedEvent },
+      { settings: examples.minimal.settings, env: examples.env },
+    );
   });
 
   it.each([

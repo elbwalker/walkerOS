@@ -9,6 +9,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', pixelId: '1234567890' },
   secrets: { accessToken: 'META_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       page: {
         view: {

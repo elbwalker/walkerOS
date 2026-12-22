@@ -22,6 +22,7 @@ export const ROUTES = {
   services: `/#${SECTION_ID.plans}`,
   taggingMcp: '/docs/apps/mcp#walkerosmcp-source-browser-html-tagging-tools',
   quickstart: '/docs/getting-started/quickstart',
+  plugin: '/docs/apps/mcp#claude-code-plugin',
   walkerjs: '/docs/getting-started/quickstart/walkerjs',
   tagging: '/docs/sources/web/browser/tagging/html-attributes',
   mapping: '/docs/mapping',

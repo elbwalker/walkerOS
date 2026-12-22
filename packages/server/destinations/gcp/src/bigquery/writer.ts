@@ -1,5 +1,5 @@
-import type { Logger, ServiceAccount } from '@walkeros/core';
-import { StepError } from '@walkeros/core';
+import type { Collector, Logger, ServiceAccount } from '@walkeros/core';
+import { reportCause, StepError, stepId } from '@walkeros/core';
 import type { BigQueryOptions } from '@google-cloud/bigquery';
 import { managedwriter, adapt, protos } from '@google-cloud/bigquery-storage';
 
@@ -32,6 +32,7 @@ type ProtoDescriptor = ConstructorParameters<
   typeof managedwriter.JSONWriter
 >[0]['protoDescriptor'];
 type RowList = Parameters<managedwriter.JSONWriter['appendRows']>[0];
+type Row = RowList[number];
 type AppendResponse = Awaited<
   ReturnType<ReturnType<managedwriter.JSONWriter['appendRows']>['getResult']>
 >;
@@ -41,10 +42,103 @@ export interface ConnectionListener {
   off(): void;
 }
 
-/** The connection surface the writer uses: its stream id and error hook. */
+/** The connection surface the writer uses: its stream id and its hooks. */
 export interface WriteConnection {
   getStreamId(): string;
   onConnectionError(listener: (err: unknown) => void): ConnectionListener;
+  /** Runs when the table's schema changed; the SDK writer follows it itself. */
+  onSchemaUpdated?(listener: (schema: TableSchema) => void): ConnectionListener;
+}
+
+/** The table's columns, as far as a mapped row is checked against them. */
+export interface TableFields {
+  names: ReadonlySet<string>;
+  timestamps: ReadonlySet<string>;
+}
+
+/** Reads the columns off the schema; the API answers a type by name or number. */
+export function tableFields(schema: TableSchema): TableFields {
+  const { TIMESTAMP } =
+    protos.google.cloud.bigquery.storage.v1.TableFieldSchema.Type;
+  const names = new Set<string>();
+  const timestamps = new Set<string>();
+  for (const { name, type } of schema.fields ?? []) {
+    if (!name) continue;
+    names.add(name);
+    if (type === 'TIMESTAMP' || type === TIMESTAMP) timestamps.add(name);
+  }
+  return { names, timestamps };
+}
+
+/**
+ * The keys of a mapped row the table reads in its own way: numbers in a
+ * TIMESTAMP column, and keys the table has no column for.
+ */
+export function checkRow(
+  row: Record<string, unknown>,
+  fields: TableFields,
+): { millis: string[]; unknown: string[] } {
+  const keys = Object.keys(row);
+  return {
+    millis: keys.filter(
+      (key) => fields.timestamps.has(key) && typeof row[key] === 'number',
+    ),
+    unknown: keys.filter((key) => !fields.names.has(key)),
+  };
+}
+
+/** 9999-12-31T23:59:59.999Z, the last time a TIMESTAMP column holds. */
+const MAX_MILLIS = 253402300799999;
+
+/** A row on its way to the table: built from the event, or as a flow mapped it. */
+export interface PendingRow {
+  row: Row;
+  mapped: boolean;
+}
+
+/**
+ * The rows as the SDK's encoder takes them. A row built from the event goes as
+ * it is. In a mapped row a number for a TIMESTAMP column is milliseconds,
+ * walkerOS's time unit, and becomes a `Date`, which the encoder writes as the
+ * microseconds the column holds. A number past the year 9999 as milliseconds,
+ * the column's end, stays as it is: the mapping converted it to microseconds
+ * itself. One line names the keys the
+ * table has no column for, since the encoder leaves them out unseen. A table
+ * without a known schema (an injected writer) is not checked.
+ */
+export function toTableRows(
+  pending: readonly PendingRow[],
+  fields: TableFields | undefined,
+  context: {
+    collector?: Collector.Instance;
+    logger: Logger.Instance;
+    id: string;
+  },
+): Row[] {
+  if (!fields?.names.size) return pending.map(({ row }) => row);
+
+  const unknown = new Set<string>();
+  const rows = pending.map(({ row, mapped }) => {
+    if (!mapped) return row;
+    const check = checkRow(row, fields);
+    check.unknown.forEach((key) => unknown.add(key));
+    const written: Row = { ...row };
+    for (const key of check.millis) {
+      const time = Number(row[key]);
+      if (Math.abs(time) <= MAX_MILLIS) written[key] = new Date(time);
+    }
+    return written;
+  });
+
+  if (unknown.size)
+    reportCause(
+      context.collector,
+      context.logger,
+      { step: stepId('destination', context.id), code: 'not-sent' },
+      `The BigQuery table has no column for the mapped keys, so they are left out of the row: ${[...unknown].join(', ')}`,
+      {},
+    );
+  return rows;
 }
 
 /** The fields of an append response that push and pushBatch read. */
@@ -173,6 +267,8 @@ export interface WriterHandles {
   // The `{ off }` disposable for the connection-error listener, removed in
   // closeWriter so a re-opened writer doesn't accumulate stale listeners.
   connectionErrorListener?: ConnectionListener;
+  // The table's columns, kept up to date while the connection is open.
+  fields: TableFields;
 }
 
 /**
@@ -320,7 +416,14 @@ async function openWith<C extends WriteConnection>(
       protoDescriptor,
     });
 
-    return { writeClient, writer, connection, connectionErrorListener };
+    // The SDK writer encodes a column added later without a re-open, so the
+    // check has to know it too.
+    const fields = tableFields(writeStream.tableSchema);
+    connection.onSchemaUpdated?.((schema) => {
+      Object.assign(fields, tableFields(schema));
+    });
+
+    return { writeClient, writer, connection, connectionErrorListener, fields };
   } catch (err) {
     // Release any resources already opened by the partial init so we don't
     // leak gRPC handles (including the connection-error listener). closeWriter
@@ -337,6 +440,7 @@ export interface EnsureWriterSettings {
   writeClient?: WriteClient<WriteConnection>;
   connection?: WriteConnection;
   connectionErrorListener?: ConnectionListener;
+  fields?: TableFields;
   writerBroken?: boolean;
   lastStreamError?: Error;
   reopenWriter?: () => Promise<WriterHandles>;
@@ -419,6 +523,7 @@ export function ensureWriter(
       settings.writer = handles.writer;
       settings.connection = handles.connection;
       settings.connectionErrorListener = handles.connectionErrorListener;
+      settings.fields = handles.fields;
       settings.writerBroken = false;
       settings.lastStreamError = undefined;
       if (!opening)

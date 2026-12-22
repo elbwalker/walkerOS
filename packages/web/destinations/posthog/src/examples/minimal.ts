@@ -6,5 +6,8 @@ import type { Flow } from '@walkeros/core';
  */
 export const minimal: Flow.MinimalExample = {
   settings: { apiKey: 'phc_a1b2c3d4e5f6789012345678abcdef12' },
-  config: { mapping: { page: { view: { name: '$pageview' } } } },
+  config: {
+    consent: { analytics: true },
+    mapping: { page: { view: { name: '$pageview' } } },
+  },
 };

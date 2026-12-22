@@ -4,6 +4,7 @@ import {
   createMappingRoot,
   getMappingValue,
   isArray,
+  isBoolean,
   isObject,
   isString,
   mappedData,
@@ -14,7 +15,9 @@ import {
 import {
   hashUserData,
   leftOutMessage,
+  mapsKey,
   sendServer,
+  withoutRemovedKeys,
 } from '@walkeros/server-core';
 import { clear, normalizers } from './hash';
 
@@ -47,27 +50,62 @@ const send: PushFn = async function (
   const eventData =
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
+
+  // Only the event fields Pinterest defines go to the event root
+  const rootData: Record<string, unknown> = {};
+  const otherKeys: string[] = [];
+  for (const [key, value] of Object.entries(eventData)) {
+    if (key === 'user_data' || key === 'custom_data') continue;
+    if (ROOT_KEYS.some((root) => root === key)) rootData[key] = value;
+    else otherKeys.push(key);
+  }
+  // The field that tells Pinterest the user opted out of tracking: another type
+  // fails before the send.
+  if (rootData.opt_out !== undefined && !isBoolean(rootData.opt_out))
+    throw new StepError('Pinterest opt_out is not true or false', {
+      code: 'mapping',
+      retryable: false,
+    });
+
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Client IP and user agent auto-fill, overridden by any mapped value
+  // Client IP and user agent auto-fill, overridden by any mapped value. A key
+  // a mapping names gets no default, so a consent gate or condition there that
+  // drops the value stays in force.
+  const mappings = [
+    { map: { user_data: { map: user_data } } },
+    config.data,
+    rule?.data,
+  ];
+  const named = (key: string) => mapsKey(mappings, ['user_data', key]);
   const root = createMappingRoot(ingest, event);
-  const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
+  const clientIp = await resolveClient(
+    ip,
+    named('client_ip_address') ? undefined : DEFAULT_IP,
+    root,
+    collector,
+  );
   const clientUserAgent = await resolveClient(
     userAgent,
-    DEFAULT_USER_AGENT,
+    named('client_user_agent') ? undefined : DEFAULT_USER_AGENT,
     root,
     collector,
   );
 
   const userData: UserData = {
-    ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
-    ...(clientUserAgent !== undefined
-      ? { client_user_agent: clientUserAgent }
-      : {}),
-    // Custom user_data from settings
-    ...(isObject(userDataCustom) ? userDataCustom : {}),
+    ...withoutRemovedKeys(
+      {
+        ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
+        ...(clientUserAgent !== undefined
+          ? { client_user_agent: clientUserAgent }
+          : {}),
+        ...(isObject(userDataCustom) ? userDataCustom : {}),
+      },
+      rule,
+      'user_data',
+    ),
     // config.data, then the rule's, as the collector layered them
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
@@ -77,29 +115,29 @@ const send: PushFn = async function (
     dropped,
     unknown,
   } = await hashUserData(userData, normalizers, doNotHash, [], clear);
-  const leftOut = leftOutMessage('Pinterest', { unknown, dropped });
-  if (leftOut)
+  const leftOut = [leftOutMessage('Pinterest', { unknown, dropped })];
+  if (otherKeys.length)
+    leftOut.push(
+      `Pinterest event keys ${otherKeys.join(', ')} left out: map business data under custom_data and identity under user_data`,
+    );
+  // One line per push: the cause log keeps one line per step and code.
+  if (leftOut.some(isString))
     reportCause(
       collector,
       logger,
       { step: stepId('destination', id), code: 'not-sent' },
-      leftOut,
+      leftOut.filter(isString).join('. '),
       { event: event.name },
     );
 
-  // Extract custom_data and user_data from eventData, leave the rest
-  const {
-    user_data: _ud,
-    custom_data: eventCustomData,
-    ...restEventData
-  } = eventData;
+  const eventCustomData = eventData.custom_data;
 
   const serverEvent: ConversionEvent = {
     event_name: event.name,
     event_id: event.id,
     event_time: Math.round((event.timestamp || Date.now()) / 1000),
     action_source,
-    ...restEventData,
+    ...rootData,
     user_data: hashedUserData,
   };
 
@@ -108,10 +146,12 @@ const send: PushFn = async function (
     serverEvent.custom_data = eventCustomData as ConversionEvent['custom_data'];
   }
 
-  // Set event_source_url for web events
-  if (action_source === 'web' && event.source?.url) {
+  if (
+    serverEvent.action_source === 'web' &&
+    serverEvent.event_source_url === undefined &&
+    event.source?.url
+  )
     serverEvent.event_source_url = event.source.url;
-  }
 
   // Add partner_name from settings
   if (partner_name) {
@@ -149,6 +189,33 @@ const send: PushFn = async function (
   });
   checkResponse(response.data);
 };
+
+/**
+ * Pinterest's event fields a mapping sets; user_data and custom_data are built
+ * apart.
+ */
+const ROOT_KEYS: ReadonlyArray<keyof ConversionEvent> = [
+  'event_name',
+  'event_time',
+  'event_id',
+  'action_source',
+  'event_source_url',
+  'opt_out',
+  'advertiser_tracking_enabled',
+  'partner_name',
+  'app_id',
+  'app_name',
+  'app_version',
+  'device_brand',
+  'device_carrier',
+  'device_model',
+  'device_type',
+  'os_version',
+  'language',
+  'wifi',
+  'device_info',
+  'app_info',
+];
 
 /**
  * Pinterest answers HTTP 200 with a per-event `status` and reports an event
@@ -203,10 +270,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
 ): Promise<string | undefined> {

@@ -1,15 +1,23 @@
-import type { Logger, WalkerOS } from '@walkeros/core';
+import type {
+  Destination as CoreDestination,
+  Logger,
+  WalkerOS,
+} from '@walkeros/core';
 import {
   getMappingValue,
   isArray,
+  isFunction,
   isObject,
   mappedData,
   isString,
   isThenable,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import { AnalyticsBrowser } from '@segment/analytics-next';
+import type { InitOptions } from '@segment/analytics-next';
 import type {
   Destination,
   Env,
@@ -50,6 +58,8 @@ function loadAnalytics(sdk: SegmentSDK, settings: Settings): SegmentAnalytics {
   const {
     apiKey,
     cdnURL,
+    integrations,
+    useQueryString = false,
     identify: _identify,
     group: _group,
     consent: _consent,
@@ -57,11 +67,21 @@ function loadAnalytics(sdk: SegmentSDK, settings: Settings): SegmentAnalytics {
     ...initOptions
   } = settings;
 
-  // Apply walkerOS defaults that differ from Segment defaults.
-  const options = {
+  // Apply walkerOS defaults that differ from Segment defaults. The query
+  // string API would identify a visitor from a link (ajs_uid).
+  const options: InitOptions = {
     initialPageview: false,
     ...initOptions,
+    useQueryString,
   };
+
+  // Segment's `All: false` means the downstream destinations, but
+  // Analytics.js drops the delivery to Segment itself with them.
+  if (integrations)
+    options.integrations =
+      integrations.All === false && integrations['Segment.io'] === undefined
+        ? { ...integrations, 'Segment.io': true }
+        : integrations;
 
   return sdk.load(
     { writeKey: apiKey, ...(cdnURL !== undefined ? { cdnURL } : {}) },
@@ -78,8 +98,41 @@ function isSegmentAnalytics(value: unknown): value is SegmentAnalytics {
   );
 }
 
-const send = (fn: () => unknown) =>
-  stepCall(fn, 'transport', 'Segment call failed');
+type Send = (fn: () => unknown) => Promise<void>;
+
+/**
+ * Runs the Analytics.js calls of one event. A call settles with a context
+ * that names a failed delivery: one ERROR line while the push, a hand-off,
+ * stays done. An event in the SDK's retry buffer has not failed.
+ */
+function createSend(
+  {
+    collector,
+    logger,
+    id,
+  }: Pick<CoreDestination.Context, 'collector' | 'logger' | 'id'>,
+  event: WalkerOS.Event,
+): Send {
+  return async (fn) => {
+    const sent = await stepCall(fn, 'transport', 'Segment call failed');
+    if (!isObject(sent) || !isFunction(sent.failedDelivery)) return;
+    const failure: unknown = sent.failedDelivery();
+    if (!isObject(failure)) return;
+
+    // An error, or the SDK's cancelation with a reason of its own
+    const { reason } = failure;
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'vendor-error' },
+      'Segment did not deliver the event',
+      {
+        event: event.name,
+        error: isObject(reason) && reason.reason ? reason.reason : reason,
+      },
+    );
+  };
+}
 
 /**
  * Stable hash of a traits object for state-diffing. Uses a deterministic
@@ -96,10 +149,8 @@ function hashTraits(traits: Record<string, unknown> | undefined): string {
 }
 
 /**
- * Build the Segment event options object with consent context from the
- * current walker consent state. Returns undefined unless the user has
- * explicitly opted in by configuring `settings.consent` - this keeps the
- * consent forwarding feature off-by-default so events stay clean.
+ * The Segment options of every call: the event's own time, and with
+ * `settings.consent` configured the event's consent as context.
  *
  * `settings.consent` maps walkerOS consent keys → Segment category names.
  * Only walker keys present in the mapping are forwarded.
@@ -107,12 +158,14 @@ function hashTraits(traits: Record<string, unknown> | undefined): string {
 function buildEventOptions(
   event: WalkerOS.Event,
   settings: Partial<Settings>,
-): SegmentEventOptions | undefined {
-  const map = settings.consent;
-  if (!map || Object.keys(map).length === 0) return undefined;
+): SegmentEventOptions {
+  const options: SegmentEventOptions = {
+    timestamp: new Date(event.timestamp).toISOString(),
+  };
 
+  const map = settings.consent;
   const consentState = event.consent;
-  if (!isObject(consentState)) return undefined;
+  if (!map || !isObject(consentState)) return options;
 
   const categoryPreferences: Record<string, boolean> = {};
   for (const [walkerKey, segmentKey] of Object.entries(map)) {
@@ -121,15 +174,9 @@ function buildEventOptions(
     }
   }
 
-  if (Object.keys(categoryPreferences).length === 0) return undefined;
+  if (Object.keys(categoryPreferences).length === 0) return options;
 
-  return {
-    context: {
-      consent: {
-        categoryPreferences,
-      },
-    },
-  };
+  return { ...options, context: { consent: { categoryPreferences } } };
 }
 
 /**
@@ -148,6 +195,24 @@ function skipped(
   });
 }
 
+/** An id as text: walkerOS's tagging casts `id:12345` to a number. */
+function idText(value: unknown): string | undefined {
+  if (Number.isFinite(value)) return String(value);
+  return isString(value) && value !== '' ? value : undefined;
+}
+
+/** Releases the identified person: Segment starts a new anonymous visitor. */
+async function release(
+  analytics: SegmentAnalytics,
+  state: RuntimeState,
+  send: Send,
+): Promise<void> {
+  await send(() => analytics.reset());
+  state.lastIdentity = {};
+  state.lastGroup = {};
+  state.identified = false;
+}
+
 /**
  * Resolve and apply identity mapping. Calls analytics.identify() only
  * when the resolved value differs from the last-fired identity. False when
@@ -157,13 +222,12 @@ async function applyIdentify(
   analytics: SegmentAnalytics,
   resolved: Record<string, unknown>,
   state: RuntimeState,
-  options?: SegmentEventOptions,
+  options: SegmentEventOptions,
+  send: Send,
 ): Promise<boolean> {
   const last = state.lastIdentity || {};
-  const userId = isString(resolved.userId) ? resolved.userId : undefined;
-  const anonymousId = isString(resolved.anonymousId)
-    ? resolved.anonymousId
-    : undefined;
+  const userId = idText(resolved.userId);
+  const anonymousId = idText(resolved.anonymousId);
   const traits =
     isObject(resolved.traits) && !isArray(resolved.traits)
       ? resolved.traits
@@ -181,11 +245,7 @@ async function applyIdentify(
 
   if (!hasChange && !anonymousId) return true;
 
-  await send(() =>
-    options
-      ? analytics.identify(userId, traits || {}, options)
-      : analytics.identify(userId, traits || {}),
-  );
+  await send(() => analytics.identify(userId, traits || {}, options));
 
   state.lastIdentity = {
     userId,
@@ -200,7 +260,8 @@ async function applyGroup(
   analytics: SegmentAnalytics,
   resolved: Record<string, unknown>,
   state: RuntimeState,
-  options?: SegmentEventOptions,
+  options: SegmentEventOptions,
+  send: Send,
 ): Promise<boolean> {
   const groupId = isString(resolved.groupId) ? resolved.groupId : undefined;
   if (!groupId) return false;
@@ -216,11 +277,7 @@ async function applyGroup(
   const traitsChanged = traitsHash !== (last.traitsHash ?? '');
   if (!groupIdChanged && !traitsChanged) return true;
 
-  await send(() =>
-    options
-      ? analytics.group(groupId, traits || {}, options)
-      : analytics.group(groupId, traits || {}),
-  );
+  await send(() => analytics.group(groupId, traits || {}, options));
 
   state.lastGroup = { groupId, traitsHash };
   return true;
@@ -232,15 +289,12 @@ async function applyPage(
   pageMapping: unknown,
   event: WalkerOS.Event,
   collector: unknown,
-  options?: SegmentEventOptions,
+  options: SegmentEventOptions,
+  send: Send,
 ): Promise<boolean> {
-  // Boolean true → call page() with no args (SDK auto-collect).
+  // Boolean true → page() without page data (SDK auto-collect).
   if (pageMapping === true) {
-    await send(() =>
-      options
-        ? analytics.page(undefined, undefined, undefined, options)
-        : analytics.page(),
-    );
+    await send(() => analytics.page(null, null, {}, options));
     return true;
   }
 
@@ -251,27 +305,14 @@ async function applyPage(
   );
   if (!isObject(resolved)) return false;
 
-  const category = isString(resolved.category) ? resolved.category : undefined;
-  const name = isString(resolved.name) ? resolved.name : undefined;
+  const category = isString(resolved.category) ? resolved.category : null;
+  const name = isString(resolved.name) ? resolved.name : null;
   const properties =
     isObject(resolved.properties) && !isArray(resolved.properties)
       ? resolved.properties
-      : undefined;
+      : {};
 
-  await send(() => {
-    if (options)
-      return analytics.page(
-        category ?? null,
-        name ?? null,
-        properties ?? {},
-        options,
-      );
-    if (properties !== undefined)
-      return analytics.page(category ?? null, name ?? null, properties);
-    if (name !== undefined || category !== undefined)
-      return analytics.page(category ?? null, name ?? null);
-    return analytics.page();
-  });
+  await send(() => analytics.page(category, name, properties, options));
   return true;
 }
 
@@ -339,6 +380,7 @@ export const destinationSegment: Destination = {
 
     const mappingSettings = rule?.settings || {};
     const options = buildEventOptions(event, settings);
+    const send = createSend(context, event);
 
     // 1. Reset fires first so subsequent identity calls start clean.
     if (mappingSettings.reset !== undefined) {
@@ -346,23 +388,28 @@ export const destinationSegment: Destination = {
         typeof mappingSettings.reset === 'boolean'
           ? mappingSettings.reset
           : await getMappingValue(event, mappingSettings.reset, { collector });
-      if (resolved) {
-        await send(() => analytics.reset());
-        state.lastIdentity = {};
-        state.lastGroup = {};
-      }
+      if (resolved) await release(analytics, state, send);
     }
 
-    // 2. Identity - rule-level override wins over destination-level.
+    // 2. Identity - rule-level override wins over destination-level. The
+    // userId settings.identify set is released once it resolves none (a
+    // withdrawn consent, a logout); a rule's identify says nothing about
+    // other events.
     const identifyMapping = mappingSettings.identify ?? settings.identify;
     if (identifyMapping !== undefined) {
       const resolved = await getMappingValue(event, identifyMapping, {
         collector,
       });
+      const everyEvent = identifyMapping === settings.identify;
+      const identified =
+        isObject(resolved) && idText(resolved.userId) !== undefined;
+      const released = everyEvent && !identified && state.identified;
+      if (released) await release(analytics, state, send);
       const applied =
         isObject(resolved) &&
-        (await applyIdentify(analytics, resolved, state, options));
-      if (!applied) skipped(logger, event, 'identify', 'identify');
+        (await applyIdentify(analytics, resolved, state, options, send));
+      if (!applied && !released) skipped(logger, event, 'identify', 'identify');
+      if (everyEvent && identified) state.identified = true;
     }
 
     // 3. Group - rule-level override wins over destination-level.
@@ -373,7 +420,7 @@ export const destinationSegment: Destination = {
       });
       const applied =
         isObject(resolved) &&
-        (await applyGroup(analytics, resolved, state, options));
+        (await applyGroup(analytics, resolved, state, options, send));
       if (!applied) skipped(logger, event, 'group', 'group');
     }
 
@@ -386,6 +433,7 @@ export const destinationSegment: Destination = {
         event,
         collector,
         options,
+        send,
       ))
     )
       skipped(logger, event, 'page', 'page');
@@ -395,11 +443,7 @@ export const destinationSegment: Destination = {
       const eventName = isString(rule?.name) ? rule.name : event.name;
       const properties = mappedData(context, { object: true }).data ?? {};
 
-      await send(() =>
-        options
-          ? analytics.track(eventName, properties, options)
-          : analytics.track(eventName, properties),
-      );
+      await send(() => analytics.track(eventName, properties, options));
     }
 
     // A silent rule whose settings resolve nothing (or an identity or group

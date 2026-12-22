@@ -155,6 +155,12 @@ function hashStringToInt(value: string): number {
   return Math.abs(hash);
 }
 
+/** An id as text: walkerOS's tagging casts `id:12345` to a number. */
+function idText(value: unknown): string | undefined {
+  if (Number.isFinite(value)) return String(value);
+  return isString(value) && value !== '' ? value : undefined;
+}
+
 /**
  * Compare resolved identity against runtime state, call only the setters
  * that actually changed. Returns the updated state snapshot.
@@ -171,19 +177,19 @@ async function applyIdentitySetters<
   const updated = { ...lastIdentity };
 
   if ('user' in resolved) {
-    const user = resolved.user;
-    if (user === null || user === '') {
+    const user = idText(resolved.user);
+    if (resolved.user === null || resolved.user === '') {
       await send(() => amp.setUserId(undefined));
       delete updated.user;
-    } else if (isString(user) && user !== lastIdentity.user) {
+    } else if (user && user !== lastIdentity.user) {
       await send(() => amp.setUserId(user));
       updated.user = user;
     }
   }
 
   if ('device' in resolved) {
-    const device = resolved.device;
-    if (isString(device) && device !== lastIdentity.device) {
+    const device = idText(resolved.device);
+    if (device && device !== lastIdentity.device) {
       await send(() => amp.setDeviceId(device));
       updated.device = device;
     }
@@ -405,6 +411,15 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
     );
   };
 
+  // Amplitude gives an event without a user to the last one seen on its
+  // device id, so a release takes a new device id too: reset(), not
+  // setUserId(undefined).
+  const release = async () => {
+    await send(() => amp.reset());
+    state.lastIdentity = {};
+    state.identified = false;
+  };
+
   // 1. Reset - fires first so subsequent identity calls start clean.
   if (mappingSettings.reset !== undefined) {
     const resolved =
@@ -413,19 +428,24 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
         : await getMappingValue(event, mappingSettings.reset, {
             collector,
           });
-    if (resolved) {
-      await send(() => amp.reset());
-      state.lastIdentity = {};
-    }
+    if (resolved) await release();
   }
 
-  // 2. Identity setters - rule-level override wins over destination-level.
+  // 2. Identity setters - rule-level override wins over destination-level. The
+  //    user settings.identify set is released once it resolves none (a
+  //    withdrawn consent, a logout); a rule's identify says nothing about
+  //    other events. A device and session mapped beside it are set again.
   const identifyMapping = mappingSettings.identify ?? settings.identify;
   let identifyResolved: Record<string, unknown> | undefined;
   if (identifyMapping !== undefined) {
     const resolved = await getMappingValue(event, identifyMapping, {
       collector,
     });
+    const everyEvent = identifyMapping === settings.identify;
+    const identified =
+      isObject(resolved) && idText(resolved.user) !== undefined;
+    const released = everyEvent && !identified && state.identified;
+    if (released) await release();
     if (isObject(resolved)) {
       identifyResolved = resolved;
       state.lastIdentity = await applyIdentitySetters(
@@ -434,7 +454,8 @@ async function pushTo<I extends IdentifyInstance, R extends RevenueInstance>(
         resolved,
         state.lastIdentity,
       );
-    } else skipped(logger, event, 'identify', 'identify');
+    } else if (!released) skipped(logger, event, 'identify', 'identify');
+    if (everyEvent && identified) state.identified = true;
   }
 
   // 3. Identify operations - fires amplitude.identify() if the resolved

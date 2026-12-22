@@ -11,7 +11,7 @@ export const SettingsSchema = z
     disableTextCapture: z
       .boolean()
       .describe(
-        'Disable Heap auto text capture. Default: true. Applied only with loadScript: true on a page without Heap, in the config the classic Heap SDK reads when it loads; otherwise init writes a WARN, and your own Heap snippet sets it.',
+        'Disable Heap auto text capture. Default: true. Applied only with loadScript: true on a page without Heap, in the config the classic Heap SDK reads when it loads; otherwise init writes an ERROR line, and your own Heap snippet sets it.',
       )
       .optional(),
     secureCookie: z
@@ -29,13 +29,13 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to a string for heap.identify(). Example: { "key": "user.id" }.',
+        'Destination-level identity mapping. Resolves to a string for heap.identify(). Once it stops resolving, heap.resetIdentity() releases the identity set earlier. Example: { "key": "user.id" }.',
       )
       .optional(),
     userProperties: z
       .unknown()
       .describe(
-        'Destination-level user properties mapping. Resolves to object for heap.addUserProperties(), sent only when changed since the last call or reset. Example: { "map": { "plan": "data.plan" } }.',
+        'Destination-level user properties mapping. Resolves to object for heap.addUserProperties(), sent only when changed since the last call or reset of the identity. Example: { "map": { "plan": "data.plan" } }.',
       )
       .optional(),
   })

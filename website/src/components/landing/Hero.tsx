@@ -1,10 +1,10 @@
 import Link from '@docusaurus/Link';
 import {
   AgentEventViz,
+  Button,
   CheckList,
   CopyButton,
   Hero,
-  InstallCommand,
   TextLink,
 } from '@walkeros/explorer/design/components';
 import { ROUTES } from './links';
@@ -31,27 +31,25 @@ export default function HeroSection() {
           >
             Copy setup prompt
           </CopyButton>
-          <InstallCommand
-            {...actionTags('copy')}
-            command="/plugin marketplace add elbwalker/walkerOS"
-            prompt=">"
-          />
-          <InstallCommand
-            {...actionTags('copy')}
-            command="/plugin install walkeros@elbwalker"
-            prompt=">"
-          />
+          <Button
+            {...actionTags('quickstart')}
+            variant="secondary"
+            href={ROUTES.quickstart}
+            linkComponent={Link}
+          >
+            Follow the quickstart manually
+          </Button>
         </>
       }
       proof={
         <>
           <TextLink
-            {...actionTags('quickstart')}
-            href={ROUTES.quickstart}
+            {...actionTags('plugin')}
+            href={ROUTES.plugin}
             arrow
             linkComponent={Link}
           >
-            Or follow the quickstart manually
+            See how to install the plugin
           </TextLink>
           <CheckList
             align="center"

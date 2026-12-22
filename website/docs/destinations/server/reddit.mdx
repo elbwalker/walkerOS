@@ -29,7 +29,7 @@ Server-side event delivery to Reddit's Conversions API v2.0 for enhanced convers
 
 <Quickstart data={data} />
 
-The quickstart sends page views as `PageVisit` and orders as `Purchase`, with the order's value and currency in `event_metadata`, and both with the walkerOS `user.id` as `external_id`, hashed. Every other event is sent as `Custom` under its walkerOS name (see [Event mapping](#event-mapping)). An event without the client IP, the user agent or a mapped identifier reaches Reddit tied to no person.
+The quickstart maps eight events to Reddit's standard types (`PageVisit`, `ViewContent`, `AddToCart`, `AddToWishlist`, `Search`, `Purchase`, `Lead` and `SignUp`), each with the walkerOS `user.id` as `external_id`, hashed, and orders with the value and currency in `event_metadata`. Every other event goes out as `Custom` under its walkerOS name (see [Event mapping](#event-mapping)). An event without the client IP, the user agent or a mapped identifier reaches Reddit tied to no person.
 
 Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
 
@@ -39,15 +39,15 @@ Behind Express, the visitor's IP and user agent arrive only through the source's
 
 ## Failures
 
-A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Reddit answers HTTP 200 with a message that counts the events it processed (in test mode, the events it validated). A message that does not count the event, such as `Successfully processed 0 conversion events.`, fails it the same way, with the code `transport`, not retryable. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`, the event goes to the dead-letter queue, and the collector logs one ERROR line. Reddit answers HTTP 200 with a message that counts the events it processed (in test mode, the events it validated). A message that does not count the event, such as `Successfully processed 0 conversion events.`, fails it the same way, with the code `transport`, not retryable. An answer without such a message counts as delivered, and the destination writes one ERROR line that nothing confirmed it. Without `accessToken` or `pixelId` the destination does not start: every push answers `failed` with the code `config`, and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
 ## Client IP and user agent
 
-The destination sends the client IP as `user.ip_address` and the user agent as `user.user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). The IP is SHA-256 hashed like the other identity fields; the user agent is sent in clear, as Reddit matches it. A value your mapping sets for `user.ip_address` or `user.user_agent` wins. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
+The destination sends the client IP as `user.ip_address` and the user agent as `user.user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). The IP is SHA-256 hashed like the other identity fields; the user agent is sent in clear, as Reddit matches it. A key that `settings.user_data`, `config.data` or the rule's `data` names under `user` or `user_data` (`ip_address` or `user_agent`) gets no default, also when that mapping resolves to nothing, such as behind a denied consent gate. Write the keys in a `map`: a function or a path to a whole object names no key, so the default stays. To gate the default itself, set `config.consent`, or give the setting a consent value such as `{ "key": "ingest.ip", "consent": { "marketing": true } }`, which follows each visitor's own consent. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
 
 ## Consent
 
-The quickstart sets no `config.consent`, so Reddit receives every event, whatever consent the event carries. To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+The quickstart waits for `marketing` consent. To change the key, set `consent` in `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Event mapping
 
@@ -90,7 +90,7 @@ Any non-standard name becomes `{ tracking_type: 'Custom', custom_event_name: '<n
 
 ### event_metadata structure
 
-Reddit takes conversion details under `event_metadata`: map them into `event_metadata.map`. A key mapped at the top level of the data is sent at the top level of the event. Products belong in `event_metadata.products[]` with `{ id, name?, category }`.
+Reddit takes conversion details under `event_metadata`: map them into `event_metadata.map`. At the top level of the data Reddit takes `click_id`, `action_source`, `event_at`, `event_at_ms` and `event_type`; any other key there, such as `value` or `email`, is left out and named in one ERROR line (code `not-sent`). A `click_id` or `event_metadata` of another type than Reddit documents is sent as mapped, with one WARN line; an `event_metadata` that is no object carries no `conversion_id`. Products belong in `event_metadata.products[]` with `{ id, name?, category }`.
 
 ## Hashing
 
@@ -99,14 +99,16 @@ The destination SHA-256 hashes these keys of the user object before sending, eac
 | Key | Canonical form before hashing |
 | --- | --- |
 | `email` | Trimmed and lowercased, with the `+alias` and the dots removed from the part before `@`: `Al.ice+Apple@Example.Com` becomes `alice@example.com`. |
-| `phone_number` | The extension removed, digits only, with a leading `+`: `+1 (555) 444-1234 ext. 789` becomes `+15554441234`. The destination cannot add a country code, so map the number with one. |
+| `phone_number` | The extension (`ext`, `x`, `#`) removed, then brought to E.164 as described below the table: `+1 (555) 444-1234 ext. 789` becomes `+15554441234`. |
 | `idfa` | Trimmed and uppercased, dashes kept. |
 | `aaid` | Trimmed and lowercased, dashes kept. |
 | `external_id`, `ip_address` | None. The value is hashed as it is. |
 
-- **Map one value per key.** Reddit takes one value under each of these keys: a list is left out, and the collector logs one ERROR line naming the key. An empty value, or one that is empty after normalization, is left out.
-- **Every other key is sent in clear text.** `user_agent`, `uuid`, `opt_out`, `screen_dimensions` and `data_processing_options` are sent as mapped, and so is any other key under `user`: nothing checks the names, so `em` reaches Reddit unhashed.
-- **`user_data` in `data` (a rule's or `config.data`) is not the user object.** Other conversion API destinations use that name; this one sends it unhashed at the top level of the event, like any other key mapped outside `user`.
+- **A phone is brought to E.164.** A phone after `+` or `00` is international. Digits that start with 1 to 9 are taken to include the country code, so map them with it (`+15554441234`). A number that starts with a single `0` (national, such as `0151 23456789`) is left out. A `(0)` right after the country code is dropped, and `00` followed by `1` counts as +1 only for a ten-digit North American number. walkerOS never adds or guesses a country code. A phone stored as a number is read as its digits.
+- **Map one value per key.** Reddit takes one value under each of these keys: a list is left out.
+- **The keys are a closed table.** Besides the hashed keys, `user_agent`, `uuid`, `screen_dimensions`, `opt_out` and `data_processing_options` are sent as mapped. Any other key under `user`, such as `em`, is left out. A value that is empty after normalizing, and a phone that cannot be brought to E.164, are left out too. One ERROR line (code `not-sent`, which moves no failure counter) names each left-out key with its reason.
+- **`opt_out` and `data_processing_options` keep data from Reddit.** `user.opt_out` must be `true` or `false`, and `user.data_processing_options` an object with a list of modes. A value of another type fails the event with the code `mapping` before anything is sent. Reddit reads both only under `user`: mapped beside it, they are left out and named in the ERROR line.
+- **A `user_data` object in a rule's `data` or `config.data` is read as the user** and hashed like `user`, so it never reaches the top level of the event.
 
 :::note Different from Meta/Pinterest
 The destination hashes `ip_address`, which Meta CAPI and Pinterest CAPI send in clear; Reddit takes it either way. `user_agent` stays in clear.

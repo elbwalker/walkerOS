@@ -2,11 +2,11 @@ import type { Hint } from '@walkeros/core';
 
 export const hints: Hint.Hints = {
   'identified-consent': {
-    text: 'settings.identified controls identified or anonymous tracking. Absent or true: identified, the Piwik PRO default. false: anonymous from init, without tracker cookies (disableCookies, deleteCookies, setUserIsAnonymous(true)). A consent object like { "marketing": true }: anonymous and cookieless until that consent is granted, then enableCookies and deanonymizeUser merge the anonymous session into the identified visitor. Keep config.consent for the states that gate tracking at all and do not repeat the identified states there: a destination needs only one of its config.consent states granted, so next to another state the repeated one lets events through on its own, and as the only state it queues every event until granted, so no anonymous hit is sent.',
+    text: 'settings.identified controls identified or anonymous tracking. Absent or true: identified, the Piwik PRO default. false: anonymous from init, without tracker cookies and in strict privacy mode, so the tracker does not read the device (disableCookies, deleteCookies, setUserIsAnonymous(true), setSessionIdStrictPrivacyMode(true)). A consent object like { "marketing": true }: anonymous and cookieless until that consent is granted, then enableCookies, setSessionIdStrictPrivacyMode(false) and deanonymizeUser merge the anonymous session into the identified visitor; a revocation switches back at once. Set require: ["consent"] next to a consent object: the destination then starts on the page\'s first consent state, so a returning visitor who granted keeps the cookies, which init would otherwise delete on every page until the grant arrives. That needs a CMP source or a walker consent command on every page: without one the destination never starts and sends nothing. Keep config.consent for the states that gate tracking at all and do not repeat the identified states there: a destination needs only one of its config.consent states granted, so next to another state the repeated one lets events through on its own, and as the only state it queues every event until granted, so no anonymous hit is sent.',
     code: [
       {
         lang: 'json',
-        code: '{ "consent": { "analytics": true }, "settings": { "identified": { "marketing": true } } }',
+        code: '{ "consent": { "analytics": true }, "require": ["consent"], "settings": { "identified": { "marketing": true } } }',
       },
     ],
   },

@@ -104,6 +104,37 @@ describe('init', () => {
     },
   );
 
+  it.each([
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+    [undefined, 0],
+  ])(
+    'warns once at init that acks 0 reads no broker answer (acks %s)',
+    async (acks, warnings) => {
+      const logger = makeLogger();
+      await destinationKafka.init!({
+        config: {
+          settings: {
+            kafka: {
+              brokers: ['localhost:9092'],
+              topic: 'walkeros-events',
+              acks,
+            },
+          },
+        },
+        logger,
+        id: 'test',
+      } as never);
+
+      expect(logger.warn).toHaveBeenCalledTimes(warnings);
+      if (warnings)
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Kafka acks 0: the broker sends no answer, so every push counts delivered whether or not the broker wrote it',
+        );
+    },
+  );
+
   it('passes a set retry and requestTimeout unchanged', async () => {
     mockKafkaConfigs.length = 0;
     const retry = { retries: 7, initialRetryTime: 100 };

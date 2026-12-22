@@ -23,6 +23,7 @@ export interface SpyState {
 
 export interface SpyEnv extends Env {
   _spy: SpyState;
+  fs: NonNullable<Env['fs']>;
 }
 
 function makeSpyEnv(): SpyEnv {

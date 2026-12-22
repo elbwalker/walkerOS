@@ -29,11 +29,16 @@ npm install @walkeros/server-destination-openai-ads
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "openaiAds": {
           "package": "@walkeros/server-destination-openai-ads",
           "config": {
+            "consent": {
+              "marketing": true
+            },
             "settings": {
               "apiKey": "$secret.OPENAI_CONVERSIONS_API_KEY",
               "pixelId": "px_abc123"
@@ -50,15 +55,14 @@ npm install @walkeros/server-destination-openai-ads
 key. Without a `mapping`, page views, product views, product adds and completed
 orders are sent as `page_viewed`, `contents_viewed`, `items_added` and
 `order_created`, and every other event is ignored. They carry the IP and user
-agent but no identifier of the person: a mapping of your own may add
-`external_id` or `oppref`.
+agent and the hashed walkerOS `user.id` as `external_id`: a mapping of your own
+may add `oppref` or more user fields.
 
 Behind Express, the visitor's IP and user agent arrive only through the source's
 `ingest`, see
 [ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
-This quick start sets no consent: add `consent: { marketing: true }` to `config`
-before you go live, see the docs.
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 ## Documentation
 

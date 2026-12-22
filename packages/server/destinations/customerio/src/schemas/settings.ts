@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 
 export const SettingsSchema = z
   .object({
@@ -38,16 +38,13 @@ export const SettingsSchema = z
         'walkerOS mapping value path to resolve customerId from each event (like user.id).',
       )
       .optional(),
-    anonymousId: z
-      .string()
-      .describe(
-        'walkerOS mapping value path to resolve anonymousId from each event (like user.session).',
-      )
-      .optional(),
+    anonymousId: schemas.ValueSchema.optional().describe(
+      'walkerOS mapping value to resolve anonymousId from each event, such as a path or a list of paths, the first that resolves. Default: ["user.device", "user.session"].',
+    ),
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to { email?, first_name?, ... } attributes. Fires identify() on first push and re-fires when values change.',
+        'Destination-level identity mapping. Resolves to { email?, first_name?, ... } attributes. Fires identify() on first push and re-fires when the customerId, the anonymousId or the values change.',
       )
       .optional(),
   })

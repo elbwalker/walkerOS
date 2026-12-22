@@ -2,16 +2,17 @@ import type {
   CriteoEmailHashes,
   CriteoEvent,
   CriteoIdentity,
-  CriteoItem,
   CriteoRequestBody,
   Env,
   PushFn,
-  Settings,
+  SiteType,
 } from './types';
 import type { Collector, Mapping as WalkerOSMapping } from '@walkeros/core';
 import {
   createMappingRoot,
   getMappingValue,
+  isArray,
+  isNumber,
   isObject,
   mappedData,
   isString,
@@ -23,15 +24,17 @@ import {
   getHashServer,
   hashUserData,
   leftOutMessage,
+  mapsKey,
   sendServer,
+  withoutRemovedKeys,
 } from '@walkeros/server-core';
-import { clear, normalizers, oneValue } from './hash';
+import { clear, normalizers, oneValue, type UserDataKey } from './hash';
 import { DEFAULT_URL } from './config';
 
 const INTEGRATION_VERSION = 'walkeros_criteo_1.0.0';
 
 /**
- * Criteo Events API expects email in three hashed forms:
+ * Criteo takes an email in three hashed forms:
  * - md5: MD5 of lowercased/trimmed email
  * - sha256: SHA-256 of lowercased/trimmed email
  * - sha256_md5: SHA-256 of the MD5 hex string
@@ -39,7 +42,7 @@ const INTEGRATION_VERSION = 'walkeros_criteo_1.0.0';
  * md5 and sha256_md5 are derived from the raw email, so an email listed in
  * doNotHash, a SHA-256 digest, only sets `sha256`.
  *
- * https://guides.criteotilt.com/events-api/
+ * https://guides.criteotilt.com/onetag/s2s/
  */
 async function emailHashes(
   sha256: string,
@@ -51,46 +54,12 @@ async function emailHashes(
   return { md5, sha256, sha256_md5: await getHashServer(md5) };
 }
 
-function toStringOrUndef(value: unknown): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean')
-    return String(value);
-  return undefined;
-}
-
-function toNumberOrUndef(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value !== '') {
-    const n = Number(value);
-    if (Number.isFinite(n)) return n;
-  }
-  return undefined;
-}
-
 function toIsoTimestamp(ts: unknown): string {
   if (typeof ts === 'number' && Number.isFinite(ts)) {
     return new Date(ts).toISOString();
   }
   if (typeof ts === 'string' && ts) return ts;
   return new Date().toISOString();
-}
-
-function toItems(raw: unknown): CriteoItem[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const items: CriteoItem[] = [];
-  for (const entry of raw) {
-    if (!isObject(entry)) continue;
-    const id = toStringOrUndef(entry.id);
-    if (!id) continue;
-    const item: CriteoItem = { id };
-    const price = toNumberOrUndef(entry.price);
-    if (price !== undefined) item.price = price;
-    const quantity = toNumberOrUndef(entry.quantity);
-    if (quantity !== undefined) item.quantity = quantity;
-    items.push(item);
-  }
-  return items.length ? items : undefined;
 }
 
 // A silent rule has no criteo call of its own: nothing to send.
@@ -105,9 +74,7 @@ const send: PushFn = async function (
   const {
     partnerId,
     callerId,
-    siteType = 'd',
-    country,
-    language,
+    siteType,
     url = DEFAULT_URL,
     user_data,
     doNotHash,
@@ -127,10 +94,15 @@ const send: PushFn = async function (
   const userDataCustom = user_data
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
-  const resolvedUserData = isObject(userDataCustom) ? userDataCustom : {};
-
-  // Build identity block
-  const identity: CriteoIdentity = { mapping_key: callerId };
+  const resolvedUserData: Record<string, unknown> = {
+    ...withoutRemovedKeys(
+      isObject(userDataCustom) ? userDataCustom : {},
+      rule,
+      'user_data',
+    ),
+    // config.data, then the rule's, as the collector layered them
+    ...(isObject(eventData.user_data) ? eventData.user_data : {}),
+  };
 
   const {
     userData: user,
@@ -143,24 +115,39 @@ const send: PushFn = async function (
     oneValue,
     clear,
   );
-  const leftOut = leftOutMessage('Criteo', { unknown, dropped });
-  if (leftOut)
+
+  // Only the event fields of Criteo's S2S reference are sent
+  const eventFields: Record<string, unknown> = {};
+  const otherKeys: string[] = [];
+  for (const [key, value] of Object.entries(eventData)) {
+    if (key === 'user_data') continue;
+    if (EVENT_KEYS.some((name) => name === key)) eventFields[key] = value;
+    else otherKeys.push(key);
+  }
+  const problems = eventProblems(eventFields);
+  // A loop over nested also meets entities that are no product: without a
+  // product ID they stay out, unless no entry has one.
+  if (isArray<unknown>(eventFields.item)) {
+    const products = eventFields.item.filter(
+      (entry) => !isObject(entry) || isScalar(entry.id),
+    );
+    if (products.length) eventFields.item = products;
+  }
+
+  // One line per push: the cause log keeps one line per step and code.
+  const leftOut = [leftOutMessage('Criteo', { unknown, dropped })];
+  if (otherKeys.length)
+    leftOut.push(
+      `Criteo event keys ${otherKeys.join(', ')} left out: Criteo defines no such event field, and identity goes under user_data`,
+    );
+  if (leftOut.some(isString))
     reportCause(
       collector,
       logger,
       { step: stepId('destination', id), code: 'not-sent' },
-      leftOut,
+      leftOut.filter(isString).join('. '),
       { event: event.name },
     );
-
-  const mappedUserId = toStringOrUndef(user.mapped_user_id);
-  if (mappedUserId) identity.mapped_user_id = mappedUserId;
-
-  const sha256 = user.email;
-  if (isString(sha256))
-    identity.email = doNotHash?.includes('email')
-      ? { sha256 }
-      : await emailHashes(sha256, String(resolvedUserData.email));
 
   // Build event object
   const criteoEventName =
@@ -169,50 +156,95 @@ const send: PushFn = async function (
   const criteoEvent: CriteoEvent = {
     event: criteoEventName,
     timestamp: toIsoTimestamp(event.timestamp),
+    ...eventFields,
   };
 
-  const eventId = toStringOrUndef(eventData.id);
-  if (eventId) criteoEvent.id = eventId;
+  // Build identity block. An empty GUM ID is none: Criteo would tie the event
+  // to a user that does not exist.
+  const identity: CriteoIdentity = {
+    mapping_key: callerId,
+    ...given({ mapped_user_id: user.mapped_user_id }),
+  };
+  const sha256 = user.email;
+  const emails = !isString(sha256)
+    ? undefined
+    : doNotHash?.includes('email')
+      ? { sha256 }
+      : await emailHashes(sha256, String(resolvedUserData.email));
+  // Next to a GUM ID Criteo reads the email from alternate_ids, else from id
+  const hasGumId = identity.mapped_user_id !== undefined;
+  if (emails && !hasGumId) identity.email = emails;
+  const alternateIds =
+    emails && hasGumId
+      ? Object.entries(emails).map(([hash_method, value]) => ({
+          type: 'email',
+          hash_method,
+          value,
+        }))
+      : undefined;
 
-  const items = toItems(eventData.item);
-  if (items) criteoEvent.item = items;
-
-  const dedupId = toStringOrUndef(eventData.deduplication_page_view_id);
-  if (dedupId) criteoEvent.deduplication_page_view_id = dedupId;
+  // Client IP and user agent: a mapped user_data value wins over the
+  // auto-fill from { ingest, event }. A key a mapping names gets no default, so
+  // a consent gate or condition there that drops the value stays in force.
+  const mappings = [
+    { map: { user_data: { map: user_data } } },
+    config.data,
+    rule?.data,
+  ];
+  const named = (key: UserDataKey) => mapsKey(mappings, ['user_data', key]);
+  const root = createMappingRoot(ingest, event);
+  const clientIp = await resolveClient(
+    ip,
+    named('ip') ? undefined : DEFAULT_IP,
+    root,
+    collector,
+  );
+  const clientUserAgent = await resolveClient(
+    userAgent,
+    named('user_agent') ? undefined : DEFAULT_USER_AGENT,
+    root,
+    collector,
+  );
+  const client = withoutRemovedKeys(
+    { ip: clientIp, user_agent: clientUserAgent },
+    rule,
+    'user_data',
+  );
+  const agent = user.user_agent ?? client.user_agent;
 
   // Build request body
   const body: CriteoRequestBody = {
     version: INTEGRATION_VERSION,
-    site_type: siteType,
+    site_type: siteType ?? siteTypeOf(agent),
     account: partnerId,
     id: identity,
+    ...given({ alternate_ids: alternateIds }),
     events: [criteoEvent],
+    ...given({
+      full_url: event.source?.url,
+      previous_url: event.source?.referrer,
+      retailer_visitor_id: user.retailer_visitor_id,
+      ip: user.ip ?? client.ip,
+      user_agent: agent,
+    }),
   };
 
-  if (event.source?.url) body.full_url = event.source.url;
-  if (event.source?.referrer) body.previous_url = event.source.referrer;
-
-  const retailerVisitorId = toStringOrUndef(user.retailer_visitor_id);
-  if (retailerVisitorId) body.retailer_visitor_id = retailerVisitorId;
-
-  // Client IP and user agent: a mapped user_data value wins over the
-  // auto-fill from { ingest, event }
-  const root = createMappingRoot(ingest, event);
-  const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
-  const clientUserAgent = await resolveClient(
-    userAgent,
-    DEFAULT_USER_AGENT,
-    root,
-    collector,
-  );
-  const clientIpAddress = toStringOrUndef(user.ip) ?? clientIp;
-  if (clientIpAddress) body.ip = clientIpAddress;
-
-  const useragent = toStringOrUndef(user.useragent) ?? clientUserAgent;
-  if (useragent) body.useragent = useragent;
-
-  if (country) body.country = country;
-  if (language) body.language = language;
+  const offReference = [
+    ...problems,
+    ...clear.filter((key) => {
+      const value = user[key];
+      return value !== undefined && value !== '' && !isScalar(value);
+    }),
+  ];
+  if (offReference.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'mapping' },
+      `Criteo fields not in Criteo's S2S reference: ${offReference.join(', ')}`,
+      { event: event.name },
+      'warn',
+    );
 
   logger.debug('Calling Criteo Events API', {
     url,
@@ -222,8 +254,107 @@ const send: PushFn = async function (
   });
 
   const sendServerFn = (env as Env)?.sendServer || sendServer;
-  await sendServerFn(url, JSON.stringify(body), { timeout: config.timeout });
+  const { data: answer } = await sendServerFn(url, JSON.stringify(body), {
+    timeout: config.timeout,
+  });
+
+  // Criteo answers every request with 200 and names a refusal in the body.
+  if (answer === '')
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'unconfirmed' },
+      'Criteo answered 200 with an empty body: the payload may be malformed',
+      { event: event.name },
+      'warn',
+    );
+  const errors =
+    isObject(answer) && isArray<unknown>(answer.errors) ? answer.errors : [];
+  // It names a missing email also for an event it takes by its GUM ID.
+  if (errors.some((error) => !hasGumId || error !== 'UserIdentifierMissing'))
+    throw new StepError('Criteo Events API refused the event', {
+      code: 'transport',
+      retryable: false,
+      body: answer,
+    });
 };
+
+/** The event fields of Criteo's S2S reference besides the event name. */
+const EVENT_KEYS: ReadonlyArray<keyof CriteoEvent> = [
+  'timestamp',
+  'id',
+  'item',
+  'currency',
+  'dd',
+  'category',
+  'keywords',
+  'store_id',
+  'delivery',
+  'user_segment',
+  'checkin_date',
+  'checkout_date',
+  'nbra',
+  'nbrc',
+  'nbri',
+  'nbrr',
+];
+
+const isScalar = (value: unknown) =>
+  isNumber(value) || (isString(value) && value !== '');
+const isAmount = (value: unknown) =>
+  isNumber(value) ||
+  (isString(value) && value.trim() !== '' && Number.isFinite(Number(value)));
+
+const ITEM_FIELDS: Record<string, (value: unknown) => boolean> = {
+  id: isScalar,
+  price: isAmount,
+  quantity: isAmount,
+};
+
+/**
+ * The mapped event fields in another form than Criteo's reference gives them.
+ * There item is a product ID, a list of them or a list of
+ * { id, price, quantity }, store_id is one ID or a list, and every other field
+ * is one value.
+ */
+function eventProblems(fields: Record<string, unknown>): string[] {
+  const problems = Object.entries(fields).flatMap(([key, value]) => {
+    const listed = key === 'item' || key === 'store_id';
+    const entries = listed && isArray<unknown>(value) ? value : [value];
+    return entries.flatMap((entry) => {
+      if (key === 'item' && isArray(value) && isObject(entry))
+        return [
+          ...new Set([...Object.keys(ITEM_FIELDS), ...Object.keys(entry)]),
+        ]
+          .filter(
+            (name) =>
+              !Object.hasOwn(ITEM_FIELDS, name) ||
+              !ITEM_FIELDS[name](entry[name]),
+          )
+          .map((name) => `item.${name}`);
+      return isScalar(entry) ? [] : [key];
+    });
+  });
+  return [...new Set(problems)];
+}
+
+/** The fields that hold a value. */
+function given(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      ([, value]) => value !== undefined && value !== '',
+    ),
+  );
+}
+
+/** The device type of a user agent, by the test Criteo's own tag runs. */
+function siteTypeOf(agent: unknown): SiteType {
+  const text = isString(agent) ? agent : '';
+  if (/iPad/.test(text)) return 't';
+  return /Mobile|iP(hone|od)|Android|BlackBerry|IEMobile|Silk/.test(text)
+    ? 'm'
+    : 'd';
+}
 
 const DEFAULT_IP: WalkerOSMapping.Value = ['ingest.ip', 'event.user.ip'];
 const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
@@ -231,10 +362,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
 ): Promise<string | undefined> {

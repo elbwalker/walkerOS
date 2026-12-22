@@ -10,6 +10,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', tagId: 'UET-12345' },
   secrets: { accessToken: 'BING_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       page: {
         view: {

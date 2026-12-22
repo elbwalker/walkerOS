@@ -391,7 +391,6 @@ export const destinationClarity: Destination = {
         { step: stepId('destination', id), code: 'consent-not-applied' },
         'Clarity keeps recording without cookies until the page unloads',
         {},
-        'warn',
       );
   },
 };

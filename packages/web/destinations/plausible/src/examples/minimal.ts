@@ -5,6 +5,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { domain: 'example.com' },
   config: {
     loadScript: true,
+    consent: { analytics: true },
     mapping: { page: { view: { name: 'pageview' } } },
   },
 };

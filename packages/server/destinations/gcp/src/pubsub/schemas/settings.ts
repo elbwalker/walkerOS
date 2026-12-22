@@ -27,7 +27,7 @@ export const SettingsSchema = z
     apiEndpoint: z
       .string()
       .describe(
-        'Override Pub/Sub API endpoint. Useful for the local emulator (like localhost:8085).',
+        'Override Pub/Sub API endpoint. A local host (like localhost:8085, or a private address) is the emulator: no TLS, no credentials. Any other host is sent to over TLS with the credentials.',
       )
       .optional(),
     orderingKey: z

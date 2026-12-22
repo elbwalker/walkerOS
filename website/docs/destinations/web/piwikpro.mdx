@@ -39,25 +39,23 @@ server-side delivery with the same mapping, see the
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so Piwik PRO's script loads and receives
-every event without `analytics` consent, and a revocation changes nothing. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 <Configuration type="destination" data={data} />
 
 An event that is not a page view fails with `missing-input` unless its rule
 has a name or a goal; use a rule with `ignore: true` to keep an event out
 without a failure. A consent revocation for
 a destination with `config.consent` turns off the link tracking walkerOS
-enabled, and a blocked `ppms.js` fails later events visibly.
+enabled, deletes the tracker's cookies and switches the tracker to anonymous;
+the first hit after a new grant restores them. A blocked `ppms.js` fails later
+events visibly.
 
 ## Loading the tracker
 
 With `loadScript: true`, the destination loads `ppms.js` from your account URL
 and registers the tracker URL and site id. `url` and `appId` are required only
 then. When the Piwik PRO container already runs on the page, leave
-`loadScript` unset. The destination then only pushes commands to `_paq`.
+`loadScript` unset. The destination then only pushes commands to `_paq`, and a
+`url` or `appId` in the settings has no effect and writes one WARN each.
 
 ## Methods
 
@@ -190,8 +188,13 @@ The `identified` setting decides whether the tracker identifies the visitor.
 | a consent object, like `{ "marketing": true }` | Identified while any listed consent state is granted, anonymous otherwise. |
 
 While anonymous, the tracker runs without cookies. Switching to anonymous
-pushes `disableCookies`, `deleteCookies` and `setUserIsAnonymous(true)`, so a
-returning visitor who revoked consent loses the tracker's existing cookies too.
+pushes `disableCookies`, `deleteCookies`, `setUserIsAnonymous(true)` and
+`setSessionIdStrictPrivacyMode(true)`, so a returning visitor who revoked consent
+loses the tracker's existing cookies too. Switching to identified pushes
+`enableCookies`, `setSessionIdStrictPrivacyMode(false)` and `deanonymizeUser`.
+The switch happens at the consent change, not before the next hit. Set
+`sessionIdStrictPrivacyMode: true` in `settings` to keep strict mode on for
+identified hits too (default `false`).
 
 With a consent object, the destination starts the tracker anonymous at init,
 unless the collector's consent already grants identification. Before each hit
@@ -206,12 +209,21 @@ for the states that gate identification:
 <CodeSnippet
   code={`"config": {
   "consent": { "analytics": true },
+  "require": ["consent"],
   "settings": {
     "identified": { "marketing": true }
   }
 }`}
   language="json"
 />
+
+`"require": ["consent"]` starts the destination on the page's first consent
+state (see [wait for the CMP](/docs/guides/consent#wait-for-the-cmp-with-require)),
+so a returning visitor whose stored grant arrives after the first event keeps
+the tracker's cookies. Without it, the destination starts anonymous, deletes
+those cookies on every page and counts each page load as a new visitor. It needs
+a [CMP source](/docs/sources/web/cmps) or a `walker consent` command on every
+page: with neither, the destination waits and sends nothing.
 
 :::caution
 Do not repeat the `identified` states in `config.consent`. A destination needs
@@ -247,8 +259,8 @@ Matomo tag the page adds itself shares both.
 The tracker state the destination manages, link tracking and the identified
 state, belongs to the collector. Two Piwik PRO destinations on one page share
 it: link tracking starts once, after the first hit of either destination. Give
-both the same `identified` setting, or each will switch the shared tracker
-back and forth.
+both the same `identified` setting and the same `sessionIdStrictPrivacyMode`, or
+one will undo the other's switch of the shared tracker.
 
 ## Related
 

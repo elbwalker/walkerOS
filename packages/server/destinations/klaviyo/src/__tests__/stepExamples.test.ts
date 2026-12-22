@@ -79,7 +79,6 @@ describe('klaviyo server destination -- step examples', () => {
     const baseSettings: Partial<Settings> & { apiKey: string } = {
       apiKey: 'pk_test_key',
       email: 'user.email',
-      externalId: 'user.id',
     };
 
     const event = example.in as WalkerOS.Event;

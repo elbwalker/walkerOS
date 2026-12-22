@@ -26,7 +26,9 @@ describe('snowplow quick start', () => {
       },
     });
 
-    const result = await elb(getEvent('page view'));
+    const result = await elb(
+      getEvent('page view', { consent: { analytics: true } }),
+    );
 
     expect(result.failed).toBeUndefined();
     expect(calls.filter(([method]) => method === 'trackPageView')).toEqual([

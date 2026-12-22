@@ -20,7 +20,6 @@ describe('piano conformance', () => {
       minimal: examples.minimal,
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 1, example: 'init' }],
     });
   });
 
@@ -30,7 +29,7 @@ describe('piano conformance', () => {
       destinationPiano,
       {
         quickStart: {
-          in: getEvent('page view'),
+          in: getEvent('page view', { consent: { analytics: true } }),
           out: [
             [
               'window.pa.sendEvent',

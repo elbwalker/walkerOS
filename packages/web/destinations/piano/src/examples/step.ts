@@ -15,15 +15,10 @@ const settings = {
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    'Destination bootstrap loads the Piano script with settings.options (here a privacy default) as its data-config, read when the SDK starts, then configures Piano with the site id, the collection domain and the options.',
-  settings: { ...settings, options: { privacyDefaultMode: 'exempt' } },
+    'Destination bootstrap loads the Piano script. Before its first event it configures Piano with the site id, the collection domain and settings.options.',
+  settings,
   config: { loadScript: true },
-  out: [
-    [
-      'window.pa.setConfigurations',
-      { ...settings, privacyDefaultMode: 'exempt' },
-    ],
-  ],
+  out: [],
 };
 
 export const pageView: Flow.StepExample = {

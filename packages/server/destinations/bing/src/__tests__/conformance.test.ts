@@ -1,7 +1,7 @@
 import type { Destination } from '@walkeros/core';
 import path from 'path';
 import { startFlow } from '@walkeros/collector';
-import { conformance } from '@walkeros/collector/dev';
+import { conformance, runExamples } from '@walkeros/collector/dev';
 import { createIngest, getEvent } from '@walkeros/core';
 import { destinationBing } from '..';
 import { examples, schemas } from '../dev';
@@ -34,6 +34,16 @@ describe('bing conformance', () => {
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
     });
+  });
+
+  it('counts the quantity in the add to cart value', async () => {
+    const { addToCartQuantity } = examples.step;
+    await runExamples(
+      'destination',
+      destinationBing,
+      { addToCartQuantity },
+      { settings: examples.minimal.settings, env: examples.env },
+    );
   });
 
   it.each([

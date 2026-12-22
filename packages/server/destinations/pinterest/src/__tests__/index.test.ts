@@ -577,3 +577,143 @@ describe('Server Destination Pinterest', () => {
     });
   });
 });
+
+describe('Pinterest event root', () => {
+  /** One product view mapped by `map`: the result, the events sent and the ERROR lines. */
+  async function push(map: Mapping.Map) {
+    const events: Array<{ event_source_url?: string }> = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        pinterest: {
+          code: destinationPinterest,
+          config: {
+            settings: {
+              accessToken: 's3cr3t',
+              adAccountId: '123456789',
+              ip: false,
+              userAgent: false,
+            },
+            mapping: { product: { view: { data: { map } } } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              events.push(JSON.parse(body).data[0]);
+              return { data: { events: [{ status: 'processed' }] } };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(
+      getEvent('product view', {
+        id: 'ev3nt',
+        timestamp: 1700000000000,
+        user: { email: 'person@example.com', phone: '+4917012345' },
+        source: {
+          type: 'browser',
+          url: 'https://shop.example.com/?email=person@example.com',
+        },
+      }),
+    );
+    return { result, events, errors };
+  }
+
+  const url = { value: 'https://shop.example.com/' };
+  const sent = {
+    event_name: 'product view',
+    event_id: 'ev3nt',
+    event_time: 1700000000,
+    action_source: 'web',
+    event_source_url: url.value,
+    user_data: {},
+  };
+
+  it('leaves out mapped keys Pinterest does not define and names them in one ERROR line', async () => {
+    const { result, events, errors } = await push({
+      event_source_url: url,
+      email: 'user.email',
+      phone: 'user.phone',
+      user_data: { map: { email: { set: ['user.email'] } } },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(events).toEqual([sent]);
+    expect(errors).toEqual([
+      [
+        'Pinterest user data keys dropped, not in its key table: email. Pinterest event keys email, phone left out: map business data under custom_data and identity under user_data',
+        {
+          step: 'destination.pinterest',
+          code: 'not-sent',
+          event: 'product view',
+        },
+      ],
+    ]);
+  });
+
+  it('sends every event field Pinterest documents', async () => {
+    const fields = {
+      event_source_url: url.value,
+      event_name: 'lead',
+      event_id: 'l3ad',
+      event_time: 1700000001,
+      action_source: 'app_ios',
+      opt_out: true,
+      partner_name: 'ss-partnername',
+      advertiser_tracking_enabled: true,
+      app_id: '429047995',
+      app_name: 'Pinterest',
+      app_version: '7.9',
+      device_brand: 'Apple',
+      device_carrier: 'T-Mobile',
+      device_model: 'iPhone X',
+      device_type: 'iPhone',
+      os_version: '12.1.4',
+      wifi: false,
+      language: 'en',
+      device_info: { os_family: 'ios' },
+      app_info: { app_store: 'App Store' },
+      custom_data: { order_id: 'ORD-300' },
+    };
+    const { events, errors } = await push(
+      Object.fromEntries(
+        Object.entries(fields).map(([key, value]) => [key, { value }]),
+      ),
+    );
+
+    expect(events).toEqual([{ ...fields, user_data: {} }]);
+    expect(errors).toEqual([]);
+  });
+
+  it.each<[string, Mapping.Map, string | undefined]>([
+    [
+      'the page URL by default',
+      {},
+      'https://shop.example.com/?email=person@example.com',
+    ],
+    ['the mapped URL over it', { event_source_url: url }, url.value],
+    [
+      'none for an event that is not from the web',
+      { action_source: { value: 'offline' } },
+      undefined,
+    ],
+  ])('sends %s', async (_, map, expected) => {
+    const { events } = await push(map);
+    expect(events.map((event) => event.event_source_url)).toEqual([expected]);
+  });
+
+  it('fails an opt_out that is not true or false before the send', async () => {
+    const { result, events } = await push({ opt_out: { value: 'yes' } });
+
+    expect(events).toEqual([]);
+    const reason = result.failed?.pinterest?.reason;
+    expect(reason).toMatchObject({ code: 'mapping', retryable: false });
+    expect(reason?.message).toContain('opt_out');
+    expect(reason?.message).not.toContain('yes');
+  });
+});

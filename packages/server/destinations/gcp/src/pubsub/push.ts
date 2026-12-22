@@ -1,9 +1,14 @@
-import type { PushFn, Mapping, Settings } from './types';
+import type {
+  Mapping,
+  PublishMessage,
+  PushFn,
+  Settings,
+  TopicPublisher,
+} from './types';
 import type { Mapping as WalkerOSMapping, Collector } from '@walkeros/core';
 import {
   getMappingValue,
   isDefined,
-  isObject,
   mappedData,
   StepError,
   withoutRemoved,
@@ -56,55 +61,50 @@ function isPermissionError(err: unknown): boolean {
   );
 }
 
-interface AttributesShape {
-  [key: string]: string;
+/**
+ * A resolved mapping as the string Pub/Sub takes it, `undefined` without a
+ * value; a number or a boolean goes as its text. A list or an object fails the
+ * push: turned into a string (`x,y`, `[object Object]`), no subscriber's filter
+ * would match it.
+ */
+function stringOf(
+  name: string,
+  value: unknown,
+  plural: string,
+): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'string') return value;
+  if (Number.isFinite(value) || typeof value === 'boolean')
+    return String(value);
+  const type = Array.isArray(value) ? 'list' : typeof value;
+  throw new StepError(
+    `Pub/Sub ${name} resolved to a ${type}; ${plural} are strings`,
+    { code: 'missing-input' },
+  );
 }
 
-function isStringRecord(value: unknown): value is AttributesShape {
-  if (!isObject(value)) return false;
-  const candidate: Record<string, unknown> = value;
-  for (const key of Object.keys(candidate)) {
-    if (typeof candidate[key] !== 'string') return false;
-  }
-  return true;
-}
-
+/** The settings' attributes with the rule's over them, resolved per event. */
 async function resolveAttributes(
   event: Parameters<PushFn>[0],
   base: WalkerOSMapping.Map | undefined,
   override: WalkerOSMapping.Map | undefined,
   collector: Collector.Instance,
-): Promise<AttributesShape | undefined> {
-  const result: AttributesShape = {};
-  let touched = false;
-
-  if (base) {
-    for (const [key, value] of Object.entries(base)) {
-      const resolved = await getMappingValue(event, value, { collector });
-      if (typeof resolved === 'string') {
-        result[key] = resolved;
-        touched = true;
-      } else if (resolved !== undefined && resolved !== null) {
-        result[key] = String(resolved);
-        touched = true;
-      }
-    }
+): Promise<Record<string, string> | undefined> {
+  const resolved: Record<string, unknown> = {};
+  for (const [key, mapping] of [
+    ...Object.entries(base ?? {}),
+    ...Object.entries(override ?? {}),
+  ]) {
+    const value = await getMappingValue(event, mapping, { collector });
+    if (value !== undefined && value !== null) resolved[key] = value;
   }
 
-  if (override) {
-    for (const [key, value] of Object.entries(override)) {
-      const resolved = await getMappingValue(event, value, { collector });
-      if (typeof resolved === 'string') {
-        result[key] = resolved;
-        touched = true;
-      } else if (resolved !== undefined && resolved !== null) {
-        result[key] = String(resolved);
-        touched = true;
-      }
-    }
+  const attributes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(resolved)) {
+    const attribute = stringOf(`attribute ${key}`, value, 'attributes');
+    if (attribute !== undefined) attributes[key] = attribute;
   }
-
-  return touched ? result : undefined;
+  return Object.keys(attributes).length ? attributes : undefined;
 }
 
 function isResolvedSettings(value: unknown): value is Settings {
@@ -163,59 +163,29 @@ const publish: PushFn = async function (event, context) {
     ruleSettings.orderingKey !== undefined
       ? ruleSettings.orderingKey
       : settings.orderingKey;
-  let orderingKey: string | undefined;
-  if (orderingValue !== undefined) {
-    const resolved = await getMappingValue(event, orderingValue, { collector });
-    if (typeof resolved === 'string' && resolved.length > 0) {
-      orderingKey = resolved;
-    } else if (resolved !== undefined && resolved !== null) {
-      orderingKey = String(resolved);
-    }
-  }
+  const orderingKey =
+    orderingValue === undefined
+      ? undefined
+      : stringOf(
+          'ordering key',
+          await getMappingValue(event, orderingValue, { collector }),
+          'ordering keys',
+        );
 
-  // Topic handle is constructed inline. Setting messageOrdering on the
-  // topic options enables per-key ordering for this publish. The SDK's own
-  // retry ends within config.timeout: a quarter of it per attempt, a tenth
-  // between attempts, and a total deadline the SDK stops retrying at.
-  const { attempt, retries, wait } = retryBudget(config.timeout);
-  const topicHandle = client.topic(topicName, {
-    messageOrdering: Boolean(orderingKey),
-    gaxOpts: {
-      timeout: attempt,
-      retry: {
-        backoffSettings: {
-          initialRetryDelayMillis: wait,
-          retryDelayMultiplier: 1,
-          maxRetryDelayMillis: wait,
-          initialRpcTimeoutMillis: attempt,
-          rpcTimeoutMultiplier: 1,
-          maxRpcTimeoutMillis: attempt,
-          totalTimeoutMillis: (retries + 1) * attempt + retries * wait,
-        },
-      },
-    },
-  });
+  // Merge attributes: settings default + per-rule overrides.
+  const attributes = await resolveAttributes(
+    event,
+    settings.attributes,
+    ruleSettings.attributes,
+    collector,
+  );
 
   // Serialize the publish body: the event, or the data a data mapping set.
   const body = mapped.set ? mapped.data : withoutRemoved(event, rule);
   const payload = Buffer.from(JSON.stringify(body));
 
-  // Merge attributes: settings default + per-rule overrides.
-  const baseAttrs = settings.attributes;
-  const ruleAttrs = ruleSettings.attributes;
-  const attributes = await resolveAttributes(
-    event,
-    baseAttrs,
-    ruleAttrs,
-    collector,
-  );
-
-  const message: {
-    data: Buffer;
-    attributes?: AttributesShape;
-    orderingKey?: string;
-  } = { data: payload };
-  if (attributes && isStringRecord(attributes)) message.attributes = attributes;
+  const message: PublishMessage = { data: payload };
+  if (attributes) message.attributes = attributes;
   if (orderingKey) message.orderingKey = orderingKey;
 
   logger.debug('Pub/Sub publish', {
@@ -224,7 +194,32 @@ const publish: PushFn = async function (event, context) {
     event: event.name,
   });
 
+  // Setting messageOrdering on the topic options enables per-key ordering for
+  // this publish. The SDK's own retry ends within config.timeout: a quarter of
+  // it per attempt, a tenth between attempts, and a total deadline the SDK
+  // stops retrying at.
+  const { attempt, retries, wait } = retryBudget(config.timeout);
+  let topicHandle: TopicPublisher | undefined;
   try {
+    // `topic` answers synchronously; an injected client (tests, simulation)
+    // may answer with a promise, so its answer is awaited.
+    topicHandle = await client.topic(topicName, {
+      messageOrdering: Boolean(orderingKey),
+      gaxOpts: {
+        timeout: attempt,
+        retry: {
+          backoffSettings: {
+            initialRetryDelayMillis: wait,
+            retryDelayMultiplier: 1,
+            maxRetryDelayMillis: wait,
+            initialRpcTimeoutMillis: attempt,
+            rpcTimeoutMultiplier: 1,
+            maxRpcTimeoutMillis: attempt,
+            totalTimeoutMillis: (retries + 1) * attempt + retries * wait,
+          },
+        },
+      },
+    });
     await topicHandle.publishMessage(message);
   } catch (err) {
     // When a publish fails for an ordered key, the SDK halts subsequent
@@ -232,7 +227,7 @@ const publish: PushFn = async function (event, context) {
     // immediately so the next event for the same key is not blocked.
     if (orderingKey) {
       try {
-        topicHandle.resumePublishing(orderingKey);
+        topicHandle?.resumePublishing(orderingKey);
       } catch (resumeErr) {
         logger.debug('Pub/Sub resumePublishing failed', {
           topic: topicName,

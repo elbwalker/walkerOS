@@ -1,8 +1,11 @@
 import type { Destination } from '@walkeros/core';
 import {
   clockOffsetNote,
+  isObject,
   mappedData,
+  reportCause,
   StepError,
+  stepId,
   withoutRemoved,
 } from '@walkeros/core';
 import {
@@ -78,6 +81,7 @@ export async function deliver(
   // No row left, no insert (see pushBatch).
   const rows = entries.flatMap((entry) => toInsertEntry(entry, context));
   if (!rows.length) return;
+  reportMissing(entries, context);
 
   try {
     await insertRows(rows, settings, logger, config.timeout);
@@ -88,6 +92,34 @@ export async function deliver(
   // A landed delivery stays at debug. Every event that arrives produces one of
   // these, so anything louder buries the line that matters.
   logger.debug('ClickHouse insert ok', { rows: rows.length });
+}
+
+/**
+ * One WARN naming the mapped keys that got no value: the row goes out without
+ * them, and ClickHouse fills the columns with their defaults, unseen.
+ */
+function reportMissing(
+  entries: readonly Entry[],
+  { config, collector, logger, id }: Destination.Context<Types>,
+): void {
+  const missing = new Set<string>();
+  for (const { rule, data } of entries) {
+    if (!isObject(data) || !Object.keys(data).length) continue;
+    for (const mapping of [config.data, rule?.data])
+      if (isObject(mapping) && isObject(mapping.map))
+        for (const key of Object.keys(mapping.map))
+          if (data[key] === undefined && !rule?.remove?.includes(key))
+            missing.add(key);
+  }
+  if (!missing.size) return;
+  reportCause(
+    collector,
+    logger,
+    { step: stepId('destination', id), code: 'not-sent' },
+    `Mapped keys without a value are left out of the row, so ClickHouse fills their columns with the default: ${[...missing].join(', ')}`,
+    {},
+    'warn',
+  );
 }
 
 /** The longest answer line a failure message quotes. */
@@ -123,8 +155,9 @@ function proxyLine(error: unknown): string | undefined {
  * code, or the Node errno of a rejection that never reached the server
  * (`ECONNRESET` is the commonest retryable failure there is), plus the advice
  * for the terminal codes that need one, or else the walkerOS data proxy's
- * reason. Never the server's own text: it can quote the rows it could not
- * parse. The original error stays the cause.
+ * reason, or else the status of a signed insert's answer. Never the server's
+ * own text: it can quote the rows it could not parse. The original error
+ * stays the cause.
  *
  * A signed insert the data server refused (403) is code `auth`, terminal,
  * and names the clock offset when it is more than 5 s either way, since a
@@ -139,11 +172,19 @@ function insertError(error: unknown): StepError {
       { code: 'auth', status: 403, retryable: false, cause: error },
     );
   const code = errorCode(error);
+  const status = error instanceof AnswerError ? error.status : undefined;
   const reason = code ? `code ${code}` : errnoOf(error);
   const line = reason ? undefined : proxyLine(error);
-  const detail = reason ? ` (${reason})` : line ? `: ${line}` : '';
+  const detail = reason
+    ? ` (${reason})`
+    : line
+      ? `: ${line}`
+      : status
+        ? ` (status ${status})`
+        : '';
   return new StepError(adviceFor(code) ?? `ClickHouse insert failed${detail}`, {
     code: 'transport',
+    status,
     retryable: classify(error) === 'retryable',
     cause: error,
   });

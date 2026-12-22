@@ -3,7 +3,7 @@ import type { Flow } from '@walkeros/core';
 /**
  * The settings X Ads needs to deliver: the pixel and event IDs, and the
  * four OAuth credentials, read from the environment. X takes no event names,
- * so the mapping sends the order as the conversion, with its value; the email
+ * so the mapping sends the order as the conversion, with its value and currency; the email
  * or phone comes from the event's user.
  */
 export const minimal: Flow.MinimalExample = {
@@ -22,6 +22,13 @@ export const minimal: Flow.MinimalExample = {
     accessTokenSecret: 'TWITTER_ACCESS_TOKEN_SECRET',
   },
   config: {
-    mapping: { order: { complete: { settings: { value: 'data.value' } } } },
+    consent: { marketing: true },
+    mapping: {
+      order: {
+        complete: {
+          settings: { value: 'data.value', currency: 'data.currency' },
+        },
+      },
+    },
   },
 };

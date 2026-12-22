@@ -16,11 +16,17 @@ type SendServerFn = (
 ) => Promise<SendResponse>;
 
 /**
- * Mock sendServer function that simulates successful HTTP responses
+ * Mock sendServer function that answers as X does for a processed conversion
  */
 const mockSendServer: SendServerFn = async () => {
   return {
-    data: { request_id: 'mock-request-id' },
+    data: {
+      request: { params: { account_id: '18ce552mlaq' } },
+      data: {
+        conversions_processed: 1,
+        debug_id: 'ff02e052-36e4-47d6-bdf0-6d8986446562',
+      },
+    },
   };
 };
 
@@ -28,10 +34,15 @@ const mockSendServer: SendServerFn = async () => {
  * Standard mock environment for push operations
  *
  * Use this for testing X Conversions API events without making
- * actual HTTP requests to X's servers.
+ * actual HTTP requests to X's servers. The pinned OAuth nonce and time make
+ * the signed Authorization header the same on every run.
  */
 export const push: Env = {
   sendServer: mockSendServer,
+  oauth: {
+    getNonce: () => 'n0nc3',
+    getTimeStamp: () => 1700000900,
+  },
 };
 
 export const simulation = ['sendServer'];

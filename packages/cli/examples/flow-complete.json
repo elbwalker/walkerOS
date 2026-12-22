@@ -1620,7 +1620,7 @@
             },
             "settings": {
               "url": "$flow.server.url",
-              "transport": "beacon",
+              "transport": "fetch",
               "transform": "$code:(event) => { const { timing, ...rest } = event; return rest; }"
             },
             "mapping": {
@@ -1698,7 +1698,9 @@
                   "http://localhost:8080/collect",
                   "[{\"name\":\"order complete\",\"data\":{\"id\":\"ORD-100\",\"value\":149.8,\"currency\":\"EUR\",\"coupon\":\"WELCOME10\"},\"context\":{},\"globals\":{\"site\":\"shop\",\"language\":\"en\",\"pageGroup\":\"checkout\"},\"custom\":{},\"user\":{\"device\":\"d3v1c3\",\"session\":\"s3ss10n\",\"id\":\"cust-42\",\"email\":\"jane@example.com\"},\"nested\":[{\"entity\":\"product\",\"data\":{\"id\":\"SKU-1\",\"name\":\"Trail Runner\",\"price\":129.9,\"quantity\":1}},{\"entity\":\"product\",\"data\":{\"id\":\"SKU-2\",\"name\":\"Running Socks\",\"price\":9.95,\"quantity\":2}}],\"consent\":{\"functional\":true,\"marketing\":true},\"id\":\"ev-order-complete\",\"trigger\":\"load\",\"entity\":\"order\",\"action\":\"complete\",\"timestamp\":1700000000000,\"source\":{\"type\":\"browser\",\"platform\":\"web\",\"url\":\"https://www.example.com/checkout/thanks\",\"count\":1,\"release\":{\"web\":\"4.6.1\"}}}]",
                   {
-                    "transport": "beacon"
+                    "transport": "fetch",
+                    "credentials": "omit",
+                    "referrerPolicy": "no-referrer"
                   }
                 ]
               ]
@@ -1764,7 +1766,9 @@
                   "http://localhost:8080/collect",
                   "[{\"name\":\"order complete\",\"data\":{\"id\":\"ORD-100\",\"value\":149.8,\"currency\":\"EUR\",\"coupon\":\"WELCOME10\"},\"context\":{},\"globals\":{\"site\":\"shop\",\"language\":\"en\",\"pageGroup\":\"checkout\"},\"custom\":{},\"user\":{\"device\":\"d3v1c3\",\"session\":\"s3ss10n\",\"id\":\"cust-42\"},\"nested\":[{\"entity\":\"product\",\"data\":{\"id\":\"SKU-1\",\"name\":\"Trail Runner\",\"price\":129.9,\"quantity\":1}},{\"entity\":\"product\",\"data\":{\"id\":\"SKU-2\",\"name\":\"Running Socks\",\"price\":9.95,\"quantity\":2}}],\"consent\":{\"functional\":true},\"id\":\"ev-order-complete\",\"trigger\":\"load\",\"entity\":\"order\",\"action\":\"complete\",\"timestamp\":1700000000000,\"source\":{\"type\":\"browser\",\"platform\":\"web\",\"url\":\"https://www.example.com/checkout/thanks\",\"count\":1,\"release\":{\"web\":\"4.6.1\"}}}]",
                   {
-                    "transport": "beacon"
+                    "transport": "fetch",
+                    "credentials": "omit",
+                    "referrerPolicy": "no-referrer"
                   }
                 ]
               ]
@@ -4323,6 +4327,27 @@
                 ]
               },
               "out": [
+                [
+                  "PubSub.topic",
+                  "walkeros-events",
+                  {
+                    "messageOrdering": false,
+                    "gaxOpts": {
+                      "timeout": 2500,
+                      "retry": {
+                        "backoffSettings": {
+                          "initialRetryDelayMillis": 1000,
+                          "retryDelayMultiplier": 1,
+                          "maxRetryDelayMillis": 1000,
+                          "initialRpcTimeoutMillis": 2500,
+                          "rpcTimeoutMultiplier": 1,
+                          "maxRpcTimeoutMillis": 2500,
+                          "totalTimeoutMillis": 9500
+                        }
+                      }
+                    }
+                  }
+                ],
                 [
                   "PubSub.topic.publishMessage",
                   {

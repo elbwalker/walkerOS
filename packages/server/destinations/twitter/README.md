@@ -27,16 +27,22 @@ npm install @walkeros/server-destination-twitter
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "twitter": {
           "package": "@walkeros/server-destination-twitter",
           "config": {
+            "consent": {
+              "marketing": true
+            },
             "mapping": {
               "order": {
                 "complete": {
                   "settings": {
-                    "value": "data.value"
+                    "value": "data.value",
+                    "currency": "data.currency"
                   }
                 }
               }
@@ -59,6 +65,8 @@ npm install @walkeros/server-destination-twitter
 
 It sends the order complete as the conversion, which needs the event's
 `user.email` or `user.phone`, or a mapped click ID.
+
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 Behind Express, the visitor's IP and user agent arrive only through the source's
 `ingest`, see

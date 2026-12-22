@@ -177,7 +177,9 @@ export const destinationOptimizely: Destination = {
       const resolved = await getMappingValue(event, userIdMapping, {
         collector,
       });
-      if (isString(resolved)) userId = resolved;
+      // walkerOS's tagging casts `id:12345` to a number
+      if (Number.isFinite(resolved)) userId = String(resolved);
+      else if (isString(resolved)) userId = resolved;
     }
 
     // Fallback: no userId means we cannot create a user context
@@ -241,8 +243,12 @@ export const destinationOptimizely: Destination = {
       }
     }
 
-    // 4. Create the user context for a new user, else set changed attributes
-    if (userId !== state.lastUserId || !state.userContext) {
+    // 4. Create the user context for a new user and without an attribute that
+    // resolves no more, which the SDK cannot remove; else set changed ones
+    const withdrawn = Object.keys(state.lastAttributes ?? {}).some(
+      (key) => baseAttributes?.[key] === undefined,
+    );
+    if (userId !== state.lastUserId || !state.userContext || withdrawn) {
       const userContext = await stepCall(
         () => client.createUserContext(userId, baseAttributes),
         'transport',

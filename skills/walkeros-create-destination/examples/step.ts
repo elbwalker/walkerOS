@@ -15,7 +15,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'The destination loads the vendor script and initializes the SDK with the API key.',
-  in: { loadScript: true, settings: { apiKey: 'YOUR_API_KEY' } },
+  settings: { apiKey: 'YOUR_API_KEY' },
+  config: { loadScript: true },
   out: [['window.vendorSdk', 'init', 'YOUR_API_KEY']],
 };
 

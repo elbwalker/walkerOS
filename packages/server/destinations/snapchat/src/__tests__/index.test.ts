@@ -1,5 +1,5 @@
 import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
-import type { Config, Destination, Settings } from '../types';
+import type { Config, Destination, Rule, Settings } from '../types';
 import {
   clone,
   createEvent,
@@ -547,14 +547,14 @@ describe('Server Destination Snapchat', () => {
 
     it('fails a data_processing_options that is not a list before the send', async () => {
       const { result, sendServer } = await push({
-        data_processing_options: { value: 'LDU' },
+        data_processing_options: { value: 'LMU' },
       });
 
       expect(sendServer).not.toHaveBeenCalled();
       const reason = result.failed?.snapchat?.reason;
       expect(reason).toMatchObject({ code: 'mapping', retryable: false });
       expect(reason?.message).toContain('data_processing_options');
-      expect(reason?.message).not.toContain('LDU');
+      expect(reason?.message).not.toContain('LMU');
     });
   });
 
@@ -623,5 +623,39 @@ describe('Server Destination Snapchat', () => {
       );
       expect(sent().data[0].user_data.client_ip_address).toBe('10.0.0.1');
     });
+  });
+});
+
+describe('Snapchat add to cart example', () => {
+  it.each<[string, WalkerOS.Properties, number | undefined]>([
+    ['numbers', { price: 420, quantity: 2 }, 840],
+    ['strings', { price: '420', quantity: '2' }, 840],
+    ['no quantity', { price: '420' }, 420],
+    ['a price of zero', { price: 0, quantity: 2 }, 0],
+    ['no price', { quantity: 2 }, undefined],
+    ['an empty price', { price: '', quantity: 2 }, undefined],
+    ['a price that is no number', { price: 'n/a', quantity: 2 }, undefined],
+  ])('multiplies price and quantity: %s', async (_, data, value) => {
+    const bodies: string[] = [];
+    const rule = examples.step.addToCart.mapping as Rule;
+    const { collector } = await startFlow({
+      destinations: {
+        snapchat: {
+          code: destinationSnapchat,
+          config: {
+            settings: { accessToken: 's3cr3t', pixelId: 'p1x3l1d' },
+            mapping: { product: { add: rule } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              bodies.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    await collector.push(getEvent('product add', { data }));
+    expect(JSON.parse(bodies[0]).data[0].custom_data.value).toBe(value);
   });
 });

@@ -18,7 +18,7 @@ const UA = 'Mozilla/5.0 (quickstart)';
 const URL = 'https://www.example.com/';
 const B = {
   source: { type: 'browser', platform: 'web', url: URL },
-  consent: { marketing: true },
+  consent: { analytics: true },
 };
 
 describe('mixpanel conformance', () => {
@@ -53,6 +53,15 @@ describe('mixpanel quick start', () => {
       'an order',
       getEvent('order complete', B),
       { $device_id: 'c00k13', $user_id: 'us3r' },
+    ],
+    [
+      'a numeric user id as text',
+      // As tagging casts it: data-elbuser="id:12345"
+      getEvent('page view', {
+        ...B,
+        user: JSON.parse('{"device":"c00k13","id":12345}'),
+      }),
+      { $device_id: 'c00k13', $user_id: '12345' },
     ],
   ])('the quick start sends %s as published', async (_, event, properties) => {
     const { Mixpanel } = examples.env.push;

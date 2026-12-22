@@ -30,7 +30,7 @@
     },
     {
       "id": "one-version",
-      "claim": "The body uses only fields the 202604 reference has: conversion, conversionHappenedAt, conversionValue, eventId, userIds with SHA256_EMAIL and LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID, and userInfo with both plain names; later fields are marked by version.",
+      "claim": "The body uses only fields the 202604 reference has: conversion, conversionHappenedAt, conversionValue, eventId, userIds with SHA256_EMAIL, LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID and PLAINTEXT_IP_ADDRESS, and userInfo with both plain names; later fields are marked by version.",
       "source": {
         "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema?view=li-lms-2026-04",
         "read": "2026-11-20",

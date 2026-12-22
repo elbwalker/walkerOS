@@ -218,6 +218,7 @@ describe('SNS setup', () => {
     expect(result).toEqual({
       topicArn: expect.stringContaining('walkeros-events'),
       topicCreated: true,
+      attributesApplied: 0,
       tagsApplied: 0,
       subscriptionsCreated: 0,
     });
@@ -229,36 +230,157 @@ describe('SNS setup', () => {
     expect(stsMethods).toContain('GetCallerIdentityCommand');
   });
 
-  test('idempotent: GetTopicAttributes 200 yields topicCreated false, CreateTopic still runs', async () => {
+  // CreateTopic writes nothing to a topic that exists. A new endpoint gets its
+  // attributes with the Subscribe call, so it never receives unfiltered events.
+  test.each([
+    ['old', 2],
+    ['new', 1],
+  ])(
+    'applies changed declared state to an existing topic (DisplayName %s)',
+    async (displayName, attributesApplied) => {
+      __setStsHarness({ accountId: '111111111111' });
+      const arn = 'arn:aws:sns:eu-central-1:111111111111:walkeros-events';
+      const endpoint = 'arn:aws:sqs:eu-central-1:111111111111:walkeros-q';
+      __setHarness({
+        topics: {
+          [arn]: { topicArn: arn, attributes: { DisplayName: displayName } },
+        },
+      });
+
+      const result = await setup({
+        id: 'sns',
+        config: {
+          settings: { topicName: 'walkeros-events' },
+          setup: {
+            displayName: 'new',
+            tags: { team: 'data' },
+            subscriptions: [
+              { protocol: 'sqs', endpoint, rawMessageDelivery: true },
+            ],
+          },
+        },
+        env,
+        logger: createMockLogger(),
+      });
+
+      expect(result).toEqual({
+        topicArn: arn,
+        topicCreated: false,
+        attributesApplied,
+        tagsApplied: 1,
+        subscriptionsCreated: 1,
+      });
+      const calls = __getMockCalls().filter((c) => !c.method.endsWith('.ctor'));
+      expect(calls.map(({ method, input }) => [method, input])).toEqual([
+        ['GetTopicAttributes', { TopicArn: arn }],
+        ...(displayName === 'old'
+          ? [
+              [
+                'SetTopicAttributes',
+                {
+                  TopicArn: arn,
+                  AttributeName: 'DisplayName',
+                  AttributeValue: 'new',
+                },
+              ],
+            ]
+          : []),
+        [
+          'TagResource',
+          { ResourceArn: arn, Tags: [{ Key: 'team', Value: 'data' }] },
+        ],
+        [
+          'Subscribe',
+          {
+            TopicArn: arn,
+            Protocol: 'sqs',
+            Endpoint: endpoint,
+            Attributes: { RawMessageDelivery: 'true' },
+          },
+        ],
+      ]);
+    },
+  );
+
+  // Subscribe refuses attributes that differ from the subscription's own.
+  test('sets changed attributes on an endpoint that is subscribed already', async () => {
     __setStsHarness({ accountId: '111111111111' });
     const arn = 'arn:aws:sns:eu-central-1:111111111111:walkeros-events';
+    const endpoint = 'arn:aws:sqs:eu-central-1:111111111111:walkeros-q';
     __setHarness({
-      topics: {
-        [arn]: { topicArn: arn, attributes: {}, tags: {} },
+      topics: { [arn]: { topicArn: arn } },
+      subscriptions: {
+        [arn]: [
+          {
+            SubscriptionArn: `${arn}:sub-pre`,
+            Protocol: 'sqs',
+            Endpoint: endpoint,
+          },
+        ],
       },
     });
 
-    const logger = createMockLogger();
-    const result = await setup({
+    await setup({
       id: 'sns',
       config: {
         settings: { topicName: 'walkeros-events' },
-        setup: true,
+        setup: {
+          subscriptions: [
+            {
+              protocol: 'sqs',
+              endpoint,
+              filterPolicy: { entity: ['order'] },
+            },
+          ],
+        },
       },
       env,
-      logger,
+      logger: createMockLogger(),
+    });
+
+    const input = { TopicArn: arn, Protocol: 'sqs', Endpoint: endpoint };
+    const FilterPolicy = '{"entity":["order"]}';
+    const calls = __getMockCalls().filter((c) => /Subscri/.test(c.method));
+    expect(calls.map(({ method, input }) => [method, input])).toEqual([
+      ['Subscribe', { ...input, Attributes: { FilterPolicy } }],
+      ['Subscribe', { ...input, ReturnSubscriptionArn: true }],
+      [
+        'SetSubscriptionAttributes',
+        {
+          SubscriptionArn: `${arn}:sub-pre`,
+          AttributeName: 'FilterPolicy',
+          AttributeValue: FilterPolicy,
+        },
+      ],
+    ]);
+  });
+
+  test('writes nothing to an existing topic when nothing is declared', async () => {
+    __setStsHarness({ accountId: '111111111111' });
+    const arn = 'arn:aws:sns:eu-central-1:111111111111:walkeros-events';
+    __setHarness({
+      topics: { [arn]: { topicArn: arn, attributes: {}, tags: {} } },
+    });
+
+    const result = await setup({
+      id: 'sns',
+      config: { settings: { topicName: 'walkeros-events' }, setup: true },
+      env,
+      logger: createMockLogger(),
     });
 
     expect(result).toEqual({
       topicArn: arn,
       topicCreated: false,
+      attributesApplied: 0,
       tagsApplied: 0,
       subscriptionsCreated: 0,
     });
-
-    const methods = __getMockCalls().map((c) => c.method);
-    expect(methods).toContain('GetTopicAttributes');
-    expect(methods).toContain('CreateTopic');
+    expect(
+      __getMockCalls()
+        .map((c) => c.method)
+        .filter((method) => !method.endsWith('.ctor')),
+    ).toEqual(['GetTopicAttributes']);
   });
 
   test('applies displayName as a CreateTopic attribute', async () => {
@@ -552,7 +674,7 @@ describe('SNS setup', () => {
     expect(create?.input).toEqual({ Name: 'walkeros-events' });
   });
 
-  test('returns structured result with all four fields', async () => {
+  test('returns structured result with every field', async () => {
     __setStsHarness({ accountId: '111111111111' });
     const logger = createMockLogger();
     const result = await setup({
@@ -560,12 +682,14 @@ describe('SNS setup', () => {
       config: {
         settings: { topicName: 'walkeros-events' },
         setup: {
+          displayName: 'Events',
           tags: { env: 'prod' },
           subscriptions: [
             {
               protocol: 'sqs',
               endpoint:
                 'arn:aws:sqs:eu-central-1:111111111111:walkeros-events-q',
+              rawMessageDelivery: true,
             },
           ],
         },
@@ -577,6 +701,7 @@ describe('SNS setup', () => {
     expect(result).toEqual({
       topicArn: expect.any(String),
       topicCreated: true,
+      attributesApplied: 2,
       tagsApplied: 1,
       subscriptionsCreated: 1,
     });

@@ -1,4 +1,5 @@
-import type { Flow, WalkerOS } from '@walkeros/core';
+import type { Flow } from '@walkeros/core';
+import { ClickHouseLogLevel } from '@clickhouse/client';
 import { createMockContext } from '@walkeros/core';
 import { __getCalls, __reset } from '../__mocks__/@clickhouse/client';
 import destination from '../';
@@ -6,8 +7,6 @@ import { examples } from '../dev';
 import type { Credentials, InitSettings, PartialConfig } from '../types';
 import { id, isRecord } from './support';
 import { applyExample, expectSimulationResolves } from '@walkeros/core/dev';
-
-const initOut = examples.step.init.out ?? [];
 
 function isInitSettings(value: unknown): value is InitSettings {
   if (!isRecord(value)) return false;
@@ -28,15 +27,6 @@ function isCredentials(value: unknown): value is Credentials {
 
   return (
     typeof value.username === 'string' && typeof value.password === 'string'
-  );
-}
-
-function isEvent(value: unknown): value is WalkerOS.Event {
-  return (
-    isRecord(value) &&
-    typeof value.name === 'string' &&
-    typeof value.entity === 'string' &&
-    typeof value.action === 'string'
   );
 }
 
@@ -76,63 +66,77 @@ function secretsOf(config: PartialConfig): string[] {
   );
 }
 
-describe('clickhouse destination -- step examples', () => {
+const url = 'https://clickhouse.example.com:8443';
+const defaults = {
+  request_timeout: 4812,
+  compression: { request: true },
+  log: { level: ClickHouseLogLevel.OFF },
+};
+const signIn = {
+  username: 'walkeros_writer',
+  password: '$secret.CLICKHOUSE_PASSWORD',
+};
+
+// Every example's out runs in the conformance test (the kit's item 1). The
+// client's options carry the credentials, so no simulation records them: here
+// they are read off the factory.
+describe('clickhouse destination -- init examples', () => {
   beforeEach(() => {
     __reset();
   });
 
-  it.each(Object.entries(examples.step))('%s', async (name, example) => {
-    const env = examples.env.push;
+  // init may answer synchronously; the async wrapper makes it a promise.
+  const initialize = async (config: PartialConfig) =>
+    destination.init(createMockContext({ config, env: examples.env.push, id }));
 
-    // An init example (no event `in`) exercises the bootstrap on its own:
-    // init on its settings and config, compare what it produced.
-    if (!isEvent(example.in)) {
-      const config = toConfig(example, name);
-      // init may answer synchronously; the async wrapper makes it a promise.
-      const initialize = async () =>
-        destination.init(createMockContext({ config, env, id }));
+  it.each([
+    ['init' as const, { url, database: 'analytics', ...signIn, ...defaults }],
+    [
+      'initPassthrough' as const,
+      {
+        url,
+        database: 'analytics',
+        ...signIn,
+        ...defaults,
+        request_timeout: 60000,
+        max_open_connections: 25,
+        application: 'walkeros',
+      },
+    ],
+    [
+      'initIngest' as const,
+      {
+        url: 'https://clickhouse-proxy.example.com',
+        pathname: '/events',
+        database: 'default',
+        access_token: '$secret.CLICKHOUSE_TOKEN',
+        ...defaults,
+      },
+    ],
+  ])('%s creates one client with its options', async (name, options) => {
+    await initialize(toConfig(examples.step[name], name));
 
-      // A refused config fails init with the declared code before any client
-      // exists; the collector then fails every event with that reason. The
-      // reason names places, never the url or a credential value.
-      if (example.outcome) {
-        const refusal: unknown = await initialize().then(
-          () => undefined,
-          (error: unknown) => error,
-        );
-        expect(refusal).toMatchObject({
-          name: 'StepError',
-          code: example.outcome.code,
-          retryable: example.outcome.retryable,
-        });
-        const message = refusal instanceof Error ? refusal.message : '';
-        for (const secret of secretsOf(config))
-          expect(message).not.toContain(secret);
-      } else await initialize();
+    expect(__getCalls()).toEqual([['createClient', options]]);
+  });
 
-      expect(__getCalls()).toEqual(example.out);
-      return;
-    }
-
-    // Every push example bootstraps through the real init, so the captured
-    // calls always start with the init effects.
-    const config = await destination.init(
-      createMockContext({
-        config: toConfig(examples.step.init, 'init'),
-        env,
-        id,
-      }),
+  // The reason of a refused config names places, never the url or a
+  // credential value.
+  it.each(
+    Object.entries(examples.step).filter(
+      ([, example]) => example.in === undefined && example.outcome,
+    ),
+  )('%s quotes no secret', async (name, example) => {
+    const config = toConfig(example, name);
+    const refusal: unknown = await initialize(config).then(
+      () => undefined,
+      (error: unknown) => error,
     );
 
-    if (!config)
-      throw new Error('init must return the resolved config for a push');
-
-    await destination.push(
-      example.in,
-      createMockContext({ config, env, id, rule: example.mapping }),
-    );
-
-    expect(__getCalls().slice(initOut.length)).toEqual(example.out);
+    const message = refusal instanceof Error ? refusal.message : '';
+    expect(message).not.toBe('');
+    for (const secret of secretsOf(config))
+      expect(message).not.toContain(secret);
+    expect(__getCalls()).toEqual([]);
   });
 });
 

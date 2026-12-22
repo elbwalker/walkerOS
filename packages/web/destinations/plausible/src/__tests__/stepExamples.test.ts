@@ -13,7 +13,6 @@ type CallRecord = [string, ...unknown[]];
 
 const initOwn = applyExample(examples.step.init);
 const initConfig = { ...initOwn.config, settings: initOwn.settings };
-const initOut = (examples.step.init.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createLogger();
 
@@ -75,7 +74,16 @@ describe('plausible destination -- step examples', () => {
       { src: script.src, domain: script.dataset.domain },
     ]);
 
-    expect([...scripts, ...collected()]).toEqual(initOut);
+    expect(scripts).toEqual([
+      [
+        'script.appendChild',
+        {
+          src: 'https://plausible.io/js/script.manual.revenue.js',
+          domain: 'example.com',
+        },
+      ],
+    ]);
+    expect(collected()).toEqual(examples.step.init.out);
   });
 
   // Plausible takes scalar custom props and revenue as { currency, amount }

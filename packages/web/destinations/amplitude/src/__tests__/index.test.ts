@@ -1,10 +1,10 @@
 import { startFlow } from '@walkeros/collector';
-import type { Destination, Logger } from '@walkeros/core';
+import type { Destination, Logger, WalkerOS } from '@walkeros/core';
 import { clone, createEvent, getEvent, Level, StepError } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationAmplitude } from '..';
 import { examples } from '../dev';
-import type { Settings } from '../types';
+import type { Rules, Settings } from '../types';
 
 async function initCalls(settings: Settings): Promise<string[]> {
   const calls: string[] = [];
@@ -76,7 +76,7 @@ describe('amplitude destination', () => {
     };
     const { elb } = await startFlow({ destinations });
 
-    await elb(getEvent('page view'));
+    await elb(getEvent('page view', { consent: { analytics: true } }));
 
     expect(calls).toEqual([
       ['setDeviceId', 'c00k13'],
@@ -315,5 +315,111 @@ describe('amplitude destination rule data', () => {
       'Mapped data is not an object and is not sent',
     );
     expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
+  });
+});
+
+describe('amplitude identity', () => {
+  const granted = getEvent('page view', { consent: { marketing: true } });
+  const withdrawn = getEvent('page view', { consent: {} });
+  const login = getEvent('user login', { consent: { marketing: true } });
+  const logout = createEvent({ name: 'user logout', user: {} });
+  const user = { key: 'user.id', consent: { marketing: true } };
+  const device = 'user.device';
+
+  it.each<
+    [string, Partial<Settings>, Rules, WalkerOS.Event[], Array<string[]>]
+  >([
+    [
+      'releases a user settings.identify set, once, when it stops resolving',
+      { identify: { map: { user } } },
+      {},
+      [granted, withdrawn, withdrawn, granted],
+      [
+        ['setUserId', 'us3r'],
+        ['track', 'page view'],
+        ['reset'],
+        ['track', 'page view'],
+        ['track', 'page view'],
+        ['setUserId', 'us3r'],
+        ['track', 'page view'],
+      ],
+    ],
+    [
+      'sets a mapped device again after the release',
+      { identify: { map: { user, device } } },
+      {},
+      [granted, withdrawn, withdrawn],
+      [
+        ['setUserId', 'us3r'],
+        ['setDeviceId', 'c00k13'],
+        ['track', 'page view'],
+        ['reset'],
+        ['setDeviceId', 'c00k13'],
+        ['track', 'page view'],
+        ['track', 'page view'],
+      ],
+    ],
+    [
+      'releases nothing when no user was set',
+      { identify: { map: { user } } },
+      {},
+      [withdrawn],
+      [['track', 'page view']],
+    ],
+    [
+      'keeps the user of a login rule on events without that rule',
+      { identify: { map: { device } } },
+      { user: { login: { settings: { identify: { map: { user } } } } } },
+      [login, withdrawn],
+      [
+        ['setUserId', 'us3r'],
+        ['track', 'user login'],
+        ['setDeviceId', 'c00k13'],
+        ['track', 'page view'],
+      ],
+    ],
+    [
+      'releases once on an event with a reset rule',
+      { identify: { map: { user } } },
+      { user: { logout: { silent: true, settings: { reset: true } } } },
+      [granted, logout, withdrawn],
+      [
+        ['setUserId', 'us3r'],
+        ['track', 'page view'],
+        ['reset'],
+        ['track', 'page view'],
+      ],
+    ],
+    [
+      'sends numbers as text',
+      { identify: { map: { user: { value: 12345 }, device: { value: 678 } } } },
+      {},
+      [granted],
+      [
+        ['setUserId', '12345'],
+        ['setDeviceId', '678'],
+        ['track', 'page view'],
+      ],
+    ],
+  ])('%s', async (_, settings, mapping, events, expected) => {
+    const calls: unknown[][] = [];
+    const env = { ...clone(examples.env.push), document: mockScriptDocument() };
+    if (!env.amplitude) throw new Error('env.amplitude missing');
+    env.amplitude.setUserId = (id) => calls.push(['setUserId', id]);
+    env.amplitude.setDeviceId = (id) => calls.push(['setDeviceId', id]);
+    env.amplitude.reset = () => calls.push(['reset']);
+    env.amplitude.track = (name) => calls.push(['track', name]);
+    const { elb } = await startFlow({
+      destinations: {
+        amplitude: {
+          code: { ...destinationAmplitude, env },
+          config: { settings: { apiKey: 'key', ...settings }, mapping },
+        },
+      },
+    });
+
+    for (const event of events) await elb(event);
+
+    expect(calls).toEqual(expected);
   });
 });

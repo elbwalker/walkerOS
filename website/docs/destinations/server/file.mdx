@@ -42,12 +42,13 @@ The destination opens one long-lived `WriteStream` per resolved filename during 
 
 <CodeSnippet
   code={`{
-  "filename": { "key": "data.tenant" }
+  "filename": { "key": "data.tenant" },
+  "basePath": "../tenants"
 }`}
   language="json"
 />
 
-Each event lands in a file named after the tenant value (e.g. `acme`, `globex`), without an extension. An event whose mapping resolves to no name fails with a `missing-input` error and is not written.
+Each event lands in a file named after the tenant value (e.g. `acme`, `globex`), without an extension, inside `basePath`. A mapped `filename` needs `basePath`, otherwise init fails with a `config` error: whoever sends events may choose the value, so take the tenant from a field you trust or check it against an allow list in `fn`, and give the files a folder of their own that the process can write to, outside the flow's folder. A mapped name resolves inside `basePath` and must stay there: an event whose name leaves it fails with `missing-input` and is not written. A static `filename` is used as given. A relative path starts at the bundle's folder ([File paths at runtime](/docs/apps/runtime#file-paths-at-runtime)). An event whose mapping resolves to no name fails with a `missing-input` error and is not written.
 
 A mapping value runs one operator, so `fn` next to `key` never runs. For a `.jsonl` extension, build the whole name in `fn`:
 
@@ -55,7 +56,8 @@ A mapping value runs one operator, so `fn` next to `key` never runs. For a `.jso
   code={`{
   "filename": {
     "fn": "$code:(event) => event.data.tenant && \`\${event.data.tenant}.jsonl\`"
-  }
+  },
+  "basePath": "../tenants"
 }`}
   language="json"
 />
@@ -66,22 +68,23 @@ A mapping value runs one operator, so `fn` next to `key` never runs. For a `.jso
   code={`{
   "filename": {
     "fn": "$code:(event) => \`events-\${new Date(event.timestamp).toISOString().slice(0, 10)}.jsonl\`"
-  }
+  },
+  "basePath": "../events"
 }`}
   language="json"
 />
 
-The function receives the event being processed. Each UTC day gets its own file, created by that day's first event, without `logrotate` or cron.
+The function receives the event being processed. Each UTC day gets its own file in `basePath`, created by that day's first event, without `logrotate` or cron.
 
 ## Formats
 
 ### JSONL (default)
 
-One JSON object per line. The entire event is serialised with `JSON.stringify`. Easy to ingest with `jq`, DuckDB (`read_json_auto`), ClickHouse `JSONEachRow`, BigQuery external tables, and Athena.
+One JSON object per line, written with `JSON.stringify`. The line is the mapped data when a data mapping is set (`config.data`, the rule's `data` or `include`), and otherwise the event, less the rule's `remove` paths. A data mapping that resolves to nothing writes no line. Easy to ingest with `jq`, DuckDB (`read_json_auto`), ClickHouse `JSONEachRow`, BigQuery external tables, and Athena.
 
 ### TSV / CSV
 
-Specify `fields: string[]` listing the event paths to extract as columns, in that order. Object values are JSON-stringified into a single cell, a missing value is an empty cell, and no header row is written. CSV output follows RFC 4180 quoting. TSV writes each value as it is, so a tab inside a value shifts the following columns and a line break splits the row: use CSV for free text. `format: "tsv"` or `"csv"` without `fields` fails at init with a `config` error.
+Specify `fields: string[]` listing the paths to extract as columns, in that order. The paths read the mapped data when a data mapping is set (it must be an object), and otherwise the event. Object values are JSON-stringified into a single cell, a missing value is an empty cell, and no header row is written. CSV output follows RFC 4180 quoting. TSV escapes a backslash, tab, line feed and carriage return in a value as `\\`, `\t`, `\n` and `\r`, so a value never shifts a column or splits a row. `format: "tsv"` or `"csv"` without `fields` fails at init with a `config` error, and so does `fields` with `jsonl`: shape a `jsonl` line with a data mapping instead.
 
 <CodeSnippet
   code={`{
@@ -94,7 +97,7 @@ Specify `fields: string[]` listing the event paths to extract as columns, in tha
 
 ## Limits
 
-- One file handle is opened per resolved filename and kept open until `destroy()`. Sharding by high-cardinality keys (e.g. `user.session`) can exhaust the OS file descriptor table. Be deliberate about cardinality.
+- One file handle is opened per resolved filename and kept open until `destroy()`, with at most 256 open at once: when a new name needs a handle, the least recently used stream ends and reopens at its next event. Sharding by high-cardinality keys (e.g. `user.session`) still costs a reopen per event, so be deliberate about cardinality.
 - External rotation (e.g. `logrotate`) leaves the cached handle pointing at the rotated inode. Use the date-token pattern above instead.
 - There is no batching: each event is one write, and its push resolves once the line is written. A `batch` setting has no effect, and the collector logs an ERROR line that names it.
-- A file that cannot be opened or written (for example `EACCES`, `ENOSPC` or `EISDIR`) fails the event with a `transport` error that names the code, and the event goes to the dead-letter queue ([when delivery fails](/docs/destinations#when-delivery-fails)). The process keeps running, and the next event opens the file again.
+- A file that cannot be opened or written (for example `EACCES`, `ENOSPC` or `EISDIR`) fails the event with a `transport` error that names the code, and the event goes to the dead-letter queue ([when delivery fails](/docs/destinations#when-delivery-fails)). A failure the same name meets again (`EACCES`, `EISDIR`, `EROFS`, `EPERM`, `ENOTDIR`, `ENAMETOOLONG`) is not retryable. The process keeps running, and the next event opens the file again.

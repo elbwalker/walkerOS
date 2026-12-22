@@ -267,6 +267,113 @@ describe('SNS push', () => {
     });
   });
 
+  test.each<[string, unknown, object, number]>([
+    ['a number', 3, { DataType: 'Number', StringValue: '3' }, 0],
+    [
+      'a list',
+      ['x', 'y'],
+      { DataType: 'String.Array', StringValue: '["x","y"]' },
+      0,
+    ],
+    // SNS refuses an empty value: sent as mapped, and said so.
+    ['an empty string', '', { DataType: 'String', StringValue: '' }, 1],
+  ])(
+    'publishes a mapped attribute as its SNS type: %s',
+    async (_name, value, attribute, warnings) => {
+      const logger = createMockLogger();
+      const config = await init({ settings: { topicArn: ARN } });
+      await publish(config, createEvent(), {
+        logger,
+        rule: {
+          settings: { messageAttributes: { tenant: { fn: () => value } } },
+        },
+      });
+
+      expect(publishInput()).toMatchObject({
+        MessageAttributes: { tenant: attribute },
+      });
+      expect(logger.warn).toHaveBeenCalledTimes(warnings);
+      if (warnings)
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('tenant'),
+          expect.objectContaining({ code: 'mapping' }),
+        );
+    },
+  );
+
+  test.each<[string, object]>([
+    [
+      'message attribute tenant resolved to a object',
+      { messageAttributes: { tenant: { fn: () => ({ k: 1 }) } } },
+    ],
+    [
+      'messageGroupId resolved to a boolean',
+      { messageGroupId: { fn: () => true } },
+    ],
+    [
+      'messageDeduplicationId resolved to a list',
+      { messageDeduplicationId: { fn: () => ['x'] } },
+    ],
+  ])('fails a value SNS has no form for: %s', async (message, ruleSettings) => {
+    const config = await init({ settings: { topicArn: FIFO_ARN } });
+
+    await expect(
+      publish(config, createEvent(), { rule: { settings: ruleSettings } }),
+    ).rejects.toMatchObject({
+      name: 'StepError',
+      code: 'missing-input',
+      retryable: false,
+      message: expect.stringContaining(message),
+    });
+    expect(sentMethods()).toEqual([]);
+  });
+
+  test('sends numeric ids and a boolean attribute as text', async () => {
+    const config = await init({ settings: { topicArn: FIFO_ARN } });
+
+    await publish(config, createEvent(), {
+      rule: {
+        settings: {
+          messageGroupId: { fn: () => 4711 },
+          messageDeduplicationId: { fn: () => 1000 },
+          messageAttributes: { sale: { fn: () => false } },
+        },
+      },
+    });
+
+    expect(publishInput()).toMatchObject({
+      MessageGroupId: '4711',
+      MessageDeduplicationId: '1000',
+      MessageAttributes: { sale: { DataType: 'String', StringValue: 'false' } },
+    });
+  });
+
+  test.each([
+    [10, 0],
+    [11, 1],
+  ])(
+    'warns once when a rule maps more than ten attributes (%i)',
+    async (count, warnings) => {
+      const logger = createMockLogger();
+      const config = await init({ settings: { topicArn: ARN } });
+      const messageAttributes = Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`a${index}`, 'name']),
+      );
+      await publish(config, createEvent(), {
+        logger,
+        rule: { settings: { messageAttributes } },
+      });
+
+      expect(sentMethods()).toEqual(['Publish']);
+      expect(logger.warn).toHaveBeenCalledTimes(warnings);
+      if (warnings)
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('ten attributes'),
+          expect.objectContaining({ code: 'attribute-limit' }),
+        );
+    },
+  );
+
   test('a topicName-only config looks up the account once, at the first publish', async () => {
     __setStsHarness({ accountId: '222222222222' });
     const config = await init({

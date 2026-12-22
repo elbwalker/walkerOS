@@ -79,9 +79,11 @@ it.
 
 ## Message payload
 
-Each `Message` is the full walkerOS event as JSON, or the mapped `data` when
-the event's mapping produces an object. Keep the event `id` in mapped data, so
-subscribers can deduplicate on it.
+Each `Message` is the walkerOS event as JSON, less the rule's `remove` paths,
+when no data mapping is set. When a data mapping is set (`config.data`, a rule's
+`data` or `include`), the message is the mapped data, of any type, as JSON. A
+mapping that resolves to nothing sends no message. Keep the event `id` in mapped
+data, so subscribers can deduplicate on it.
 
 SNS publishes one message per event and has no batching. `config.batch` has
 no effect on this destination: the collector logs an ERROR line saying so, and
@@ -127,13 +129,20 @@ Setup targets the first region in this order: `setup.region`,
 `AWS_REGION` or the active profile, then `eu-central-1`. Without `setup.region`
 it uses the same region as the runtime.
 
-Setup is **authoritative-apply**: declared state is written to declared
-resources via a single idempotent `CreateTopic` call (plus one `Subscribe`
-call per declared subscription). Non-declared subscriptions and tags are
-left untouched, never listed, never logged. Operators may freely manage
-subscriptions or tags outside walkerOS without interference. Re-running setup
-against a fully provisioned topic with declared state matching actual produces
-zero state mutations.
+Setup is **authoritative-apply**: it writes the declared state to the declared
+resources. Non-declared subscriptions and tags are left untouched, never listed,
+never logged. Operators may freely manage subscriptions or tags outside walkerOS
+without interference.
+
+- **A new topic** takes its attributes and tags in the `CreateTopic` call.
+- **An existing topic** is not changed by `CreateTopic`, so setup reads its
+  attributes with `GetTopicAttributes`. It sets each declared attribute that
+  differs with `SetTopicAttributes` and writes the declared tags with
+  `TagResource`.
+- **A subscription** is made with one `Subscribe` call that carries its
+  attributes, so a new endpoint never receives an event its filter policy would
+  hold back. For an endpoint that is subscribed already with other attributes,
+  setup sets each attribute with `SetSubscriptionAttributes`.
 
 The command prints `setup: ok destination.sns`. With `--json` it prints a JSON
 envelope instead, with the result under `data.result`:
@@ -145,6 +154,7 @@ envelope instead, with the result under `data.result`:
     "result": {
       "topicArn": "arn:aws:sns:eu-central-1:000000000000:walkeros-events",
       "topicCreated": true,
+      "attributesApplied": 2,
       "tagsApplied": 2,
       "subscriptionsCreated": 1
     }
@@ -154,7 +164,9 @@ envelope instead, with the result under `data.result`:
 
 `topicCreated` reflects whether the topic existed before this setup run
 (via a `GetTopicAttributes` probe against an STS-derived candidate ARN).
-`tagsApplied` and `subscriptionsCreated` count declared resources written.
+`attributesApplied` counts the topic attributes that changed plus the
+subscription attributes set. `tagsApplied` and `subscriptionsCreated` count
+declared resources written.
 
 ### FIFO topics
 
@@ -174,10 +186,14 @@ The AWS-managed default key alias is `alias/aws/sns`.
 Each declared subscription is created with one idempotent `Subscribe` call.
 Supported protocols: `sqs`, `lambda`, `https`, `http`, `email`, `sms`.
 Per-subscription attributes (`rawMessageDelivery`, `filterPolicy`,
-`deadLetterTargetArn`) are applied at the same call. An SQS queue that a
+`deadLetterTargetArn`) are applied at the same call, or, for an endpoint that is
+subscribed already, one by one. An SQS queue that a
 walkerOS [SQS source](/docs/sources/server/sqs) reads needs
 `rawMessageDelivery: true`. Without it, each message is the SNS envelope, which
-the source rejects and deletes.
+the source rejects and deletes. SNS delivers at most ten message
+attributes to a subscription with `rawMessageDelivery`: for a message with more,
+it accepts the publish and discards the delivery. The destination logs a WARN
+when an event carries more than ten.
 
 ```json
 "setup": {
@@ -195,7 +211,9 @@ the source rejects and deletes.
 
 `messageGroupId` and `messageDeduplicationId` are `Mapping.Value` fields
 resolved per event. A string path drives the value from event data; a
-value-config form supplies a literal:
+value-config form supplies a literal. SNS takes both as strings: a number goes
+out as its text, and a list or an object fails the event with code
+`missing-input`.
 
 ```json
 "mapping": {
@@ -220,8 +238,20 @@ without a rule of their own).
 ## Message attributes
 
 `messageAttributes` is a `Mapping.Map`. Each value resolves per event to the
-SDK's `{ DataType, StringValue }` shape. Bare strings are auto-wrapped as
-`{ DataType: 'String', StringValue }`:
+SDK's `{ DataType, StringValue }` shape, by its type:
+
+| Resolved value                  | Sent as                                   |
+| ------------------------------- | ----------------------------------------- |
+| a string or a boolean           | `String`, a boolean as its text           |
+| a number                        | `Number`                                  |
+| a list                          | `String.Array`, as JSON                   |
+| an object `{ "DataType": ... }` | as you wrote it, for the SDK              |
+| any other object                | fails the event with code `missing-input` |
+
+A value without a result (`undefined` or `null`) leaves the attribute out. A
+filter policy that matches a number as text (`["25"]`) does not match a `Number`
+attribute. To send a number as text, map it to a string with a function, or write
+the SDK form with a literal `StringValue`:
 
 ```json
 "mapping": {
@@ -230,7 +260,8 @@ SDK's `{ DataType, StringValue }` shape. Bare strings are auto-wrapped as
       "settings": {
         "messageAttributes": {
           "schema_version": { "value": { "DataType": "String", "StringValue": "v4" } },
-          "tenant": "data.tenant_id"
+          "tenant": "data.tenant_id",
+          "plan_id": { "fn": "$code:(event) => String(event.data.plan_id)" }
         }
       }
     }
@@ -244,7 +275,10 @@ Setup role:
 
 - `sns:CreateTopic`
 - `sns:GetTopicAttributes` (existence probe)
+- `sns:SetTopicAttributes`, for a topic that exists and whose attributes differ
 - `sns:Subscribe`
+- `sns:SetSubscriptionAttributes`, for an endpoint that is subscribed already
+  with other attributes
 - `sns:TagResource`, when `setup.tags` is set
 
 Setup also calls `sts:GetCallerIdentity` to resolve the account id. That call
@@ -286,6 +320,9 @@ neither `settings.topicArn` nor `settings.topicName` is set,
 `settings.topicArn` is not an SNS topic ARN, `settings.region` contradicts it,
 or `config.credentials` is malformed. The message names the
 field.
+
+**Unknown key in `config.setup`.** Setup refuses it and names it. Value types
+are checked by `walkeros validate`, not by setup.
 
 **`AccessDenied` at setup.** The setup role is missing one of the SNS
 permissions above. SNS errors propagate verbatim.

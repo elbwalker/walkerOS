@@ -31,7 +31,7 @@ Server-side conversions to the OpenAI Ads Conversions API, the conversion endpoi
 
 The `apiKey` is the Conversions API key from the conversions tab in Ads Manager, not the Advertiser API key.
 
-The quickstart sets no `mapping`, so the destination's own rules send page views, product views, product adds and orders (see [Event types](#event-types)), each with the client IP and user agent but no identifier of the person: a rule may add `external_id` or `oppref` (see [Mapped data](#mapped-data)).
+The quickstart sets no `mapping`, so the destination's own rules send page views, product views, product adds and orders (see [Event types](#event-types)), each with the client IP and user agent and the hashed walkerOS `user.id` as `external_id`. A rule may add `oppref` or more user fields (see [Mapped data](#mapped-data)).
 
 Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
 
@@ -52,7 +52,7 @@ The rule's `name` is the OpenAI event type; a space becomes `_`. Standard types 
 
 Any other name is sent as `type: "custom"` with that name, lowercased, as `custom_event_name` (letters, digits, `_` and `-`, at most 64 characters, and not `custom`).
 
-Without a `mapping` in your config, the destination uses its own rules: `page view` is sent as `page_viewed`, `product view` as `contents_viewed`, `product add` as `items_added` and `order complete` as `order_created`, each with the amounts and contents the Page view, Product view, Add to cart and Purchase examples above show, and every other event is ignored. A `mapping` in your config replaces these rules as a whole, so copy the rules you keep from those examples. An event whose rule has no `name` cannot be sent and fails.
+Without a `mapping` in your config, the destination uses its own rules: `page view` is sent as `page_viewed`, `product view` as `contents_viewed`, `product add` as `items_added` and `order complete` as `order_created`, each with the hashed `user.id` as `external_id` and the amounts and contents the Page view, Product view, Add to cart and Purchase examples above show (the order rule also sends `data.id` as `id`), and every other event is ignored. A `mapping` in your config replaces these rules as a whole: an event that none of your rules names is skipped, with one DEBUG line, so copy the rules you keep from those examples. An event whose rule has no `name` cannot be sent and fails.
 
 ## Mapped data
 
@@ -74,7 +74,7 @@ A rule's `data` maps these keys:
 | `contents` | `data.contents`, a list of items with `id`, `group_id`, `name`, `content_type`, `quantity` (a whole number), `amount` (per unit, in minor units of the item's `currency` or the event's) and `variant_dict`; not on `customer_action` types |
 | `plan_id` | `data.plan_id`, on `plan_enrollment` and custom types |
 
-The user fields take a string or a list, with at most three values each. A mapped value the destination cannot send is left out and reported in one ERROR line: a key not in this table, a fourth value of a list, a phone that is not 8 to 15 digits, a country that is not a two-letter code, `contents` or `plan_id` on a type that does not take them. An `amount` whose `currency` is missing or not an ISO 4217 code cannot be sent in minor units and fails the event.
+The user fields take a string or a list, with at most three values each. A mapped value the destination cannot send is left out and named in one ERROR line (code `not-sent`, which moves no failure counter): a key not in this table, a fourth value of a list, a phone that is national or not 8 to 15 digits, a value that is empty after normalizing, a country that is not a two-letter code, `contents` or `plan_id` on a type that does not take them. An `amount` or `currency` the destination cannot convert to minor units is sent as mapped, with one WARN line naming the field.
 
 OpenAI deduplicates on the Pixel ID, the event type (the `custom_event_name` for custom events) and `id`. If the OpenAI pixel tracks the same conversion in the browser, map the same id it sends as `event_id`, such as the order id:
 
@@ -87,7 +87,7 @@ The destination normalizes and SHA-256 hashes these keys, a list item by item. A
 | Key | Normalization before hashing |
 |---|---|
 | `email` | Trim and lowercase. |
-| `phone` | Remove whitespace, parentheses, periods and hyphens, then a leading `+` and leading zeroes. The result must be 8 to 15 digits with the country calling code: `+1 (415) 555-2671` becomes `14155552671`. |
+| `phone` | Brought to digits with the country calling code: `+1 (415) 555-2671` becomes `14155552671`. A phone after `+` or `00` is international. Digits that start with 1 to 9 are taken to include the country code, so map them with it. A number that starts with a single `0` (national, such as `0151 23456789`) is left out. A `(0)` right after the country code is dropped, and `00` followed by `1` counts as +1 only for a ten-digit North American number. walkerOS never adds or guesses a country code. The result must be 8 to 15 digits. A phone stored as a number is read as its digits. |
 | `external_id` | Trim; the case is kept. |
 | `first_name`, `last_name` | Lowercase, remove whitespace and ASCII punctuation; accented and non-Latin letters are kept (`O'Connor` becomes `oconnor`, `José` becomes `josé`). |
 
@@ -95,13 +95,13 @@ If a value is already hashed, add its key to `doNotHash`: the destination sends 
 
 ## Client IP and user agent
 
-The destination sends the client IP as `user.ip_address` and the user agent as `user.user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]` (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A mapped `ip_address` or `user_agent` wins. Set either setting to `false` to turn it off.
+The destination sends the client IP as `user.ip_address` and the user agent as `user.user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]` (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A key that `config.data` or the rule's `data` names (`ip_address` or `user_agent`) gets no default, also when that mapping resolves to nothing, such as behind a denied consent gate. Write the keys in a `map`: a function or a path to a whole object names no key, so the default stays. To gate the default itself, set `config.consent`, or give the setting a consent value such as `{ "key": "ingest.ip", "consent": { "marketing": true } }`, which follows each visitor's own consent. Set either setting to `false` to turn it off.
 
 ## Consent
 
-The quickstart sets no `config.consent`, so OpenAI Ads receives every event, whatever consent the event carries. To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+The quickstart waits for `marketing` consent. To change the key, set `consent` in `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
-OpenAI refuses events older than 7 days or more than 10 minutes in the future: `timestamp_ms` is the walkerOS event timestamp.
+OpenAI refuses events older than 7 days or more than 10 minutes in the future: `timestamp_ms` is the walkerOS event timestamp. The destination sends such an event anyway, with one WARN line (code `outside-window`) naming the window.
 
 ## Testing
 

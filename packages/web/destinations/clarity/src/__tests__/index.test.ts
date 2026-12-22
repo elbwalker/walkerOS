@@ -32,6 +32,8 @@ function lineLogger() {
     lines,
     warns: () =>
       lines.filter(([level]) => level === Level.WARN).map(([, line]) => line),
+    errors: () =>
+      lines.filter(([level]) => level === Level.ERROR).map(([, line]) => line),
   };
 }
 
@@ -105,9 +107,9 @@ describe('clarity destination', () => {
       expect(v2).not.toMatchObject({ ad_Storage: 'granted' });
   });
 
-  it('writes one WARN that Clarity keeps recording after a revocation of the required consent', async () => {
+  it('writes one ERROR that Clarity keeps recording after a revocation of the required consent', async () => {
     const calls: unknown[][] = [];
-    const { logger, warns } = lineLogger();
+    const { logger, errors } = lineLogger();
     const { elb } = await startFlow({
       logger,
       destinations: {
@@ -132,7 +134,7 @@ describe('clarity destination', () => {
       'consentV2',
       { analytics_Storage: 'denied', ad_Storage: 'denied' },
     ]);
-    expect(warns()).toEqual([
+    expect(errors()).toEqual([
       'Clarity keeps recording without cookies until the page unloads',
     ]);
   });

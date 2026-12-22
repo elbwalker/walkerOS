@@ -57,7 +57,7 @@ export const destinationPiano: Destination = {
     );
 
     if (!config.loadScript && isObject(options) && Object.keys(options).length)
-      logger.warn(
+      logger.error(
         'Piano settings.options apply at the SDK start only with loadScript: without it, set them in window._pac before the SDK loads',
       );
 

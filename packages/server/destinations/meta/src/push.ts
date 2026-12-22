@@ -21,7 +21,9 @@ import {
 import {
   hashUserData,
   leftOutMessage,
+  mapsKey,
   sendServer,
+  withoutRemovedKeys,
 } from '@walkeros/server-core';
 import { clear, getNormalizers } from './hash';
 
@@ -31,7 +33,7 @@ export const push: PushFn = async function (event, context) {
 };
 
 const send: PushFn = async function (event, context) {
-  const { config, ingest, collector, env, logger, id } = context;
+  const { config, rule, ingest, collector, env, logger, id } = context;
   const {
     accessToken,
     pixelId,
@@ -64,31 +66,51 @@ const send: PushFn = async function (event, context) {
     ? await getMappingValue(event, { map: user_data }, { collector })
     : {};
 
-  // Client IP and user agent auto-fill, overridden by any mapped value
+  // Client IP and user agent auto-fill, overridden by any mapped value. A key
+  // a mapping names gets no default, so a consent gate or condition there that
+  // drops the value stays in force.
+  const mappings = [
+    { map: { user_data: { map: user_data } } },
+    config.data,
+    rule?.data,
+  ];
+  const named = (key: string) => mapsKey(mappings, ['user_data', key]);
   const root = createMappingRoot(ingest, event);
-  const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
+  const clientIp = await resolveClient(
+    ip,
+    named('client_ip_address') ? undefined : DEFAULT_IP,
+    root,
+    collector,
+  );
   const clientUserAgent = await resolveClient(
     userAgent,
-    DEFAULT_USER_AGENT,
+    named('client_user_agent') ? undefined : DEFAULT_USER_AGENT,
     root,
     collector,
   );
 
   const userData: CustomerInformationParameters = {
-    ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
-    ...(clientUserAgent !== undefined
-      ? { client_user_agent: clientUserAgent }
-      : {}),
-    ...(isObject(userDataCustom) ? userDataCustom : {}),
+    ...withoutRemovedKeys(
+      {
+        ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
+        ...(clientUserAgent !== undefined
+          ? { client_user_agent: clientUserAgent }
+          : {}),
+        ...(isObject(userDataCustom) ? userDataCustom : {}),
+      },
+      rule,
+      'user_data',
+    ),
     // config.data, then the rule's, as the collector layered them
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
 
   if (userData.fbclid) {
-    userData.fbc = formatClickId(
-      userData.fbclid,
-      collector?.session?.start || event.timestamp,
-    );
+    if (!rule?.remove?.includes('user_data.fbc'))
+      userData.fbc = formatClickId(
+        userData.fbclid,
+        collector?.session?.start || event.timestamp,
+      );
     delete userData.fbclid;
   }
 
@@ -165,6 +187,7 @@ const ROOT_KEYS: ReadonlyArray<keyof ServerEventParameters> = [
   'opt_out',
   'event_id',
   'action_source',
+  'messaging_channel',
   'data_processing_options',
   'data_processing_options_country',
   'data_processing_options_state',
@@ -193,10 +216,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
 ): Promise<string | undefined> {

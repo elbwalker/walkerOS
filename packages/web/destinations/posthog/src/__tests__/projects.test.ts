@@ -35,6 +35,7 @@ function pageEnv() {
       group: report('group'),
       reset: report('reset'),
       has_opted_in_capturing: () => optedIn,
+      get_explicit_consent_status: () => 'pending',
       opt_in_capturing: () => {
         optedIn = true;
         report('opt_in_capturing')();

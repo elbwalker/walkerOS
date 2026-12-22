@@ -84,9 +84,12 @@ request per event. The options are in
 [Batch scheduling](/docs/mapping/rule#batch-scheduling).
 
 Each flush is a single request whose body is a JSON array, one element per
-event. Mapping still applies per event, so an element is the event's mapped
-data when a rule produced some and the raw event otherwise. A `transform` runs
-per element, not once for the whole array. Batched requests carry no
+event. Mapping still applies per event, so an element is the event (less the
+rule's `remove` paths) when no data mapping is set and the mapped data
+otherwise. An event of a `silent` rule, or one whose data mapping resolves to
+nothing, is left out of the array, and a flush with nothing left sends no
+request. A `transform` runs per element, not once for the whole array: a JSON
+object text it returns joins the array as that object. Batched requests carry no
 `traceparent` header: a batch can aggregate events from distinct traces, so
 there is no single identity to stamp.
 
@@ -119,10 +122,17 @@ const { collector, elb } = await startFlow({
 ## Transport methods
 
 - **fetch** (default): `fetch` with `keepalive`, so the browser completes the
-  request even when the page unloads first
+  request even when the page unloads first. It sends no cookies and no `Referer`
+  by default. `settings.credentials` (`'omit'`, `'same-origin'` or `'include'`)
+  and `settings.referrerPolicy` change that, and they work with `fetch` only.
 - **xhr**: a synchronous `XMLHttpRequest`
-- **beacon**: `navigator.sendBeacon()`, always a `POST` without the configured
-  `headers`
+- **beacon**: `navigator.sendBeacon()`, always a `POST`. With `headers` or
+  another method, the destination does not start.
+
+Setting `credentials` or `referrerPolicy` with `beacon` or `xhr` stops the start
+with the `config` code, because neither transport can omit cookies or the
+`Referer`. Without `config.consent`, `beacon` and `xhr` write one ERROR at start
+that they send both: set `config.consent` or use `fetch`.
 
 A failed request is reported as a failed push: an error status, a network
 error, a timeout (for `fetch`, the destination's `config.timeout`, 10 seconds by

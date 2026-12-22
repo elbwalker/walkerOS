@@ -10,6 +10,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', pixelCode: 'PIXEL_CODE' },
   secrets: { accessToken: 'TIKTOK_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       '*': { '*': { ignore: true } },
       order: {

@@ -10,22 +10,14 @@ import { getEvent } from '@walkeros/core';
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    "Destination bootstrap loads Plausible's manual script with revenue for the configured domain and installs the queue.",
+    "Destination bootstrap loads Plausible's manual script with revenue (script.manual.revenue.js) for the configured domain and installs the queue. The queue gets no call at start.",
   settings: {
     domain: 'example.com',
   },
   config: {
     loadScript: true,
   },
-  out: [
-    [
-      'script.appendChild',
-      {
-        src: 'https://plausible.io/js/script.manual.revenue.js',
-        domain: 'example.com',
-      },
-    ],
-  ],
+  out: [],
 };
 
 /**

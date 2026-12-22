@@ -136,7 +136,18 @@ export interface ItemData {
   name?: string;
 }
 
+/** Microsoft's answer: errors refuse an event, warnings name removed fields. */
 export interface ResponseBody {
-  status?: string;
-  requestId?: string;
+  eventsReceived?: number;
+  error?: {
+    code?: string;
+    message?: string;
+    details?: {
+      index?: number;
+      propertyName?: string;
+      errorMessage?: string;
+      errorCode?: string;
+      isWarning?: boolean;
+    }[];
+  };
 }

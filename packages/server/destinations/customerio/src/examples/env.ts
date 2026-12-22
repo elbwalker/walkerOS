@@ -26,11 +26,6 @@ type TrackAnonymous = (
     timestamp?: number;
   },
 ) => Promise<void>;
-type TrackPage = (
-  _id: string | number,
-  _url: string,
-  _data?: Record<string, unknown>,
-) => Promise<void>;
 type TrackAddDevice = (
   _id: string | number,
   _deviceId: string,
@@ -39,8 +34,7 @@ type TrackAddDevice = (
 ) => Promise<void>;
 type TrackDeleteDevice = (
   _id: string | number,
-  _deviceId: string,
-  _platform: string,
+  _deviceId: string | number,
 ) => Promise<void>;
 type TrackMerge = (
   _pt: string,
@@ -53,7 +47,6 @@ type ApiSend = (_request: unknown) => Promise<void>;
 const asyncIdentify: TrackIdentify = () => Promise.resolve();
 const asyncEvent: TrackEvent = () => Promise.resolve();
 const asyncAnonymous: TrackAnonymous = () => Promise.resolve();
-const asyncPage: TrackPage = () => Promise.resolve();
 const asyncOne: TrackOne = () => Promise.resolve();
 const asyncAddDevice: TrackAddDevice = () => Promise.resolve();
 const asyncDeleteDevice: TrackDeleteDevice = () => Promise.resolve();
@@ -68,7 +61,6 @@ function createMockTrackClient(): CustomerIoTrackClientMock {
     identify: asyncIdentify,
     track: asyncEvent,
     trackAnonymous: asyncAnonymous,
-    trackPageView: asyncPage,
     destroy: asyncOne,
     suppress: asyncOne,
     unsuppress: asyncOne,
@@ -94,7 +86,6 @@ export const simulation = [
   'call:trackClient.identify',
   'call:trackClient.track',
   'call:trackClient.trackAnonymous',
-  'call:trackClient.trackPageView',
   'call:trackClient.destroy',
   'call:trackClient.suppress',
   'call:trackClient.unsuppress',

@@ -10,5 +10,5 @@ export const minimal: Flow.MinimalExample = {
     collectorUrl: 'https://collector.example.com',
     pageViewEvent: 'page view',
   },
-  config: { loadScript: true },
+  config: { loadScript: true, consent: { analytics: true } },
 };

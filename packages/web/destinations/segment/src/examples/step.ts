@@ -5,13 +5,14 @@ import type { Config, Settings } from '../types';
 /**
  * Destination bootstrap.
  * Given the canonical apiKey setting, init calls analytics.load() with the
- * Segment writeKey and the walkerOS defaults (initialPageview: false).
+ * Segment writeKey and the walkerOS defaults (initialPageview: false,
+ * useQueryString: false).
  * Reproduce by passing the same settings as the destination config.
  */
 export const init: Flow.StepExample<Partial<Settings>> = {
   title: 'Initialization',
   description:
-    'Destination bootstrap calls analytics.load with the Segment writeKey and walker default options.',
+    'Destination bootstrap calls analytics.load with the Segment writeKey and the walkerOS defaults: no automatic page view and no query string API.',
   settings: {
     apiKey: 'test-project',
   },
@@ -19,22 +20,30 @@ export const init: Flow.StepExample<Partial<Settings>> = {
     [
       'analytics.load',
       { writeKey: 'test-project' },
-      { initialPageview: false },
+      { initialPageview: false, useQueryString: false },
     ],
   ],
 };
 
 /**
  * Default event forwarding - every walkerOS event becomes
- * analytics.track(event.name, properties). With no mapping and no
- * destination-level include, properties is `{}`.
+ * analytics.track(event.name, properties, options), with the event's own time
+ * in the options. With no mapping and no destination-level include,
+ * properties is `{}`.
  */
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
-    'A walker event becomes a Segment analytics.track call with the event name and empty properties.',
+    'A walker event becomes a Segment analytics.track call with the event name, empty properties and the time the event happened.',
   in: getEvent('product view', { timestamp: 1700000100000 }),
-  out: [['analytics.load.track', 'product view', {}]],
+  out: [
+    [
+      'analytics.load.track',
+      'product view',
+      {},
+      { timestamp: new Date(1700000100000).toISOString() },
+    ],
+  ],
 };
 
 /**
@@ -73,6 +82,7 @@ export const destinationLevelInclude: Flow.StepExample<
         data_price: 420,
         data_currency: 'EUR',
       },
+      { timestamp: new Date(1700000102000).toISOString() },
     ],
   ],
 };
@@ -101,6 +111,7 @@ export const ruleIncludeReplaces: Flow.StepExample<
       {
         globals_pagegroup: 'shop',
       },
+      { timestamp: new Date(1700000103000).toISOString() },
     ],
   ],
 };
@@ -124,8 +135,18 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['analytics.load.identify', 'us3r', {}],
-    ['analytics.load.track', 'page view', {}],
+    [
+      'analytics.load.identify',
+      'us3r',
+      {},
+      { timestamp: new Date(1700000104000).toISOString() },
+    ],
+    [
+      'analytics.load.track',
+      'page view',
+      {},
+      { timestamp: new Date(1700000104000).toISOString() },
+    ],
   ],
 };
 
@@ -133,17 +154,17 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
  * Per-event identify with traits - the canonical "user login" pattern.
  * silent: true suppresses the default analytics.track() call because we're
  * running identity side effects only. Matches Segment Spec reserved traits
- * (email, name, plan, company) so downstream destinations recognize them.
+ * (name, plan, company) so downstream destinations recognize them.
  */
 export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
-    'A user login fires Segment analytics.identify with userId and reserved traits such as email, name, and plan.',
+    'A user login fires Segment analytics.identify with userId and reserved traits such as name, plan, and company.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000105000,
     data: { plan: 'premium', company_name: 'Acme', company_id: 'comp-456' },
-    user: { id: 'new-user-123', email: 'user@acme.com', name: 'Jane Doe' },
+    user: { id: 'new-user-123', name: 'Jane Doe' },
   }),
   mapping: {
     silent: true,
@@ -153,7 +174,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
           userId: 'user.id',
           traits: {
             map: {
-              email: 'user.email',
               name: 'user.name',
               plan: 'data.plan',
               company: {
@@ -173,11 +193,11 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
       'analytics.load.identify',
       'new-user-123',
       {
-        email: 'user@acme.com',
         name: 'Jane Doe',
         plan: 'premium',
         company: { name: 'Acme', id: 'comp-456' },
       },
+      { timestamp: new Date(1700000105000).toISOString() },
     ],
   ],
 };
@@ -221,6 +241,7 @@ export const userIdentifyTraitsOnly: Flow.StepExample<Partial<Settings>> = {
         avatar: 'https://example.com/avatar.png',
         phone: '+1234567890',
       },
+      { timestamp: new Date(1700000106000).toISOString() },
     ],
   ],
 };
@@ -291,6 +312,7 @@ export const companyUpdateGroup: Flow.StepExample<Partial<Settings>> = {
         employees: 50,
         plan: 'enterprise',
       },
+      { timestamp: new Date(1700000108000).toISOString() },
     ],
   ],
 };
@@ -337,18 +359,19 @@ export const pageViewAsPage: Flow.StepExample<Partial<Settings>> = {
       {
         section: 'tutorials',
       },
+      { timestamp: new Date(1700000109000).toISOString() },
     ],
   ],
 };
 
 /**
- * Minimal page() call - settings.page: true produces an empty
- * analytics.page() relying entirely on SDK auto-collection.
+ * Minimal page() call - settings.page: true sends the event time only and
+ * relies on SDK auto-collection for the page itself.
  */
 export const pageViewMinimal: Flow.StepExample<Partial<Settings>> = {
   title: 'Page view minimal',
   description:
-    "A mapping with page: true fires an empty analytics.page call relying on Segment's auto-collection.",
+    "A mapping with page: true fires analytics.page with only the event time, relying on Segment's auto-collection for the page.",
   in: getEvent('page view', { timestamp: 1700000110000 }),
   mapping: {
     silent: true,
@@ -356,7 +379,15 @@ export const pageViewMinimal: Flow.StepExample<Partial<Settings>> = {
       page: true,
     },
   },
-  out: [['analytics.load.page']],
+  out: [
+    [
+      'analytics.load.page',
+      null,
+      null,
+      {},
+      { timestamp: new Date(1700000110000).toISOString() },
+    ],
+  ],
 };
 
 /**
@@ -427,6 +458,7 @@ export const orderCompletedEcommerce: Flow.StepExample<Partial<Settings>> = {
           },
         ],
       },
+      { timestamp: new Date(1700000111000).toISOString() },
     ],
   ],
 };
@@ -457,6 +489,7 @@ export const consentContextForwarded: Flow.StepExample<Partial<Settings>> = {
       'product view',
       {},
       {
+        timestamp: new Date(1700000112000).toISOString(),
         context: {
           consent: {
             categoryPreferences: {
@@ -472,7 +505,7 @@ export const consentContextForwarded: Flow.StepExample<Partial<Settings>> = {
 
 /**
  * No settings.consent: the event's consent state is not forwarded, so the
- * track call carries no options (consent stamping is opt-in).
+ * track call's options carry no consent (consent stamping is opt-in).
  */
 export const consentContextOmitted: Flow.StepExample<Partial<Settings>> = {
   public: false,
@@ -480,7 +513,14 @@ export const consentContextOmitted: Flow.StepExample<Partial<Settings>> = {
     timestamp: 1700000113000,
     consent: { analytics: true, marketing: false },
   }),
-  out: [['analytics.load.track', 'product view', {}]],
+  out: [
+    [
+      'analytics.load.track',
+      'product view',
+      {},
+      { timestamp: new Date(1700000113000).toISOString() },
+    ],
+  ],
 };
 
 /**

@@ -13,7 +13,6 @@ type CallRecord = [string, ...unknown[]];
 
 const initOwn = applyExample(examples.step.init);
 const initConfig = { ...initOwn.config, settings: initOwn.settings };
-const initOut = (examples.step.init.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createLogger();
 
@@ -77,7 +76,16 @@ describe('publytics destination -- step examples', () => {
       { src: script.src, domain: script.dataset.domain },
     ]);
 
-    expect([...scripts, ...collected()]).toEqual(initOut);
+    expect(scripts).toEqual([
+      [
+        'script.appendChild',
+        {
+          src: 'https://api.publytics.net/js/script.manual.min.js',
+          domain: 'example.com/AbC123',
+        },
+      ],
+    ]);
+    expect(collected()).toEqual(examples.step.init.out);
   });
 
   // Publytics keeps only scalar props whose keys are letters, digits or

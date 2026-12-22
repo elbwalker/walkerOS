@@ -23,20 +23,20 @@ export const SettingsSchema = z
     externalId: z
       .string()
       .describe(
-        'walkerOS mapping value path to resolve external ID from each event (like user.id).',
+        'walkerOS mapping value path to resolve external ID from each event (like user.id). Sent only when set: Klaviyo never merges a profile that has only an external ID with the profile of the same person by email.',
       )
       .optional(),
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to profile attributes { firstName?, lastName?, organization?, properties? }. Fires createOrUpdateProfile() on first push and re-fires when values change.',
+        'Destination-level identity mapping. Resolves to profile attributes { firstName?, lastName?, organization?, locale?, title?, image?, location?, properties? }. Fires createOrUpdateProfile() on the first push of a profile and re-fires when its values change.',
       )
       .optional(),
     currency: z
       .string()
       .length(3)
       .describe(
-        'Default ISO 4217 currency code for revenue events (like USD, EUR). Sets valueCurrency on Klaviyo events.',
+        'ISO 4217 currency code of revenue events whose rule resolves no currency (like USD, EUR). Sets valueCurrency on Klaviyo events.',
       )
       .optional(),
     uniqueId: z

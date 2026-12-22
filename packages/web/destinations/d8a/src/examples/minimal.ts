@@ -7,4 +7,5 @@ export const minimal: Flow.MinimalExample = {
     server_container_url:
       'https://global.t.d8a.tech/80e1d6d0-560d-419f-ac2a-fe9281e93386/d/c',
   },
+  config: { consent: { analytics: true } },
 };

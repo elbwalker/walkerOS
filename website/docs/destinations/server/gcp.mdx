@@ -237,9 +237,12 @@ ingestion.
 - **Batching**: `pushBatch` is implemented. Set `config.batch` on the
   destination (a bare number is the debounce `wait` in ms) to flush all events
   in a window as a single `appendRows` call. No `'* *'` wildcard mapping rule is
-  needed. A failed append fails the whole batch; rows the server rejects inside
-  an accepted append fail on their own. The collector counts every failed event
-  as `failed` and keeps it in its dead-letter buffer.
+  needed. A failed append fails the whole batch. When BigQuery
+  refuses one row of a batch, it writes none of them: every event of that batch
+  fails, and the failure names the refused row and its code, for example
+  `row 2 of 5, code 3`. The refused row's event is not retryable, the others are.
+  The collector counts every failed event as `failed` and keeps it in its
+  dead-letter buffer.
 
 `walkeros push --simulate destination.<id>` runs offline: the package's mock
 env replaces the Storage Write API client, so nothing reaches BigQuery, and the
@@ -360,17 +363,21 @@ With the corresponding simpler table:
   name STRING,
   id STRING,
   data STRING,
-  timestamp INT64
+  timestamp TIMESTAMP
 );`}
   language="sql"
 />
 
 The Storage Write API encodes each value for its column type. A `STRING` or
 `JSON` column takes text, so `fn` serializes the object in `data`; an object
-value would fail the push. A `TIMESTAMP` column takes microseconds while the
-event `timestamp` is in milliseconds, so this table keeps it as `INT64`
-milliseconds. A millisecond value mapped into a `TIMESTAMP` column is stored as
-a date in January 1970, and the push still succeeds.
+value would fail the push. A number you map into a `TIMESTAMP` column is read as
+milliseconds, the unit of the event `timestamp`, so `"timestamp": "timestamp"`
+works as it is. A number past the year 9999 as milliseconds is read as
+microseconds and goes out as it is. Inside a `STRUCT`, in a repeated column, or
+as digits in a string, a value is still read as microseconds.
+
+A mapped key the table has no column for is left out of the row. The destination
+logs one ERROR line naming those keys.
 
 ## Cleanup
 

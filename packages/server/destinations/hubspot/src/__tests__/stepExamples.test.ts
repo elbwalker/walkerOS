@@ -40,12 +40,12 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
       send: {
         basicApi: {
           send: async (data) => {
-            calls.push(['events.send.basicApi.send', data]);
+            calls.push(['client.events.send.basicApi.send', data]);
           },
         },
         batchApi: {
           send: async (data) => {
-            calls.push(['events.send.batchApi.send', data]);
+            calls.push(['client.events.send.batchApi.send', data]);
           },
         },
       },
@@ -54,7 +54,12 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
       contacts: {
         basicApi: {
           update: async (id, data, idProperty) => {
-            calls.push(['crm.contacts.basicApi.update', id, data, idProperty]);
+            calls.push([
+              'client.crm.contacts.basicApi.update',
+              id,
+              data,
+              idProperty,
+            ]);
           },
         },
       },

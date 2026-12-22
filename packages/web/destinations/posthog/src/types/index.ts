@@ -52,6 +52,8 @@ export interface RuntimeState {
   lastIdentity?: {
     distinctId?: string;
   };
+  /** settings.identify set the id: once it resolves none, the id is released. */
+  identified?: boolean;
   lastGroup?: {
     type?: string;
     key?: string;
@@ -111,6 +113,8 @@ export interface PostHogSDK {
   ) => void;
   reset: (resetDeviceId?: boolean) => void;
   has_opted_in_capturing: () => boolean;
+  /** The visitor's stored choice, 'pending' without one. */
+  get_explicit_consent_status: () => 'granted' | 'denied' | 'pending';
   opt_in_capturing: (options?: {
     captureEventName?: string | null | false;
     captureProperties?: Properties;

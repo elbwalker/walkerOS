@@ -14,6 +14,14 @@ let nextGetResultReject: unknown = null;
 let nextAppendStatus: { code: number; message: string } | null = null;
 let nextCreateStreamConnectionError: unknown = null;
 
+/** One column of the table schema, its type by name or by enum number. */
+interface MockTableField {
+  name: string;
+  type: 'STRING' | 'TIMESTAMP' | 1 | 7;
+}
+
+let tableSchema: { fields: MockTableField[] } = { fields: [] };
+
 /**
  * Honest stand-in for the SDK's StreamConnection: a REAL Node EventEmitter so
  * `emit('error', …)` with no listener throws exactly like the real one (Node's
@@ -37,6 +45,20 @@ class MockStreamConnection extends EventEmitter {
         this.off('error', listener);
       },
     };
+  }
+  onSchemaUpdated(listener: (schema: { fields: MockTableField[] }) => void): {
+    off: () => void;
+  } {
+    this.on('schemaUpdated', listener);
+    return {
+      off: () => {
+        this.off('schemaUpdated', listener);
+      },
+    };
+  }
+  /** Test-only: the table got another schema while the stream is open. */
+  __emitSchemaUpdated(fields: MockTableField[]): void {
+    this.emit('schemaUpdated', { fields });
   }
   /**
    * Test-only: literally `this.emit('error', err)` with NO internal
@@ -87,9 +109,16 @@ class MockJSONWriter {
             error: queuedStatus,
             writeStream: 'projects/p/datasets/d/tables/t/streams/_default',
           };
+        // Row errors come beside an error status, and no row is appended.
+        if (queuedErrors !== null)
+          return {
+            error: { code: 3, message: 'row errors' },
+            rowErrors: queuedErrors,
+            writeStream: 'projects/p/datasets/d/tables/t/streams/_default',
+          };
         return {
           appendResult: { offset: { value: '0' } },
-          rowErrors: queuedErrors ?? [],
+          rowErrors: [],
           writeStream: 'projects/p/datasets/d/tables/t/streams/_default',
         };
       },
@@ -147,9 +176,7 @@ class MockWriterClient {
     // is forwarded to the unary schema fetch.
     calls.push({ method: 'getWriteStream', args: [args, options] });
     // Minimal tableSchema shape consumed by adapt.convertStorageSchemaToProto2Descriptor
-    return {
-      tableSchema: { fields: [] },
-    };
+    return { tableSchema };
   }
   close(): void {
     calls.push({ method: 'WriterClient.close', args: [] });
@@ -183,6 +210,7 @@ const protos = {
               BASIC: 1,
               FULL: 2,
             },
+            TableFieldSchema: { Type: { STRING: 1, TIMESTAMP: 7 } },
           },
         },
       },
@@ -202,6 +230,7 @@ function __resetMockCalls() {
   nextGetResultReject = null;
   nextAppendStatus = null;
   nextCreateStreamConnectionError = null;
+  tableSchema = { fields: [] };
   lastConnection = null;
   allConnections.length = 0;
 }
@@ -223,6 +252,11 @@ function __getLastConnection(): MockStreamConnection {
  */
 function __getAllConnections(): MockStreamConnection[] {
   return allConnections.slice();
+}
+
+/** Test-only: the columns of the table every writer opens on. */
+function __setTableSchema(fields: MockTableField[]): void {
+  tableSchema = { fields };
 }
 
 /**
@@ -280,6 +314,7 @@ export {
   __resetMockCalls,
   __getLastConnection,
   __getAllConnections,
+  __setTableSchema,
   __setNextAppendRowErrors,
   __setNextAppendThrow,
   __setNextGetResultReject,

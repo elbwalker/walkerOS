@@ -2,7 +2,7 @@ import { z } from '@walkeros/core/dev';
 
 /**
  * Standard Criteo Events API event names.
- * https://guides.criteotilt.com/events-api/
+ * https://guides.criteotilt.com/onetag/s2s/
  */
 export const CriteoEventNameSchema = z.union([
   z.enum([

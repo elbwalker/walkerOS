@@ -219,6 +219,10 @@ async function applyGroupProfile(
   await Promise.all(promises);
 }
 
+/** An id as Mixpanel takes it: text, and a number as its text. */
+const textOf = (value: unknown): string =>
+  Number.isFinite(value) ? String(value) : isString(value) ? value : '';
+
 export const push: PushFn = async function (
   event,
   { config, rule, data, collector, logger, id },
@@ -335,9 +339,10 @@ export const push: PushFn = async function (
     // Without identify, Mixpanel's Simplified ID Merge derives distinct_id
     // from the walkerOS ids.
     if (identifyMapping === undefined) {
-      const { device, id } = event.user ?? {};
-      if (isString(device) && device) properties.$device_id = device;
-      if (isString(id) && id) properties.$user_id = id;
+      const device = textOf(event.user?.device);
+      const id = textOf(event.user?.id);
+      if (device) properties.$device_id = device;
+      if (id) properties.$user_id = id;
     }
 
     // Without any id, '' keeps Mixpanel from building one from the server IP.

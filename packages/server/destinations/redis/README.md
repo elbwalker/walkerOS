@@ -35,8 +35,7 @@ npm install @walkeros/server-destination-redis
           "config": {
             "settings": {
               "redis": {
-                "streamKey": "walkeros:events",
-                "url": "redis://localhost:6379"
+                "streamKey": "walkeros:events"
               }
             }
           }

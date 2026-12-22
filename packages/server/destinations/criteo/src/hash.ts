@@ -10,7 +10,7 @@ export const clear = [
   'mapped_user_id',
   'retailer_visitor_id',
   'ip',
-  'useragent',
+  'user_agent',
 ] as const;
 
 /** Every user_data key Criteo takes; any other key is left out. */

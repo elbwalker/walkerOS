@@ -10,6 +10,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', adAccountId: '123456789' },
   secrets: { accessToken: 'PINTEREST_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       '*': { '*': { ignore: true } },
       page: {

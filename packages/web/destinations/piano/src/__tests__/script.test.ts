@@ -97,28 +97,28 @@ describe('piano script', () => {
       const config = document
         .querySelectorAll('script')
         .map((script) => script.getAttribute('data-config'));
-      const warnings = lines
-        .filter(([level]) => level === Level.WARN)
+      const errors = lines
+        .filter(([level]) => level === Level.ERROR)
         .map(([, message]) => message);
-      return { ok: result.ok, config, warnings };
+      return { ok: result.ok, config, errors };
     }
 
     test('loadScript passes them as the script data-config', async () => {
-      const { ok, config, warnings } = await run(true);
+      const { ok, config, errors } = await run(true);
 
       expect(ok).toBe(true);
       expect(config.map((text) => JSON.parse(text ?? 'null'))).toEqual([
         options,
       ]);
-      expect(warnings).toEqual([]);
+      expect(errors).toEqual([]);
     });
 
-    test('without loadScript one WARN names window._pac', async () => {
-      const { ok, config, warnings } = await run(false);
+    test('without loadScript one ERROR names window._pac', async () => {
+      const { ok, config, errors } = await run(false);
 
       expect(ok).toBe(true);
       expect(config).toEqual([]);
-      expect(warnings).toEqual([
+      expect(errors).toEqual([
         'Piano settings.options apply at the SDK start only with loadScript: without it, set them in window._pac before the SDK loads',
       ]);
     });

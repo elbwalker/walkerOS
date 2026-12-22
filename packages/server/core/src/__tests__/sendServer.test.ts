@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { DEFAULT_DESTINATION_TIMEOUT_MS, StepError } from '@walkeros/core';
 import { sendServer } from '../sendServer';
 
@@ -148,12 +149,26 @@ describe('sendServer on the global fetch', () => {
     jest.useRealTimers();
   });
 
-  it('reports an invalid URL as config, not retryable', async () => {
-    await expect(sendServer('not a url', {})).rejects.toMatchObject({
-      code: 'config',
-      retryable: false,
-    });
-  });
+  it.each<[string, string, Record<string, string>]>([
+    ['a URL without a scheme', 'vendor.example/?key=s3cr3t', {}],
+    ['a URL with credentials', 'https://user:s3cr3t@vendor.example/', {}],
+    [
+      'a header value with a line break',
+      'https://vendor.example/collect',
+      { Authorization: 'Bearer s3cr\n3t' },
+    ],
+  ])(
+    'refuses %s as config, not retryable, and never quotes it',
+    async (_, url, headers) => {
+      const spy = jest.spyOn(globalThis, 'fetch');
+      const error: unknown = await sendServer(url, {}, { headers }).catch(
+        (thrown: unknown) => thrown,
+      );
+      expect(error).toMatchObject({ code: 'config', retryable: false });
+      expect(inspect(error, { depth: null })).not.toMatch(/s3cr\s*3t/);
+      expect(spy).not.toHaveBeenCalled();
+    },
+  );
 
   it('sends no body for GET', async () => {
     const spy = jest

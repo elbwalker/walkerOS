@@ -28,7 +28,7 @@ export const SettingsSchema = z
       .string()
       .optional()
       .describe(
-        'Folder a mapped filename resolves in and must stay inside. Default: the working folder. A static filename is used as given.',
+        "Folder a mapped filename resolves in and must stay inside. Required for a mapped filename: use a folder of its own, outside the flow's folder. A static filename is used as given.",
       ),
   })
   .strict();

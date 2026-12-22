@@ -13,6 +13,32 @@ import {
   withoutRemoved,
 } from '@walkeros/core';
 
+/** Replies the same command gets again: refused, not a server state. */
+const PERMANENT_REPLIES = [
+  'ERR',
+  'WRONGTYPE',
+  'NOPERM',
+  'NOAUTH',
+  'WRONGPASS',
+  'MOVED',
+];
+
+/** Whether sending again can help after a failure of this kind. */
+export function retryableKind(kind: string | undefined): boolean {
+  return !(kind && PERMANENT_REPLIES.includes(kind));
+}
+
+/**
+ * The kind of an ioredis error: the first word of an error reply (WRONGTYPE)
+ * or a system error's code (ECONNREFUSED).
+ */
+export function errorKind(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const code = 'code' in error ? error.code : undefined;
+  const text = error.name === 'ReplyError' ? error.message : code;
+  return isString(text) ? text.match(/^[A-Z][A-Z0-9_]*\b/)?.[0] : undefined;
+}
+
 // A silent rule has no XADD of its own: nothing to append.
 export const push: PushFn = async function (event, context) {
   if (!context.rule?.silent) await append(event, context);
@@ -44,6 +70,10 @@ const append: PushFn = async function (event, context) {
   // Build XADD arguments
   const args: XaddArg[] = [streamKey];
 
+  // Redis skips an entry whose event id it still knows for this producer
+  if (redis.producerId && event.id)
+    args.push('IDMP', redis.producerId, event.id);
+
   // Optional MAXLEN trimming
   if (redis.maxLen) {
     args.push('MAXLEN');
@@ -60,10 +90,14 @@ const append: PushFn = async function (event, context) {
   try {
     entryId = await client.xadd(...args);
   } catch (error) {
-    // The collector reports it; the client's own message stays the cause.
-    throw new StepError('Redis XADD failed', {
+    // ioredis keeps the refused command on a reply's error, which can be the
+    // AUTH with its password: only another error stays the cause.
+    const kind = errorKind(error);
+    const reply = error instanceof Error && error.name === 'ReplyError';
+    throw new StepError(`Redis XADD failed${kind ? ` (${kind})` : ''}`, {
       code: 'transport',
-      cause: error,
+      retryable: retryableKind(kind),
+      cause: reply ? undefined : error,
     });
   }
   logger.debug('Redis XADD complete', { stream: streamKey, entryId });

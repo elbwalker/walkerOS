@@ -66,6 +66,14 @@ await startFlow({
   language="typescript"
 />
 
+`method` takes `POST` (the default), `PUT`, `PATCH` or `DELETE`. `GET` and `HEAD`
+carry no body, so the event would never arrive: they stop the start with a
+`config` error.
+
+The body is the event, less the rule's `remove` paths, when no data mapping
+(`config.data`, the rule's `data` or `include`) is set, and otherwise the mapped
+data. A data mapping that resolves to nothing sends no request.
+
 A request that fails, times out or gets an error status is reported as a failed
 push: the event reaches the dead-letter queue and the collector logs one ERROR
 line per cause and minute with the HTTP status. A `429` and a `5xx` answer are
@@ -85,7 +93,7 @@ await startFlow({
       config: {
         settings: {
           url: 'https://api.example.com/events',
-          // data is the mapped data, or the event without a mapping
+          // data is the mapped data, or the event when no data mapping is set
           transform: (data) =>
             JSON.stringify({ sent_at: Date.now(), payload: data }),
         },
@@ -103,11 +111,13 @@ request per event. The options are in
 [Batch scheduling](/docs/mapping/rule#batch-scheduling).
 
 Each flush is a single request whose body is a JSON array, one element per
-event. Mapping still applies per event, so an element is the event's mapped
-data when a rule produced some and the raw event otherwise. A `transform` runs
-per element, not once for the whole array, and its return value becomes the
-element as is: a transform that returns a JSON string, like the one above,
-adds that string to the array, not the object it encodes.
+event. Mapping still applies per event, so an element is the event (less the
+rule's `remove` paths) when no data mapping is set and the mapped data
+otherwise. An event whose data mapping resolves to nothing is left out of the
+array, and a flush with nothing left sends no request. A `transform` runs per
+element, not once for the whole array. Its return value becomes the element: a
+JSON object text, like the one above, joins the array as that object, and text
+that is not a JSON object stays a string element.
 
 <CodeSnippet
   code={`import { startFlow } from '@walkeros/collector';

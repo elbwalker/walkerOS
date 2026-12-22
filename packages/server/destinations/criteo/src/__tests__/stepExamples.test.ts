@@ -16,7 +16,7 @@ describe('Step Examples', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSendServer.mockResolvedValue({
-      data: 'OK',
+      data: { errors: [], warnings: [] },
     });
   });
 

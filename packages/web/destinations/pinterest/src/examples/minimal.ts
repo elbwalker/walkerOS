@@ -8,6 +8,7 @@ import type { Flow } from '@walkeros/core';
 export const minimal: Flow.MinimalExample = {
   settings: { apiKey: '2612345678901' },
   config: {
+    consent: { marketing: true },
     mapping: {
       '*': { '*': { ignore: true } },
       order: {

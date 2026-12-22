@@ -96,6 +96,9 @@ export interface ServerEventParameters {
   /** Source of the event (e.g., website, app). */
   action_source: ActionSource;
 
+  /** Channel of a business_messaging event: messenger, whatsapp or instagram. */
+  messaging_channel?: string;
+
   /** Processing options (e.g., ['LDU'] for CCPA limited data use). */
   data_processing_options?: DataProcessingOption[];
 
@@ -246,6 +249,12 @@ export interface CustomerInformationParameters {
 
   /** Click to WhatsApp ad click ID. Do NOT hash. */
   ctwa_clid?: string;
+
+  /** WhatsApp business account ID. Do NOT hash. */
+  whatsapp_business_account_id?: string;
+
+  /** Instagram business account ID of a messaging event. Do NOT hash. */
+  instagram_business_account_id?: string;
 
   /** Instagram business account ID. Do NOT hash. */
   ig_account_id?: string;

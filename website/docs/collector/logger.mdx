@@ -190,12 +190,15 @@ from `@walkeros/core` with a `code`, so the failure carries its cause (see
 
 The collector writes every failure of a step, once per cause. A destination,
 transformer, store or source never writes a failure line of its own. A line is
-keyed by the step, the cause code and the HTTP status, and the collector writes
-one line per key and minute. The first line names the counter that the repeats
-are counted in, for example `status.destinations.ga4.failed`. Later
-occurrences are counted, and the next line of that key, or the one written at
-server shutdown, carries `suppressed: <n>`. If more than 100 different causes
-are active, the extra ones are logged on every occurrence rather than dropped.
+keyed by the step, the cause code, the HTTP status and the level, and the
+collector writes one line per key and minute. The first ERROR line names the
+counter that the repeats are counted in, for example
+`status.destinations.ga4.failed`. Later occurrences are counted, and the next
+line of that key, or the one written at server shutdown, carries
+`suppressed: <n>`. If more than 100 different causes are active, the extra ones
+are logged on every occurrence rather than dropped. A WARN line of a destination
+is about an event that was still sent, such as a value outside the vendor's
+type, so it names no counter.
 
 A line carries the step id, the step type, the cause `code`, the HTTP
 `status`, `retryable`, the event name, the mapping key, a count and the error
@@ -221,7 +224,7 @@ see each line.
 | `breaker-open` | `config.breaker` is set and `threshold` retryable failures in a row opened it; events fail at once | yes | Fix the outage. After `breaker.cooldown` (30 s) the next event probes the destination and a success closes the breaker; events failed while it was open stay in the dead-letter queue |
 | `blocked` | A state delivery to the destination (its `on` handler, for example consent) failed and did not recover within `config.timeout` | yes | Fix the destination's `on` handler (see its `consent-not-applied` line). A handler that failed is retried by a push after the window, one that timed out gets a new delivery once it settles, and one that never settles keeps the destination blocked; events fail until a delivery succeeds |
 | `queue-full` | A queue refused the event: the collector has not run yet, or a held destination's queue is full | yes | Start the collector sooner or raise `queueMax` |
-| `mapping` | A mapping rule `condition` threw, or a mapped value could not be built | no | Fix the condition or the value |
+| `mapping` | An ERROR: a mapping rule `condition` threw, a mapped value could not be built, or a field that keeps data from the vendor (such as `opt_out`) has the wrong type; the event is not sent. A WARN: a value outside the vendor's documented type was sent as mapped | no | Fix the condition or the value |
 | `transformer` | A transformer threw | no | Fix the transformer |
 | `missing-input` | The event has nothing this step can send (a required field is empty) | no | Map the missing value or skip the event with `ignore: true` |
 | `config` | A required setting is missing or invalid | no | Set it; `walkeros validate` finds most of these |
@@ -230,6 +233,12 @@ see each line.
 | `vendor-timeout` | The vendor script did not become ready in time | yes | Check the network and the script URL |
 | `beacon-rejected` | The browser refused a `sendBeacon` | only up to 64 KiB | Send smaller batches |
 | `consent-not-applied` | A destination's `on('consent')` handler failed | n/a | Fix the handler; the destination's events wait for one window of `config.timeout`, then fail with `blocked` |
+| `not-sent` | The event was sent without a mapped value the vendor has no place for; the line names the key | n/a | Map the value under a name the vendor documents |
+| `vendor-error`, `field-warning` | The vendor or its SDK reported a problem with an event the destination had handed over | n/a | Read the vendor's text on the line |
+| `unconfirmed` | The vendor answered without saying that it took the event | n/a | Check the vendor's own event view |
+| `outside-window` | The event is older or newer than the vendor accepts; it was sent anyway | n/a | Send events sooner, or check the producer's clock |
+| `visitor-split`, `visitor-merge` | Matomo cannot tell the visitors of these hits apart | n/a | Map a visitor id, or the visitor's IP and user agent |
+| `identity-kept` | The TikTok Pixel keeps identity values of the person before | n/a | Map every identity key for each person |
 | `rule-not-applied` | A destination's `before` chain renamed an event onto another rule; that rule and its `consent` do not apply | n/a | Rename the event in a source chain or `collector.next` |
 | `dlq-overflow` | A destination's dead-letter queue was full and evicted its oldest entry | n/a | Raise `dlqMax` or fix the failing destination; counted in `status.dropped` |
 | `on-overflow` | A destination's queue of waiting `on()` deliveries was full and dropped the oldest | n/a | Raise the destination's own `config.queueMax`; counted in `status.dropped` |

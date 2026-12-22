@@ -1,7 +1,7 @@
 import type { Destination } from '@walkeros/core';
 import path from 'path';
 import { startFlow } from '@walkeros/collector';
-import { conformance } from '@walkeros/collector/dev';
+import { conformance, runExamples } from '@walkeros/collector/dev';
 import { createIngest, getEvent } from '@walkeros/core';
 import { destinationTwitter } from '..';
 import { examples, schemas } from '../dev';
@@ -35,12 +35,27 @@ describe('twitter conformance', () => {
       settings: examples.minimal.settings,
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
-      pending: [
-        { item: 1, example: 'lead' },
-        { item: 1, example: 'purchase' },
-        { item: 1, example: 'purchaseWithTwclid' },
-      ],
     });
+  });
+
+  it('skips an event no rule maps', async () => {
+    const { unmappedEvent } = examples.step;
+    await runExamples(
+      'destination',
+      destinationTwitter,
+      { unmappedEvent },
+      { settings: examples.minimal.settings, env: examples.env },
+    );
+  });
+
+  it('fails a conversion X answers as not processed', async () => {
+    const { notProcessed } = examples.step;
+    await runExamples(
+      'destination',
+      destinationTwitter,
+      { notProcessed },
+      { settings: examples.minimal.settings, env: examples.env },
+    );
   });
 
   it.each([
@@ -55,6 +70,7 @@ describe('twitter conformance', () => {
           { user_agent: UA },
         ],
         value: '462',
+        price_currency: 'EUR',
       },
     ],
   ])('the quick start sends %s as published', async (_, event, row) => {

@@ -4,7 +4,7 @@ import type { SetupColumn } from './types';
 
 /**
  * Canonical columns for the auto-created events table. Order matters -- used
- * to build both CREATE TABLE and the prepared INSERT.
+ * to build both CREATE TABLE and the INSERT.
  */
 export const CANONICAL_COLUMNS = [
   'timestamp',
@@ -50,18 +50,20 @@ export function buildCreateTableSql(table: string): string {
 }
 
 /**
- * The insert of a column list, each column quoted (a keyword is a name). The
- * canonical row skips an event already stored (its `event_id` is unique).
+ * The insert of a column list, each column quoted (a keyword is a name).
+ * `skipStored` leaves out an event whose `event_id` is stored already; SQLite
+ * refuses it on a table where `event_id` alone is not unique.
  */
 export function buildInsertSql(
   table: string,
   columns: readonly string[] = CANONICAL_COLUMNS,
+  skipStored = false,
 ): string {
   const cols = columns
     .map((column) => `"${column.replace(/"/g, '""')}"`)
     .join(', ');
   const placeholders = columns.map(() => '?').join(', ');
-  const skip = columns === CANONICAL_COLUMNS ? ' ON CONFLICT DO NOTHING' : '';
+  const skip = skipStored ? ' ON CONFLICT(event_id) DO NOTHING' : '';
   return `INSERT INTO ${table} (${cols}) VALUES (${placeholders})${skip}`;
 }
 

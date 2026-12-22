@@ -15,13 +15,27 @@ const DEFAULT_MAXIMUM_MESSAGE_SIZE = 262144;
 const DEFAULT_DLQ_MAX_RECEIVE_COUNT = 5;
 const DLQ_RETENTION_SECONDS = 1209600; // 14 days, AWS max
 
+// No region default here: an unset `setup.region` falls through to
+// `settings.region`, so setup and the source reach the same region.
 export const DEFAULT_SETUP: Setup = {
-  region: DEFAULT_REGION,
   fifoQueue: false,
   visibilityTimeoutSeconds: DEFAULT_VISIBILITY_TIMEOUT_SECONDS,
   messageRetentionSeconds: DEFAULT_MESSAGE_RETENTION_SECONDS,
   maximumMessageSize: DEFAULT_MAXIMUM_MESSAGE_SIZE,
 };
+
+/** The keys of `SetupSchema` (a test pins them), checked without zod at runtime. */
+export const SETUP_KEYS = [
+  'region',
+  'fifoQueue',
+  'visibilityTimeoutSeconds',
+  'messageRetentionSeconds',
+  'maximumMessageSize',
+  'kmsMasterKeyId',
+  'deadLetterQueue',
+  'tags',
+  'subscribeToSnsTopic',
+];
 
 export interface SetupResult {
   queueCreated: boolean;
@@ -230,6 +244,13 @@ export const setup: SetupFn = async (context) => {
     logger.debug('SQS source setup skipped (config.setup is falsy).');
     return undefined;
   }
+  const unknown = Object.keys(merged).filter(
+    (key) => !SETUP_KEYS.includes(key),
+  );
+  if (unknown.length > 0)
+    return logger.throw(
+      `setup: unknown keys in config.setup: ${unknown.join(', ')}`,
+    );
   const options: Setup = { ...DEFAULT_SETUP, ...merged };
 
   const settings = config.settings;
@@ -238,7 +259,7 @@ export const setup: SetupFn = async (context) => {
   const queueName = settings.queueName;
   if (!queueName) return logger.throw('setup: settings.queueName is missing');
 
-  const region = options.region ?? DEFAULT_REGION;
+  const region = options.region ?? settings.region ?? DEFAULT_REGION;
 
   // Construct clients via env override (tests) or static SDK import (prod).
   const SqsCtor = env.AWS?.SQSClient ?? SQSClient;

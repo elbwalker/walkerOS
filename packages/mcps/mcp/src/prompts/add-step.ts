@@ -38,7 +38,8 @@ export const ADD_STEP_PROMPT: PromptSpec = {
               'Note: require delays initialization until a "walker consent" event fires. ' +
               'When simulating with flow_simulate, destinations with require will error "not found"; ' +
               'remove require temporarily or test without it. ' +
-              'For per-event consent filtering, add consent: { marketing: true } to config.',
+              'To send only events with consent, set config.consent: the package\'s minimal example (package_get with section="examples", minimal.config.consent) shows its key. ' +
+              'Consent keys are free-form, so ask the user which key their consent banner or "walker consent" command sets.',
             '8. Use flow_validate to verify the result.',
             '9. For server sources: check if the package supports `ingest` configuration via package_get. Ingest extracts request metadata (IP, user-agent, headers) using mapping syntax. Transformers like fingerprint depend on ingest data.',
             '10. When adding a transformer that uses ingest fields, verify the source has `ingest` configured, otherwise ingest fields resolve to empty values.',

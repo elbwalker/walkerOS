@@ -22,7 +22,9 @@ import {
 import {
   hashUserData,
   leftOutMessage,
+  mapsKey,
   sendServer,
+  withoutRemovedKeys,
 } from '@walkeros/server-core';
 import { clear, normalizers, oneValue } from './hash';
 
@@ -77,23 +79,41 @@ const send: PushFn = async function (
     ? (eventData.user_data as UserData)
     : {};
 
-  // Client IP and user agent auto-fill, overridden by any mapped value
+  // Client IP and user agent auto-fill, overridden by any mapped value. A key
+  // a mapping names gets no default, so a consent gate or condition there that
+  // drops the value stays in force.
+  const mappings = [
+    { map: { user_data: { map: user_data } } },
+    config.data,
+    rule?.data,
+  ];
+  const named = (key: string) => mapsKey(mappings, ['user_data', key]);
   const root = createMappingRoot(ingest, event);
-  const clientIp = await resolveClient(ip, DEFAULT_IP, root, collector);
+  const clientIp = await resolveClient(
+    ip,
+    named('client_ip_address') ? undefined : DEFAULT_IP,
+    root,
+    collector,
+  );
   const clientUserAgent = await resolveClient(
     userAgent,
-    DEFAULT_USER_AGENT,
+    named('client_user_agent') ? undefined : DEFAULT_USER_AGENT,
     root,
     collector,
   );
 
   const userData: UserData = {
-    ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
-    ...(clientUserAgent !== undefined
-      ? { client_user_agent: clientUserAgent }
-      : {}),
-    // Custom user_data from settings
-    ...(isObject(userDataCustom) ? (userDataCustom as UserData) : {}),
+    ...withoutRemovedKeys(
+      {
+        ...(clientIp !== undefined ? { client_ip_address: clientIp } : {}),
+        ...(clientUserAgent !== undefined
+          ? { client_user_agent: clientUserAgent }
+          : {}),
+        ...(isObject(userDataCustom) ? userDataCustom : {}),
+      },
+      rule,
+      'user_data',
+    ),
     // Event mapping data
     ...eventMappedUserData,
   };
@@ -177,10 +197,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
 ): Promise<string | undefined> {

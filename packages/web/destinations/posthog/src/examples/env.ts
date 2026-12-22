@@ -14,6 +14,7 @@ const noopSDK: PostHogSDK = {
   group: noop,
   reset: noop,
   has_opted_in_capturing: () => false,
+  get_explicit_consent_status: () => 'pending',
   opt_in_capturing: noop,
   opt_out_capturing: noop,
 };

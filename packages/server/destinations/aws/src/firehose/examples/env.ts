@@ -45,8 +45,8 @@ class MockFirehoseClient implements SendClient {
   destroy(): void {}
 }
 
-// Mock PutRecordBatchCommand class. The build minifies class names; the tag
-// keeps the SDK command name in printed simulate output.
+// Mock PutRecordBatchCommand class. The build minifies class names; the JSON
+// form keeps the SDK command name in simulate output and the examples.
 class MockPutRecordBatchCommand {
   readonly input: PutRecordBatchCommandInput;
 
@@ -54,8 +54,8 @@ class MockPutRecordBatchCommand {
     this.input = input;
   }
 
-  get [Symbol.toStringTag](): string {
-    return 'PutRecordBatchCommand';
+  toJSON() {
+    return { PutRecordBatchCommand: { input: this.input } };
   }
 }
 

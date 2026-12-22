@@ -168,6 +168,8 @@ export interface Settings {
    */
   _state?: {
     lastIdentify?: IdentifyFields;
+    /** The fields settings.identify resolved last. */
+    identified?: string[];
     consentGranted?: boolean;
   };
 }

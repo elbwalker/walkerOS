@@ -34,6 +34,7 @@ npm install @walkeros/web-destination-pinterest
         "pinterest": {
           "package": "@walkeros/web-destination-pinterest",
           "config": {
+            "consent": { "marketing": true },
             "mapping": {
               "*": {
                 "*": {
@@ -67,9 +68,8 @@ npm install @walkeros/web-destination-pinterest
 Init sends the page visit; the order complete goes as `checkout` with its value,
 currency and order ID, and every other event is ignored.
 
-This quick start sets no consent, so the Pinterest Tag loads and receives the
-page visit and orders without consent, and a revocation changes nothing: add
-`consent: { marketing: true }` to `config` before you go live, see the docs.
+This quick start waits for `marketing` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

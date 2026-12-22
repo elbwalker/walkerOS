@@ -25,6 +25,8 @@ export interface Settings {
   customDimensions?: CustomDimensions;
   /** Identified (default) or anonymous tracking; a consent object identifies when granted. */
   identified?: boolean | WalkerOS.Consent;
+  /** Reads nothing from the device on identified hits either. Default: false */
+  sessionIdStrictPrivacyMode?: boolean;
 }
 
 export type InitSettings = Partial<Settings>;

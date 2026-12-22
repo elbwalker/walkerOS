@@ -106,9 +106,12 @@ await getHashServer('user123@example.com', 16, { key: process.env.HASH_KEY });`}
 succeed. Its `code` says why:
 
 * `transport`: a non-2xx answer (`status` and the parsed `body` are on the
-  error) or a network error
+  error) or a network error. A redirect counts as such an answer: it is not
+  followed and `retryable` is `false`
 * `timeout`: no answer within `options.timeout`
-* `config`: the URL is not a valid absolute URL
+* `config`: the URL, a header or the method cannot be sent, such as a URL
+  without a scheme or with `user:password@` in it, or a header value with a line
+  break. The message never quotes them, since they can hold a credential
 
 The body stays on the error, never in its message.
 

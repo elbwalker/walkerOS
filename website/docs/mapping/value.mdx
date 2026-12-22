@@ -270,6 +270,14 @@ When consent is denied, the producer does not run and the result is `value` if
 set, otherwise nothing. A `value` next to `consent` is therefore a fallback,
 not a gated value.
 
+Some settings read a value from the request as well as from the event, as
+`ingest.ip` or `event.user.id`: a server destination's `ip` and `userAgent`,
+Matomo's and Piwik PRO's context settings, the inputs of the fingerprint and bot
+transformers, and cache keys. There too the consent of that event decides, never
+a consent the server's collector holds for everybody, so
+`{ key: 'ingest.ip', consent: { marketing: true } }` follows each visitor's own
+choice. An event that carries no consent follows the collector's.
+
 <LiveCode
   language="typescript"
   labelInput="Configuration"

@@ -18,7 +18,7 @@ import {
   StepError,
   stepId,
 } from '@walkeros/core';
-import { sendServer } from '@walkeros/server-core';
+import { mapsKey, sendServer, withoutRemovedKeys } from '@walkeros/server-core';
 import {
   DEFAULT_CONSENT_MODE_MAPPING,
   normalizeEventName,
@@ -79,7 +79,7 @@ async function send(
   // A key the step's own mapping names gets no default, so a consent gate or
   // condition there that drops the value stays in force.
   const named = (...path: string[]) =>
-    [validatedConfig.data, rule?.data].some((data) => mapsKey(data, path));
+    mapsKey([validatedConfig.data, rule?.data], path);
   // A setting set to false sends none.
   const resolveSetting = async (setting: WalkerOSMapping.Value | false) =>
     setting === false
@@ -128,17 +128,22 @@ async function send(
 
   // Client IP and user agent: filled by default only for Google Ads, where
   // they count as an identifier. For Google Analytics they stay home unless
-  // set or mapped, privacy first. A mapped value wins.
+  // set or mapped, privacy first. A mapped value wins, and a key the mapped
+  // data or settings.userData names gets no default.
+  const clientDefault = (key: string, fallback: WalkerOSMapping.Value) =>
+    googleAds && !named(key) && !mapsKey({ map: userData }, [key])
+      ? fallback
+      : undefined;
   const root = createMappingRoot(ingest, event);
   const clientIp = await resolveClient(
     ip,
-    googleAds ? DEFAULT_IP : undefined,
+    clientDefault('ipAddress', DEFAULT_IP),
     root,
     collector,
   );
   const clientUserAgent = await resolveClient(
     userAgent,
-    googleAds ? DEFAULT_USER_AGENT : undefined,
+    clientDefault('userAgent', DEFAULT_USER_AGENT),
     root,
     collector,
   );
@@ -174,9 +179,10 @@ async function send(
     mappedData({ config, rule, data, collector, logger, id }, { object: true })
       .data ?? {};
 
-  // Merge: Settings helpers < mapped data
+  // Merge: Settings helpers < mapped data. The rule's `remove` holds over both,
+  // and over the Google Analytics defaults below.
   const finalData = {
-    ...settingsHelpers,
+    ...withoutRemovedKeys(settingsHelpers, rule),
     ...eventData,
   };
 
@@ -189,6 +195,7 @@ async function send(
     if (
       clientId === undefined &&
       !named('clientId') &&
+      !rule?.remove?.includes('clientId') &&
       isBlank(finalData.clientId) &&
       isBlank(finalData.appInstanceId) &&
       isString(event.user.device) &&
@@ -199,11 +206,15 @@ async function send(
     // A params or device key the mapping names keeps its default's place but
     // no value; a blank value is not sent.
     const unnamed = (parent: string, defaults: Record<string, unknown>) =>
-      Object.fromEntries(
-        Object.entries(defaults).map(([key, value]) => [
-          key,
-          named(parent, key) ? undefined : value,
-        ]),
+      withoutRemovedKeys(
+        Object.fromEntries(
+          Object.entries(defaults).map(([key, value]) => [
+            key,
+            named(parent, key) ? undefined : value,
+          ]),
+        ),
+        rule,
+        parent,
       );
 
     const { params, device } = finalData;
@@ -392,18 +403,6 @@ async function send(
     );
 
   return requestId !== undefined ? { requestId } : undefined;
-}
-
-/**
- * Whether a mapping's `map` names the key path, one `map` per level; a
- * fallback list names what any of its values names.
- */
-function mapsKey(data: unknown, path: string[]): boolean {
-  if (isArray(data)) return data.some((value) => mapsKey(value, path));
-  const [key, ...rest] = path;
-  if (!isObject(data) || !isObject(data.map) || !Object.hasOwn(data.map, key))
-    return false;
-  return rest.length === 0 || mapsKey(data.map[key], rest);
 }
 
 // Google Analytics requires both on every item.

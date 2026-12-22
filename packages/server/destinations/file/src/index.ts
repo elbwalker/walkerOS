@@ -58,6 +58,13 @@ const init: InitFn = async ({ config, env, reportError }) => {
     throw new StepError('Config settings basePath must be a string', {
       code: 'config',
     });
+  // A mapped name can come from whoever sends events, and the working folder
+  // holds the flow's own files.
+  if (!isString(partial.filename) && !partial.basePath)
+    throw new StepError(
+      "Config settings basePath missing: a mapped filename needs a folder of its own, outside the flow's folder",
+      { code: 'config' },
+    );
 
   const state = createState(env, reportError);
   const settings: Settings = {
@@ -124,8 +131,7 @@ const write: PushFn = async (event, context) => {
         'file destination: the filename mapping resolved to no name',
         { code: 'missing-input' },
       );
-    // The name can come from whoever sends events: it never leaves basePath.
-    const confined = confine(settings.basePath ?? '.', resolved);
+    const confined = settings.basePath && confine(settings.basePath, resolved);
     if (!confined)
       throw new StepError(
         'file destination: the mapped filename leaves basePath',

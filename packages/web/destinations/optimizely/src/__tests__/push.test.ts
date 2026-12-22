@@ -72,6 +72,40 @@ describe('optimizely push', () => {
     ]);
   });
 
+  it('starts a context without an attribute that stops resolving', async () => {
+    const plan = { key: 'globals.plan', consent: { marketing: true } };
+    const { elb, calls } = await setup({
+      attributes: { map: { plan, lang: 'globals.lang' } },
+    });
+
+    for (const consent of [{ marketing: true }, {}, {}])
+      await elb(
+        getEvent('page view', {
+          consent,
+          globals: { plan: 'pro', lang: 'de' },
+        }),
+      );
+
+    expect(calls).toEqual([
+      ['createUserContext', 'us3r', { plan: 'pro', lang: 'de' }],
+      ['trackEvent', 'page view', {}],
+      ['createUserContext', 'us3r', { lang: 'de' }],
+      ['trackEvent', 'page view', {}],
+      ['trackEvent', 'page view', {}],
+    ]);
+  });
+
+  it('sends a number as the user id in text', async () => {
+    const { elb, calls } = await setup({ userId: { value: 12345 } });
+
+    expect((await elb(getEvent('page view'))).ok).toBe(true);
+
+    expect(calls).toEqual([
+      ['createUserContext', '12345', undefined],
+      ['trackEvent', 'page view', {}],
+    ]);
+  });
+
   it('sends a revenue past its type as mapped, with one WARN naming it', async () => {
     const { elb, calls, lines } = await setup(
       {},

@@ -878,7 +878,8 @@ walkeros push packages/cli/examples/flow-complete.json -f warehouse -e '{"name":
 walkeros setup destination.pubsub -c packages/cli/examples/flow-complete.json -f server
 ```
 
-- Output: `call PubSub.topic.publishMessage(...)` with the event, and
+- Output: `call PubSub.topic(...)` with the topic,
+  `call PubSub.topic.publishMessage(...)` with the event, and
   `call JSONWriter.appendRows(...)` with one row.
 - **MCP:** `flow_simulate`, `package_get` (`@walkeros/server-destination-gcp`).
 - **In GTM:** a server container with a BigQuery or Pub/Sub custom tag.

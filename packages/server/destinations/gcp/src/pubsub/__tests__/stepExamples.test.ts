@@ -1,144 +1,109 @@
 jest.mock('@google-cloud/pubsub');
 
 import { __getMockCalls, __resetMockCalls } from '@google-cloud/pubsub';
-import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
+import type { Mapping } from '@walkeros/core';
 import { getEvent } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
+import { destinationPubSub } from '..';
 import * as examples from '../examples';
+import type { Mapping as PubSubMapping } from '../types';
 import { expectSimulationResolves } from '@walkeros/core/dev';
 
-type CallRecord = [string, ...unknown[]];
+const event = getEvent('product view', {
+  user: { email: 'person@example.com' },
+});
 
-interface StepShape {
-  in: WalkerOS.Event;
-  mapping?: WalkerOSMapping.Rule;
-  out: CallRecord[];
-}
-
-function isStepShape(value: unknown): value is StepShape {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate: { in?: unknown; out?: unknown } = value;
-  return Boolean(candidate.in) && Array.isArray(candidate.out);
-}
-
-interface PublishMessageRecord {
-  data?: Buffer;
-  attributes?: Record<string, string>;
-  orderingKey?: string;
-}
-
-function isBuffer(value: unknown): value is Buffer {
-  return Buffer.isBuffer(value);
-}
-
-function isPublishRecord(value: unknown): value is PublishMessageRecord {
-  if (typeof value !== 'object' || value === null) return false;
-  return true;
-}
-
-/**
- * Normalize publishMessage's data buffer to its decoded JSON string for
- * stable comparison against the example's expected payload (also a Buffer
- * built from JSON.stringify in step.ts). Comparing Buffers directly would
- * incidentally compare byte arrays which is correct but unreadable on diff.
- */
-interface DecodedPublishRecord {
-  data?: string;
-  attributes?: Record<string, string>;
-  orderingKey?: string;
-}
-
-function decodeData(call: CallRecord): CallRecord {
-  if (call[0] !== 'publishMessage') return call;
-  const [, topic, raw] = call;
-  if (!isPublishRecord(raw)) return call;
-  if (!raw.data || !isBuffer(raw.data)) return call;
-  const decoded: DecodedPublishRecord = {
-    data: raw.data.toString('utf-8'),
-  };
-  if (raw.attributes) decoded.attributes = raw.attributes;
-  if (raw.orderingKey) decoded.orderingKey = raw.orderingKey;
-  const result: CallRecord = ['publishMessage', topic, decoded];
-  return result;
-}
-
-function decodeExpectedData(call: CallRecord): CallRecord {
-  return decodeData(call);
-}
-
-describe('Pub/Sub Step Examples', () => {
-  beforeEach(() => {
-    __resetMockCalls();
-  });
-
-  it.each(Object.entries(examples.step))('%s', async (_name, rawExample) => {
-    if (!isStepShape(rawExample)) {
-      throw new Error('example missing in/out shape');
-    }
-    const example = rawExample;
-
-    const dest = jest.requireActual('../').default;
-    const { elb } = await startFlow();
-
-    const event = example.in;
-    const mapping = example.mapping;
-    const mappingConfig = mapping
-      ? { [event.entity]: { [event.action]: mapping } }
-      : undefined;
-
-    elb('walker destination', {
-      code: { ...dest },
-      config: {
-        settings: {
-          projectId: 'test-project',
-          topic: 'events',
+/** Pushes the event under one rule: the result and the published messages. */
+async function publish(rule: Mapping.Rule<PubSubMapping>) {
+  const { elb } = await startFlow({
+    logger: { handler: () => undefined },
+    destinations: {
+      pubsub: {
+        code: destinationPubSub,
+        config: {
+          settings: { projectId: 'test-project', topic: 'events' },
+          mapping: { product: { view: rule } },
         },
-        mapping: mappingConfig,
       },
-    });
-
-    await elb(event);
-
-    // Let the async publish settle.
-    await new Promise((resolve) => setImmediate(resolve));
-
-    // Strip the lazy init's PubSub.ctor; examples assert on push effects only.
-    const actual: CallRecord[] = __getMockCalls()
-      .filter((c) => c.method !== 'PubSub.ctor')
-      .map((c): CallRecord => {
-        const record: CallRecord = [c.method, ...c.args];
-        return record;
-      });
-
-    const expected = example.out;
-
-    expect(actual.map(decodeData)).toEqual(expected.map(decodeExpectedData));
+    },
   });
+  const result = await elb(event);
+  const messages = __getMockCalls()
+    .filter((call) => call.method === 'publishMessage')
+    .map((call) => call.args[1]);
+  return { result, messages };
+}
+
+beforeEach(() => {
+  __resetMockCalls();
 });
 
 it('leaves a removed field out of the event it publishes', async () => {
-  __resetMockCalls();
-  const { elb } = await startFlow();
-  elb('walker destination', {
-    code: { ...jest.requireActual('../').default },
-    config: {
-      settings: { projectId: 'test-project', topic: 'events' },
-      mapping: { product: { view: { remove: ['user.email'] } } },
+  const { messages } = await publish({ remove: ['user.email'] });
+
+  expect(messages).toHaveLength(1);
+  const [message] = messages;
+  const data =
+    typeof message === 'object' && message !== null && 'data' in message
+      ? String(message.data)
+      : '';
+  expect(data).toContain('product view');
+  expect(data).not.toContain('person@example.com');
+});
+
+it('sends a number and a boolean as their text', async () => {
+  const { result, messages } = await publish({
+    settings: {
+      attributes: { version: { fn: () => 4 }, sale: { fn: () => false } },
+      orderingKey: { fn: () => 4711 },
     },
   });
 
-  await elb(
-    getEvent('product view', { user: { email: 'person@example.com' } }),
-  );
-  await new Promise((resolve) => setImmediate(resolve));
-
-  const published = __getMockCalls()
-    .filter((c) => c.method === 'publishMessage')
-    .map((c) => decodeData(['publishMessage', ...c.args]));
-  expect(published).toHaveLength(1);
-  expect(JSON.stringify(published)).toContain('product view');
-  expect(JSON.stringify(published)).not.toContain('person@example.com');
+  expect(result.ok).toBe(true);
+  expect(messages).toEqual([
+    {
+      data: expect.anything(),
+      attributes: { version: '4', sale: 'false' },
+      orderingKey: '4711',
+    },
+  ]);
 });
 
+// Pub/Sub attributes and ordering keys are strings: a list or an object has no
+// form of its own there, and a subscriber filtering on it would miss it.
+describe.each<[string, unknown]>([
+  ['list', ['x', 'y']],
+  ['object', { k: 1 }],
+])('a mapped %s', (type, value) => {
+  it.each<[string, PubSubMapping]>([
+    ['attribute tenant', { attributes: { tenant: { fn: () => value } } }],
+    ['ordering key', { orderingKey: { fn: () => value } }],
+  ])('fails an %s that resolves to no string', async (key, settings) => {
+    const { result, messages } = await publish({ settings });
+
+    expect(result.failed?.pubsub?.reason).toMatchObject({
+      code: 'missing-input',
+      retryable: false,
+      message: expect.stringContaining(`Pub/Sub ${key} resolved to a ${type}`),
+    });
+    expect(messages).toEqual([]);
+  });
+});
+
+it('leaves out an attribute and an ordering key without a value', async () => {
+  const { result, messages } = await publish({
+    settings: {
+      attributes: { tenant: 'data.none', entity: 'entity' },
+      orderingKey: 'data.none',
+    },
+  });
+
+  expect(result.ok).toBe(true);
+  expect(messages).toEqual([
+    { data: expect.anything(), attributes: { entity: 'product' } },
+  ]);
+});
+
+// Every example's out runs in the conformance test (the kit's item 1).
 it('declares simulation paths that resolve', () =>
   expectSimulationResolves(examples.env));

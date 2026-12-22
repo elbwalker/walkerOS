@@ -1,5 +1,10 @@
-import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
-import type { Config, Destination, Rules, Settings } from '../types';
+import type {
+  Collector,
+  Mapping,
+  StandardEventName,
+  WalkerOS,
+} from '@walkeros/core';
+import type { Config, Destination, Rule, Rules, Settings } from '../types';
 import {
   clone,
   createEvent,
@@ -7,6 +12,7 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Level,
   Logger,
   StepError,
 } from '@walkeros/core';
@@ -44,7 +50,7 @@ describe('Server Destination Twitter', () => {
     jest.clearAllMocks();
 
     mockSendServer.mockResolvedValue({
-      data: { request_id: 'mock-request-id' },
+      data: { data: { conversions_processed: 1 } },
     });
 
     destination = jest.requireActual('../').default;
@@ -184,6 +190,7 @@ describe('Server Destination Twitter', () => {
       event,
       createMockContext({
         config,
+        rule: {},
         env: customEnv,
         id: 'test-twitter',
       }),
@@ -209,6 +216,7 @@ describe('Server Destination Twitter', () => {
         event,
         createMockContext({
           config,
+          rule: {},
           env: testEnv,
           id: 'test-twitter',
         }),
@@ -225,7 +233,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     expect(mockSendServer).toHaveBeenCalled();
@@ -248,7 +261,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     const calledUrl = mockSendServer.mock.calls[0][0];
@@ -268,7 +286,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     const calledUrl = mockSendServer.mock.calls[0][0];
@@ -292,7 +315,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     const requestBody = JSON.parse(mockSendServer.mock.calls[0][1]);
@@ -313,7 +341,12 @@ describe('Server Destination Twitter', () => {
     await expect(
       destination.push(
         event,
-        createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+        createMockContext({
+          config,
+          rule: {},
+          env: testEnv,
+          id: 'test-twitter',
+        }),
       ),
     ).rejects.toMatchObject({ code: 'missing-input' });
 
@@ -330,7 +363,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     const requestBody = JSON.parse(mockSendServer.mock.calls[0][1]);
@@ -348,7 +386,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     const requestBody = JSON.parse(mockSendServer.mock.calls[0][1]);
@@ -462,7 +505,12 @@ describe('Server Destination Twitter', () => {
 
     await destination.push(
       event,
-      createMockContext({ config, env: testEnv, id: 'test-twitter' }),
+      createMockContext({
+        config,
+        rule: {},
+        env: testEnv,
+        id: 'test-twitter',
+      }),
     );
 
     const requestBody = JSON.parse(mockSendServer.mock.calls[0][1]);
@@ -490,6 +538,7 @@ describe('Server Destination Twitter', () => {
         createEvent({ name: 'form submit', user: { email: 'test@test.com' } }),
         createMockContext({
           config: { settings: { ...baseSettings } },
+          rule: {},
           env: testEnv,
           ingest,
         }),
@@ -510,6 +559,7 @@ describe('Server Destination Twitter', () => {
         }),
         createMockContext({
           config: { settings: { ...baseSettings } },
+          rule: {},
           env: testEnv,
         }),
       );
@@ -524,6 +574,7 @@ describe('Server Destination Twitter', () => {
           config: {
             settings: { ...baseSettings, ip: false, userAgent: false },
           },
+          rule: {},
           env: testEnv,
           ingest,
         }),
@@ -576,6 +627,7 @@ describe('X user data key table', () => {
               userAgent: false,
               user_data,
             },
+            mapping: { form: { submit: {} } },
           },
           env: {
             sendServer: async (_url: string, body: string) => {
@@ -713,5 +765,284 @@ describe('X user_data order and rule data', () => {
         expect.objectContaining({ code: 'not-sent' }),
       ],
     ]);
+  });
+});
+
+describe('X conversions of a rule', () => {
+  const settings: Settings = {
+    pixelId: 'o8z6j',
+    eventId: 'tw-o8z6j-o8z21',
+    consumerKey: 'consumer-key',
+    consumerSecret: 'consumer-secret',
+    accessToken: 'access-token',
+    accessTokenSecret: 'access-token-secret',
+  };
+  const user = { email: 'user@example.com' };
+
+  /** One event through a real collector: what was sent, the result, the lines. */
+  async function run(
+    mapping: Rules,
+    name: StandardEventName = 'order complete',
+    user_data?: Settings['user_data'],
+  ) {
+    const sent: unknown[] = [];
+    const logs: { level: Level; message: string; context: unknown }[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        level: 'DEBUG',
+        handler: (level, message, context) =>
+          void logs.push({ level, message, context }),
+      },
+      destinations: {
+        twitter: {
+          code: destinationTwitter,
+          config: { settings: { ...settings, user_data }, mapping },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              sent.push(JSON.parse(body).conversions[0]);
+              return { data: {} };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(getEvent(name, { user }));
+    const lines = (level: Level) => logs.filter((line) => line.level === level);
+    return { sent, result, lines };
+  }
+
+  const order = (rule: Rule = {}): Rules => ({ order: { complete: rule } });
+
+  it.each<[string, StandardEventName, Rules, unknown[]]>([
+    ['an event without a rule', 'page view', order(), []],
+    [
+      'a rule without an eventId',
+      'order complete',
+      order(),
+      ['tw-o8z6j-o8z21'],
+    ],
+    [
+      'a rule with its own eventId',
+      'order complete',
+      order({ settings: { eventId: { value: 'tw-o8z6j-purchase01' } } }),
+      ['tw-o8z6j-purchase01'],
+    ],
+  ])(
+    'sends only events a rule matches (%s)',
+    async (_, name, mapping, eventIds) => {
+      const { sent, result, lines } = await run(mapping, name);
+
+      expect(result.ok).toBe(true);
+      expect(sent).toEqual(
+        eventIds.map((event_id) => expect.objectContaining({ event_id })),
+      );
+      expect(
+        lines(Level.DEBUG).filter(
+          ({ message }) => message === 'Event without a mapping rule not sent',
+        ),
+      ).toHaveLength(eventIds.length ? 0 : 1);
+    },
+  );
+
+  const data = (map: Mapping.Map): Rule => ({ data: { map } });
+  it.each<[string, Rule, Record<string, unknown>, string[]]>([
+    [
+      'contents',
+      data({ contents: { set: [{ map: { content_id: 'data.id' } }] } }),
+      { contents: [{ content_id: '0rd3r1d' }] },
+      [],
+    ],
+    [
+      'event_source_url and conversion_id',
+      data({
+        event_source_url: { value: 'https://www.example.com/thanks' },
+        conversion_id: 'data.id',
+      }),
+      {
+        event_source_url: 'https://www.example.com/thanks',
+        conversion_id: '0rd3r1d',
+      },
+      [],
+    ],
+    [
+      'fields a rule setting maps too',
+      data({ value: 'data.value', price_currency: 'data.currency' }),
+      { value: '462', price_currency: 'EUR' },
+      [],
+    ],
+    [
+      'the rule setting over the data',
+      {
+        ...data({ value: { value: 1 } }),
+        settings: { value: 'data.value' },
+      },
+      { value: '462' },
+      [],
+    ],
+    [
+      'a currency',
+      { settings: { currency: { value: 'EUR' } } },
+      { price_currency: 'EUR' },
+      [],
+    ],
+    [
+      'a lowercase currency',
+      { settings: { currency: { value: 'eur' } } },
+      { price_currency: 'eur' },
+      ['price_currency'],
+    ],
+    [
+      'number_items as text',
+      { settings: { number_items: { value: '3' } } },
+      { number_items: '3' },
+      ['number_items'],
+    ],
+    [
+      'a description that is a number, a value with a comma',
+      {
+        settings: {
+          value: { value: '12,50' },
+          description: { value: 42 },
+        },
+      },
+      { value: '12,50', description: 42 },
+      ['value', 'description'],
+    ],
+    [
+      'the default event ID for an eventId that resolves to nothing',
+      { settings: { eventId: 'data.missing' } },
+      { event_id: 'tw-o8z6j-o8z21' },
+      ['eventId'],
+    ],
+  ])('sends %s', async (_, rule, fields, warned) => {
+    const { sent, result, lines } = await run(order(rule));
+
+    expect(result.ok).toBe(true);
+    expect(sent).toEqual([expect.objectContaining(fields)]);
+    expect(lines(Level.ERROR)).toEqual([]);
+    expect(lines(Level.WARN).map(({ message }) => message)).toEqual(
+      warned.length
+        ? [
+            expect.stringContaining(
+              `X conversion fields not in the form X documents: ${warned.join(', ')}`,
+            ),
+          ]
+        : [],
+    );
+  });
+
+  it('names a data key and a user key it does not send in one ERROR line', async () => {
+    // A flow file is not type-checked: its user_data can hold any key.
+    const user_data: Record<string, string> = { em: 'user.email' };
+    const { sent, lines } = await run(
+      order(data({ other: 'data.id' })),
+      undefined,
+      user_data,
+    );
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toHaveProperty('other');
+    const errors = lines(Level.ERROR);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toContain(
+      'X user data keys dropped, not in its key table: em. X conversion keys other left out',
+    );
+    expect(errors[0].context).toMatchObject({ code: 'not-sent' });
+  });
+
+  it('accepts mapping values as rule settings', () => {
+    expect(
+      schemas.MappingSchema.safeParse({
+        eventId: { value: 'tw-o8z6j-purchase01' },
+        value: 'data.value',
+        currency: { key: 'data.currency', value: 'EUR' },
+        number_items: 'data.count',
+        description: { value: 'Order' },
+      }).error,
+    ).toBeUndefined();
+  });
+});
+
+describe('X client IP and user agent behind a consent gate', () => {
+  const settings: Settings = {
+    pixelId: 'o8z6j',
+    eventId: 'tw-o8z6j-o8z21',
+    consumerKey: 'consumer-key',
+    consumerSecret: 'consumer-secret',
+    accessToken: 'access-token',
+    accessTokenSecret: 'access-token-secret',
+  };
+  const gate = (key: string): Mapping.Value => ({
+    key,
+    consent: { marketing: true },
+  });
+  const map = {
+    ip_address: gate('user.ip'),
+    user_agent: gate('user.userAgent'),
+  };
+  const data = (key: string): Mapping.Value => ({
+    map: { [key]: { map } },
+  });
+  const rule = { order: { complete: {} } };
+  const mapped = { ip: '198.51.100.2', userAgent: 'mapped agent' };
+
+  it.each<[string, Config, object]>([
+    [
+      'settings.user_data',
+      { settings: { ...settings, user_data: map }, mapping: rule },
+      mapped,
+    ],
+    [
+      'config.data.user_data',
+      { settings, data: data('user_data'), mapping: rule },
+      mapped,
+    ],
+    [
+      'the rule data.user_data',
+      {
+        settings,
+        mapping: { order: { complete: { data: data('user_data') } } },
+      },
+      mapped,
+    ],
+  ])('fills no default a mapping names (%s)', async (_, config, granted) => {
+    const sent = async (marketing: boolean) => {
+      const bodies: string[] = [];
+      const { collector } = await startFlow({
+        destinations: {
+          twitter: {
+            code: destinationTwitter,
+            config,
+            env: {
+              sendServer: async (_url: string, body: string) => {
+                bodies.push(body);
+                return { data: {} };
+              },
+            },
+          },
+        },
+      });
+      await collector.push(
+        getEvent('order complete', {
+          user: { email: 'user@example.com', ...mapped },
+          consent: { marketing },
+        }),
+        {
+          ingest: {
+            ...createIngest('express'),
+            ip: '203.0.113.7',
+            userAgent: 'visitor agent',
+          },
+        },
+      );
+      const { ip_address: ip, user_agent: userAgent } = Object.assign(
+        {},
+        ...JSON.parse(bodies[0]).conversions[0].identifiers,
+      );
+      return JSON.parse(JSON.stringify({ ip, userAgent }));
+    };
+
+    expect(await sent(false)).toEqual({});
+    expect(await sent(true)).toEqual(granted);
   });
 });

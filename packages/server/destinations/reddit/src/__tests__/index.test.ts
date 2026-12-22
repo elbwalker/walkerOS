@@ -1,4 +1,9 @@
-import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
+import type {
+  WalkerOS,
+  Collector,
+  Destination as CoreDestination,
+  Mapping,
+} from '@walkeros/core';
 import type { Config, Destination, Env, Rules, Settings } from '../types';
 import {
   clone,
@@ -466,9 +471,17 @@ describe('Server Destination Reddit', () => {
 describe('Reddit request and answer', () => {
   const settings: Settings = { accessToken: 's3cr3t', pixelId: 'a2_abcdef' };
 
-  /** One page view through a real collector, with Reddit answering `answer`. */
-  async function push(answer: unknown, extra: Partial<Settings> = {}) {
+  /**
+   * One page view through a real collector, with Reddit answering `answer`:
+   * the result, the event sent and the WARN and ERROR lines.
+   */
+  async function push(
+    answer: unknown,
+    extra: Partial<Settings> = {},
+    mapping?: Rules,
+  ) {
     const bodies: string[] = [];
+    const lines: unknown[] = [];
     const env: Env = {
       sendServer: async (_url, body) => {
         bodies.push(String(body));
@@ -476,17 +489,22 @@ describe('Reddit request and answer', () => {
       },
     };
     const { collector } = await startFlow({
+      logger: {
+        level: Logger.Level.WARN,
+        handler: (level, message, context) =>
+          lines.push([level, message, context]),
+      },
       destinations: {
         reddit: {
           code: destinationReddit,
-          config: { settings: { ...settings, ...extra } },
+          config: { settings: { ...settings, ...extra }, mapping },
           env,
         },
       },
     });
     const result = await collector.push(getEvent('page view'));
     await collector.command('shutdown');
-    return { result, event: JSON.parse(bodies[0]).events[0] };
+    return { result, event: JSON.parse(bodies[0]).events[0], lines };
   }
 
   const processed = { message: 'Successfully processed 1 conversion events.' };
@@ -525,6 +543,111 @@ describe('Reddit request and answer', () => {
       failed
         ? expect.objectContaining({ code: failed, retryable: false })
         : undefined,
+    );
+  });
+
+  it.each([[{}], [''], [{ success: true }]])(
+    'counts a 2xx answer without a message as delivered and reports it at ERROR: %j',
+    async (answer) => {
+      const { result, lines } = await push(answer);
+      expect(result.ok).toBe(true);
+      expect(lines).toEqual([
+        [
+          Logger.Level.ERROR,
+          expect.stringContaining('Reddit answered without a processed count'),
+          {
+            step: 'destination.reddit',
+            code: 'unconfirmed',
+            event: 'page view',
+          },
+        ],
+      ]);
+    },
+  );
+
+  it('sends click_id and event_metadata of another type as mapped with one WARN line', async () => {
+    const { result, event, lines } = await push(
+      processed,
+      {},
+      {
+        page: {
+          view: {
+            name: 'PageVisit',
+            data: {
+              map: {
+                click_id: { value: 12345 },
+                event_metadata: { value: 'EUR' },
+              },
+            },
+          },
+        },
+      },
+    );
+    expect(result.ok).toBe(true);
+    expect(event).toMatchObject({ click_id: 12345, event_metadata: 'EUR' });
+    expect(lines).toEqual([
+      [
+        Logger.Level.WARN,
+        expect.stringContaining(
+          'Reddit sent as mapped: click_id (not text), event_metadata (not an object)',
+        ),
+        { step: 'destination.reddit', code: 'mapping', event: 'PageVisit' },
+      ],
+    ]);
+  });
+
+  it('keeps the conversion_id and sends no click_id when both are mapped empty', async () => {
+    const { event, lines } = await push(
+      processed,
+      {},
+      {
+        page: {
+          view: {
+            data: {
+              map: { click_id: { value: ' ' }, event_metadata: { value: '' } },
+            },
+          },
+        },
+      },
+    );
+    expect(event).not.toHaveProperty('click_id');
+    expect(event.event_metadata).toEqual({
+      conversion_id: getEvent('page view').id,
+    });
+    expect(lines).toEqual([]);
+  });
+
+  it.each([
+    ['page view', 'PageVisit'],
+    ['product view', 'ViewContent'],
+    ['search submit', 'Search'],
+    ['product add', 'AddToCart'],
+    ['product wishlist', 'AddToWishlist'],
+    ['order complete', 'Purchase'],
+    ['form submit', 'Lead'],
+    ['user signup', 'SignUp'],
+  ])('the quick start sends %s as %s', async (name, tracking_type) => {
+    const sendServer = jest.fn(examples.env.push.sendServer);
+    // As published: the minimal example's config is not typed for this package.
+    const destinations: CoreDestination.InitDestinations = {
+      reddit: {
+        code: destinationReddit,
+        config: {
+          ...examples.minimal.config,
+          settings: examples.minimal.settings,
+        },
+        env: { sendServer },
+      },
+    };
+    const { collector } = await startFlow({ destinations });
+    await collector.push(createEvent({ name, consent: { marketing: true } }));
+    await collector.command('shutdown');
+
+    const { events } = JSON.parse(String(sendServer.mock.calls[0][1]));
+    expect(events[0].event_type).toEqual({ tracking_type });
+    // sha256('us3r')
+    expect(events[0].user.external_id).toBe(
+      '273f9a3cb7d30a28b5e1a1040f4f0becae0bb574fab1f05e5653e78e93d2eb69',
     );
   });
 });
@@ -709,5 +832,158 @@ describe('Reddit user_data order and rule data', () => {
         expect.objectContaining({ code: 'not-sent' }),
       ],
     ]);
+  });
+});
+
+describe('Reddit protection fields', () => {
+  /** One page view with these user parameters: its failure and the users sent. */
+  async function push(user_data: Settings['user_data']) {
+    const users: unknown[] = [];
+    const { collector } = await startFlow({
+      destinations: {
+        reddit: {
+          code: destinationReddit,
+          config: {
+            settings: {
+              accessToken: 's3cr3t',
+              pixelId: 'a2_abcdef',
+              ip: false,
+              userAgent: false,
+              user_data,
+            },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              users.push(JSON.parse(body).events[0].user);
+              return {
+                data: {
+                  message: 'Successfully processed 1 conversion events.',
+                },
+              };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(getEvent('page view'));
+    return { reason: result.failed?.reddit?.reason, users };
+  }
+
+  it.each<[string, Mapping.Value]>([
+    ['opt_out', { value: 'yes' }],
+    ['data_processing_options', { value: 'LDU' }],
+    ['data_processing_options', { map: { modes: { value: 'LDU' } } }],
+  ])('fails %s of another type before the send', async (field, value) => {
+    const { reason, users } = await push({ [field]: value });
+
+    expect(users).toEqual([]);
+    expect(reason).toMatchObject({ code: 'mapping', retryable: false });
+    expect(reason?.message).toContain(field);
+    expect(reason?.message).not.toMatch(/yes|LDU/);
+  });
+
+  it('sends both in their documented type', async () => {
+    const { reason, users } = await push({
+      opt_out: { value: true },
+      data_processing_options: { map: { modes: { set: [{ value: 'LDU' }] } } },
+    });
+
+    expect(reason).toBeUndefined();
+    expect(users).toEqual([
+      { opt_out: true, data_processing_options: { modes: ['LDU'] } },
+    ]);
+  });
+});
+
+describe('Reddit event root', () => {
+  /** One page view mapped by `map`: the result, the events sent and the ERROR lines. */
+  async function push(map: Mapping.Map) {
+    const events: unknown[] = [];
+    const errors: unknown[] = [];
+    const { collector } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level === Logger.Level.ERROR) errors.push([message, context]);
+        },
+      },
+      destinations: {
+        reddit: {
+          code: destinationReddit,
+          config: {
+            settings: {
+              accessToken: 's3cr3t',
+              pixelId: 'a2_abcdef',
+              ip: false,
+              userAgent: false,
+            },
+            mapping: { page: { view: { data: { map } } } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              events.push(JSON.parse(body).events[0]);
+              return {
+                data: {
+                  message: 'Successfully processed 1 conversion events.',
+                },
+              };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(
+      getEvent('page view', {
+        id: 'ev3nt',
+        timestamp: 1700000000000,
+        user: { email: 'person@example.com', phone: '+4917012345' },
+      }),
+    );
+    return { result, events, errors };
+  }
+
+  it('leaves out mapped keys Reddit does not define at the event and names them in one ERROR line', async () => {
+    const { result, events, errors } = await push({
+      email: 'user.email',
+      phone: 'user.phone',
+      opt_out: { value: 'yes' },
+      user: { map: { em: 'user.email' } },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(events).toEqual([
+      {
+        event_at: '2023-11-14T22:13:20.000Z',
+        event_at_ms: 1700000000000,
+        event_type: { tracking_type: 'Custom', custom_event_name: 'page view' },
+        user: {},
+        event_metadata: { conversion_id: 'ev3nt' },
+      },
+    ]);
+    expect(errors).toEqual([
+      [
+        'Reddit user data keys dropped, not in its key table: em. Reddit event keys email, phone, opt_out left out: map business data under event_metadata, and identity, opt_out and data_processing_options under user',
+        { step: 'destination.reddit', code: 'not-sent', event: 'page view' },
+      ],
+    ]);
+  });
+
+  it('sends every event field Reddit documents', async () => {
+    const fields = {
+      click_id: 'cl1ck',
+      event_at: '2023-11-14T22:13:21.000Z',
+      event_at_ms: 1700000001000,
+      event_type: { tracking_type: 'Lead' },
+      action_source: 'APP',
+      event_metadata: { conversion_id: 'l3ad', value_decimal: 12.5 },
+      user: { opt_out: true },
+    };
+    const { events, errors } = await push(
+      Object.fromEntries(
+        Object.entries(fields).map(([key, value]) => [key, { value }]),
+      ),
+    );
+
+    expect(events).toEqual([fields]);
+    expect(errors).toEqual([]);
   });
 });

@@ -22,12 +22,14 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 
 The [TikTok Pixel](https://business-api.tiktok.com/portal/docs?id=1739585702922241)
 forwards browser conversions to TikTok Ads for optimization, audience
-building, and reporting. This destination loads the TikTok Pixel script from
-`analytics.tiktok.com/i18n/pixel/events.js` unless `loadScript` is `false`.
-Events become `ttq.instance(apiKey).track(name, params, { event_id })` calls;
-identity becomes
+building, and reporting. This destination installs TikTok's base-code queue
+(`window.ttq`) and loads the Pixel script from
+`analytics.tiktok.com/i18n/pixel/events.js?sdkid=<apiKey>&lib=ttq` unless
+`loadScript` is `false`. Events become
+`ttq.instance(apiKey).track(name, params, { event_id })` calls; identity becomes
 `ttq.instance(apiKey).identify({ email, phone_number, external_id })`; with
-`config.consent`, consent toggles `ttq.enableCookie` / `ttq.disableCookie`.
+`config.consent`, consent calls `ttq.grantConsent`, `ttq.holdConsent` or
+`ttq.revokeConsent`.
 
 <WhereThisFits
   pre={<>TikTok Pixel is a <strong>web destination</strong> in the walkerOS flow:</>}
@@ -40,19 +42,20 @@ identity becomes
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so the TikTok Pixel script loads as the
-flow starts, every event the destination sends goes out without `marketing`
-consent, and a revocation changes nothing. Add
-`consent: { marketing: true }` to `config`, next to `settings`, before you go
-live (see [Consent](#consent)).
+If the page already runs TikTok's base code, the destination loads no script of
+its own and sends through the page's `ttq`. A pixel that base code loaded keeps
+the options it was loaded with: a setting of this destination that differs fails
+`init` with the code `config`, so set it in the page's `ttq.load`. A Pixel
+script that fails to load fails each push with the code `vendor-not-loaded`.
 
-The destination starts only when `window.ttq` already provides `load`. On a
-page without that, the quickstart does not start: the console shows one ERROR line
-`destination init failed` with the code `vendor-not-ready`, every push answers
-`failed` with that code, and each push tries to start it again. Whatever sets
-up `window.ttq` on your page runs outside the walkerOS consent gate, so it has
-to wait for consent itself; otherwise the Pixel loads before `config.consent`
-is met.
+The destination calls `ttq.load` with `historyObserver: false`, because walkerOS
+sends the page views and TikTok's own history observer would send them twice.
+Set `historyObserver: true` in the settings to change it. Every other setting
+goes to `ttq.load` as given. `auto_config`
+is not a TikTok load option and writes a WARN: Automatic Advanced Matching is
+switched on in Events Manager. A `limited_data_use` that is not a boolean fails
+`init` with the code `config`. A Pixel call that throws fails the push with the
+code `transport` and is not retried.
 
 <Configuration type="destination" data={data} />
 
@@ -69,7 +72,8 @@ than an object is sent with empty parameters, and its push answers `done`.
 
 TikTok matches conversions back to TikTok users via three optional parameters:
 `email`, `phone_number`, `external_id`. The destination passes the resolved
-values to `identify()` as they are, unhashed. TikTok states that its Pixel
+values to `identify()` as they are, unhashed. A value that is not a string
+goes out as mapped, with one WARN. TikTok states that its Pixel
 hashes email addresses and phone numbers with SHA-256
 ([Advanced Matching](https://ads.tiktok.com/help/article/advanced-matching-web));
 the values still reach TikTok's script in the browser in plain form.
@@ -82,6 +86,10 @@ for signup and checkout flows where the identity becomes available mid-session.
 `identify()` always fires before `track()` so Advanced Matching
 is set for the conversion event.
 
+The Pixel merges each `identify()` into the values it holds, so a key that a
+later person's values lack keeps the earlier value. The destination writes one
+WARN with the code `identity-kept` that names the keys.
+
 ## Consent
 
 For TikTok, an advertising platform, the typical walkerOS consent key is
@@ -90,8 +98,7 @@ gate holds events until that consent is granted: they wait in the
 destination's queue and are sent once it is, and walkerOS injects the Pixel
 script only then (see
 [consent management](/docs/guides/consent#gate-a-destination-with-consent)).
-The destination's `on('consent')` handler then toggles TikTok's own cookie
-state for attribution.
+The Pixel's consent calls follow the consent state.
 
 <CodeSnippet
   code={`config: {
@@ -101,14 +108,19 @@ state for attribution.
   language="typescript"
 />
 
-The handler acts on a consent command that names at least one key of
-`config.consent` and reads the whole consent state: it calls
-`ttq.enableCookie()` when at least one of those keys is granted, the rule the
-gate applies to events, and `ttq.disableCookie()` when none is.
+A consent command that names at least one key of `config.consent` reaches
+TikTok. The destination reads the whole consent state: it calls
+`ttq.grantConsent()` when at least one of those keys is granted, the rule the
+gate applies to events. When none is, it calls `ttq.holdConsent()`, which holds
+the Pixel's reports until a later grant. With `deleteOnRevoke: true` it calls
+`ttq.revokeConsent()` instead, which also deletes the person's earlier website
+data at TikTok. A consent call that fails writes an ERROR with the code
+`consent-not-applied`.
 
 :::note Page views
-The destination calls no `ttq.page()`. A walkerOS `page view` without a rule
-goes out as `ttq.instance(apiKey).track('page view', ...)`.
+A walkerOS `page view` without a rule `name` goes out as TikTok's Pageview,
+`ttq.instance(apiKey).page()`, without an `event_id`. Give the rule a `name` to
+send it as a `track` call instead.
 :::
 
 ## Several pixels on one page

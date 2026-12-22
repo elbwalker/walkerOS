@@ -10,6 +10,7 @@ export const normalizers = {
 /** The user data keys LinkedIn takes unhashed, sent as mapped. */
 export const clear = [
   'li_fat_id',
+  'ip',
   'firstName',
   'lastName',
   'title',

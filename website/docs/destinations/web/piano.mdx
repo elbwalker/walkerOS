@@ -22,7 +22,7 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 
 [Piano Analytics](https://piano.io/product/analytics/) is an enterprise
 analytics and audience platform. The destination configures the official Piano
-`pa` SDK with your site id and collection domain, and forwards events via
+`pa` SDK with your site id, collection domain and options, and forwards events via
 `pa.sendEvent`, each set to the destination's own site and collection domain.
 With `loadScript: true` it also loads the SDK.
 
@@ -37,19 +37,19 @@ With `loadScript: true` it also loads the SDK.
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so the Piano SDK loads and receives every
-event without `analytics` consent, and a revocation changes nothing. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
+The quickstart maps a `page view` to Piano's `page.display` with the page title
+as `page`. Map an order to `transaction.confirmation` with `transaction_id`,
+`cart_turnovertaxincluded` and `cart_currency`, and a generic click to
+`click.action` with `click`, in the same way (see [Event names](#event-names)).
 
 <Configuration type="destination" data={data} />
 
 ## Loading the SDK
 
 With `loadScript: true`, the destination adds the SDK script
-`https://tag.aticdn.net/piano-analytics.js` and, once the script has loaded,
-configures `pa` with `site`, `collectDomain` and `options` before its first
-event. Events pushed while the script loads wait for it, including the page
+`https://tag.aticdn.net/piano-analytics.js`, passing `options` as the script's
+`data-config`, and configures `pa` with `site` and `collectDomain` before its
+first event. Events pushed while the script loads wait for it, including the page
 view a browser source sends when the flow starts. If the script is blocked,
 the waiting and later pushes fail. If it has not loaded within the
 destination's `timeout` (10 seconds by default), the waiting pushes fail, and
@@ -59,8 +59,11 @@ fails the destination with a `config` error, and a rule with `silent: true`
 sends no event.
 
 If Piano's SDK is already on your page before walkerOS starts, leave
-`loadScript` unset. The destination then configures `pa` before its first
-event; without `pa` on the page, pushes fail with `vendor-not-ready`.
+`loadScript` unset. The destination then configures `pa` with `site` and
+`collectDomain` before its first event; without `pa` on the page, pushes fail
+with `vendor-not-ready`. The SDK reads `options` only when it starts, so without
+`loadScript` they have no effect and the destination writes one ERROR line: set them in
+`window._pac` before the SDK loads.
 
 ## Several sites on one page
 

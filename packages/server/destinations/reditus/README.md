@@ -34,6 +34,20 @@ npm install @walkeros/server-destination-reditus
         "reditus": {
           "package": "@walkeros/server-destination-reditus",
           "config": {
+            "consent": { "marketing": true },
+            "mapping": {
+              "user": {
+                "signup": {
+                  "data": {
+                    "map": {
+                      "uid": "user.id",
+                      "affiliate_slug": "data.affiliate",
+                      "gr_id": "data.gr_id"
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "apiKey": "$secret.REDITUS_API_KEY"
             }
@@ -45,8 +59,11 @@ npm install @walkeros/server-destination-reditus
 }
 ```
 
-This quick start sets no consent: add `consent: { marketing: true }` to `config`
-before you go live, see the docs.
+It sends a user signup as a conversion, with your customer id, the affiliate
+slug and the `gr_id` of the Reditus cookie. Reditus takes no event names, so
+only the events a rule maps are sent.
+
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 ## Documentation
 

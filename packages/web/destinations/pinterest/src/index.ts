@@ -6,8 +6,10 @@ import {
   isObject,
   mappedData,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import type { Collector, Logger, Mapping, WalkerOS } from '@walkeros/core';
 import type {
@@ -181,7 +183,7 @@ export const destinationPinterest: Destination = {
   },
 
   async push(event, context) {
-    const { config, rule, env, collector, logger } = context;
+    const { config, rule, env, collector, logger, id } = context;
     vendor(config, env).check();
 
     const settings: Partial<Settings> = config.settings || {};
@@ -206,6 +208,23 @@ export const destinationPinterest: Destination = {
           'Pinterest set call failed',
         );
         state.lastIdentify = identify;
+      }
+      // A field that settings.identify resolves no more (a withdrawn consent,
+      // a logout) stays in the tag, which only merges what `set` gives it
+      if (identifyMapping && identifyMapping === settings.identify) {
+        const fields = Object.keys(identify ?? {});
+        const kept = (state.identified ?? []).filter(
+          (field) => !fields.includes(field),
+        );
+        state.identified = fields;
+        if (kept.length)
+          reportCause(
+            collector,
+            logger,
+            { step: stepId('destination', id), code: 'identity-kept' },
+            'Pinterest keeps the identity set earlier: the tag has no call that removes it',
+            { event: event.name, mappingKey: kept.join(', ') },
+          );
       }
 
       // 2. Silent - process identity (above) but suppress the default track.

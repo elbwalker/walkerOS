@@ -22,7 +22,8 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 
 [Plausible Analytics](https://plausible.io/) is a simple, privacy-friendly
 Google Analytics alternative. With `loadScript: true` the destination loads
-Plausible's manual script (`script.manual.js`) for your `domain`; without a
+Plausible's manual script with revenue support (`script.manual.revenue.js`) for
+your `domain`; without a
 `domain` it fails with a `config` error, because Plausible counts each event
 for that domain. It installs the `plausible` queue function and sends each
 event as `plausible(name, data)`.
@@ -33,6 +34,9 @@ a second destination with `loadScript` and another domain fails with a `config`
 error. walkerOS checks only the scripts it loads itself, not a Plausible script
 you add to the page. Without `loadScript`, the destination does not read
 `domain`: the `data-domain` attribute of your own Plausible script decides it.
+The same holds for `api`, which becomes the script's `data-api`; `domain` and
+`api` need `loadScript`, and the destination writes one WARN for each that is set
+without it.
 
 <WhereThisFits
   pre={<>Plausible is a <strong>web destination</strong> in the walkerOS flow:</>}
@@ -45,25 +49,26 @@ you add to the page. Without `loadScript`, the destination does not read
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so the Plausible script loads and receives
-every event without `analytics` consent, and a revocation changes nothing. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 Plausible counts a page view only for an event named `pageview`, and the manual
-script records none by itself: add
-`"mapping": { "page": { "view": { "name": "pageview" } } }` to the destination's
-`config`. Without it, a walkerOS `page view` reaches Plausible as a custom event
-named `page view`.
+script records none by itself, so the quickstart maps a walkerOS `page view` to
+`pageview` with
+`"mapping": { "page": { "view": { "name": "pageview" } } }`. Without that rule, a
+`page view` reaches Plausible as a custom event named `page view`.
 
 <Configuration type="destination" data={data} />
 
 ## Page views and custom events
 
-Apart from the `pageview` rule above, every event is a custom event named after
+Apart from the `pageview` rule in the quickstart, every event is a custom event named after
 the rule's `name`, or the walkerOS event name. Plausible accepts custom
 properties with scalar values only (strings, numbers, booleans) under `props`,
-and revenue as `{ currency, amount }`, as the examples above show.
+and revenue as `{ currency, amount }`, as the examples above show. Every call
+carries the event's `source.url` as `url`, so a queued call reports the page the
+event came from; a `url` your mapping sets wins. The script keeps at most 30
+`props` keys, names of at most 300 characters and values of at most 2000
+characters, and reads only the options `u`, `url`, `meta`, `props`,
+`interactive`, `callback` and `revenue`. The destination sends everything as
+mapped and writes one WARN that names what Plausible will not keep.
 
 Without `loadScript`, the calls wait in the `plausible` queue until a Plausible
 script on your page processes them.

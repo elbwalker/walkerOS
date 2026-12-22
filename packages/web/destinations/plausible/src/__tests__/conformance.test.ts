@@ -25,14 +25,15 @@ describe('plausible conformance', () => {
       minimal: examples.minimal,
       env,
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 1, example: 'init' }],
     });
   });
 
   it('records the calls each example names', async () => {
     await runExamples('destination', destinationPlausible, events, {
       settings: examples.minimal.settings,
-      config: examples.minimal.config,
+      // Without the minimal example's consent gate: the example events carry no
+      // analytics consent; conformance above runs minimal with its gate granted
+      config: { loadScript: true },
       env,
       page,
     });
@@ -44,7 +45,7 @@ describe('plausible conformance', () => {
       destinationPlausible,
       {
         quickStart: {
-          in: getEvent('page view'),
+          in: getEvent('page view', { consent: { analytics: true } }),
           out: [['window.plausible', 'pageview', {}]],
         },
       },

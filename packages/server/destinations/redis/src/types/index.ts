@@ -65,7 +65,7 @@ export interface RedisSettings {
   streamKey: string;
   /** Redis connection URL (e.g. 'redis://localhost:6379' or 'rediss://...'). */
   url?: string;
-  /** ioredis connection options (used if no url provided). */
+  /** ioredis options; next to a url, the url's own values win. */
   options?: RedisClientOptions;
   /**
    * Maximum stream length. Enables MAXLEN trimming on every XADD.
@@ -85,6 +85,11 @@ export interface RedisSettings {
    * - 'flat': Top-level event fields as separate stream fields
    */
   serialization?: SerializationMode;
+  /**
+   * Redis 8.6+: XADD carries IDMP with the event id, so a resent event is
+   * added once; older servers refuse it.
+   */
+  producerId?: string;
 
   // Runtime -- set during init, not user-facing
   _client?: RedisClientMock;

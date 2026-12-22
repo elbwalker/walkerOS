@@ -16,7 +16,7 @@ import type {
   Setup,
   Types,
 } from './types';
-import { isKafkaEnv } from './config';
+import { brokerNames, isKafkaEnv } from './config';
 import { registerSchema } from './schemaRegistry';
 
 type WideConfig = DestinationServer.Config<Types>;
@@ -86,7 +86,8 @@ export async function setup(
     );
   }
   if (typeof options.replicationFactor !== 'number') {
-    const brokerList = config.settings?.kafka?.brokers?.join(',') ?? 'unknown';
+    const brokerList =
+      brokerNames(config.settings?.kafka?.brokers ?? []) || 'unknown';
     throw new Error(
       'kafka setup: `replicationFactor` is required. No safe default. ' +
         'Must be <= broker count for cluster <' +

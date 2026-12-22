@@ -19,11 +19,12 @@ import type { Settings } from '../types';
  *   1. event_at (ISO timestamp)
  *   2. event_at_ms
  *   3. event_type ({ tracking_type, custom_event_name? })
- *   4. ...restEventData (mapped event data minus user/event_metadata/click_id)
+ *   4. action_source (only when set), and a mapped event_at, event_at_ms or
+ *      event_type in its place above
  *   5. user (hashed - email, external_id, ip_address, phone_number, idfa,
  *      aaid; user_agent as is)
  *   6. event_metadata (conversion_id first, then merged metadata)
- *   7. click_id (only when a string is present)
+ *   7. click_id (only when mapped)
  *
  * `options` carries the Authorization: Bearer <accessToken> header.
  */

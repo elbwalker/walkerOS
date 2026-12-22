@@ -78,6 +78,25 @@ async function tableExists(
   return false;
 }
 
+/**
+ * Whether `event_id` alone is unique, by a constraint or an index. A partial
+ * index or one over more columns or expressions is no conflict target.
+ */
+async function hasUniqueEventId(
+  client: SqliteClient,
+  table: string,
+): Promise<boolean> {
+  const rows = await client.query(
+    `SELECT list.name FROM pragma_index_list(?) AS list
+WHERE list."unique" = 1 AND list.partial = 0 AND (
+  SELECT count(*) = 1 AND max(lower(info.name)) = 'event_id'
+  FROM pragma_index_info(list.name) AS info
+)`,
+    [table],
+  );
+  return rows.length > 0;
+}
+
 async function detectDrift(
   client: SqliteClient,
   table: string,
@@ -202,4 +221,4 @@ export const setup = async (
   }
 };
 
-export { tableExists };
+export { hasUniqueEventId, tableExists };

@@ -67,14 +67,21 @@ export interface RequestBody {
   data: EventData[];
 }
 
-// Individual event in the data array
+// Individual event in the data array. A mapped value outside the documented
+// type is sent as mapped, except limited_data_use, which fails the event.
 export interface EventData {
   event: string;
-  event_id: string;
-  /** Unix time in seconds */
-  event_time: number;
+  /** Text: the ID TikTok deduplicates server and pixel events by */
+  event_id: unknown;
+  /** Unix time in seconds, an integer */
+  event_time: unknown;
   user?: UserData;
-  page?: PageContext;
+  /** PageContext */
+  page?: unknown;
+  /** Asks TikTok for limited processing; it needs user.ip in the event */
+  limited_data_use?: boolean;
+  /** An object such as { campaign_id, ad_id, creative_id } */
+  ad?: unknown;
   properties?: Record<string, unknown>;
 }
 

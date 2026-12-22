@@ -18,10 +18,14 @@ export type SchemaMode = 'auto' | 'manual';
  * via env.client to capture sql/args without touching a real database.
  */
 export interface SqliteClient {
-  /** Execute a SQL statement. Used for CREATE TABLE and ad-hoc commands. */
+  /**
+   * Execute a SQL statement with `args` bound to its placeholders. Runs every
+   * insert, CREATE TABLE and ad-hoc commands.
+   */
   execute: (sql: string, args?: ReadonlyArray<unknown>) => Promise<void>;
   /**
    * Prepare a statement for repeated execution. Returned function binds args and runs.
+   * @deprecated Unused: each insert runs through `execute`.
    */
   prepare: (sql: string) => (args: ReadonlyArray<unknown>) => Promise<void>;
   /** Run a query that returns rows. Used by setup() for sqlite_master and PRAGMA table_info. */
@@ -63,8 +67,8 @@ export interface SqliteSettings {
   // Runtime, set during init/setup, not user-facing.
   _client?: SqliteClient;
   /**
-   * Each table and column list's check and insert preparation, run once at
-   * its first push.
+   * Each table and column list's insert, its table checked once at the first
+   * push.
    */
   _ready?: Map<
     string,

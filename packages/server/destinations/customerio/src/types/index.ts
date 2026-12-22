@@ -3,6 +3,18 @@ import type {
   Destination as CoreDestination,
 } from '@walkeros/core';
 import type { DestinationServer } from '@walkeros/server-core';
+import type { SendEmailRequest, SendPushRequest } from 'customerio-node';
+
+/** An event as the Track API takes it; `type: 'page'` marks a page view. */
+export interface CustomerIoEvent {
+  name: string;
+  type?: 'page';
+  /** A ULID. Customer.io drops an event whose id it already received. */
+  id?: string;
+  data?: Record<string, unknown>;
+  /** Unix time in seconds. */
+  timestamp?: number;
+}
 
 /**
  * Mock-friendly interface for the TrackClient methods the
@@ -10,61 +22,47 @@ import type { DestinationServer } from '@walkeros/server-core';
  * instead of the real SDK.
  */
 export interface CustomerIoTrackClientMock {
-  identify: (
+  identify(
     customerId: string | number,
     attributes: Record<string, unknown>,
-  ) => Promise<void>;
-  track: (
+  ): Promise<unknown>;
+  track(
     customerId: string | number,
-    eventData: {
-      name: string;
-      data?: Record<string, unknown>;
-      timestamp?: number;
-    },
-  ) => Promise<void>;
-  trackAnonymous: (
-    anonymousId: string,
-    eventData: {
-      name: string;
-      data?: Record<string, unknown>;
-      timestamp?: number;
-    },
-  ) => Promise<void>;
-  trackPageView: (
+    eventData: CustomerIoEvent,
+  ): Promise<unknown>;
+  trackAnonymous(
+    anonymousId: string | number,
+    eventData: CustomerIoEvent,
+  ): Promise<unknown>;
+  destroy(customerId: string | number): Promise<unknown>;
+  suppress(customerId: string | number): Promise<unknown>;
+  unsuppress(customerId: string | number): Promise<unknown>;
+  addDevice(
     customerId: string | number,
-    url: string,
-    data?: Record<string, unknown>,
-  ) => Promise<void>;
-  destroy: (customerId: string | number) => Promise<void>;
-  suppress: (customerId: string | number) => Promise<void>;
-  unsuppress: (customerId: string | number) => Promise<void>;
-  addDevice: (
-    customerId: string | number,
-    deviceId: string,
+    deviceId: string | number,
     platform: string,
     data?: Record<string, unknown>,
-  ) => Promise<void>;
-  deleteDevice: (
+  ): Promise<unknown>;
+  deleteDevice(
     customerId: string | number,
-    deviceId: string,
-    platform: string,
-  ) => Promise<void>;
-  mergeCustomers: (
+    deviceId: string | number,
+  ): Promise<unknown>;
+  mergeCustomers(
     primaryType: string,
-    primaryId: string,
+    primaryId: string | number,
     secondaryType: string,
-    secondaryId: string,
-  ) => Promise<void>;
+    secondaryId: string | number,
+  ): Promise<unknown>;
 }
 
 /**
  * Mock-friendly interface for the APIClient methods the
  * destination actually calls. Tests provide this via env.apiClient
- * instead of the real SDK.
+ * instead of the real SDK, which takes only its own request classes.
  */
 export interface CustomerIoApiClientMock {
-  sendEmail: (request: unknown) => Promise<void>;
-  sendPush: (request: unknown) => Promise<void>;
+  sendEmail(request: SendEmailRequest): Promise<unknown>;
+  sendPush(request: SendPushRequest): Promise<unknown>;
 }
 
 export interface Settings {
@@ -80,8 +78,11 @@ export interface Settings {
   timeout?: number;
   /** walkerOS mapping value path to resolve customerId from each event. */
   customerId?: string;
-  /** walkerOS mapping value path to resolve anonymousId from each event. */
-  anonymousId?: string;
+  /**
+   * walkerOS mapping value to resolve anonymousId from each event.
+   * Default: ['user.device', 'user.session'].
+   */
+  anonymousId?: WalkerOSMapping.Value;
   /** Destination-level identify mapping (fires identify() on first push / change). */
   identify?: WalkerOSMapping.Value;
   /** Runtime state -- not user-facing. */
@@ -91,10 +92,11 @@ export interface Settings {
 }
 
 export interface RuntimeState {
-  lastIdentity?: {
-    customerId?: string;
-    attributesHash?: string;
-  };
+  /** The last identify of each person, by customerId, oldest first. */
+  identities?: Map<
+    string | number,
+    { anonymousId?: string | number; attributesHash: string }
+  >;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -106,23 +108,26 @@ export type InitSettings = Partial<Settings>;
 export interface Mapping {
   /** Per-event identify attributes. Resolves to { email?, first_name?, ... }. */
   identify?: WalkerOSMapping.Value;
-  /** Fire trackPageView(). Resolves to { url, ... }. */
+  /** Track a page event. Resolves to { url, ... }: the url is its name, the rest its data. */
   page?: WalkerOSMapping.Value;
-  /** Fire destroy(). Boolean true triggers deletion. */
+  /** Fire destroy(). Boolean true triggers deletion. Needs silent: true and no identify, page or addDevice on the rule. */
   destroy?: boolean;
-  /** Fire suppress(). Boolean true triggers suppression. */
+  /** Fire suppress(). Boolean true triggers suppression. Needs what destroy needs. */
   suppress?: boolean;
   /** Fire unsuppress(). Boolean true triggers unsuppression. */
   unsuppress?: boolean;
   /** Fire addDevice(). Resolves to { deviceId, platform, data? }. */
   addDevice?: WalkerOSMapping.Value;
-  /** Fire deleteDevice(). Resolves to { deviceId, platform }. */
+  /** Fire deleteDevice(). Resolves to { deviceId }. */
   deleteDevice?: WalkerOSMapping.Value;
   /** Fire mergeCustomers(). Resolves to { primaryType, primaryId, secondaryType, secondaryId }. */
   merge?: WalkerOSMapping.Value;
-  /** Fire sendEmail(). Resolves to { to, transactional_message_id, message_data?, identifiers? }. */
+  /**
+   * Fire sendEmail(). Resolves to { to, identifiers, transactional_message_id, message_data? },
+   * or with body, subject and from instead of transactional_message_id.
+   */
   sendEmail?: WalkerOSMapping.Value;
-  /** Fire sendPush(). Resolves to { transactional_message_id, message_data?, identifiers? }. */
+  /** Fire sendPush(). Resolves to { identifiers, transactional_message_id, message_data? }. */
   sendPush?: WalkerOSMapping.Value;
 }
 

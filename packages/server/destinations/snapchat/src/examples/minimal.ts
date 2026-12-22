@@ -10,6 +10,7 @@ export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', pixelId: 'YOUR_PIXEL_ID' },
   secrets: { accessToken: 'SNAPCHAT_ACCESS_TOKEN' },
   config: {
+    consent: { marketing: true },
     mapping: {
       '*': { '*': { ignore: true } },
       page: {

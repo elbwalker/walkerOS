@@ -8,4 +8,5 @@ export const minimal: Flow.MinimalExample = {
     url: 'https://your_account_name.piwik.pro/',
     appId: 'XXX-XXX-XXX-XXX-XXX',
   },
+  config: { consent: { analytics: true } },
 };

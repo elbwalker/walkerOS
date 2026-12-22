@@ -35,12 +35,6 @@ GA4 gtag-style `d8a()` API, so existing GA4 mappings translate directly.
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so d8a starts and receives every event
-without `analytics` consent, and a denial only updates d8a's consent mode while
-the events keep going out. Add `consent: { analytics: true }` to `config`, next
-to `settings`, before you go live (see [Consent Mode](#consent-mode) and
-[gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 ## Event Mapping
 
 By default, walkerOS event names are converted to snake_case and sent with the
@@ -77,6 +71,23 @@ This produces:
   language="typescript"
 />
 
+d8a sums a purchase's revenue from its `items`, so map `items` with a `price`
+(and a `quantity`) for each product. An `add_to_cart` value is the price times
+the quantity.
+
+The destination's `data` and the rule's `data` merge, and the rule's keys win;
+`settings.data` lays over both. A rule's `remove` paths hold over all of them.
+
+Each event carries `page_location` from the walkerOS event's `source.url`, unless
+the mapping sets `page_location` or `settings.page_location` is set. A
+transformer that cleans `source.url` therefore changes what d8a records.
+
+## Auto-capture
+
+`site_search_enabled`, `outbound_clicks_enabled` and `file_downloads_enabled`
+default to `false`. Set one to `true` to let d8a send its own `view_search_results`,
+click or `file_download` events. d8a's engagement pings have no switch.
+
 ## Page views
 
 d8a sends a `page_view` itself when the tracker starts. A walkerOS
@@ -88,9 +99,11 @@ ignore the walkerOS event with a rule (`page: { view: { ignore: true } }`).
 
 Several d8a destinations work on one page, and each event goes only to its own
 property through `send_to`. On one `globalName` (default `d8a`) they share one
-queue, one consent state and, by default, one `_d8a` client cookie. For
-separate trackers, give each destination its own `globalName` and
-`dataLayerName`, such as `d8aSecond` and `d8aSecondLayer`.
+queue, one consent state and, by default, one `_d8a` client cookie, and the
+second destination writes one WARN, `d8a destinations share the tracker
+window.<globalName>`, at start. For separate trackers, give each destination
+its own `globalName` and `dataLayerName`, such as `d8aSecond` and
+`d8aSecondLayer`.
 
 ## Consent Mode
 
@@ -102,20 +115,31 @@ walkerOS consent keys map to d8a consent fields:
 | `marketing`          | `ad_storage`, `ad_user_data`, `ad_personalization` |
 | `analytics`          | `analytics_storage`                                |
 
-The first consent command sets every mapped field to `denied` before it
-applies the update. A walkerOS consent key the mapping does not name changes
+The tracker reads the gtag consent commands only from its own layer,
+`<dataLayerName>Gtag` (`d8aLayerGtag` by default), so a gtag or Tag Manager
+consent state on `window.dataLayer` does not replace the one the destination
+sends. Set `gtagDataLayerName: 'dataLayer'` to follow the page's gtag consent
+instead.
+
+For each tracker global (each `globalName`), the first consent command sets
+every mapped field to `denied` before it applies the update, in the same tick. A walkerOS consent key the mapping does not name changes
 nothing. When several keys map to the same field, the field is `granted` only
 if every one of them is granted in the current consent state. A mapping of your
 own replaces the default, like
 `como: { statistics: 'analytics_storage', marketing: ['ad_storage', 'ad_user_data', 'ad_personalization'] }`.
 Disable consent mode with `como: false`.
 
-Until the first consent command, d8a counts consent as granted. Without
-`config.consent`, as in the installation example, the page view d8a sends when
-the tracker starts goes out as granted, and the `_d8a` cookies are set before a
-later denial and stay after it. With `config.consent`, such as
-`{ analytics: true }`, the collector holds the destination until that consent
-is granted (see [consent management](/docs/guides/consent)), so the tracker
-starts and sends its page view only after the grant.
+Until the first consent command, d8a counts consent as granted. With
+`config.consent`, such as `{ analytics: true }`, the collector holds the
+destination until that consent is granted (see
+[consent management](/docs/guides/consent)), so the tracker starts and sends its
+page view only after the grant. Without `config.consent`, the page view d8a sends
+when the tracker starts goes out as granted, and the `_d8a` cookies are set
+before a later denial and stay after it, while the events keep going out.
+
+Each change of `analytics_storage`, a revocation included, makes d8a send one
+cookieless `user_engagement` ping, and d8a offers no switch to stop it. A
+revocation of a `config.consent` key that denies `analytics_storage` writes one
+ERROR line with the code `consent-not-applied`.
 
 <Configuration type="destination" data={data} />

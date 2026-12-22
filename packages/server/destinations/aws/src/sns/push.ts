@@ -6,11 +6,20 @@ import {
   isDefined,
   isObject,
   mappedData,
+  reportCause,
+  StepError,
+  stepId,
 } from '@walkeros/core';
 import { resolveSettings } from './config';
 import type { DeliveryTarget } from '../lib/errors';
 import { fromSdkError, localError } from '../lib/errors';
 import { toPayload } from '../lib/payload';
+
+/**
+ * The attributes SNS delivers with raw message delivery. For a message with
+ * more, SNS accepts the publish and discards the delivery.
+ */
+const MAX_RAW_ATTRIBUTES = 10;
 
 interface MessageAttribute {
   DataType: string;
@@ -22,44 +31,88 @@ function isMessageAttribute(value: unknown): value is MessageAttribute {
   return isObject(value) && typeof value.DataType === 'string';
 }
 
+/** The type of a value SNS has no form for, as a failure names it. */
+function typeName(value: unknown): string {
+  return Array.isArray(value) ? 'list' : typeof value;
+}
+
+/**
+ * A resolved value as SNS types an attribute: a string, a boolean as its text,
+ * a number, a list as JSON, or the SDK's own `{ DataType, ... }` as written. Any
+ * other value fails the push, since a subscription's filter policy could not
+ * match it.
+ */
+function attributeOf(key: string, value: unknown): MessageAttribute {
+  if (isMessageAttribute(value)) return value;
+  if (typeof value === 'string' || typeof value === 'boolean')
+    return { DataType: 'String', StringValue: String(value) };
+  if (typeof value === 'number')
+    return { DataType: 'Number', StringValue: String(value) };
+  if (Array.isArray(value))
+    return { DataType: 'String.Array', StringValue: JSON.stringify(value) };
+  throw new StepError(
+    `SNS message attribute ${key} resolved to a ${typeName(value)}; an attribute is a string, a number, a boolean or a list`,
+    { code: 'missing-input' },
+  );
+}
+
+/** The rule's attributes, resolved per event; one without a value is left out. */
 async function resolveMessageAttributes(
   event: Parameters<PushFn>[0],
   source: WalkerOSMapping.Map | undefined,
-  collector: Collector.Instance,
+  { collector, logger, id }: Parameters<PushFn>[1],
 ): Promise<Record<string, MessageAttribute> | undefined> {
-  if (!source) return undefined;
-  const result: Record<string, MessageAttribute> = {};
-  let touched = false;
-  for (const [key, value] of Object.entries(source)) {
-    const resolved = await getMappingValue(event, value, { collector });
-    if (isMessageAttribute(resolved)) {
-      result[key] = resolved;
-      touched = true;
-    } else if (typeof resolved === 'string' && resolved.length > 0) {
-      // Bare-string convenience: wrap into String DataType.
-      result[key] = { DataType: 'String', StringValue: resolved };
-      touched = true;
-    } else if (resolved !== undefined && resolved !== null) {
-      result[key] = { DataType: 'String', StringValue: String(resolved) };
-      touched = true;
-    }
+  const attributes: Record<string, MessageAttribute> = {};
+  for (const [key, mapping] of Object.entries(source ?? {})) {
+    const value = await getMappingValue(event, mapping, { collector });
+    if (value !== undefined && value !== null)
+      attributes[key] = attributeOf(key, value);
   }
-  return touched ? result : undefined;
+
+  const warn = (code: string, message: string) =>
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code },
+      message,
+      { event: event.name },
+      'warn',
+    );
+  const names = Object.keys(attributes);
+  const empty = names.filter((key) => attributes[key].StringValue === '');
+  if (empty.length)
+    warn(
+      'mapping',
+      `SNS refuses an empty attribute value, sent as mapped: ${empty.join(', ')}`,
+    );
+  if (names.length > MAX_RAW_ATTRIBUTES)
+    warn(
+      'attribute-limit',
+      `SNS discards a message with more than ten attributes for a subscription with raw message delivery: this one carries ${names.length}`,
+    );
+  return names.length ? attributes : undefined;
 }
 
 function isMapping(value: unknown): value is Mapping {
   return typeof value === 'object' && value !== null;
 }
 
-async function resolveStringMappingValue(
+/** A FIFO id, which SNS takes as a string; `undefined` without a value. A number goes as its text. */
+async function resolveId(
+  name: 'messageGroupId' | 'messageDeduplicationId',
   event: Parameters<PushFn>[0],
-  value: WalkerOSMapping.Value,
+  mapping: WalkerOSMapping.Value | undefined,
   collector: Collector.Instance,
 ): Promise<string | undefined> {
-  const resolved = await getMappingValue(event, value, { collector });
-  if (typeof resolved === 'string' && resolved.length > 0) return resolved;
-  if (resolved === undefined || resolved === null) return undefined;
-  return String(resolved);
+  if (mapping === undefined) return undefined;
+  const value = await getMappingValue(event, mapping, { collector });
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'string') return value;
+  if (Number.isFinite(value)) return String(value);
+  throw new StepError(
+    `SNS ${name} resolved to a ${typeName(value)}; it is a string`,
+    { code: 'missing-input' },
+  );
 }
 
 /**
@@ -95,33 +148,28 @@ const publish: PushFn = async function (event, context) {
 
   const ruleSettings: Mapping = isMapping(rule?.settings) ? rule.settings : {};
 
-  const messageGroupId =
-    ruleSettings.messageGroupId !== undefined
-      ? await resolveStringMappingValue(
-          event,
-          ruleSettings.messageGroupId,
-          collector,
-        )
-      : undefined;
+  const messageGroupId = await resolveId(
+    'messageGroupId',
+    event,
+    ruleSettings.messageGroupId,
+    collector,
+  );
 
   const fifo = topicArn.endsWith('.fifo');
-  const mappedDeduplicationId =
-    ruleSettings.messageDeduplicationId !== undefined
-      ? await resolveStringMappingValue(
-          event,
-          ruleSettings.messageDeduplicationId,
-          collector,
-        )
-      : undefined;
   // The event id is the dedup key everywhere, so a FIFO topic gets it unless
   // a rule maps its own.
   const messageDeduplicationId =
-    mappedDeduplicationId ?? (fifo && event.id ? event.id : undefined);
+    (await resolveId(
+      'messageDeduplicationId',
+      event,
+      ruleSettings.messageDeduplicationId,
+      collector,
+    )) ?? (fifo && event.id ? event.id : undefined);
 
   const messageAttributes = await resolveMessageAttributes(
     event,
     ruleSettings.messageAttributes,
-    collector,
+    context,
   );
 
   let message: string;

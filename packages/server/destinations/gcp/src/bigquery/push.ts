@@ -1,7 +1,7 @@
 import type { PushFn } from './types';
 import { mappedData, StepError, withoutRemoved } from '@walkeros/core';
 import { eventToRow } from './eventToRow';
-import { appendError, ensureWriter } from './writer';
+import { appendError, ensureWriter, toTableRows } from './writer';
 
 // A silent rule has no row of its own: nothing to append.
 export const push: PushFn = async function (event, context) {
@@ -37,8 +37,18 @@ const append: PushFn = async function (event, context) {
   if (!writer)
     throw new StepError('BigQuery writer is missing', { code: 'not-ready' });
 
-  const row = mapped.data ?? eventToRow(withoutRemoved(event, context.rule));
-  const rows = [row];
+  const rows = toTableRows(
+    [
+      mapped.data
+        ? { row: mapped.data, mapped: true }
+        : {
+            row: eventToRow(withoutRemoved(event, context.rule)),
+            mapped: false,
+          },
+    ],
+    settings.fields,
+    context,
+  );
 
   logger.debug('Calling BigQuery Storage Write API', {
     dataset: datasetId,

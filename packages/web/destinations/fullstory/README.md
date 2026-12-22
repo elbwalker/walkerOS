@@ -33,6 +33,7 @@ npm install @walkeros/web-destination-fullstory
         "fullstory": {
           "package": "@walkeros/web-destination-fullstory",
           "config": {
+            "consent": { "analytics": true },
             "settings": {
               "orgId": "o-XXXXXX-na1"
             }
@@ -44,9 +45,8 @@ npm install @walkeros/web-destination-fullstory
 }
 ```
 
-This quick start sets no consent, so FullStory starts and receives every event
-without consent, and a revocation changes nothing: add
-`consent: { analytics: true }` to `config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

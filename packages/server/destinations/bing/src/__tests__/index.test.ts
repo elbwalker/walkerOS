@@ -1,5 +1,11 @@
-import type { WalkerOS, Collector, Mapping } from '@walkeros/core';
-import type { Config, Destination, Settings } from '../types';
+import type {
+  Collector,
+  Destination as CoreDestination,
+  Mapping,
+  StandardEventName,
+  WalkerOS,
+} from '@walkeros/core';
+import type { Config, Destination, Rule, Settings } from '../types';
 import {
   clone,
   createEvent,
@@ -7,6 +13,7 @@ import {
   createMockContext,
   createMockLogger,
   getEvent,
+  Level,
   Logger,
   StepError,
 } from '@walkeros/core';
@@ -30,7 +37,7 @@ describe('Server Destination Bing', () => {
     jest.clearAllMocks();
 
     mockSendServer.mockResolvedValue({
-      data: JSON.stringify({ status: 'OK', requestId: 'req-1' }),
+      data: { eventsReceived: 1 },
     });
 
     destination = jest.requireActual('../').default;
@@ -135,7 +142,7 @@ describe('Server Destination Bing', () => {
   });
 
   test('event has eventType (default custom), eventId, eventTime (unix seconds int), eventSourceUrl, adStorageConsent', async () => {
-    const event = getEvent('page view', {
+    const event = getEvent('order complete', {
       timestamp: 1700000900000,
       source: {
         type: 'browser',
@@ -159,46 +166,12 @@ describe('Server Destination Bing', () => {
     const body = JSON.parse(mockSendServer.mock.calls[0][1]);
     const bing = body.data[0];
     expect(bing.eventType).toBe('custom');
-    expect(bing.eventName).toBe('page view');
+    expect(bing.eventName).toBe('order complete');
     expect(bing.eventTime).toBe(1700000900);
     expect(Number.isInteger(bing.eventTime)).toBe(true);
     expect(bing.eventSourceUrl).toBe('https://example.com/page');
     expect(bing.eventId).toBe(event.id);
     expect(bing.adStorageConsent).toBe('G');
-  });
-
-  test('eventType "pageLoad" when mapping.settings.eventType is "pageLoad"', async () => {
-    const dest = jest.requireActual('../').default;
-    const event = getEvent('page view', {
-      timestamp: 1700000900000,
-      source: {
-        type: 'browser',
-        platform: 'web',
-        url: 'https://example.com/home',
-      },
-    });
-
-    elb('walker destination', {
-      code: { ...dest, env: testEnv },
-      config: {
-        settings: { accessToken, tagId },
-        mapping: {
-          page: {
-            view: {
-              settings: { eventType: 'pageLoad' },
-            },
-          },
-        },
-      },
-    });
-
-    await elb(event);
-
-    const body = JSON.parse(mockSendServer.mock.calls[0][1]);
-    const bing = body.data[0];
-    expect(bing.eventType).toBe('pageLoad');
-    // pageLoad events should not include eventName
-    expect(bing.eventName).toBeUndefined();
   });
 
   test('properties go into customData (not flat on event root)', async () => {
@@ -322,7 +295,7 @@ describe('Server Destination Bing', () => {
   test('environment customization', async () => {
     const customSendServer = jest.fn();
     customSendServer.mockResolvedValue({
-      data: JSON.stringify({ status: 'OK' }),
+      data: { eventsReceived: 1 },
     });
 
     const customEnv = { sendServer: customSendServer };
@@ -392,8 +365,8 @@ describe('Server Destination Bing', () => {
     expect(options.headers.Authorization).toBe(`Bearer ${accessToken}`);
     const body = JSON.parse(bodyStr);
     expect(body.dataProvider).toBe('walkerOS');
-    expect(body.data[0].eventType).toBe('custom');
-    expect(body.data[0].eventName).toBe('page view');
+    expect(body.data[0].eventType).toBe('pageLoad');
+    expect(body.data[0].eventName).toBeUndefined();
     expect(body.data[0].eventSourceUrl).toBe('https://example.com/home');
   });
 
@@ -644,5 +617,382 @@ describe('Bing user_data order and rule data', () => {
         expect.objectContaining({ code: 'not-sent' }),
       ],
     ]);
+  });
+});
+
+describe('Bing event types, root fields and answers', () => {
+  const settings: Settings = {
+    accessToken: 's3cr3t',
+    tagId: 'UET-12345',
+    ip: false,
+    userAgent: false,
+  };
+
+  /** One event through a real collector: what was sent, the result, the lines. */
+  async function run(
+    name: StandardEventName,
+    rule: Rule | undefined,
+    answer: unknown = { eventsReceived: 1 },
+  ) {
+    const sent: Record<string, unknown>[] = [];
+    const logs: { level: Level; message: string }[] = [];
+    const [entity, action] = name.split(' ');
+    const { collector } = await startFlow({
+      logger: {
+        level: 'DEBUG',
+        handler: (level, message) => void logs.push({ level, message }),
+      },
+      destinations: {
+        bing: {
+          code: destinationBing,
+          config: {
+            settings,
+            mapping: rule ? { [entity]: { [action]: rule } } : undefined,
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              sent.push(JSON.parse(body).data[0]);
+              return { data: answer };
+            },
+          },
+        },
+      },
+    });
+    const result = await collector.push(getEvent(name));
+    const lines = (level: Level) =>
+      logs.filter((line) => line.level === level).map(({ message }) => message);
+    return { sent, result, lines };
+  }
+
+  const data = (map: Mapping.Map): Rule => ({ data: { map } });
+
+  it.each<
+    [StandardEventName, string, string, Rule | undefined, string | undefined]
+  >([
+    ['page view', 'pageLoad', 'no rule', undefined, undefined],
+    [
+      'page view',
+      'custom',
+      'the rule eventType',
+      { settings: { eventType: 'custom' } },
+      'page view',
+    ],
+    [
+      'page view',
+      'custom',
+      'a mapped eventType',
+      data({ eventType: { value: 'custom' } }),
+      'page view',
+    ],
+    [
+      'page view',
+      'custom',
+      'a rule name',
+      { name: 'view_content' },
+      'view_content',
+    ],
+    ['form submit', 'custom', 'no rule', undefined, 'form submit'],
+    [
+      'form submit',
+      'pageLoad',
+      'the rule eventType',
+      { settings: { eventType: 'pageLoad' } },
+      undefined,
+    ],
+  ])(
+    'sends %s as eventType %s (%s)',
+    async (name, eventType, _, rule, eventName) => {
+      const { sent } = await run(name, rule);
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0].eventType).toBe(eventType);
+      expect(sent[0].eventName).toBe(eventName);
+    },
+  );
+
+  it('sends mapped root fields at the event root', async () => {
+    const root = {
+      pageLoadId: 'bcf3000b-65fa-4cd2-808a-8a6cf2b1d0a5',
+      referrerUrl: 'https://www.bing.com/',
+      pageTitle: 'Wall Clocks',
+      keywords: 'clocks,homedecor',
+      eventId: '1234567-54422',
+      eventSourceUrl: 'https://www.example.com/clocks',
+      adStorageConsent: 'D',
+    };
+    const { sent } = await run(
+      'order complete',
+      data({
+        ...Object.fromEntries(
+          Object.entries(root).map(([key, value]) => [key, { value }]),
+        ),
+        value: 'data.value',
+      }),
+    );
+
+    expect(sent).toEqual([
+      {
+        eventType: 'custom',
+        eventName: 'order complete',
+        eventTime: expect.any(Number),
+        ...root,
+        userData: {},
+        customData: { value: 462 },
+      },
+    ]);
+  });
+
+  it.each([['granted'], [true], ['d']])(
+    'fails an adStorageConsent that is neither G nor D before the send (%s)',
+    async (value) => {
+      const { sent, result, lines } = await run(
+        'order complete',
+        data({ adStorageConsent: { value } }),
+      );
+
+      expect(sent).toEqual([]);
+      expect(result.failed?.bing?.reason).toMatchObject({
+        code: 'mapping',
+        message: 'Bing adStorageConsent is not G or D',
+        retryable: false,
+      });
+      expect(lines(Level.ERROR)).toHaveLength(1);
+    },
+  );
+
+  const consentMap = (value: Mapping.Value): Mapping.Value => ({
+    map: { adStorageConsent: value },
+  });
+  const consent = { marketing: true };
+  it.each<[string, Pick<Config, 'data' | 'mapping'>, boolean]>([
+    [
+      'a gate in the rule data',
+      {
+        mapping: {
+          order: { complete: { data: consentMap({ fn: () => 'G', consent }) } },
+        },
+      },
+      true,
+    ],
+    [
+      'a gate in config.data',
+      { data: consentMap({ fn: () => 'G', consent }) },
+      true,
+    ],
+    [
+      'a gate with D as its fallback',
+      { data: consentMap({ fn: () => 'G', value: 'D', consent }) },
+      false,
+    ],
+  ])(
+    "sends the visitor's choice as adStorageConsent (%s)",
+    async (_, config, named) => {
+      const push = async (marketing: boolean) => {
+        const sent: Record<string, unknown>[] = [];
+        const lines: { level: Level; message: string }[] = [];
+        const { collector } = await startFlow({
+          logger: {
+            level: 'DEBUG',
+            handler: (level, message) => void lines.push({ level, message }),
+          },
+          destinations: {
+            bing: {
+              code: destinationBing,
+              config: { settings, ...config },
+              env: {
+                sendServer: async (_url: string, body: string) => {
+                  sent.push(JSON.parse(body).data[0]);
+                  return { data: {} };
+                },
+              },
+            },
+          },
+        });
+        const result = await collector.push(
+          getEvent('order complete', { consent: { marketing } }),
+        );
+
+        expect(result.ok).toBe(true);
+        expect(sent).toHaveLength(1);
+        return {
+          consent: sent[0].adStorageConsent,
+          lines: lines.filter(({ message }) =>
+            message.includes('adStorageConsent'),
+          ),
+        };
+      };
+
+      expect(await push(true)).toEqual({ consent: 'G', lines: [] });
+      expect(await push(false)).toEqual({
+        consent: 'D',
+        lines: named
+          ? [
+              {
+                level: Level.DEBUG,
+                message: 'Bing adStorageConsent resolves to nothing, sent as D',
+              },
+            ]
+          : [],
+      });
+    },
+  );
+
+  it.each<[string, unknown, string[]]>([
+    [
+      'names the fields Microsoft removed under a 200 in one WARN line',
+      examples.step.fieldsRemoved.respond?.body,
+      [
+        expect.stringContaining(
+          'Microsoft removed fields it cannot accept: data[0].referrerUrl InvalidUrl, data[0].userData.em InvalidSha256',
+        ),
+      ],
+    ],
+    [
+      'writes no value of a removed field into the WARN line',
+      {
+        error: {
+          details: [
+            {
+              propertyName: 'data[0].userData.em',
+              attemptedValue: 'person@example.com',
+              errorCode: 'InvalidSha256',
+              isWarning: true,
+            },
+          ],
+        },
+      },
+      [expect.not.stringContaining('person@example.com')],
+    ],
+    ['writes no WARN line for an answer without removed fields', '', []],
+  ])('%s', async (_, answer, warnings) => {
+    const { result, lines } = await run('order complete', undefined, answer);
+
+    expect(result.ok).toBe(true);
+    expect(lines(Level.WARN)).toEqual(warnings);
+  });
+
+  // The published mapping is a function of price and quantity
+  it.each<[string, WalkerOS.Properties, number | undefined]>([
+    ['numbers', { price: 89.99, quantity: 2 }, 179.98],
+    ['numeric text', { price: '89.99', quantity: '2' }, 179.98],
+    ['no quantity', { price: 89.99 }, 89.99],
+    ['a free product', { price: 0, quantity: 2 }, 0],
+    ['no price', { quantity: 2 }, undefined],
+    ['a price that is no number', { price: 'free', quantity: 2 }, undefined],
+  ])(
+    'the add to cart value counts the quantity (%s)',
+    async (_, data, value) => {
+      const { addToCart } = examples.step;
+      const calls: string[] = [];
+      const destinations: CoreDestination.InitDestinations = {
+        bing: {
+          code: destinationBing,
+          config: {
+            settings,
+            // As published: the example's rule is not typed for this package.
+            mapping: { product: { add: addToCart.mapping ?? {} } },
+          },
+          env: {
+            sendServer: async (_url: string, body: string) => {
+              calls.push(body);
+              return { data: {} };
+            },
+          },
+        },
+      };
+      const { collector } = await startFlow({ destinations });
+      await collector.push(createEvent({ name: 'product add', data }));
+
+      expect(JSON.parse(calls[0]).data[0].customData.value).toBe(value);
+    },
+  );
+});
+
+describe('Bing client IP and user agent behind a consent gate', () => {
+  const settings: Settings = { accessToken: 's3cr3t', tagId: 'UET-12345' };
+  const gate = (key: string): Mapping.Value => ({
+    key,
+    consent: { marketing: true },
+  });
+  const map = {
+    clientIpAddress: gate('user.ip'),
+    clientUserAgent: gate('user.userAgent'),
+  };
+  const data = (key: string): Mapping.Value => ({
+    map: { [key]: { map } },
+  });
+  const rule = { order: { complete: {} } };
+  const mapped = { ip: '198.51.100.2', userAgent: 'mapped agent' };
+
+  it.each<[string, Config, object]>([
+    [
+      'settings.user_data',
+      { settings: { ...settings, user_data: map }, mapping: rule },
+      mapped,
+    ],
+    [
+      'config.data.user_data',
+      { settings, data: data('user_data'), mapping: rule },
+      mapped,
+    ],
+    [
+      'the rule data.user_data',
+      {
+        settings,
+        mapping: { order: { complete: { data: data('user_data') } } },
+      },
+      mapped,
+    ],
+    [
+      'config.data.userData',
+      { settings, data: data('userData'), mapping: rule },
+      mapped,
+    ],
+    [
+      'the rule data.userData',
+      {
+        settings,
+        mapping: { order: { complete: { data: data('userData') } } },
+      },
+      mapped,
+    ],
+  ])('fills no default a mapping names (%s)', async (_, config, granted) => {
+    const sent = async (marketing: boolean) => {
+      const bodies: string[] = [];
+      const { collector } = await startFlow({
+        destinations: {
+          bing: {
+            code: destinationBing,
+            config,
+            env: {
+              sendServer: async (_url: string, body: string) => {
+                bodies.push(body);
+                return { data: {} };
+              },
+            },
+          },
+        },
+      });
+      await collector.push(
+        getEvent('order complete', {
+          user: { ...mapped },
+          consent: { marketing },
+        }),
+        {
+          ingest: {
+            ...createIngest('express'),
+            ip: '203.0.113.7',
+            userAgent: 'visitor agent',
+          },
+        },
+      );
+      const { clientIpAddress: ip, clientUserAgent: userAgent } = JSON.parse(
+        bodies[0],
+      ).data[0].userData;
+      return JSON.parse(JSON.stringify({ ip, userAgent }));
+    };
+
+    expect(await sent(false)).toEqual({});
+    expect(await sent(true)).toEqual(granted);
   });
 });

@@ -15,7 +15,7 @@ async function send(email: WalkerOS.Property, doNotHash?: HashKey[]) {
   const env: Env = {
     sendServer: async (_url, body) => {
       bodies.push(String(body));
-      return { data: 'OK' };
+      return { data: { errors: [], warnings: [] } };
     },
   };
   const settings: Settings = {

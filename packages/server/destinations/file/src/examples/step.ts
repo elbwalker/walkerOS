@@ -112,26 +112,26 @@ const tenantEvent = createEvent({
 export const jsonlTenantShardKey: Flow.StepExample<FileSettingsJson> = {
   title: 'Tenant sharding',
   description:
-    'The filename is resolved from an event field so events are partitioned into per-tenant JSONL files.',
+    "The tenant value of each event names its JSONL file inside basePath, a folder of its own beside the flow's folder; a name that leaves it is refused.",
   in: tenantEvent,
   settings: {
     filename: { key: 'data.tenant' },
+    basePath: '../tenants',
     format: 'jsonl',
   },
   out: [['fs.createWriteStream.write', jsonl(tenantEvent)]],
 };
 
-/** Tenant sharding into a base folder. */
-export const jsonlTenantShardBase: Flow.StepExample<FileSettingsJson> = {
-  title: 'Tenant sharding in a folder',
+/** A mapped filename without a folder to stay inside is refused at init. */
+export const filenameWithoutBase: Flow.StepExample<FileSettingsJson> = {
+  public: false,
+  title: 'Mapped filename without basePath',
   description:
-    'The tenant value names the file inside basePath; a name that leaves the folder is refused.',
+    'A mapped filename without basePath fails init with config, and nothing is written.',
   in: tenantEvent,
-  settings: {
-    filename: { key: 'data.tenant' },
-    basePath: 'tenants',
-  },
-  out: [['fs.createWriteStream.write', jsonl(tenantEvent)]],
+  settings: { filename: { key: 'data.tenant' } },
+  out: [],
+  outcome: { status: 'failed', code: 'config', retryable: false },
 };
 
 /** A mapped filename that climbs out of basePath is refused. */
@@ -155,13 +155,13 @@ export const filenameAbsolute: Flow.StepExample<FileSettingsJson> = {
   public: false,
   title: 'Mapped filename is absolute',
   description:
-    'An absolute mapped filename outside the working folder fails the event with missing-input; no folder is created and nothing is written.',
+    'An absolute mapped filename outside basePath fails the event with missing-input; no folder is created and nothing is written.',
   in: createEvent({
     name: 'custom event',
     timestamp: 1700000000000,
     data: { tenant: '/outside/events.jsonl' },
   }),
-  settings: { filename: { key: 'data.tenant' } },
+  settings: { filename: { key: 'data.tenant' }, basePath: 'tenants' },
   out: [],
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
@@ -180,7 +180,7 @@ const orderComplete = getEvent('order complete', {
 export const jsonlDailyRotation: Flow.StepExample<FileSettingsJson> = {
   title: 'Daily rotation',
   description:
-    'A mapping function derives a date-stamped filename from the event timestamp to rotate JSONL files daily.',
+    'A mapping function derives a date-stamped filename from the event timestamp to rotate JSONL files daily inside basePath.',
   in: orderComplete,
   settings: {
     filename: {
@@ -190,6 +190,7 @@ export const jsonlDailyRotation: Flow.StepExample<FileSettingsJson> = {
         return `events-${new Date(ts).toISOString().slice(0, 10)}.jsonl`;
       },
     },
+    basePath: '../events',
     format: 'jsonl',
   },
   out: [['fs.createWriteStream.write', jsonl(orderComplete)]],

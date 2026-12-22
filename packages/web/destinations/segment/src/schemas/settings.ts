@@ -20,6 +20,12 @@ export const SettingsSchema = z
         'When true, the SDK fires an automatic initial page() call on load. Default: false (walkerOS sources handle page tracking, so this is disabled to avoid duplicate page views).',
       )
       .optional(),
+    useQueryString: z
+      .boolean()
+      .describe(
+        'When true, Analytics.js reads ajs_uid, ajs_aid and ajs_event from the page URL, so a link can identify the visitor as another user and send events walkerOS did not make. Default: false (Segment itself defaults to true).',
+      )
+      .optional(),
     disableClientPersistence: z
       .boolean()
       .describe(
@@ -43,13 +49,13 @@ export const SettingsSchema = z
     integrations: z
       .record(z.string(), z.unknown())
       .describe(
-        'Enable/disable downstream Segment destinations. Example: { "All": true, "Mixpanel": false }.',
+        'Enable/disable downstream Segment destinations. Example: { "All": true, "Mixpanel": false }. With "All": false, "Segment.io": true is added unless you set that key, because Analytics.js would otherwise send nothing to Segment itself. Set "Segment.io": false to send only to destinations loaded in the browser.',
       )
       .optional(),
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to an object with any of: userId, traits, anonymousId. Resolved on every push: analytics.identify fires on the first push and when userId or traits change, and on every push while anonymousId is set.',
+        'Destination-level identity mapping. Resolves to an object with any of: userId, traits, anonymousId. Resolved on every push: analytics.identify fires on the first push and when userId or traits change, and on every push while anonymousId is set. Once userId stops resolving, analytics.reset() releases the id set earlier.',
       )
       .optional(),
     group: z

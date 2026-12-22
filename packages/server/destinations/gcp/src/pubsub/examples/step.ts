@@ -7,11 +7,8 @@ import { getEvent } from '@walkeros/core';
 declare const __VERSION__: string;
 
 /**
- * Pub/Sub step examples. Each example's `out` is the array of recorded mock
- * calls produced by `push()`. The recording shape is:
- *   ['topic', topicName, topicOptions]   // implicit topic-handle creation
- *   ['publishMessage', topicName, messageOptions]
- *   ['resumePublishing', topicName, orderingKey] // only on publish failure
+ * Pub/Sub step examples. Each `out` holds the two calls of one publish: the
+ * topic with its options, and the message on it, its `data` the JSON's bytes.
  */
 
 // Events reaching a server destination arrive already enriched by the upstream
@@ -83,8 +80,8 @@ export const defaultPush: Flow.StepExample = {
     'An event is published to the configured Pub/Sub topic with the full JSON event as the message body and no ordering key.',
   in: orderEvent,
   out: [
-    ['topic', 'events', { messageOrdering: false, gaxOpts }],
-    ['publishMessage', 'events', { data: expectedPayload(orderEvent) }],
+    ['PubSub.topic', 'events', { messageOrdering: false, gaxOpts }],
+    ['PubSub.topic.publishMessage', { data: expectedPayload(orderEvent) }],
   ],
 };
 
@@ -103,8 +100,8 @@ export const mappedTopic: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'orders', { messageOrdering: false, gaxOpts }],
-    ['publishMessage', 'orders', { data: expectedPayload(orderEvent) }],
+    ['PubSub.topic', 'orders', { messageOrdering: false, gaxOpts }],
+    ['PubSub.topic.publishMessage', { data: expectedPayload(orderEvent) }],
   ],
 };
 
@@ -125,10 +122,9 @@ export const mappedOrderingKey: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'events', { messageOrdering: true, gaxOpts }],
+    ['PubSub.topic', 'events', { messageOrdering: true, gaxOpts }],
     [
-      'publishMessage',
-      'events',
+      'PubSub.topic.publishMessage',
       {
         data: expectedPayload(orderEvent),
         orderingKey: 'usr-789',
@@ -156,10 +152,9 @@ export const mappedAttributes: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'events', { messageOrdering: false, gaxOpts }],
+    ['PubSub.topic', 'events', { messageOrdering: false, gaxOpts }],
     [
-      'publishMessage',
-      'events',
+      'PubSub.topic.publishMessage',
       {
         data: expectedPayload(orderEvent),
         attributes: { entity: 'order', action: 'complete' },
@@ -187,10 +182,9 @@ export const mappedData: Flow.StepExample = {
     },
   },
   out: [
-    ['topic', 'events', { messageOrdering: false, gaxOpts }],
+    ['PubSub.topic', 'events', { messageOrdering: false, gaxOpts }],
     [
-      'publishMessage',
-      'events',
+      'PubSub.topic.publishMessage',
       {
         // Mapped-data publish: the body is the mapping result (no event
         // envelope, so no source.release), emitted verbatim.
@@ -216,8 +210,8 @@ export const pageView: Flow.StepExample = {
     'A page view is published to the default topic with no ordering key, demonstrating the simplest publish path.',
   in: pageEvent,
   out: [
-    ['topic', 'events', { messageOrdering: false, gaxOpts }],
-    ['publishMessage', 'events', { data: expectedPayload(pageEvent) }],
+    ['PubSub.topic', 'events', { messageOrdering: false, gaxOpts }],
+    ['PubSub.topic.publishMessage', { data: expectedPayload(pageEvent) }],
   ],
 };
 

@@ -16,10 +16,7 @@ type MockSendServer = (
 ) => Promise<SendResponse>;
 
 const mockSendServer: MockSendServer = async () => ({
-  data: {
-    status: 'OK',
-    requestId: 'mock-123',
-  },
+  data: { eventsReceived: 1 },
 });
 
 /**

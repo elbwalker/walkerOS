@@ -29,6 +29,8 @@ Send walkerOS events to Slack as formatted messages. Supports both Incoming Webh
 
 <Quickstart data={data} />
 
+The setup posts `order complete` only: its `'*': { '*': { ignore: true } }` rule ignores every other event, because Slack takes about one message a second per channel and answers more with a 429. Add a rule to post more events.
+
 <Configuration type="destination" data={data} />
 
 ## Webhook vs Web API modes
@@ -39,15 +41,26 @@ Pick exactly one auth method per destination; setting both or neither fails with
 | --- | --- | --- |
 | Setup | Paste a URL, done | Create a Slack app, install bot, manage scopes |
 | Channels | Fixed to the webhook's channel | Any channel the bot is in, routable per rule |
-| Threading | Not supported | `threadTs` + `replyBroadcast` |
+| Threading | `threadTs` + `replyBroadcast` | `threadTs` + `replyBroadcast` |
 | Direct messages | Not supported | `dm: true` + `user` |
 | Ephemeral messages | Not supported | `ephemeral: true` |
-| Retries | One attempt per push; a non-2xx answer fails it with Slack's status | The SDK retries (`retryConfig`), by default up to 10 times over about 30 minutes |
+| Retries | One attempt per push; a non-2xx answer fails it with Slack's status | The SDK retries twice inside `config.timeout` (`retryConfig`) |
 | Block Kit | Yes | Yes |
 
-Use **webhooks** for a single firehose channel and minimal setup. Use the **Web API** whenever you need routing, threading, DMs, or ephemeral messages.
+Use **webhooks** for a single firehose channel and minimal setup. Use the **Web API** whenever you need routing, DMs, or ephemeral messages. In webhook mode a rule with `channel`, `dm`, `ephemeral` or `user` stops the start with `config`, because a webhook posts to its own channel only.
 
-The destination timeout (`config.timeout`, 10 seconds by default) ends a Web API push with `timeout` while the SDK is still retrying. The SDK keeps retrying in the background and can post the message after the push was reported as failed. With `retryConfig: "none"` the push reports Slack's answer directly.
+## Retries and errors
+
+In Web API mode the default `retryConfig` retries twice inside `config.timeout` (10 seconds by default): a quarter of it per request and a tenth of it between attempts. With `retryConfig: "none"` the push makes one attempt. A rate-limited answer (429) fails the push at once as retryable; the SDK does not wait out Slack's `Retry-After`.
+
+A direct message is two calls: `conversations.open`, then the post. The post uses the full retry while that still fits in `config.timeout`, and otherwise a single attempt. The push fails with `timeout` (retryable, nothing posted) only when opening the conversation took more than about 75 % of `config.timeout`.
+
+A failed push reports why:
+
+- A permanent Slack error (`channel_not_found`, `invalid_blocks`, `not_in_channel` and others) fails as not retryable, with the message `Slack refused the message: <error>`.
+- `internal_error`, `service_unavailable`, `rate_limited`, `ratelimited` and `request_timeout` are retryable.
+- An HTTP error fails with `Slack answered HTTP <status>`; a 429 and a 5xx are retryable.
+- A network error fails with `Slack request failed` and is retryable.
 
 ## Channel routing
 
@@ -101,6 +114,8 @@ Messages support two formatting styles, set at destination level or per rule:
 - **Text templates**: `${data.field}` placeholders interpolate against the walkerOS event. Good for terse alerts.
 - **Block Kit**: structured layouts via Slack's [Block Kit](https://api.slack.com/block-kit) (headers, sections, buttons, context). Use the `blocks` setting when you need rich formatting.
 
-When neither `text` nor `blocks` is provided, the destination generates a default message with an event-name header (toggle via `includeHeader`).
+In `text` templates, block templates and the default fields, each event value has `&`, `<` and `>` escaped, so a value cannot add a mention or a link. The template's own literal text is not escaped, so a `<!here>` you write yourself still works. Each `${...}` in a block template is filled inside its own string, so a value never changes the block structure: quotes and line breaks are safe.
+
+When neither `text` nor `blocks` is provided, the destination generates a default message with an event-name header (toggle via `includeHeader`). Its fields come from the mapped data when a data mapping is set (a rule's `data`, `config.data` or `include`), and otherwise from `event.data`. Templates always read the event. The fields go into sections of at most 10, and a field over 2000 characters is sent as it is with one WARN (code `mapping`) naming the key. The default fields are shown verbatim, so a value never turns into a mention.
 
 `reply_broadcast` is sent only together with a thread.

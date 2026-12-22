@@ -66,6 +66,36 @@ describe('Quickstart partial', () => {
     ]);
   });
 
+  test('says when the setup sends, and how to test it', async () => {
+    const Content = await partial('_quickstart.mdx');
+    const text = (platform, config) =>
+      render(Content, {
+        data: {
+          $meta: { ...$meta, platform: [platform] },
+          examples: { minimal: { settings: { site: 'x' }, config } },
+        },
+      }).html.replace(/<[^>]+>/g, '');
+
+    const web = text('web', { consent: { analytics: true } });
+    assert.match(web, /only after the visitor consents to analytics\./);
+    assert.match(
+      web,
+      /elb\(&#x27;walker consent&#x27;, \{ analytics: true \}\)/,
+    );
+
+    const server = text('server', { consent: { marketing: true } });
+    assert.match(server, /only events that carry marketing consent\./);
+    assert.match(
+      server,
+      /add consent: \{ marketing: true \} to your test event/,
+    );
+
+    assert.match(
+      text('server'),
+      /sends every event, whatever the visitor consented to\./,
+    );
+  });
+
   test('renders the named export of a package with several exports', async () => {
     const meta = {
       ...$meta,

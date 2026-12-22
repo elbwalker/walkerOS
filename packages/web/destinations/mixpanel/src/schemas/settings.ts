@@ -104,7 +104,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to an identity object. Keys: distinctId.',
+        'walkerOS mapping value resolving to an identity object. Keys: distinctId. Once it stops resolving, mixpanel.reset() releases the id set earlier.',
       )
       .optional(),
     group: z

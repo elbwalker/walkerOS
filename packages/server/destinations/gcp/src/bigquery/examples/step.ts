@@ -2,20 +2,22 @@ import type { Flow, WalkerOS } from '@walkeros/core';
 import { getEvent } from '@walkeros/core';
 import { eventToRow } from '../eventToRow';
 
+// Build-time version define: the collector stamps it as source.release.
+declare const __VERSION__: string;
+
 /**
  * Mirror of push.ts via eventToRow() -- produces a flat 15-column row
  * with nested object/array values JSON-stringified. Imported directly
  * from the runtime helper so the step examples stay in sync with what
- * push.ts actually emits to JSONWriter.appendRows.
+ * push.ts actually emits to JSONWriter.appendRows. The collector adds its
+ * release to the event's `source` before the row is built.
  */
 function expectedRow(event: WalkerOS.Event) {
-  return eventToRow(event);
+  const release = { [event.source.platform ?? 'default']: __VERSION__ };
+  return eventToRow({ ...event, source: { ...event.source, release } });
 }
 
-/**
- * Page view -- one row appended through JSONWriter.appendRows([row]).
- * Captured as a single intent-level call: ['appendRows', [row]].
- */
+/** Page view -- one row appended through JSONWriter.appendRows([row]). */
 const pageViewEvent = getEvent('page view', {
   timestamp: 1700001100000,
   data: { id: '/docs', title: 'Documentation' },
@@ -28,7 +30,7 @@ export const pageView: Flow.StepExample = {
     'A page view is appended as one row through the BigQuery Storage Write API JSONWriter. Nested objects/arrays in data, source, etc. are JSON-stringified by eventToRow.',
   in: pageViewEvent,
   mapping: undefined,
-  out: [['appendRows', [expectedRow(pageViewEvent)]]],
+  out: [['JSONWriter.appendRows', [expectedRow(pageViewEvent)]]],
 };
 
 /**
@@ -51,7 +53,7 @@ export const purchase: Flow.StepExample = {
     'An order event is appended as a single row through JSONWriter.appendRows. The entire nested data object (including arrays like items) is JSON-stringified into the data column via eventToRow().',
   in: purchaseEvent,
   mapping: undefined,
-  out: [['appendRows', [expectedRow(purchaseEvent)]]],
+  out: [['JSONWriter.appendRows', [expectedRow(purchaseEvent)]]],
 };
 
 /** A silent rule appends no row. */
@@ -77,7 +79,7 @@ export const appendFailed: Flow.StepExample = {
   respond: { error: 'network' },
   out: [
     [
-      'appendRows',
+      'JSONWriter.appendRows',
       [expectedRow(getEvent('page view', { timestamp: 1700001102000 }))],
     ],
   ],

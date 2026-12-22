@@ -32,7 +32,10 @@ npm install @walkeros/web-destination-tiktok
       "destinations": {
         "tiktok": {
           "package": "@walkeros/web-destination-tiktok",
-          "config": { "settings": { "apiKey": "C4A1B2C3D4E5F6A7B8C9" } }
+          "config": {
+            "consent": { "marketing": true },
+            "settings": { "apiKey": "C4A1B2C3D4E5F6A7B8C9" }
+          }
         }
       }
     }
@@ -40,9 +43,9 @@ npm install @walkeros/web-destination-tiktok
 }
 ```
 
-The destination starts only when `window.ttq` already provides `load`; whatever
-sets it up runs outside the consent gate, see the docs. This quick start sets no
-consent: add `consent: { marketing: true }` to `config` before you go live.
+The destination installs TikTok's base-code queue and loads the Pixel script for
+`apiKey`. If the page already runs TikTok's base code, it loads no script of its
+own and uses the page's `ttq`; see the docs.
 
 ## Documentation
 

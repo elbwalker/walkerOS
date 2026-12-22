@@ -51,7 +51,6 @@ describe('destroy', () => {
       identify: jest.fn(),
       track: jest.fn(),
       trackAnonymous: jest.fn(),
-      trackPageView: jest.fn(),
       destroy: jest.fn(),
       suppress: jest.fn(),
       unsuppress: jest.fn(),

@@ -78,7 +78,7 @@ export interface SnapchatEvent {
   app_data?: AppData;
   /** The partner the event comes through. */
   integration?: string;
-  /** Data processing options, such as ['LDU']. */
+  /** Data processing options, such as ['LMU']. */
   data_processing_options?: string[];
   user_data: UserData;
   custom_data?: CustomData;

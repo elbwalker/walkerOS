@@ -95,9 +95,12 @@ Each record is one JSON object followed by a newline (`\n`):
 {"name":"page view","data":{"title":"Home","url":"https://example.com/"},...,"id":"ev-1700001000","trigger":"load","entity":"page","action":"view",...}
 ```
 
-- **Payload:** the full walkerOS event, or the mapped `data` when the event's
-  mapping produces an object. Keep the event `id` in mapped data, because it is
-  the key for deduplication downstream (see [Delivery](#delivery)).
+- **Payload:** the walkerOS event, less the rule's `remove` paths, when no data
+  mapping is set. When a data mapping is set (`config.data`, a rule's `data` or
+  `include`), the record is the mapped data, of any type, as JSON. A mapping
+  that resolves to nothing sends no record, and a batch leaves that entry out.
+  Keep the event `id` in mapped data, because it is the key for deduplication
+  downstream (see [Delivery](#delivery)).
 - **`settings.newline`:** `true` by default. Firehose concatenates records into
   S3 objects as they arrive, so without a newline an object holds `}{` between
   records and most readers fail on it.

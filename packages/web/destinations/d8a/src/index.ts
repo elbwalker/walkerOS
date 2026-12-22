@@ -231,7 +231,6 @@ export const destinationD8a: Destination = {
         },
         'd8a sends a consent ping when analytics_storage changes: d8a offers no switch to stop it',
         { event: 'walker consent' },
-        'warn',
       );
   },
 };

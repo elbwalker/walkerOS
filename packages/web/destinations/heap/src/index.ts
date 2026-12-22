@@ -111,6 +111,9 @@ function reportHeapValues(
 /** The user properties last sent to each Heap SDK, as JSON. */
 const sentUserProperties = new WeakMap<HeapSDK, string>();
 
+/** Settings whose identify set an id: once it resolves none, it is released. */
+const identified = new WeakSet<Partial<Settings>>();
+
 const send = (fn: () => unknown) =>
   stepCall(fn, 'transport', 'Heap call failed');
 
@@ -149,22 +152,25 @@ export const destinationHeap: Destination = {
     const page = ours ? undefined : window.heap;
     const pageApp = page && (page.appid || page.envId);
     const set = loadSettings.filter((key) => settings[key] !== undefined);
-    const warn = (message: string, setting?: string) =>
-      logger.warn(message, setting ? { setting } : {});
+    const warn = (message: string) => logger.warn(message, {});
+    // Text the settings keep out of Heap and Heap captures is an ERROR
+    const notApplied = (key: string, reason: string) =>
+      logger[key === 'disableTextCapture' ? 'error' : 'warn'](
+        `Heap ${key} not applied${reason}`,
+        { setting: key },
+      );
 
     if (pageApp && pageApp !== appId) {
       warn(
         `Heap app ${pageApp} already runs on this page: app ${appId} is not loaded`,
       );
     } else if (!config.loadScript) {
-      set.forEach((key) =>
-        warn(`Heap ${key} not applied without loadScript`, key),
-      );
+      set.forEach((key) => notApplied(key, ' without loadScript'));
     } else if (page) {
       warn('Heap already runs on this page: loadScript adds a second Heap SDK');
       // disableTextCapture applies by default, the others only when set.
       new Set(['disableTextCapture', ...set]).forEach((key) =>
-        warn(`Heap ${key} not applied: Heap ran before this destination`, key),
+        notApplied(key, ': Heap ran before this destination'),
       );
     } else {
       window.heap = { appid: appId, config: heapConfig };
@@ -234,15 +240,26 @@ export const destinationHeap: Destination = {
       await send(() => heap.resetIdentity());
       await send(() => heap.clearEventProperties());
       sentUserProperties.delete(heap);
+      identified.delete(settings);
     }
 
-    // 2. Identify - rule-level wins over destination-level.
+    // 2. Identify - rule-level wins over destination-level. The id
+    //    settings.identify set is released once it resolves none (a withdrawn
+    //    consent, a logout); a rule's identify says nothing about other events.
     const identifyMapping = mappingSettings.identify ?? settings.identify;
     if (identifyMapping !== undefined) {
       const identity = await resolve(identifyMapping);
       if (identity !== undefined && identity !== '') {
         if (!isString(identity)) warn('Heap identify is no string', 'identify');
         await send(() => heap.identify(identity));
+        if (identifyMapping === settings.identify) identified.add(settings);
+      } else if (
+        identifyMapping === settings.identify &&
+        identified.has(settings)
+      ) {
+        await send(() => heap.resetIdentity());
+        sentUserProperties.delete(heap);
+        identified.delete(settings);
       }
     }
 

@@ -28,11 +28,16 @@ npm install @walkeros/server-destination-gravity
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "gravity": {
           "package": "@walkeros/server-destination-gravity",
           "config": {
+            "consent": {
+              "marketing": true
+            },
             "mapping": {
               "order": {
                 "complete": {
@@ -67,8 +72,7 @@ Behind Express, the visitor's IP and user agent arrive only through the source's
 `ingest`, see
 [ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
-This quick start sets no consent: add `consent: { marketing: true }` to `config`
-before you go live, see the docs.
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 ## Documentation
 

@@ -5,6 +5,7 @@ import type {
   CustomerIoApiClientMock,
 } from './types';
 import { StepError } from '@walkeros/core';
+import { APIClient, RegionEU, RegionUS, TrackClient } from 'customerio-node';
 import { getConfig } from './config';
 import { push } from './push';
 
@@ -31,15 +32,15 @@ export const destinationCustomerIo: Destination = {
     if (!envTyped?.trackClient) {
       // Production path: create real TrackClient
       try {
-        // Use dynamic require to allow tests to mock via jest.mock('customerio-node').
-        const customerioSdk = require('customerio-node');
-        const { TrackClient, RegionUS, RegionEU } = customerioSdk;
         const region = settings.region === 'eu' ? RegionEU : RegionUS;
-        const trackClient = new TrackClient(settings.siteId, settings.apiKey, {
-          region,
-          ...(settings.timeout ? { timeout: settings.timeout } : {}),
-        });
-        settings._trackClient = trackClient as CustomerIoTrackClientMock;
+        settings._trackClient = new TrackClient(
+          settings.siteId,
+          settings.apiKey,
+          {
+            region,
+            ...(settings.timeout ? { timeout: settings.timeout } : {}),
+          },
+        );
       } catch (err) {
         throw new StepError('Failed to initialize Customer.io TrackClient', {
           code: 'config',
@@ -51,14 +52,11 @@ export const destinationCustomerIo: Destination = {
     if (!envTyped?.apiClient && settings.appApiKey) {
       // Production path: create real APIClient for transactional messaging
       try {
-        const customerioSdk = require('customerio-node');
-        const { APIClient, RegionUS, RegionEU } = customerioSdk;
         const region = settings.region === 'eu' ? RegionEU : RegionUS;
-        const apiClient = new APIClient(settings.appApiKey, {
+        settings._apiClient = new APIClient(settings.appApiKey, {
           region,
           ...(settings.timeout ? { timeout: settings.timeout } : {}),
         });
-        settings._apiClient = apiClient as CustomerIoApiClientMock;
       } catch (err) {
         throw new StepError('Failed to initialize Customer.io APIClient', {
           code: 'config',

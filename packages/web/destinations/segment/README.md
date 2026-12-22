@@ -33,6 +33,7 @@ npm install @walkeros/web-destination-segment
         "segment": {
           "package": "@walkeros/web-destination-segment",
           "config": {
+            "consent": { "analytics": true },
             "settings": {
               "apiKey": "YOUR_SEGMENT_WRITE_KEY"
             }
@@ -44,9 +45,8 @@ npm install @walkeros/web-destination-segment
 }
 ```
 
-This quick start sets no consent, so Analytics.js loads and Segment receives
-every event without consent, and a revocation changes nothing: add
-`consent: { analytics: true }` to `config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

@@ -16,9 +16,10 @@ export interface CauseLogger {
 }
 
 /**
- * One line per cause: the first occurrence of a key is logged at once,
+ * One line per cause and level: the first occurrence is logged at once,
  * repeats within the window are counted and printed as `suppressed: <n>`
- * with the next line of that key or at `flush`.
+ * with the next line of that key or at `flush`. A WARN about an event that
+ * was sent never holds back the ERROR of one that failed for the same cause.
  */
 export interface CauseLog {
   report(
@@ -101,33 +102,48 @@ interface TrackedCause {
 const STRING_KEYS = ['type', 'mappingKey'] as const;
 const NUMBER_KEYS = ['count', 'suppressed'] as const;
 
+/** Causes that fail no event, or whose events are reported when they fail. */
+const UNCOUNTED = [
+  // A failed on(consent) holds the destination
+  'consent-not-applied',
+  // A `before` rename onto another rule: delivered under the rule it entered with
+  'rule-not-applied',
+  // A value left out of a push that was still done
+  'not-sent',
+  // What a destination learned about an event it sent
+  'vendor-error',
+  'field-warning',
+  'unconfirmed',
+  'visitor-split',
+  'visitor-merge',
+  'identity-kept',
+];
+
 /**
  * The counter a cause's occurrences are counted in, named by its first line:
  * from the step id (`destination.<id>`: its `failed`; rejected input at
  * `source.<id>`: its `rejected`; otherwise `status.failed`), except for the
  * causes that are counted as drops or not at all.
  */
-function counterOf({ step, code }: CauseKey): string | undefined {
+function counterOf(
+  { step, code }: CauseKey,
+  level: 'error' | 'warn',
+): string | undefined {
   const [kind, ...rest] = step.split('.');
   const id = rest.join('.');
   // Evicted entries: the DLQ's were counted failed already, the queue's
   // were never delivered; both are counted with the step's drops.
   if (code === 'dlq-overflow') return `status.dropped["${step}"].dlq`;
   if (code === 'on-overflow') return `status.dropped["${step}"].queue`;
-  // A failed on(consent) holds the destination; its events are reported
-  // when they fail.
-  if (code === 'consent-not-applied') return undefined;
-  // A `before` rename onto another rule fails nothing: the event is delivered
-  // under the rule it entered with.
-  if (code === 'rule-not-applied') return undefined;
-  // A value left out of a push that was still done fails nothing either.
-  if (code === 'not-sent') return undefined;
+  if (UNCOUNTED.includes(code)) return undefined;
   // The Observe reporter's own failures hold no event and move no counter.
   if (kind === 'observe') return undefined;
   // A failed store read or a dropped mapping value degrades an event that is
   // still delivered: nothing counts it.
   if (kind === 'store' || kind === 'mapping') return undefined;
-  if (kind === 'destination' && id) return `status.destinations.${id}.failed`;
+  // A destination warns about an event it still sent.
+  if (kind === 'destination' && id)
+    return level === 'warn' ? undefined : `status.destinations.${id}.failed`;
   if (code === 'invalid')
     return kind === 'source' && id
       ? `status.sources.${id}.rejected`
@@ -178,8 +194,12 @@ export function causeContext(
 }
 
 /** The first line of a cause names the counter its repeats are counted in. */
-function firstLine(key: CauseKey, message: string): string {
-  const counter = counterOf(key);
+function firstLine(
+  key: CauseKey,
+  message: string,
+  level: 'error' | 'warn',
+): string {
+  const counter = counterOf(key, level);
   return counter
     ? `${message} (repeats within a minute are counted in ${counter})`
     : message;
@@ -187,7 +207,7 @@ function firstLine(key: CauseKey, message: string): string {
 
 /**
  * Creates the cause log of one collector. Rate limit per (step, code,
- * status): one line per window, repeats counted. At most `maxKeys` keys are
+ * status) and level: one line per window, repeats counted. At most `maxKeys` keys are
  * held; a key beyond the cap is logged on every occurrence, never dropped
  * and never suppressed. No timers: windows are checked on report.
  */
@@ -213,57 +233,67 @@ export function createCauseLog(
     else logger.error(message, context);
   };
 
+  /** Counts a report for the snapshot, under its key whatever its level. */
+  const track = (
+    id: string,
+    key: CauseKey,
+    held: boolean,
+    last: TrackedCause['last'],
+    at: number,
+  ): void => {
+    const seen = tracked.get(id);
+    if (seen) {
+      seen.count++;
+      seen.lastAt = at;
+      seen.last = last;
+      return;
+    }
+    if (!held) {
+      overflow++;
+      return;
+    }
+    tracked.set(id, {
+      key: copyKey(key),
+      count: 1,
+      firstAt: at,
+      lastAt: at,
+      last,
+    });
+    if (listener) {
+      try {
+        listener(copyKey(key));
+      } catch {
+        // A listener only schedules; its failure must not reach the
+        // failure handling report() runs inside.
+      }
+    }
+  };
+
   return {
     report(key, message, context, level = 'error') {
       const id = `${key.step}\u0000${key.code}\u0000${key.status ?? ''}`;
+      const lineId = `${id}\u0000${level}`;
       const line = causeContext(key, context);
-      const entry = entries.get(id);
+      const entry = entries.get(lineId);
+      const held = entry !== undefined || entries.size < maxKeys;
       const at = now();
 
       if (!entry) {
-        const held = entries.size < maxKeys;
         if (held)
-          entries.set(id, {
+          entries.set(lineId, {
             start: at,
             suppressed: 0,
             message,
             context: line,
             level,
           });
-        write(level, firstLine(key, message), line);
-        if (
-          typeof __WALKEROS_OBSERVE__ === 'undefined' ||
-          __WALKEROS_OBSERVE__
-        ) {
-          if (held) {
-            tracked.set(id, {
-              key: copyKey(key),
-              count: 1,
-              firstAt: at,
-              lastAt: at,
-              last: { message, context: line, level },
-            });
-            if (listener) {
-              try {
-                listener(copyKey(key));
-              } catch {
-                // A listener only schedules; its failure must not reach the
-                // failure handling report() runs inside.
-              }
-            }
-          } else overflow++;
-        }
-        return;
+        write(level, firstLine(key, message, level), line);
       }
 
-      if (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__) {
-        const seen = tracked.get(id);
-        if (seen) {
-          seen.count++;
-          seen.lastAt = at;
-          seen.last = { message, context: line, level };
-        }
-      }
+      if (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__)
+        track(id, key, held, { message, context: line, level }, at);
+
+      if (!entry) return;
 
       if (at - entry.start < windowMs) {
         entry.suppressed++;
@@ -275,10 +305,9 @@ export function createCauseLog(
       entry.suppressed = 0;
       entry.message = message;
       entry.context = line;
-      entry.level = level;
       write(
         level,
-        firstLine(key, message),
+        firstLine(key, message, level),
         suppressed > 0 ? { ...line, suppressed } : line,
       );
     },

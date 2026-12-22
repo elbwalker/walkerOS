@@ -268,7 +268,8 @@ async function send(
   if (distinctId === undefined && !namesDistinctId(identifyMapping))
     distinctId = [event.user?.id, event.user?.hash, event.user?.session]
       .map(idOf)
-      .find(isString);
+      .find((id) => id !== undefined)
+      ?.toString();
 
   // 1. Identity - if $set or $set_once present, call client.identify()
   if (identifyResolved) {
