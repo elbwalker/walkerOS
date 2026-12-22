@@ -1,5 +1,7 @@
 // Customer information parameters accepted in user_data:
 // https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters
+// The WhatsApp and Instagram business account ids:
+// https://developers.facebook.com/documentation/ads-commerce/conversions-api/business-messaging
 // fbclid is not sent; the destination turns it into fbc.
 export const userDataKeys = [
   'em',
@@ -25,12 +27,9 @@ export const userDataKeys = [
   'page_id',
   'page_scoped_user_id',
   'ctwa_clid',
+  'whatsapp_business_account_id',
+  'instagram_business_account_id',
   'ig_account_id',
   'ig_sid',
   'fbclid',
 ] as const;
-
-export function getUnknownUserDataKeys(userData: object): string[] {
-  const known: readonly string[] = userDataKeys;
-  return Object.keys(userData).filter((key) => !known.includes(key));
-}

@@ -12,6 +12,13 @@ export const destinationMixpanel: Destination = {
 
   async init({ config: partialConfig, env, logger }) {
     const config = getConfig(partialConfig, env, logger);
+    // testMode of mixpanel/vendor.server.json: no test parameter on /track,
+    // and a separate project "ensures that your testing data does not
+    // contaminate your production environment."
+    if (config.settings.test)
+      logger.warn(
+        'Mixpanel test is on: Mixpanel records these events in the project like any other',
+      );
     return config;
   },
 

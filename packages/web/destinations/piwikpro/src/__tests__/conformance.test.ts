@@ -22,7 +22,7 @@ const settings = {
 };
 const env = { push: examples.env.push, simulation: examples.env.simulation };
 
-const { init, linkTrackingAfterFirstHit, ...events } = examples.step;
+const { init, ...events } = examples.step;
 
 describe('piwikpro conformance', () => {
   beforeEach(() => {
@@ -39,44 +39,16 @@ describe('piwikpro conformance', () => {
       minimal: examples.minimal,
       env,
       root: path.join(__dirname, '..', '..'),
-      pending: [
-        { item: 1, example: 'cartUpdate' },
-        { item: 1, example: 'customDimensionsEvent' },
-        { item: 1, example: 'customDimensionsPageView' },
-        { item: 1, example: 'customEvent' },
-        { item: 1, example: 'ecommerceAddToCart' },
-        { item: 1, example: 'ecommerceOrder' },
-        { item: 1, example: 'ecommerceRemoveFromCart' },
-        { item: 1, example: 'eventWithGoalValue' },
-        { item: 1, example: 'linkDownload' },
-        { item: 1, example: 'pageView' },
-        { item: 1, example: 'pageViewWithGoal' },
-        { item: 1, example: 'pageViewWithTitle' },
-        { item: 1, example: 'ping' },
-        { item: 1, example: 'productDetailView' },
-        { item: 1, example: 'siteSearch' },
-      ],
     });
   });
 
-  // Every runner example is a page's first hit: without link tracking its
-  // out holds only the event's own commands.
   it('maps the claimed standard events', async () => {
     await runExamples('destination', destinationPiwikPro, events, {
-      settings: { ...settings, linkTracking: false },
+      settings,
       env,
       page,
       claims: CLAIMS,
     });
-  });
-
-  it('enables link tracking after the first hit by default', async () => {
-    await runExamples(
-      'destination',
-      destinationPiwikPro,
-      { linkTrackingAfterFirstHit },
-      { settings, env, page },
-    );
   });
 
   // The runner keeps init calls out of every out, so the init example runs here.

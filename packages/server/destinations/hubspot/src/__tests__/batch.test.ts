@@ -2,6 +2,7 @@ import { startFlow } from '@walkeros/collector';
 import { createEvent } from '@walkeros/core';
 import { destinationHubspot } from '..';
 import type { HubSpotClientMock, HubSpotEventRequest } from '../types';
+import { flowWith, recording } from './support';
 
 function clientRecording(batches: HubSpotEventRequest[][]): HubSpotClientMock {
   return {
@@ -52,6 +53,36 @@ describe('hubspot config.batch', () => {
     expect(collector.destinations.hubspot.dlq).toHaveLength(1);
 
     await collector.command('shutdown');
+  });
+});
+
+describe('hubspot mapped data', () => {
+  it('sends each batched event with its own mapped data', async () => {
+    const { calls, client } = recording();
+    const { collector } = await flowWith(
+      {
+        batch: { size: 10, wait: 60_000 },
+        mapping: {
+          order: { complete: { data: { map: { order_id: 'data.id' } } } },
+        },
+      },
+      client,
+    );
+
+    const user = { email: 'a@x.com' };
+    for (const id of ['ord-1', 'ord-2'])
+      await collector.push(
+        createEvent({ name: 'order complete', user, data: { id } }),
+      );
+    await collector.command('flush');
+
+    expect(calls).toEqual([
+      [
+        'batch',
+        expect.objectContaining({ properties: { order_id: 'ord-1' } }),
+        expect.objectContaining({ properties: { order_id: 'ord-2' } }),
+      ],
+    ]);
   });
 });
 

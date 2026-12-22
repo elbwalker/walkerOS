@@ -2,9 +2,13 @@ import React, { type ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { act, render } from '@testing-library/react';
+import { AgentEventViz } from '../AgentEventViz';
+import { AgentRunViz } from '../AgentRunViz';
 import { ArticleTeaserTracking } from '../ArticleTeaserTracking';
 import { DestinationMappingViz } from '../DestinationMappingViz';
+import { FlowBuilder } from '../FlowBuilder';
 import { HeroTaggingViz } from '../HeroTaggingViz';
+import { ServerPathViz } from '../ServerPathViz';
 import { TEASER_CAPTIONS, TEASER_ITEMS } from '../data/article-teaser';
 import { HERO_ARTICLES, heroEvents } from '../data/hero';
 import { observeAs, preferReducedMotion } from './browser';
@@ -13,6 +17,10 @@ const DEMOS: ReadonlyArray<readonly [string, () => ReactElement]> = [
   ['HeroTaggingViz', () => <HeroTaggingViz />],
   ['ArticleTeaserTracking', () => <ArticleTeaserTracking />],
   ['DestinationMappingViz', () => <DestinationMappingViz />],
+  ['FlowBuilder', () => <FlowBuilder />],
+  ['AgentEventViz', () => <AgentEventViz />],
+  ['AgentRunViz', () => <AgentRunViz />],
+  ['ServerPathViz', () => <ServerPathViz />],
 ];
 
 function serverHtml(element: ReactElement): HTMLElement {

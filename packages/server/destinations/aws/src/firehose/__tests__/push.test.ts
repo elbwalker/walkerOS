@@ -12,7 +12,14 @@ async function pushWith(answer: Answer, data?: unknown) {
   const event = createEvent();
   const pushing = destination.push(
     event,
-    createMockContext({ config, env: recording.env, id, data }),
+    createMockContext({
+      config,
+      env: recording.env,
+      id,
+      // Mapped data comes with the data mapping that produced it.
+      rule: data === undefined ? undefined : { data: 'data' },
+      data,
+    }),
   );
   return { recording, event, pushing };
 }
@@ -72,6 +79,27 @@ describe('Firehose push', () => {
     );
     await pushing;
     expect(recordTexts(recording.sends[0])).toEqual(['{"id":"mapped"}\n']);
+  });
+
+  test('leaves a removed field out of the event it sends', async () => {
+    const recording = recordingEnv();
+    const config = await initialized(
+      { settings: { streamName: STREAM } },
+      recording.env,
+    );
+    const event = createEvent({ user: { email: 'person@example.com' } });
+    await destination.push(
+      event,
+      createMockContext({
+        config,
+        env: recording.env,
+        id,
+        rule: { remove: ['user.email'] },
+      }),
+    );
+    const [text] = recordTexts(recording.sends[0]);
+    expect(text).toContain(event.id);
+    expect(text).not.toContain('person@example.com');
   });
 
   test('a rejected record throws its error', async () => {

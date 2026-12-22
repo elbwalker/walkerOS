@@ -15,10 +15,11 @@ type MockSendServer = (
   options?: SendServerOptions,
 ) => Promise<SendResponse>;
 
+// Snap's documented answer to a valid event.
 const mockSendServer: MockSendServer = async () => ({
   data: {
-    status: 'OK',
-    request_id: 'mock-123',
+    status: 'VALID',
+    reason: 'Events have been processed successfully.',
   },
 });
 

@@ -22,20 +22,20 @@ Server-side event delivery to the [Piwik PRO](https://piwik.pro/) Tracking API. 
   flowMap={{
     destinations: { default: { label: 'Destination', text: 'Piwik PRO', highlight: true } },
   }}
-  post={<>Builds Tracking API hits from your mapping and sends them in one bulk POST request, with the visitor's IP address, user agent and language taken from the incoming request.</>}
+  post={<>Builds Tracking API hits from your mapping and sends them in one bulk POST request, with the visitor's IP address, user agent and language once you map them from the incoming request.</>}
 />
 
 ## Installation
 
 <Quickstart data={data} />
 
-Before the first event, fill the request context in your server source, as shown in the [ingest prerequisite](#ingest-prerequisite).
+To send the visitor's IP address and user agent, fill the request context in your server source and map `ip` and `userAgent`, as shown in the [ingest prerequisite](#ingest-prerequisite).
 
 <Configuration type="destination" data={data} />
 
 ## Ingest prerequisite
 
-In the browser, the Piwik PRO tracker sends the visitor's IP address, user agent and language with every hit. On the server these values come from the incoming request. The `ip`, `userAgent` and `language` settings read `ingest.ip`, `ingest.userAgent` and `ingest.language` first, then fall back to `event.user`. Fill `ingest` with the `map` operator in the server source's `config.ingest`:
+In the browser, the Piwik PRO tracker sends the visitor's IP address, user agent and language with every hit. On the server these values come from the incoming request, which the server source stores as `ingest` (the data of the request, not of the event). The `ip` and `userAgent` settings have no default: map them to `ingest.ip` and `ingest.userAgent` in the destination's settings. The `language` setting reads `ingest.language` first, then `event.user.language`. Fill `ingest` with the `map` operator in the server source's `config.ingest`:
 
 <CodeSnippet
   code={`"sources": {
@@ -55,28 +55,40 @@ In the browser, the Piwik PRO tracker sends the visitor's IP address, user agent
   language="json"
 />
 
-Without it, Piwik PRO receives no client IP, user agent or language, and locates every visitor at your server. Replace `x-client-ip` with the single-address header your proxy sets or overwrites with the visitor's address, see [Client IP behind a proxy](/docs/sources/server/express#client-ip-behind-a-proxy). The other server sources take the same map, see the [request scope](/docs/sources/scope).
+Then map the two settings on the destination:
+
+<CodeSnippet
+  code={`"settings": {
+  "url": "https://your_account_name.piwik.pro/",
+  "appId": "XXX-XXX-XXX-XXX-XXX",
+  "ip": "ingest.ip",
+  "userAgent": "ingest.userAgent"
+}`}
+  language="json"
+/>
+
+Without a mapped `ip`, Piwik PRO receives no client IP and locates every visitor at your server, so every hit carries `sh=0`: that keeps Piwik PRO's session hash, which otherwise keys on the server's address, from joining all visitors into one session. Without `userAgent`, Piwik PRO receives no user agent. Without `ingest.language`, it receives no language. Replace `x-client-ip` with the single-address header your proxy sets or overwrites with the visitor's address, see [Client IP behind a proxy](/docs/sources/server/express#client-ip-behind-a-proxy). The other server sources take the same map, see the [request scope](/docs/sources/scope).
 
 ## What each setting sends
 
 | Setting | Default | Sends |
 |---|---|---|
 | `url` | required | Your account URL. Hits go to `<url>ppms.php`. The URL is normalized to one trailing slash. |
-| `appId` | required | The site or app id, as `idsite`. |
+| `appId` | required | The site or app id, as `idsite`. A wrong id is answered with 202 like a right one, and every hit is lost. |
 | `timeout` | the destination's `config.timeout` (10 seconds by default) | Not sent. The request timeout in milliseconds; keep it at or under `config.timeout`. |
 | `identified` | `true` | Identified or anonymous hits, see [identified and anonymous](#identified-and-anonymous). |
 | `customDimensions` | none | `dimension{id}` on every hit, see [custom dimensions](#custom-dimensions). |
-| `ip` | `["ingest.ip", "event.user.ip"]` | `cip`, the visitor's IP address. Kept on anonymous hits, for country-level location. |
-| `userAgent` | `["ingest.userAgent", "event.user.userAgent"]` | `ua` |
+| `ip` | none | `cip`, the visitor's IP address, for example `"ingest.ip"`. Kept on anonymous hits, for country-level location. A hit without it carries `sh=0`. |
+| `userAgent` | none | `ua`, for example `"ingest.userAgent"`. |
 | `language` | `["ingest.language", "event.user.language"]` | `lang` |
 | `pageUrl` | `"event.source.url"` | `url`. The Tracking API requires it, so an event without a page URL fails with `missing-input`. |
 | `referrer` | `"event.source.referrer"` | `urlref` |
-| `visitorId` | `"event.user.device"` | `_id` on identified hits. A 16 character lowercase hex value passes through. Anything else is hashed to 16 hex characters, so walkerOS device ids are always hashed. |
+| `visitorId` | `["event.user.device", "event.user.session"]` | `_id` on identified hits. The device id, or the session id when there is no device id. A 16 character lowercase hex value passes through. Anything else is hashed to 16 hex characters, so walkerOS device ids are always hashed. |
 | `userId` | `"event.user.id"` | `uid` on identified hits. |
 | `pageViewId` | the page trace of web events | `pv_id`, as 6 hex characters. See [server-side vs browser](#server-side-vs-browser). |
 | `timestamp` | `"event.timestamp"` | `cdt`, the event time in UNIX seconds. |
 
-The last nine settings are [mapping values](/docs/mapping), resolved for every hit against `{ ingest, event }`. A path therefore names its side, like `ingest.ip` or `event.user.id`. An array tries each value in turn and uses the first one that is defined. Set a setting to `false` to leave its parameter out. With `timestamp: false`, Piwik PRO uses the time it receives the hit.
+The settings from `ip` on are [mapping values](/docs/mapping), resolved for every hit against `{ ingest, event }`. A path therefore names its side, like `ingest.ip` or `event.user.id`. An array tries each value in turn and uses the first one that is defined. Set a setting to `false` to leave its parameter out. With `timestamp: false`, Piwik PRO uses the time it receives the hit.
 
 For cookieless tracking, pair `visitorId` with the [fingerprint transformer](/docs/transformers/fingerprint): let it write a hash of length 16 to `user.hash`, and set `visitorId` to `"event.user.hash"`.
 
@@ -90,7 +102,7 @@ The server builds hits for 13 methods. A required argument is marked with `*`. W
 |---|---|
 | `trackPageView([title])` | `action_name` |
 | `trackEvent(category*, action*[, name[, value[, dimensions]]])` | `e_c`, `e_a`, `e_n`, `e_v` (a number) |
-| `trackGoal(goalId*[, conversionValue[, dimensions]])` | `idgoal`, `revenue` (a number) |
+| `trackGoal(goalId*[, conversionValue[, dimensions[, { currencyCode }]]])` | `idgoal`, `revenue` (a number), `cur` |
 | `trackSiteSearch(keyword*[, category[, resultCount[, dimensions]]])` | `search`, `search_cats` (a JSON array, a single category becomes `["..."]`), `search_count` (an integer) |
 | `trackLink(linkAddress*, linkType*[, dimensions])` | `link` or `download`, by `linkType`, which must be `"link"` or `"download"`. `url` is set to the same address. |
 | `trackContentImpression(contentName*[, contentPiece[, contentTarget]])` | `c_n`, `c_p`, `c_t` |
@@ -102,9 +114,9 @@ The server builds hits for 13 methods. A required argument is marked with `*`. W
 | `ecommerceOrder(products*, { orderId*, grandTotal*, subTotal, tax, shipping, discount }[, { currencyCode }])` | `e_t=order`, `ec_id`, `revenue`, `ec_st`, `ec_tx`, `ec_sh`, `ec_dt`, `ec_products`, `cur` |
 | `ping()` | `ping=6` |
 
-Numbers may also arrive as numeric strings. `products` is an array of 1 to 100 product objects with `sku*`, `name`, `category` (a string or up to 5 strings), `price`, `quantity`, `brand`, `variant` and `customDimensions` (keyed by bare dimension id). A product without `sku`, a category that is not a string or up to 5 strings, a price or quantity that is not a number, or more than 100 products make the event invalid.
+Numbers may also arrive as numeric strings. `products` is an array of 1 to 100 product objects with `sku*`, `name`, `category` (a string or up to 5 strings), `price`, `quantity`, `brand`, `variant` and `customDimensions` (keyed by bare dimension id). Only a missing required value makes the event invalid, such as a product without `sku`. A value outside its type, such as a category that is not a string or up to 5 strings, a price or quantity that is not a number, or more than 100 products, is sent as mapped with one WARN (code `mapping`) naming the field.
 
-The ecommerce methods take the currency as a trailing options object, `{ "currencyCode": "EUR" }`, the same argument the browser destination passes to `_paq`. It is sent as `cur`. A `currencyCode` that is not three uppercase letters, such as `eur`, makes the event invalid and it fails with `missing-input`; a missing one only leaves `cur` out.
+The ecommerce methods take the currency as a trailing options object, `{ "currencyCode": "EUR" }`, the same argument the browser destination passes to `_paq`. It is sent as `cur`. A `currencyCode` that is not three uppercase letters, such as `eur`, is sent as mapped with a WARN; a missing one only leaves `cur` out.
 
 State setters such as `setUserId` exist only in the browser. The server keeps no tracker state, so any method outside this table fails with `missing-input`. The user id comes from the `userId` setting instead.
 
@@ -178,7 +190,7 @@ A rule without `name` on an event that is not a page view sends only the goal wh
   language="json"
 />
 
-When the goal value resolves to something other than a number or a numeric string, the goal hit is invalid and the whole event fails with `missing-input`. The method hit is not sent either. The same applies to any invalid hit: an event is sent completely or not at all. A goal value that resolves to nothing only leaves out `revenue`.
+When the goal value resolves to something other than a number or a numeric string, it is sent as mapped with one WARN (code `mapping`). A required value that is missing makes a hit invalid, and then the whole event fails with `missing-input`: an event is sent completely or not at all. A goal value that resolves to nothing only leaves out `revenue`.
 
 ## Custom dimensions
 
@@ -218,7 +230,7 @@ The consent check reads the collector's consent state and the event's own consen
 Do not repeat the `identified` states in `config.consent`. A destination needs only one of its `config.consent` states granted, so `{ "analytics": true, "marketing": true }` sends events to Piwik PRO when only `marketing` is granted. With `{ "marketing": true }` alone, events without `marketing` consent stay in the destination's queue, and no anonymous hit is sent.
 :::
 
-An anonymous hit carries `uia=1` and `dda=1` and leaves out `_id` and `uid`. It keeps `cip`, so Piwik PRO can still locate the visitor by country. Each hit is decided on its own. Only the web destination can merge an earlier anonymous session into the identified visitor, with `deanonymizeUser`.
+An anonymous hit carries `uia=1` and `dda=1` and leaves out `_id` and `uid`. It keeps a mapped `cip`, so Piwik PRO can still locate the visitor by country. Each hit is decided on its own. Only the web destination can merge an earlier anonymous session into the identified visitor, with `deanonymizeUser`.
 
 ## Batching
 
@@ -245,15 +257,15 @@ The body of a bulk request holds one request string per hit. For a page view and
 
 A goal adds its hit to the same list. Events that fail with `missing-input` fail individually and are left out of the request. A `silent` rule without a goal leaves its event out of the request as delivered when the rule names a method from the table, or has no name and the event is a page view. If every event of a batch is left out, no request is sent.
 
-A failed request (a 4xx or 5xx status, a timeout or a network error) throws, so the whole batch goes to the destination's dead-letter queue. A 429 is handled like any other failed request, with `status: 429` on the error. The destination does not retry.
+A hit backdated more than 24 hours is still sent, with one WARN (code `outside-window`), because Piwik PRO drops it. A failed request (a 4xx or 5xx status, a timeout or a network error) throws, so the whole batch goes to the destination's dead-letter queue. A 429 is handled like any other failed request, with `status: 429` on the error. The destination does not retry.
 
 ## Server-side vs browser
 
 | The browser tracker fills automatically | Server | How |
 |---|---|---|
-| Client IP, user agent, language | Yes | `ip`, `userAgent` and `language`, from the ingest map with `event.user` fallbacks |
+| Client IP, user agent, language | Yes | `ip` and `userAgent` mapped to the ingest values, and `language`, from the ingest map with an `event.user` fallback |
 | Page URL, referrer | Yes | `pageUrl` and `referrer`, from `event.source` |
-| Visitor id (`_id`) | Yes | `visitorId`, from `event.user.device`, hashed |
+| Visitor id (`_id`) | Yes | `visitorId`, from `event.user.device`, then `event.user.session`, hashed |
 | User id | Yes | `userId`, from `event.user.id` |
 | Page view id (`pv_id`) | Yes, for walkerOS web sources | The page trace: one per page load, one per `walker run` in single-page apps |
 | Request time | Yes | `cdt`, from `event.timestamp` |
@@ -269,7 +281,7 @@ These events fail with `missing-input`:
 
 - An event that is not a page view and whose rule has neither `name` nor `goalId`.
 - An event whose rule names a method outside the table, such as `setUserId`.
-- An invalid event: a missing required argument, no page URL, a value that must be a number but is not (such as `e_v` or `revenue`), or more than 100 products.
+- An invalid event: a missing required argument or no page URL.
 
 A `silent` rule without a goal sends nothing and counts as delivered when it names a method from the table, or has no name and the event is a page view; otherwise one of the first two cases above applies. To keep unmapped events out of the destination without a failure, ignore everything with a wildcard and map what you need:
 

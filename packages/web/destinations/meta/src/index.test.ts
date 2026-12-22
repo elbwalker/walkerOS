@@ -1,8 +1,9 @@
-import type { WalkerOS } from '@walkeros/core';
+import type { Logger, WalkerOS } from '@walkeros/core';
 import type { DestinationMeta } from '.';
+import { destinationMeta } from '.';
 import { startFlow } from '@walkeros/collector';
-import { getEvent, clone } from '@walkeros/core';
-import { examples } from './dev';
+import { getEvent, clone, Level } from '@walkeros/core';
+import { examples, schemas } from './dev';
 
 describe('Destination Meta Pixel', () => {
   let elb: WalkerOS.Elb;
@@ -239,4 +240,151 @@ describe('Destination Meta Pixel', () => {
       ]);
     },
   );
+});
+
+describe('Destination Meta Pixel rule data', () => {
+  it('reports a rule data that is not an object once and sends the event without it', async () => {
+    const run = async (rule: object) => {
+      const calls: unknown[][] = [];
+      const lines: Array<[Level, string, unknown]> = [];
+      const handler: Logger.Handler = (level, message, context) => {
+        lines.push([level, message, context]);
+      };
+      const env = clone(examples.env.push);
+      env.window.fbq = (...args: unknown[]) => {
+        calls.push(args);
+      };
+      env.window._fbq = env.window.fbq;
+      const { elb } = await startFlow({
+        logger: { handler },
+        destinations: {
+          meta: {
+            code: { ...jest.requireActual('.').default, env },
+            config: {
+              settings: { pixelId: '1234567890' },
+              mapping: { product: { view: rule } },
+            },
+          },
+        },
+      });
+      await elb(getEvent('product view'));
+      return {
+        calls,
+        errors: lines.filter(([level]) => level === Level.ERROR),
+      };
+    };
+
+    const plain = await run({});
+    const bad = await run({ data: 'data.id' });
+
+    expect(bad.calls).toEqual(plain.calls);
+    expect(bad.calls.length).toBeGreaterThan(0);
+    expect(plain.errors).toEqual([]);
+    expect(bad.errors).toHaveLength(1);
+    expect(bad.errors[0][1]).toBe(
+      'Mapped data is not an object and is not sent',
+    );
+    expect(bad.errors[0][2]).toMatchObject({ code: 'not-sent' });
+  });
+});
+
+describe('Destination Meta Pixel consent and settings', () => {
+  const pixelId = '1234567890';
+  const paused =
+    'Meta pixel is paused by a consent revoke: Meta holds or drops this fire';
+
+  it.each<[string, boolean, string[]]>([
+    [
+      'reports a push after a revoke as handed to a paused pixel',
+      false,
+      [paused],
+    ],
+    ['reports no push after a grant', true, []],
+  ])('%s', async (_, regranted, expected) => {
+    const calls: unknown[][] = [];
+    const lines: Array<[string, unknown]> = [];
+    const handler: Logger.Handler = (level, message, context) => {
+      if (message.includes('paused')) lines.push([message, context]);
+    };
+    const env = clone(examples.env.push);
+    env.window.fbq = (...args: unknown[]) => {
+      calls.push(args);
+    };
+    const { elb } = await startFlow({
+      logger: { handler },
+      destinations: {
+        meta: {
+          code: { ...destinationMeta, env },
+          config: { consent: { marketing: true }, settings: { pixelId } },
+        },
+      },
+    });
+    await elb('walker consent', { marketing: true });
+    await elb(getEvent('page view'));
+    await elb('walker consent', { marketing: false });
+    if (regranted) await elb('walker consent', { marketing: true });
+    calls.length = 0;
+    // A held event the collector releases with the consent it came with
+    const held = getEvent('product view', { consent: { marketing: true } });
+
+    const result = await elb(held);
+
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual([
+      ['trackSingle', pixelId, 'product view', {}, { eventID: held.id }],
+    ]);
+    expect(lines.map(([message]) => message)).toEqual(expected);
+    if (expected.length)
+      expect(lines[0][1]).toMatchObject({
+        code: 'not-sent',
+        event: 'product view',
+      });
+  });
+
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ['track', { track: 'Purchase' }, true],
+    ['trackCustom', { trackCustom: 'NewsletterSignup' }, true],
+    ['both', { track: 'Purchase', trackCustom: 'NewsletterSignup' }, false],
+  ])('the rule schema takes one event name: %s', (_, rule, valid) => {
+    const parsed = schemas.MappingSchema.safeParse(rule);
+
+    expect(parsed.success).toBe(valid);
+    if (!parsed.success)
+      expect(parsed.error.issues.map(({ message }) => message)).toEqual([
+        'Set track or trackCustom, not both',
+      ]);
+    expect(schemas.mapping).toMatchObject({
+      not: { required: ['track', 'trackCustom'] },
+    });
+  });
+
+  it.each([
+    [
+      'dataProcessingOptions',
+      { options: 'LDU' },
+      "Meta Pixel dataProcessingOptions is not { options: ['LDU'] or [], country?: number, state?: number }",
+    ],
+  ])('refuses %s at init', async (key, value, message) => {
+    const calls: unknown[][] = [];
+    const env = clone(examples.env.push);
+    env.window.fbq = (...args: unknown[]) => {
+      calls.push(args);
+    };
+    const { elb } = await startFlow({
+      destinations: {
+        meta: {
+          code: { ...destinationMeta, env },
+          config: { settings: { pixelId, [key]: value } },
+        },
+      },
+    });
+
+    const result = await elb(getEvent('product view'));
+
+    expect(result.failed?.meta?.reason).toMatchObject({
+      code: 'config',
+      message,
+    });
+    expect(calls).toEqual([]);
+  });
 });

@@ -1,4 +1,12 @@
-import { getMappingValue, isString, isObject, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isDefined,
+  isString,
+  isObject,
+  mappedData,
+  StepError,
+  withoutRemoved,
+} from '@walkeros/core';
 import type {
   Destination,
   FileWriteStream,
@@ -7,19 +15,17 @@ import type {
   Settings,
 } from './types';
 import {
+  confine,
   createState,
   ensureHandle,
   fileError,
-  getState,
-  registerState,
-  removeState,
   serialize,
   writeLine,
 } from './helpers';
 
 export * as DestinationFile from './types';
 
-const init: InitFn = async ({ id, config, env, reportError }) => {
+const init: InitFn = async ({ config, env, reportError }) => {
   const partial: Partial<Settings> = config?.settings ?? {};
   if (partial.filename === undefined || partial.filename === null)
     throw new StepError('Config settings filename missing', {
@@ -43,14 +49,31 @@ const init: InitFn = async ({ id, config, env, reportError }) => {
       `Config settings format '${format}' requires non-empty fields`,
       { code: 'config' },
     );
+  if (format === 'jsonl' && partial.fields)
+    throw new StepError(
+      'Config settings fields applies to tsv and csv; shape a jsonl line with a data mapping',
+      { code: 'config' },
+    );
+  if (partial.basePath !== undefined && !isString(partial.basePath))
+    throw new StepError('Config settings basePath must be a string', {
+      code: 'config',
+    });
+  // A mapped name can come from whoever sends events, and the working folder
+  // holds the flow's own files.
+  if (!isString(partial.filename) && !partial.basePath)
+    throw new StepError(
+      "Config settings basePath missing: a mapped filename needs a folder of its own, outside the flow's folder",
+      { code: 'config' },
+    );
 
+  const state = createState(env, reportError);
   const settings: Settings = {
     filename: partial.filename,
     format,
     fields: partial.fields,
+    basePath: partial.basePath,
+    _state: state,
   };
-
-  const state = createState(env, reportError);
 
   // Eager open for static filename: a bad path shows at startup.
   if (isString(settings.filename)) {
@@ -64,8 +87,6 @@ const init: InitFn = async ({ id, config, env, reportError }) => {
     }
   }
 
-  registerState(id, state);
-
   return {
     ...config,
     settings,
@@ -77,13 +98,26 @@ const push: PushFn = async (event, context) => {
   if (!context.rule?.silent) await write(event, context);
 };
 
-const write: PushFn = async (event, { id, config, collector }) => {
+const write: PushFn = async (event, context) => {
+  const { config, collector, logger, rule } = context;
   const settings = config.settings;
-  const state = getState(id);
+  const state = settings?._state;
   if (!settings || !state)
     throw new StepError('file destination: not initialized', {
       code: 'not-ready',
     });
+
+  const format = settings.format ?? 'jsonl';
+  const mapped =
+    format === 'jsonl'
+      ? mappedData(context)
+      : mappedData(context, { object: true });
+  if (mapped.set && !isDefined(mapped.data)) {
+    logger.debug('Data mapping resolved to nothing, nothing written', {
+      event: event.name,
+    });
+    return;
+  }
 
   let filename: string;
   if (isString(settings.filename)) {
@@ -97,7 +131,13 @@ const write: PushFn = async (event, { id, config, collector }) => {
         'file destination: the filename mapping resolved to no name',
         { code: 'missing-input' },
       );
-    filename = resolved;
+    const confined = settings.basePath && confine(settings.basePath, resolved);
+    if (!confined)
+      throw new StepError(
+        'file destination: the mapped filename leaves basePath',
+        { code: 'missing-input' },
+      );
+    filename = confined;
   }
 
   let handle: FileWriteStream;
@@ -109,7 +149,11 @@ const write: PushFn = async (event, { id, config, collector }) => {
   try {
     await writeLine(
       handle,
-      serialize(event, settings.format ?? 'jsonl', settings.fields),
+      serialize(
+        mapped.set ? mapped.data : withoutRemoved(event, rule),
+        format,
+        settings.fields,
+      ),
     );
   } catch (err) {
     throw fileError('write', err);
@@ -125,8 +169,8 @@ export const destinationFile: Destination = {
 
   push,
 
-  async destroy({ id }) {
-    const state = getState(id);
+  async destroy({ config }) {
+    const state = config?.settings?._state;
     if (!state) return;
     for (const handle of state.handles.values()) {
       try {
@@ -136,7 +180,6 @@ export const destinationFile: Destination = {
       }
     }
     state.handles.clear();
-    removeState(id);
   },
 };
 

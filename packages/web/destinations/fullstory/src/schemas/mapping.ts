@@ -19,6 +19,12 @@ export const MappingSchema = z.object({
       'Property scope for the set mapping. "user" persists across sessions; "page" resets on navigation. Default: "user".',
     )
     .optional(),
+  reset: z
+    .unknown()
+    .describe(
+      'Logout trigger. true, or a mapping value that resolves truthy, calls FullStory setIdentity({ anonymous: true }), which releases the browser from the identified user. Typically used with silent: true on a user logout rule.',
+    )
+    .optional(),
 });
 
 export type Mapping = z.infer<typeof MappingSchema>;

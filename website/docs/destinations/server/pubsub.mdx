@@ -52,7 +52,7 @@ When `settings.projectId` and the credentials' `project_id` both resolve, the to
 
 ## Ordering
 
-`orderingKey` is a `Mapping.Value` resolved per event. Any resolved value except `undefined`, `null` or an empty string becomes the ordering key as a string, so `false` becomes `"false"`. The topic handle is then constructed with `messageOrdering: true`, and the key goes on the publish.
+`orderingKey` is a `Mapping.Value` resolved per event. A string, a number or a boolean becomes the ordering key as text, so `false` becomes `"false"`. A value of `undefined`, `null` or an empty string sends no ordering key. A list or an object fails the event with code `missing-input`. The topic handle is then constructed with `messageOrdering: true`, and the key goes on the publish.
 
 ```json
 {
@@ -70,7 +70,7 @@ If a publish fails for an ordered key, the Pub/Sub client fails every later publ
 
 ## Attributes
 
-`settings.attributes` is a `Mapping.Map` of attribute name to mapping value. Each value is resolved per event and stringified. Per-rule overrides under `mapping.<entity>.<action>.settings.attributes` are merged onto the defaults.
+`settings.attributes` is a `Mapping.Map` of attribute name to mapping value. Each value is resolved per event. A string, a number or a boolean goes out as text, so `false` becomes `"false"`. A list or an object fails the event with code `missing-input`: map it to a string first. Per-rule overrides under `mapping.<entity>.<action>.settings.attributes` are merged onto the defaults.
 
 ```json
 {
@@ -106,6 +106,8 @@ Default storage regions: `['europe-west1', 'europe-west3', 'europe-west4']` (EU 
 
 The provisioning identity needs `pubsub.topics.create` and `pubsub.topics.get` on the project. The runtime publish identity needs `roles/pubsub.publisher` on the topic itself.
 
+`config.setup` refuses a key it does not know and names it. `walkeros validate` checks the value types.
+
 Subscription provisioning is owned by the [Pub/Sub source](/docs/sources/server/pubsub), not this destination.
 
 ## Emulator
@@ -118,16 +120,21 @@ export PUBSUB_EMULATOR_HOST=localhost:8085`}
   language="bash"
 />
 
-The SDK automatically picks up `PUBSUB_EMULATOR_HOST`. For explicit configuration, set `settings.apiEndpoint` (e.g. `localhost:8085`).
+The SDK automatically picks up `PUBSUB_EMULATOR_HOST`. For explicit configuration, set `settings.apiEndpoint` (e.g. `localhost:8085`). Only a local or private host (`localhost`, `127.0.0.1`, `10.x`, `172.16` to `172.31`, `192.168.x`) is treated as the emulator and gets plain text without credentials. Any other host is sent to over TLS with credentials. An emulator under a Docker service name is not a private host: set `PUBSUB_EMULATOR_HOST` instead of `apiEndpoint`.
+
+## Timeouts and retries
+
+A publish retries only inside `config.timeout`. Each attempt gets a quarter of it, the wait between attempts is a tenth, and the SDK stops retrying at 95 % of it (9.5 s at a `config.timeout` of 10 s). Only the gRPC codes the SDK itself retries are marked retryable.
 
 ## Simulate
 
-`walkeros push --simulate destination.pubsub` runs offline with the package's mock Pub/Sub client and prints the publish it would make; nothing reaches GCP. The step's `import` (`destinationPubSub`) selects the Pub/Sub examples and mock, not BigQuery's.
+`walkeros push --simulate destination.pubsub` runs offline with the package's mock Pub/Sub client and prints the calls it would make, the topic handle and the publish; nothing reaches GCP. The step's `import` (`destinationPubSub`) selects the Pub/Sub examples and mock, not BigQuery's.
 
 <CodeSnippet
   code={`success: true
   destination.pubsub
     mapping: none
+    call PubSub.topic("events", {"messageOrdering":false,...})
     call PubSub.topic.publishMessage({"data":"{\\"name\\":\\"order complete\\",...}"})`}
   language="text"
 />

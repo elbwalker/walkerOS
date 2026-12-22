@@ -1,5 +1,6 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * Reddit Conversions API step examples.
@@ -18,11 +19,12 @@ import { createEvent, getEvent } from '@walkeros/core';
  *   1. event_at (ISO timestamp)
  *   2. event_at_ms
  *   3. event_type ({ tracking_type, custom_event_name? })
- *   4. ...restEventData (mapped event data minus user/event_metadata/click_id)
+ *   4. action_source (only when set), and a mapped event_at, event_at_ms or
+ *      event_type in its place above
  *   5. user (hashed - email, external_id, ip_address, phone_number, idfa,
  *      aaid; user_agent as is)
  *   6. event_metadata (conversion_id first, then merged metadata)
- *   7. click_id (only when a string is present)
+ *   7. click_id (only when mapped)
  *
  * `options` carries the Authorization: Bearer <accessToken> header.
  */
@@ -413,4 +415,41 @@ export const notProcessed: Flow.StepExample = {
     body: { message: 'Successfully processed 0 conversion events.' },
   },
   outcome: { status: 'failed', code: 'transport', retryable: false },
+};
+
+/** Reddit's answer while test_mode is on: validated, not processed. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With test_mode on, the request carries test_mode: true; Reddit answers that it validated the event and did not process it. The push counts as done, and nothing is posted to the account.',
+  settings: { test_mode: true },
+  in: pageVisit.in,
+  mapping: pageVisit.mapping,
+  respond: {
+    status: 200,
+    body: {
+      message:
+        'In test mode. 1 conversion events were validated but not processed.',
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        test_mode: true,
+        events: [
+          {
+            event_at: '2023-11-14T22:28:22.000Z',
+            event_at_ms: 1700000902000,
+            event_type: { tracking_type: 'PageVisit' },
+            user: {},
+            event_metadata: { conversion_id: 'ev-1700000902' },
+          },
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
 };

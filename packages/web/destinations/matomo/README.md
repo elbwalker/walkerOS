@@ -33,6 +33,7 @@ npm install @walkeros/web-destination-matomo
         "matomo": {
           "package": "@walkeros/web-destination-matomo",
           "config": {
+            "consent": { "analytics": true },
             "loadScript": true,
             "settings": {
               "siteId": "1",
@@ -46,9 +47,8 @@ npm install @walkeros/web-destination-matomo
 }
 ```
 
-This quick start sets no consent, so `matomo.js` loads and Matomo receives every
-event without consent, and a revocation changes nothing: add
-`consent: { analytics: true }` to `config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

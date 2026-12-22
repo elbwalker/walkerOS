@@ -29,26 +29,33 @@ Server-side event delivery to TikTok's Events API for enhanced conversion tracki
 
 <Quickstart data={data} />
 
+The quickstart sends orders as `Purchase`, with the order's value, currency and ID in `properties` and the walkerOS `user.id` as `external_id`, hashed. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since a walkerOS name such as `page view` does not fit TikTok's event name format: add a rule with a TikTok `name` for each event you want to send, such as `page_view` for page views. An order without the client IP, the user agent or `user.id` is sent without `user`.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures
 
-TikTok can answer HTTP 200 with a non-zero `code` in the body. That counts as a failed push, not as delivered: the event reaches the dead-letter queue and the collector logs one ERROR line. Rate limits and server errors are retryable; other rejections are not. A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event too: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`. Without `accessToken` or `pixelCode` the destination does not start: every push answers `failed` with the code `config` and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
+TikTok can answer HTTP 200 with a non-zero `code` in the body. That counts as a failed push, not as delivered: the event reaches the dead-letter queue and the collector logs one ERROR line. A rate limit is retryable under any HTTP status, and so is a server error; other rejections are not. A response outside the 2xx range, a network error, or no answer within the destination's `config.timeout` (10 seconds by default) fails the event too: the push answers `failed` with the code `transport` (with the HTTP status) or `timeout`. Without `accessToken` or `pixelCode` the destination does not start: every push answers `failed` with the code `config` and the collector logs `destination init failed`. A rule with `silent: true` sends nothing.
 
 ## Client IP and user agent
 
-The destination sends the client IP as `user.ip` and the user agent as `user.user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
+The destination sends the client IP as `user.ip` and the user agent as `user.user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A key that `settings.user_data`, `config.data` or the rule's `data` names under `user_data` (`ip` or `user_agent`) gets no default, also when that mapping resolves to nothing, such as behind a denied consent gate. Write the keys in a `map`: a function or a path to a whole object names no key, so the default stays. To gate the default itself, set `config.consent`, or give the setting a consent value such as `{ "key": "ingest.ip", "consent": { "marketing": true } }`, which follows each visitor's own consent. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
 
 ## Consent
 
-The quickstart sets no `config.consent`, so TikTok receives every event, whatever consent the event carries. To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+The quickstart waits for `marketing` consent. To change the key, set `consent` in `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Hashing
 
-The destination SHA-256 hashes three `user_data` keys before sending: `email` (trimmed, lowercased), `phone_number` or `phone` (digits and `+` only, sent as `phone`; `phone` wins when both are mapped) and `external_id` (trimmed). A list is hashed item by item and sent as a list. An empty value, or one that is empty after normalization, is left out. Map personal data only to these keys, in `settings.user_data`, or under `user_data` in a rule's `data` or the destination's `config.data`.
+The destination SHA-256 hashes these `user_data` keys before sending: `email`, `phone_number` or `phone` (sent as `phone`; `phone` wins when both are mapped), `external_id`, `first_name`, `last_name` and `zip_code`. `email`, `first_name` and `last_name` are trimmed and lowercased, `external_id` is trimmed, and `zip_code` is lowercased without spaces. A list is hashed item by item and sent as a list. Map personal data only to these keys, in `settings.user_data`, or under `user_data` in a rule's `data` or the destination's `config.data`. When the same key is mapped in more than one place, `settings.user_data` is replaced by `config.data`, and that by the rule's `data`.
 
-- **Every other key is sent in clear text.** Nothing checks the key names under `user_data`, so `em` instead of `email` reaches TikTok unhashed. Keys mapped outside `user_data` are sent in `properties`, unhashed.
-- **Map phone numbers in E.164**, with `+` and the country code (`+4917012345678`). The destination only keeps digits and `+`, so a national number such as `0170 1234567` hashes to a value TikTok cannot match.
+- **The keys are a closed table.** Besides the hashed keys, `ip`, `user_agent`, `ttclid`, `ttp`, `locale`, `city`, `state` and `country` are sent as mapped. Map `city`, `state` and `country` lowercased and without spaces, as TikTok asks, since the destination does not change them. Any other key under `user_data`, such as `em` instead of `email`, is left out, and one ERROR line (code `not-sent`, which moves no failure counter) names it. A mapped `user`, `email` or `phone` outside `user_data` is sent in `properties`, unhashed, so map personal data only under `user_data`.
+- **A phone is brought to E.164 before hashing.** A phone after `+` or `00` is international. Digits that start with 1 to 9 are taken to include the country code, so map them with it (`+4917012345678`). A number that starts with a single `0` (national, such as `0170 1234567`) is left out. A `(0)` right after the country code is dropped, and `00` followed by `1` counts as +1 only for a ten-digit North American number. walkerOS never adds or guesses a country code. A phone stored as a number is read as its digits.
+- **Some values are left out of the request.** A value that is empty after normalizing and a phone that cannot be brought to E.164 are left out. The same ERROR line names each key with its reason.
 
 If your data is already hashed or you want to skip hashing for specific fields, use the `doNotHash` setting (`phone_number` there applies to `phone`). A key listed there is sent as mapped, so its value must already be a SHA-256 hex digest: TikTok rejects an unhashed value.
 
@@ -61,6 +68,16 @@ If your data is already hashed or you want to skip hashing for specific fields, 
   language="json"
 />
 
+## Event fields
+
+Five mapped keys go to the root of the event instead of `properties`: `event_id`, `event_time`, `page`, `limited_data_use` and `ad`. `page` defaults to the source's URL and referrer, and a server event can map `page.url`. Every other mapped key outside `user_data` is sent in `properties`. A value of another type than TikTok documents is sent as mapped, with one WARN line naming the field.
+
+`limited_data_use` keeps data from TikTok, so a value other than `true` or `false` fails the event with the code `mapping` before anything is sent. TikTok needs the client IP in the event for the flag to apply: when `limited_data_use` is `true` and the event has no IP, for example because `ip` is `false` or a consent gate withholds it, the event is sent and one ERROR line (code `not-sent`) says that the flag does not apply.
+
+## Test events
+
+Events sent with `test_event_code` show under the pixel's Test Events, Event Activity. The destination writes one WARN line every time it starts. TikTok asks you to remove the code before you switch to production.
+
 ## Deduplication
 
-Each event is sent with `event_id` set to the walkerOS event `id`. If you also run the [TikTok browser pixel](/docs/destinations/web/tiktok), TikTok deduplicates server and browser events that share the same event name and `event_id`, so conversions are not double-counted (see TikTok's [event deduplication](https://ads.tiktok.com/help/article/event-deduplication)).
+Each event is sent with `event_id` set to the walkerOS event `id`; a mapped `event_id` replaces it, so the browser pixel must send the same one. If you also run the [TikTok browser pixel](/docs/destinations/web/tiktok), TikTok deduplicates server and browser events that share the same event name and `event_id`, so conversions are not double-counted (see TikTok's [event deduplication](https://ads.tiktok.com/help/article/event-deduplication)).

@@ -1,8 +1,208 @@
 {
   "travel": {
-    "description": "Events of a travel booking site, from the trip being planned to the confirmed booking.",
+    "description": "Events of a travel booking site, from the offers a visitor browses and the trip being planned to the confirmed booking.",
     "extend": "default",
     "events": {
+      "offer": {
+        "view": {
+          "title": "Offer view",
+          "description": "The page of one offer, such as an experience or a destination, was shown.",
+          "examples": [
+            {
+              "name": "offer view",
+              "data": {
+                "id": "it3m",
+                "type": "experience",
+                "title": "City walking tour",
+                "location": "Lisbon",
+                "price": 60,
+                "currency": "EUR"
+              },
+              "trigger": "load"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The offer.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the offer in your booking system or catalog. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["it3m"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "What is offered, such as an experience or a destination.",
+                  "examples": ["experience"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The name of the offer, as the page shows it.",
+                  "examples": ["City walking tour"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where it takes place.",
+                  "examples": ["Lisbon"]
+                },
+                "price": {
+                  "type": "number",
+                  "description": "The price per participant.",
+                  "examples": [60]
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "The currency of every amount, as a three-letter code.",
+                  "examples": ["EUR"]
+                }
+              }
+            }
+          }
+        },
+        "visible": {
+          "title": "Offer visible",
+          "description": "An offer came into view in a list, such as search results. One event per offer.",
+          "examples": [
+            {
+              "name": "offer visible",
+              "data": {
+                "id": "it3m",
+                "type": "experience",
+                "title": "City walking tour",
+                "location": "Lisbon",
+                "price": 60,
+                "currency": "EUR",
+                "position": 1,
+                "list": "Search results"
+              },
+              "trigger": "impression"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The offer in the list.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the offer in your booking system or catalog. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["it3m"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "What is offered, such as an experience or a destination.",
+                  "examples": ["experience"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The name of the offer, as the page shows it.",
+                  "examples": ["City walking tour"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where it takes place.",
+                  "examples": ["Lisbon"]
+                },
+                "price": {
+                  "type": "number",
+                  "description": "The price per participant.",
+                  "examples": [60]
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "The currency of every amount, as a three-letter code.",
+                  "examples": ["EUR"]
+                },
+                "position": {
+                  "type": "number",
+                  "description": "The place of the offer in its list, counted from 1.",
+                  "examples": [1]
+                },
+                "list": {
+                  "type": "string",
+                  "description": "The list the offer was shown in, such as search results.",
+                  "examples": ["Search results"]
+                }
+              }
+            }
+          }
+        },
+        "click": {
+          "title": "Offer click",
+          "description": "A visitor clicked an offer in a list.",
+          "examples": [
+            {
+              "name": "offer click",
+              "data": {
+                "id": "it3m",
+                "type": "experience",
+                "title": "City walking tour",
+                "location": "Lisbon",
+                "price": 60,
+                "currency": "EUR",
+                "position": 1,
+                "list": "Search results"
+              },
+              "trigger": "click"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The offer in the list.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the offer in your booking system or catalog. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["it3m"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "What is offered, such as an experience or a destination.",
+                  "examples": ["experience"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The name of the offer, as the page shows it.",
+                  "examples": ["City walking tour"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where it takes place.",
+                  "examples": ["Lisbon"]
+                },
+                "price": {
+                  "type": "number",
+                  "description": "The price per participant.",
+                  "examples": [60]
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "The currency of every amount, as a three-letter code.",
+                  "examples": ["EUR"]
+                },
+                "position": {
+                  "type": "number",
+                  "description": "The place of the offer in its list, counted from 1.",
+                  "examples": [1]
+                },
+                "list": {
+                  "type": "string",
+                  "description": "The list the offer was shown in, such as search results.",
+                  "examples": ["Search results"]
+                }
+              }
+            }
+          }
+        }
+      },
       "itinerary": {
         "add": {
           "title": "Itinerary add",
@@ -21,12 +221,12 @@
           "properties": {
             "data": {
               "type": "object",
-              "description": "The item added to the trip.",
+              "description": "The offer added to the trip.",
               "required": ["id", "type"],
               "properties": {
                 "id": {
                   "type": ["string", "number"],
-                  "description": "The id of the item.",
+                  "description": "The id of the offer in your booking system or catalog. Tagged, an id of digits arrives as a number and loses its leading zeros.",
                   "examples": ["it3m"]
                 },
                 "type": {
@@ -78,8 +278,8 @@
               "required": ["id", "type"],
               "properties": {
                 "id": {
-                  "type": ["string", "number"],
-                  "description": "The booking number.",
+                  "type": "string",
+                  "description": "The booking number the travel site and the booking system share: the system's own number when the page knows it, else a random id the page created and handed over with the booking. It is pseudonymous, never derived from personal data such as a name or an email address, and always a string, so both systems compare the same value.",
                   "examples": ["b00k1ng"]
                 },
                 "type": {
@@ -136,8 +336,8 @@
               "required": ["id", "value", "currency"],
               "properties": {
                 "id": {
-                  "type": ["string", "number"],
-                  "description": "The booking number.",
+                  "type": "string",
+                  "description": "The booking number the travel site and the booking system share: the system's own number when the page knows it, else a random id the page created and handed over with the booking. It is pseudonymous, never derived from personal data such as a name or an email address, and always a string, so both systems compare the same value.",
                   "examples": ["b00k1ng"]
                 },
                 "type": {
@@ -189,40 +389,6 @@
                   "type": "number",
                   "description": "The price times the participants.",
                   "examples": [120]
-                }
-              }
-            }
-          }
-        }
-      },
-      "filter": {
-        "apply": {
-          "title": "Filter apply",
-          "description": "A visitor filtered a list of results.",
-          "examples": [
-            {
-              "name": "filter apply",
-              "data": {
-                "type": "price",
-                "option": "under 100"
-              },
-              "trigger": "click"
-            }
-          ],
-          "properties": {
-            "data": {
-              "type": "object",
-              "description": "The filter.",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "description": "What the filter works on, such as price.",
-                  "examples": ["price"]
-                },
-                "option": {
-                  "type": "string",
-                  "description": "The option chosen.",
-                  "examples": ["under 100"]
                 }
               }
             }

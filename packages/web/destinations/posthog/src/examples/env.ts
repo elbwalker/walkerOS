@@ -7,12 +7,14 @@ const noop = () => {};
  * jest.fn() via the spyEnv() helper in the test runner.
  */
 const noopSDK: PostHogSDK = {
-  init: (() => noopSDK) as PostHogSDK['init'],
-  capture: noop,
+  init: () => noopSDK,
+  capture: (eventName) => ({ event: eventName }),
   identify: noop,
   setPersonProperties: noop,
   group: noop,
   reset: noop,
+  has_opted_in_capturing: () => false,
+  get_explicit_consent_status: () => 'pending',
   opt_in_capturing: noop,
   opt_out_capturing: noop,
 };

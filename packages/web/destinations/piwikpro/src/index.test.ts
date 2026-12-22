@@ -28,13 +28,19 @@ interface Harness {
 const appId = 'XXX-XXX-XXX-XXX-XXX';
 const url = 'https://your_account_name.piwik.pro/';
 
-// Anonymous runs without tracker cookies; identification turns them back on.
+// Anonymous runs without tracker cookies and device reads; identification
+// turns them back on.
 const toAnonymous = [
   ['disableCookies'],
   ['deleteCookies'],
   ['setUserIsAnonymous', true],
+  ['setSessionIdStrictPrivacyMode', true],
 ];
-const toIdentified = [['enableCookies'], ['deanonymizeUser']];
+const toIdentified = [
+  ['enableCookies'],
+  ['setSessionIdStrictPrivacyMode', false],
+  ['deanonymizeUser'],
+];
 
 function createEnv(paq?: unknown[]): DestinationPiwikPro.Env {
   return {
@@ -279,8 +285,28 @@ describe('Destination PiwikPro', () => {
         ['trackPageView', title],
         ['enableLinkTracking'],
         ['disableLinkTracking'],
+        ...toAnonymous,
+        ...toIdentified,
         ['trackPageView', title],
         ['enableLinkTracking'],
+      ]);
+    });
+
+    test('revocation drops cookies, a grant restores them', async () => {
+      const { elb, paq } = await setup({ consent: { marketing: true } });
+
+      await elb('walker consent', { marketing: true });
+      await elb(pageView);
+      await elb('walker consent', { marketing: false });
+      await elb('walker consent', { marketing: true });
+      await elb(pageView);
+
+      expect(paq).toEqual([
+        ['trackPageView', title],
+        ['disableLinkTracking'],
+        ...toAnonymous,
+        ...toIdentified,
+        ['trackPageView', title],
       ]);
     });
   });
@@ -459,6 +485,93 @@ describe('Destination PiwikPro', () => {
       ]);
     });
 
+    test('revoked identification turns anonymous at once', async () => {
+      const { elb, paq } = await setup({
+        settings: { identified: { marketing: true }, linkTracking: true },
+      });
+
+      await elb(pageView);
+      await elb('walker consent', { marketing: true });
+      await elb(pageView);
+      await elb('walker consent', { marketing: false });
+
+      expect(paq).toEqual([
+        ...toAnonymous,
+        ['trackPageView', title],
+        ['enableLinkTracking'],
+        ...toIdentified,
+        ['trackPageView', title],
+        ...toAnonymous,
+      ]);
+    });
+
+    test('an identified grant changes nothing while config.consent is denied', async () => {
+      const { elb, paq } = await setup({
+        consent: { analytics: true },
+        settings: { identified: { marketing: true } },
+      });
+
+      await elb('walker consent', { analytics: true });
+      await elb(pageView);
+      await elb('walker consent', { analytics: false });
+      await elb('walker consent', { marketing: true });
+
+      expect(paq).toEqual([
+        ...toAnonymous,
+        ['trackPageView', title],
+        ['disableLinkTracking'],
+      ]);
+    });
+
+    test('a consent update the tracker did not take is pushed again on the next delivery', async () => {
+      const paq: unknown[] = [];
+      let fails = false;
+      const push = paq.push.bind(paq);
+      paq.push = (...commands) => {
+        if (fails) throw new Error('tracker error');
+        return push(...commands);
+      };
+      const { elb } = await startFlow({
+        logger: { handler: () => undefined },
+        destinations: {
+          piwikpro: {
+            code: { ...destinationPiwikPro, env: createEnv(paq) },
+            config: {
+              settings: {
+                identified: { marketing: true },
+                linkTracking: false,
+              },
+            },
+          },
+        },
+      });
+      await elb('walker consent', { marketing: true });
+      await elb(pageView);
+
+      paq.length = 0;
+      fails = true;
+      await elb('walker consent', { marketing: false });
+      fails = false;
+      await elb('walker consent', { marketing: false });
+      await elb(pageView);
+
+      expect([...paq]).toEqual([...toAnonymous, ['trackPageView', title]]);
+    });
+
+    test("the hint's require keeps the cookies of a visitor whose grant is on its way", async () => {
+      const code = hints['identified-consent'].code?.[0]?.code ?? '';
+      const config: DestinationPiwikPro.Config = JSON.parse(code);
+      const { elb, paq } = await setup({
+        require: config.require,
+        settings: { identified: { marketing: true } },
+      });
+
+      await elb(pageView);
+      await elb('walker consent', { marketing: true });
+
+      expect(paq).toEqual([['trackPageView', title]]);
+    });
+
     test('the transition precedes the dimension commands', async () => {
       const { elb, paq } = await setup({
         settings: { identified: { marketing: true } },
@@ -499,6 +612,46 @@ describe('Destination PiwikPro', () => {
         expect(scripts).toEqual([]);
       },
     );
+
+    test('sessionIdStrictPrivacyMode turns strict mode on', async () => {
+      const { paq } = await runInit({
+        settings: { sessionIdStrictPrivacyMode: true },
+      });
+
+      expect(paq).toEqual([['setSessionIdStrictPrivacyMode', true]]);
+    });
+
+    test('sessionIdStrictPrivacyMode stays on through identification and revocation', async () => {
+      const { elb, paq } = await setup({
+        settings: {
+          identified: { marketing: true },
+          sessionIdStrictPrivacyMode: true,
+        },
+      });
+
+      await elb(pageView);
+      await elb('walker consent', { marketing: true });
+      await elb(pageView);
+
+      expect(paq).not.toContainEqual(['setSessionIdStrictPrivacyMode', false]);
+    });
+
+    test.each<[string, DestinationPiwikPro.Settings]>([
+      ['appId', { url: undefined }],
+      ['url', { appId: undefined }],
+    ])('warns that settings.%s needs loadScript', async (key, settings) => {
+      const { elb, logs } = await setup({ settings });
+
+      await elb(pageView);
+      await elb(pageView);
+
+      expect(warnings(logs, 'Piwik PRO settings')).toEqual([
+        {
+          level: Level.WARN,
+          message: `Piwik PRO settings.${key} has no effect without loadScript`,
+        },
+      ]);
+    });
 
     test('normalizes the url to one trailing slash (W9)', async () => {
       const { paq, scripts } = await runInit({

@@ -400,21 +400,12 @@ describe('GA4 Implementation', () => {
 
       expect(paramsOf()).not.toHaveProperty('source_platform');
       expect(paramsOf()).toMatchObject({ data_id: 'x' });
-    });
-
-    // GA4 owns identity through gtag('config'|'set'). As an event parameter
-    // the name is reserved and ignored, so it only burns a param slot.
-    it('should drop user_id', () => {
-      pushGA4Event(
-        mockEvent,
-        settings,
-        { user_id: 'us3r' },
-        mockEnv,
-        createMockLogger(),
-        dropped,
+      expect(dropped).toHaveBeenCalledWith(
+        'GA4 source_platform left out: GA4 reads it as a manual traffic source',
+        { mappingKey: 'source_platform' },
+        'warn',
+        'not-sent',
       );
-
-      expect(paramsOf()).not.toHaveProperty('user_id');
     });
 
     it('should drop a reserved name that only appears after normalization', () => {
@@ -464,7 +455,9 @@ describe('GA4 Implementation', () => {
 
       expect(paramsOf()).not.toHaveProperty('');
       expect(paramsOf()).toHaveProperty('a', 1);
-      expect(dropped).toHaveBeenCalledWith(expect.any(String), '');
+      expect(dropped).toHaveBeenCalledWith(expect.any(String), {
+        mappingKey: '',
+      });
     });
 
     it('should keep the first of two names that normalize to one and report the second', () => {
@@ -481,7 +474,9 @@ describe('GA4 Implementation', () => {
 
       expect(paramsOf()).toHaveProperty('a_b', 1);
       expect(dropped).toHaveBeenCalledTimes(1);
-      expect(dropped).toHaveBeenCalledWith(expect.any(String), 'a.b');
+      expect(dropped).toHaveBeenCalledWith(expect.any(String), {
+        mappingKey: 'a.b',
+      });
     });
 
     it('should not warn when every param name is already valid', () => {

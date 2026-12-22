@@ -313,7 +313,7 @@ walkeros push packages/cli/examples/flow-complete.json -f web -e '{"name":"order
     `/flows/web/destinations/ga4/config/mapping/product/view/data/map/items/set`:
     set builds an array, here the one item of a product view.
   - `value-value` at
-    `/flows/server/destinations/meta/config/mapping/product/add/data/map/currency/value`:
+    `/flows/server/destinations/meta/config/mapping/product/add/data/map/custom_data/map/currency/value`:
     value is a constant.
   - `rule-condition` at
     `/flows/web/destinations/ga4/config/mapping/order/complete/condition`: A
@@ -878,7 +878,8 @@ walkeros push packages/cli/examples/flow-complete.json -f warehouse -e '{"name":
 walkeros setup destination.pubsub -c packages/cli/examples/flow-complete.json -f server
 ```
 
-- Output: `call PubSub.topic.publishMessage(...)` with the event, and
+- Output: `call PubSub.topic(...)` with the topic,
+  `call PubSub.topic.publishMessage(...)` with the event, and
   `call JSONWriter.appendRows(...)` with one row.
 - **MCP:** `flow_simulate`, `package_get` (`@walkeros/server-destination-gcp`).
 - **In GTM:** a server container with a BigQuery or Pub/Sub custom tag.

@@ -1,4 +1,5 @@
 import type { Flow } from '@walkeros/core';
+import type { Settings } from '../types';
 import { createEvent, getEvent } from '@walkeros/core';
 
 /**
@@ -38,7 +39,7 @@ export const fullEvent: Flow.StepExample = {
   ],
 };
 
-export const customHeaders: Flow.StepExample = {
+export const customHeaders: Flow.StepExample<Partial<Settings>> = {
   title: 'Custom headers',
   description:
     'A form submission is sent to the API with the request headers from settings.headers, here { "X-API-Key": "YOUR_API_KEY" } for authentication.',
@@ -48,6 +49,7 @@ export const customHeaders: Flow.StepExample = {
     data: { id: 'contact-form', name: 'contact' },
     source: { type: 'express', platform: 'server' },
   }),
+  settings: { headers: { 'X-API-Key': 'YOUR_API_KEY' } },
   mapping: {
     data: 'data',
   },
@@ -111,5 +113,50 @@ export const silentRule: Flow.StepExample = {
   description: 'A rule with silent: true sends no request to the endpoint.',
   in: getEvent('page view', { timestamp: 1700000802000 }),
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing sends no request, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};
+
+/**
+ * The data rule of fullEvent on an event without data: it resolves to
+ * nothing, so no request is sent. A declared skip: an unmet mapping, not a
+ * failure.
+ */
+export const pageViewWithoutData: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that finds no data sends nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: { name: 'page view', entity: 'page', action: 'view' },
+  mapping: fullEvent.mapping,
+  out: [],
+};
+
+/**
+ * The data rule of customHeaders on an event without data: it resolves to
+ * nothing, so no request is sent. A declared skip: an unmet mapping, not a
+ * failure.
+ */
+export const formSubmitWithoutData: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that finds no data sends nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: { name: 'form submit', entity: 'form', action: 'submit' },
+  mapping: customHeaders.mapping,
   out: [],
 };

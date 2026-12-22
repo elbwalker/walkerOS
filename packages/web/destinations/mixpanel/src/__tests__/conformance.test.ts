@@ -73,7 +73,6 @@ describe('mixpanel conformance', () => {
       },
       root: path.join(__dirname, '..', '..'),
       passThrough,
-      pending: [{ item: 1, example: 'companyUpdateGroupProfile' }],
     });
   });
 });

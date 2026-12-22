@@ -1,7 +1,7 @@
 // Guard for published step metadata: dist/walkerOS.json ships to npm and the
 // hub, so a real credential pasted into an example or a hint must fail the
 // build. Placeholders pass: a PEM with under 64 characters of key material,
-// `sk_test_...`, `AKIDEXAMPLE`.
+// `sk_test_...`, `AKIDEXAMPLE`, `xoxb-example`.
 
 // Base64 characters of key material a PEM body needs to count as real.
 const MIN_PEM_KEY_CHARS = 64;
@@ -11,8 +11,11 @@ const MIN_PEM_KEY_CHARS = 64;
 const RE_PEM_BODY =
   /-----BEGIN [A-Z ]*PRIVATE KEY-----((?:[A-Za-z0-9+/=]|\s|\\n)*)/g;
 
+// A Slack token is dash-separated sections, numeric ids then the secret
+// (api.slack.com/authentication/token-types): only the prefix followed by a
+// digit group and a further section counts, and only the prefix is captured.
 const RE_LIVE_TOKEN =
-  /(?:^|[^A-Za-z0-9_])(sk_live_|github_pat_|ghp_|gho_|ghu_|ghs_|ghr_|xoxb-|xoxp-|AKIA[A-Z0-9]{16})/;
+  /(?:^|[^A-Za-z0-9_])(sk_live_|github_pat_|ghp_|gho_|ghu_|ghs_|ghr_|xox[bp]-(?=\d+-[A-Za-z0-9])|AKIA[A-Z0-9]{16})/;
 
 // Path segment reported for an object key that breaks a rule: the key text is
 // the credential, so it never appears in the message.

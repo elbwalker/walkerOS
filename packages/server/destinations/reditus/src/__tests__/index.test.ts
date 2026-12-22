@@ -88,7 +88,24 @@ describe('Server Destination Reditus', () => {
 
   it.each<[string, StepExample, unknown[]]>([
     ['409 "Referral already exists"', referralExists, []],
-    ['400 "idempotency_key has already been taken"', paymentReplayed, []],
+    [
+      '400 "idempotency_key has already been taken"',
+      paymentReplayed,
+      [
+        [
+          Logger.Level.WARN,
+          expect.stringContaining(
+            'Reditus skipped payment: idempotency_key already taken',
+          ),
+          {
+            step: 'destination.reditus',
+            code: 'idempotency-key-taken',
+            status: 400,
+            event: 'subscription start',
+          },
+        ],
+      ],
+    ],
     [
       '404 "Referral not found"',
       notReferred,
@@ -144,7 +161,16 @@ describe('Server Destination Reditus', () => {
     expect(requests.map((request) => request.url)).toEqual([url]);
   });
 
-  it.each<[string, WalkerOS.Properties, Record<string, unknown>]>([
+  /** The one WARN line for values sent outside Reditus' documented type. */
+  const sentAsMapped = (reasons: string) => [
+    [
+      Logger.Level.WARN,
+      expect.stringContaining(`Reditus sent as mapped: ${reasons}`),
+      { step: 'destination.reditus', code: 'mapping', event: 'order complete' },
+    ],
+  ];
+
+  it.each<[string, WalkerOS.Properties, Record<string, unknown>, unknown[]]>([
     [
       'email, a monthly interval and its count',
       {
@@ -163,9 +189,10 @@ describe('Server Destination Reditus', () => {
         interval: 'month',
         interval_count: 3,
       },
+      [],
     ],
     [
-      'an unknown interval and a count that is no integer left out',
+      'an unknown interval and a count that is no integer as mapped',
       {
         uid: 'cus_42',
         idempotency_key: 'pay_1',
@@ -181,10 +208,33 @@ describe('Server Destination Reditus', () => {
         currency: 'eur',
         referral_uid: 'cus_42',
         subscription_id: 'sub_1',
+        interval: 'week',
+        interval_count: 1.5,
       },
+      sentAsMapped(
+        'interval (not month or year), interval_count (not an integer)',
+      ),
     ],
-  ])('sends a payment with %s', async (_, data, body) => {
-    const { requests } = await run({
+    [
+      'ids that are numbers as mapped',
+      {
+        uid: 42,
+        idempotency_key: 'pay_1',
+        amount: 500,
+        currency: 'eur',
+        subscription_id: 9,
+      },
+      {
+        idempotency_key: 'pay_1',
+        amount: 500,
+        currency: 'eur',
+        referral_uid: 42,
+        subscription_id: 9,
+      },
+      sentAsMapped('uid (not text), subscription_id (not text)'),
+    ],
+  ])('sends a payment with %s', async (_, data, body, expected) => {
+    const { requests, lines } = await run({
       in: createEvent({
         name: 'order complete',
         timestamp: 1700000903000,
@@ -193,5 +243,6 @@ describe('Server Destination Reditus', () => {
       mapping: { settings: { type: 'payment' }, data: 'data' },
     });
     expect(requests.map((request) => request.body)).toEqual([body]);
+    expect(lines).toEqual(expected);
   });
 });

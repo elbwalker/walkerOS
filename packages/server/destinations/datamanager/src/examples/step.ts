@@ -52,6 +52,36 @@ const SEND_OPTIONS = {
   timeout: 10000,
 };
 
+/** The request the purchase example sends. */
+const PURCHASE_REQUEST = {
+  events: [
+    {
+      eventTimestamp: '2023-11-14T22:28:20.000Z',
+      transactionId: 'ORD-600',
+      userId: 'user-abc',
+      userData: {
+        userIdentifiers: [
+          {
+            // sha256('buyer@example.com')
+            emailAddress:
+              '6a6c26195c3682faa816966af789717c3bfa834eee6c599d667d2b3429c27cfd',
+          },
+        ],
+      },
+      conversionValue: 149.99,
+      currency: 'EUR',
+      eventName: 'purchase',
+      consent: {
+        adUserData: 'CONSENT_GRANTED',
+        adPersonalization: 'CONSENT_GRANTED',
+      },
+      eventSource: 'WEB',
+    },
+  ],
+  destinations: DESTINATIONS,
+  encoding: 'HEX',
+};
+
 export const purchase: Flow.StepExample = {
   title: 'Purchase',
   description:
@@ -78,39 +108,7 @@ export const purchase: Flow.StepExample = {
     },
   },
   out: [
-    [
-      'sendServer',
-      ENDPOINT,
-      JSON.stringify({
-        events: [
-          {
-            eventTimestamp: '2023-11-14T22:28:20.000Z',
-            transactionId: 'ORD-600',
-            userId: 'user-abc',
-            userData: {
-              userIdentifiers: [
-                {
-                  // sha256('buyer@example.com')
-                  emailAddress:
-                    '6a6c26195c3682faa816966af789717c3bfa834eee6c599d667d2b3429c27cfd',
-                },
-              ],
-            },
-            conversionValue: 149.99,
-            currency: 'EUR',
-            eventName: 'purchase',
-            consent: {
-              adUserData: 'CONSENT_GRANTED',
-              adPersonalization: 'CONSENT_GRANTED',
-            },
-            eventSource: 'WEB',
-          },
-        ],
-        destinations: DESTINATIONS,
-        encoding: 'HEX',
-      }),
-      SEND_OPTIONS,
-    ],
+    ['sendServer', ENDPOINT, JSON.stringify(PURCHASE_REQUEST), SEND_OPTIONS],
   ],
 };
 
@@ -453,4 +451,24 @@ export const quotaExhausted: Flow.StepExample = {
     },
   },
   outcome: { status: 'failed', code: 'transport', retryable: true },
+};
+
+/** Google's answer while validateOnly is on: no results, nothing ingested. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With validateOnly on, the request carries validateOnly: true; Google validates it, ingests nothing and answers without results. The push counts as done.',
+  settings: { validateOnly: true },
+  in: purchase.in,
+  mapping: purchase.mapping,
+  respond: { status: 200, body: {} },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({ ...PURCHASE_REQUEST, validateOnly: true }),
+      SEND_OPTIONS,
+    ],
+  ],
 };

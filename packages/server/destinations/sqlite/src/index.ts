@@ -11,6 +11,7 @@ export * as DestinationSQLite from './types';
 // Serialization helpers (exported for tests and advanced consumers)
 export {
   CANONICAL_COLUMNS,
+  CANONICAL_SCHEMA,
   buildCreateTableSql,
   buildInsertSql,
   eventToRow,
@@ -59,8 +60,8 @@ export const destinationSQLite: Destination = {
       }
     }
 
-    // The table check and the prepared insert run at the first push, so
-    // init does no query that can fail.
+    // The table check runs at the first push, so init does no query that can
+    // fail.
     sqlite._client = client;
     sqlite._ownedClient = !(isSqliteEnv(env) && env.client);
 

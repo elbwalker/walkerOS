@@ -1,6 +1,7 @@
 import path from 'path';
 import { conformance, runExamples } from '@walkeros/collector/dev';
 import { page } from '@walkeros/web-core/dev';
+import { getEvent } from '@walkeros/core';
 import { destinationPlausible } from '..';
 import { examples, schemas } from '../dev';
 
@@ -24,16 +25,36 @@ describe('plausible conformance', () => {
       minimal: examples.minimal,
       env,
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 1, example: 'init' }],
     });
   });
 
   it('records the calls each example names', async () => {
     await runExamples('destination', destinationPlausible, events, {
       settings: examples.minimal.settings,
-      config: examples.minimal.config,
+      // Without the minimal example's consent gate: the example events carry no
+      // analytics consent; conformance above runs minimal with its gate granted
+      config: { loadScript: true },
       env,
       page,
     });
+  });
+
+  it('the quick start counts a page view as a pageview', async () => {
+    await runExamples(
+      'destination',
+      destinationPlausible,
+      {
+        quickStart: {
+          in: getEvent('page view', { consent: { analytics: true } }),
+          out: [['window.plausible', 'pageview', {}]],
+        },
+      },
+      {
+        settings: examples.minimal.settings,
+        config: examples.minimal.config,
+        env: { push: examples.env.push, simulation: examples.env.simulation },
+        page,
+      },
+    );
   });
 });

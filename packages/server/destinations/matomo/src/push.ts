@@ -26,8 +26,9 @@ function invalid(reason: string): StepError {
 }
 
 /**
- * Sends the built hits and names what Matomo will not see: values not sent,
- * a hit Matomo may merge into another visitor's visit, and an answer without
+ * Sends the built hits and names what Matomo will not see as mapped: values
+ * not sent, values sent as text, a hit Matomo may merge into another
+ * visitor's visit or counts as a visitor of its own, and an answer without
  * counts. The event is delivered in each of these cases.
  */
 async function deliver(
@@ -44,6 +45,23 @@ async function deliver(
       { step, code: 'not-sent' },
       'Matomo did not send some mapped values',
       { event: event.name, error: built.dropped.join(', ') },
+    );
+  if (built.warned.length)
+    reportCause(
+      collector,
+      logger,
+      { step, code: 'mapping' },
+      'Matomo sends mapped values past its documented types',
+      { event: event.name, mappingKey: built.warned.join(', ') },
+      'warn',
+    );
+  if (built.split)
+    reportCause(
+      collector,
+      logger,
+      { step, code: 'visitor-split' },
+      'Matomo counts this hit as a visitor of its own: set visitorId, or ip, credentials.token and userAgent',
+      { event: event.name },
     );
   if (!built.visitorSafe)
     reportCause(

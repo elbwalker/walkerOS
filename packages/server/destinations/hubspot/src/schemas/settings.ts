@@ -23,7 +23,7 @@ export const SettingsSchema = z
     objectId: z
       .string()
       .describe(
-        'walkerOS mapping value path to resolve HubSpot CRM objectId from events. Alternative to email for contact association.',
+        "walkerOS mapping value path to resolve HubSpot's record ID (hs_object_id) from events, never the site's user id: HubSpot links the event to the record with that ID. Alternative to email for contact association.",
       )
       .optional(),
     identify: z

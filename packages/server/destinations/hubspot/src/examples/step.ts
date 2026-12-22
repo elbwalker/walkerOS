@@ -5,18 +5,22 @@ import type { Settings } from '../types';
 /**
  * HubSpot SDK step examples.
  *
- * At push time, the destination invokes the `@hubspot/api-client` SDK. The
- * public method paths users see on the client are:
+ * At push time, the destination invokes the `@hubspot/api-client` SDK, the
+ * env's `client`. The method paths a simulation records are:
  *
- *   - `events.send.basicApi.send(eventRequest)` - fires an event
- *   - `events.send.batchApi.send({ inputs: [...] })` - flushes a batch
- *   - `crm.contacts.basicApi.update(id, data, idProperty)` - contact upsert
+ *   - `client.events.send.basicApi.send(eventRequest)` - fires an event
+ *   - `client.events.send.batchApi.send({ inputs: [...] })` - flushes a batch
+ *   - `client.crm.contacts.basicApi.update(id, data, idProperty)` - contact
+ *     update
  *
  * Each `out` is therefore a list of tuples `[['method.path', ...args], ...]`
  * matching the actual SDK call order. `identify` fires before the event.
  * When the destination skips an event (`silent: true`, `ignore: true`, or
  * missing identity), `out` is `[]`.
  */
+
+/** The event name prefix every out below carries. */
+const eventNamePrefix = 'pe12345678_';
 
 /**
  * Default event forwarding -- events.send.basicApi.send() with auto-generated
@@ -27,15 +31,18 @@ export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
   description:
     'A walker event is sent to HubSpot as a custom behavioral event keyed by the user email.',
   in: getEvent('product view', {
+    id: 'b1a2b3c4d5e60100',
     timestamp: 1700000100000,
     user: { email: 'user@example.com' },
   }),
+  settings: { eventNamePrefix },
   out: [
     [
-      'events.send.basicApi.send',
+      'client.events.send.basicApi.send',
       {
         eventName: 'pe12345678_product_view',
         email: 'user@example.com',
+        uuid: '749c59a4-7612-817d-9eb0-ebef5d1b0a8a',
         occurredAt: new Date(1700000100000),
         properties: {},
       },
@@ -52,10 +59,12 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   description:
     'A mapping supplies a custom HubSpot event name and maps order data into properties for the behavioral event.',
   in: getEvent('order complete', {
+    id: 'b1a2b3c4d5e60101',
     timestamp: 1700000101000,
     user: { email: 'user@example.com' },
     data: { value: 99.5, currency: 'EUR', id: 'ord-123' },
   }),
+  settings: { eventNamePrefix },
   mapping: {
     name: 'order complete',
     settings: {
@@ -71,16 +80,53 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'events.send.basicApi.send',
+      'client.events.send.basicApi.send',
       {
         eventName: 'pe12345678_purchase_completed',
         email: 'user@example.com',
+        uuid: 'e4b59c8b-be32-8ed6-a57c-6df899783bae',
         occurredAt: new Date(1700000101000),
         properties: {
           revenue: '99.5',
           currency: 'EUR',
           order_id: 'ord-123',
         },
+      },
+    ],
+  ],
+};
+
+/**
+ * Mapped data -- the rule's data is sent as properties; settings.properties
+ * win over it.
+ */
+export const dataProperties: Flow.StepExample<Partial<Settings>> = {
+  title: 'Mapped data as properties',
+  description:
+    'The data a rule maps is sent as HubSpot event properties, each as a string, and settings.properties override the same name.',
+  in: getEvent('order complete', {
+    id: 'b1a2b3c4d5e60106',
+    timestamp: 1700000113000,
+    user: { email: 'user@example.com' },
+    data: { id: 'ord-123', value: 99.5, total: 105 },
+  }),
+  settings: { eventNamePrefix },
+  mapping: {
+    data: { map: { order_id: 'data.id', revenue: 'data.value' } },
+    settings: {
+      eventName: 'purchase_completed',
+      properties: { map: { revenue: 'data.total' } },
+    },
+  },
+  out: [
+    [
+      'client.events.send.basicApi.send',
+      {
+        eventName: 'pe12345678_purchase_completed',
+        email: 'user@example.com',
+        uuid: 'e8fdcf17-8dc6-8417-8790-7676735ff964',
+        occurredAt: new Date(1700000113000),
+        properties: { order_id: 'ord-123', revenue: '105' },
       },
     ],
   ],
@@ -95,10 +141,12 @@ export const defaultProperties: Flow.StepExample<Partial<Settings>> = {
   description:
     'Destination-level settings.defaultProperties are merged into every HubSpot event payload, such as traffic source metadata.',
   in: getEvent('page view', {
+    id: 'b1a2b3c4d5e60102',
     timestamp: 1700000102000,
     user: { email: 'user@example.com' },
   }),
   settings: {
+    eventNamePrefix,
     defaultProperties: {
       hs_touchpoint_source: 'walkerOS',
       hs_page_content_type: 'STANDARD_PAGE',
@@ -106,10 +154,11 @@ export const defaultProperties: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'events.send.basicApi.send',
+      'client.events.send.basicApi.send',
       {
         eventName: 'pe12345678_page_view',
         email: 'user@example.com',
+        uuid: 'abd34051-48f2-8a6f-a114-4620c408048e',
         occurredAt: new Date(1700000102000),
         properties: {
           hs_touchpoint_source: 'walkerOS',
@@ -129,10 +178,12 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   description:
     'With settings.identify mapping the email and name properties, the destination updates the HubSpot contact by email before sending the behavioral event.',
   in: getEvent('page view', {
+    id: 'b1a2b3c4d5e60103',
     timestamp: 1700000103000,
     user: { email: 'user@example.com', firstName: 'Jane', lastName: 'Doe' },
   }),
   settings: {
+    eventNamePrefix,
     identify: {
       map: {
         email: 'user.email',
@@ -147,16 +198,17 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'crm.contacts.basicApi.update',
+      'client.crm.contacts.basicApi.update',
       'user@example.com',
       { properties: { firstname: 'Jane', lastname: 'Doe' } },
       'email',
     ],
     [
-      'events.send.basicApi.send',
+      'client.events.send.basicApi.send',
       {
         eventName: 'pe12345678_page_view',
         email: 'user@example.com',
+        uuid: '26c84dc7-e230-8e74-b782-353d4f455725',
         occurredAt: new Date(1700000103000),
         properties: {},
       },
@@ -178,6 +230,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     user: { email: 'login@acme.com', firstName: 'Jane', lastName: 'Doe' },
     data: { lifecycle: 'lead' },
   }),
+  settings: { eventNamePrefix },
   mapping: {
     silent: true,
     settings: {
@@ -197,7 +250,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'crm.contacts.basicApi.update',
+      'client.crm.contacts.basicApi.update',
       'login@acme.com',
       {
         properties: {
@@ -212,27 +265,30 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * objectId association -- use objectId instead of email for contact
- * association on the event.
+ * objectId association -- HubSpot's own record ID instead of the email, never
+ * the site's user id, which could name another contact.
  */
 export const objectIdAssociation: Flow.StepExample<Partial<Settings>> = {
   title: 'Object id association',
   description:
-    'With settings.objectId set to user.id, the HubSpot event is associated via objectId instead of email.',
+    'With settings.objectId set to the HubSpot record ID (hs_object_id) kept on the user, the event is associated via objectId instead of email.',
   in: getEvent('product view', {
+    id: 'b1a2b3c4d5e60105',
     timestamp: 1700000105000,
-    user: { id: 'hs-contact-789' },
+    user: { hsObjectId: '608051' },
   }),
   settings: {
+    eventNamePrefix,
     email: undefined,
-    objectId: 'user.id',
+    objectId: 'user.hsObjectId',
   },
   out: [
     [
-      'events.send.basicApi.send',
+      'client.events.send.basicApi.send',
       {
         eventName: 'pe12345678_product_view',
-        objectId: 'hs-contact-789',
+        objectId: '608051',
+        uuid: '4447488f-20f0-89ca-bb10-2827ac5bfb34',
         occurredAt: new Date(1700000105000),
         properties: {},
       },

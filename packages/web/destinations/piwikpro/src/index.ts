@@ -1,4 +1,4 @@
-import type { Mapping, Destination, Env } from './types';
+import type { Mapping, Destination, Env, Settings } from './types';
 import {
   getGrantedConsent,
   getMappingValue,
@@ -62,11 +62,14 @@ export const destinationPiwikPro: Destination = {
 
   config: {},
 
-  async init({ config, env, collector }) {
+  async init({ config, env, collector, logger }) {
     const { window, document } = getEnv<Env>(env);
     const { settings = {}, loadScript } = config;
-    const { appId, url } = settings;
+    const { appId, url, sessionIdStrictPrivacyMode: strict } = settings;
     const commands: unknown[][] = [];
+
+    // Before any hit reads the device
+    if (strict) commands.push(['setSessionIdStrictPrivacyMode', true]);
 
     if (loadScript) {
       // Required only to load and address the tracker
@@ -89,12 +92,20 @@ export const destinationPiwikPro: Destination = {
 
       // Register app id
       commands.push(['setSiteId', appId]);
+    } else {
+      // The page's own tracker keeps its site and URL
+      const loadOnly: Array<keyof Settings> = ['appId', 'url'];
+      for (const key of loadOnly)
+        if (settings[key] !== undefined)
+          logger.warn(
+            `Piwik PRO settings.${key} has no effect without loadScript`,
+          );
     }
 
     // Start anonymous, before the tracker loads, unless identification is
     // granted already; a consent object resolves per event from then on.
     if (!isIdentified(settings.identified, collector))
-      commands.push(...transition(collector, false));
+      commands.push(...transition(collector, false, strict));
 
     // Set up the Piwik Pro interface _paq and load the tracking client
     window._paq = window._paq || [];
@@ -190,6 +201,7 @@ export const destinationPiwikPro: Destination = {
       transition(
         collector,
         isIdentified(settings.identified, collector, event),
+        settings.sessionIdStrictPrivacyMode,
       ).forEach(paq);
 
     if (hitMethod !== undefined) {
@@ -243,24 +255,56 @@ export const destinationPiwikPro: Destination = {
       );
   },
 
-  // The destination's required consent decides, as it gates the pushes: a
-  // revocation turns off the link tracking the destination enabled, which
-  // keeps sending on its own; the next hit after a grant turns it on again.
+  // The tracker keeps sending link clicks on its own, so it follows a consent
+  // change at once. The destination's required consent decides first, as it
+  // gates the pushes: its revocation turns off the link tracking the
+  // destination enabled and drops the cookies, and the next hit after a grant
+  // turns both on again.
   async on(type, { config, data, env, collector }) {
+    if (type !== 'consent' || !isObject(data)) return;
     const required = config.consent;
-    if (type !== 'consent' || !required || !isObject(data)) return;
-    if (!Object.keys(required).some((key) => key in data)) return;
-    if (getGrantedConsent(required, collector.consent) !== false) return;
+    const settings = isObject(config.settings) ? config.settings : {};
+    const states = isObject(settings.identified) ? settings.identified : {};
+    const names = (consent: object) =>
+      Object.keys(consent).some((key) => key in data);
+
     const queue = getEnv(env).window._paq;
     if (!queue) return;
 
-    linkTracked.delete(collector);
-    await pushAll(
-      queue,
-      [['disableLinkTracking']],
-      'consent-not-applied',
-      'Piwik PRO did not take the consent update',
+    const commands: unknown[][] = [];
+    let identified: boolean;
+    if (required && getGrantedConsent(required, collector.consent) === false) {
+      if (!names(required)) return;
+      identified = false;
+      linkTracked.delete(collector);
+      commands.push(['disableLinkTracking']);
+    } else {
+      if (!names(states)) return;
+      identified = isIdentified(
+        Object.fromEntries(
+          Object.entries(states).map(([key, value]) => [key, Boolean(value)]),
+        ),
+        collector,
+      );
+    }
+    const change = transition(
+      collector,
+      identified,
+      Boolean(settings.sessionIdStrictPrivacyMode),
     );
+
+    try {
+      await pushAll(
+        queue,
+        [...commands, ...change],
+        'consent-not-applied',
+        'Piwik PRO did not take the consent update',
+      );
+    } catch (error) {
+      // The collector delivers the update again: record the state it changes
+      if (change.length) transition(collector, !identified);
+      throw error;
+    }
   },
 };
 

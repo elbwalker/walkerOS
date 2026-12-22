@@ -35,5 +35,8 @@ export const push: Env = {
   PubSub: MockPubSub,
 };
 
-/** The publish carries the request; `args[0]` is the message. */
-export const simulation = ['call:PubSub.topic.publishMessage'];
+/** The topic names where the message goes; the publish carries the message. */
+export const simulation = [
+  'call:PubSub.topic',
+  'call:PubSub.topic.publishMessage',
+];

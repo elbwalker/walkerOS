@@ -301,6 +301,31 @@ export const consentRevoke: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
+/**
+ * Two walkerOS keys mapped to one Clarity category: the category is granted
+ * only when both are granted in the consent state.
+ */
+export const consentTwoKeysOneCategory: Flow.StepExample<Partial<Settings>> = {
+  title: 'Two keys, one category',
+  description:
+    'With settings.consent mapping statistics and analytics to analytics_Storage, a grant of analytics alone keeps analytics_Storage denied: a category is granted only when every key mapped to it is granted.',
+  command: 'consent',
+  in: { analytics: true, marketing: true },
+  settings: {
+    consent: {
+      statistics: 'analytics_Storage',
+      analytics: 'analytics_Storage',
+      marketing: 'ad_Storage',
+    },
+  },
+  out: [
+    [
+      'clarity.consentV2',
+      { analytics_Storage: 'denied', ad_Storage: 'granted' },
+    ],
+  ],
+};
+
 /** A silent rule without settings of its own calls nothing. */
 export const silentRule: Flow.StepExample<Partial<Settings>> = {
   public: false,

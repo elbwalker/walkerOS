@@ -47,7 +47,9 @@ async function send(data: WalkerOS.Properties, doNotHash?: HashKey[]) {
 }
 
 describe('Bing userData hashing', () => {
-  // Microsoft's published example: john@contoso.com and +14255551234
+  // Microsoft's published example: john@contoso.com and, in its hashing
+  // section, +14255551234 (vendor record normalization-em, normalization-ph,
+  // vendor-ph-example-is-email-digest)
   // https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration
   const em = 'ec81f3ac7b2b19675bab9d54cf416f9f18cff87c97da5cca82c0f0891bc40602';
   const ph = 'c59475d96e9f01d7d18d06cfad84dd02333207f02c0c2c5663ef2782cda0390e';
@@ -60,10 +62,19 @@ describe('Bing userData hashing', () => {
       { em, ph },
     ],
     [
-      'em drops dots and the alias of the user part, ph is trimmed',
-      { em: ' J.O.H.N+ads@Contoso.com ', ph: ' +14255551234 ' },
+      'em drops dots and the alias of the user part, ph is brought to E.164',
+      { em: ' J.O.H.N+ads@Contoso.com ', ph: '+1 (425) 555-1234' },
       [],
       { em, ph },
+    ],
+    // normalization-ph: the (0) trunk is no part of E.164, sha256('+4915123456789')
+    [
+      'ph with a (0) trunk',
+      { ph: '+49 (0)151 23456789' },
+      [],
+      {
+        ph: '663a4322addcdcc2be9435bfd2505066dc1048b89d33e48f363119f18bdd71e8',
+      },
     ],
     [
       'empty values under hashed keys are left out, others are sent as mapped',
@@ -81,19 +92,20 @@ describe('Bing userData hashing', () => {
     expect((await send(data, doNotHash)).userData).toEqual(expected);
   });
 
-  it('leaves out a list under em and reports it in one ERROR line', async () => {
+  it('leaves out a list under em and a phone without its country code, reported in one ERROR line', async () => {
     const { userData, errors } = await send({
       em: ['john@contoso.com', 'jane@contoso.com'],
-      ph: '+14255551234',
+      ph: '0151 23456789',
+      externalId: 'user-123',
     });
 
-    expect(userData).toEqual({ ph });
+    expect(userData).toEqual({ externalId: 'user-123' });
     expect(errors).toEqual([
       [
         expect.stringContaining(
-          'Bing userData em left out: Microsoft takes one value, not a list',
+          'Bing user data values left out: em (a list under a key that takes one value), ph (a national number without country code, or not E.164)',
         ),
-        { step: 'destination.bing', code: 'mapping', event: 'page view' },
+        { step: 'destination.bing', code: 'not-sent', event: 'page view' },
       ],
     ]);
   });

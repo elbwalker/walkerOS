@@ -6,5 +6,5 @@ export const minimal: Flow.MinimalExample = {
     appId: 'XXX-XXX-XXX-XXX-XXX',
     url: 'https://your_account_name.piwik.pro/',
   },
-  config: { loadScript: true },
+  config: { loadScript: true, consent: { analytics: true } },
 };

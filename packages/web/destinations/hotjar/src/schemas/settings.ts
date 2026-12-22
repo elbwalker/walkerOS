@@ -30,7 +30,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to { userId, ...attributes } for Hotjar.identify(). userId is extracted as the first argument; remaining keys become user attributes.',
+        "walkerOS mapping value resolving to { userId, ...attributes } for Hotjar.identify(). userId is extracted as the first argument; remaining keys become user attributes. Without a userId, Hotjar.identify(null, attributes) attaches them to the visitor's Hotjar ID, so they must hold no personal data.",
       )
       .optional(),
   })

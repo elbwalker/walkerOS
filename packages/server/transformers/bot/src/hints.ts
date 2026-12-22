@@ -21,7 +21,7 @@ const INGEST_MAP = {
 
 const CONTEXT_FROM_TRANSPORT = [
   { key: 'ingest.transport' },
-  { value: 'beacon' },
+  { value: 'fetch' },
 ];
 
 export const hints: Hint.Hints = {
@@ -52,7 +52,7 @@ export const hints: Hint.Hints = {
     ],
   },
   'transport-wiring': {
-    text: 'settings.context accepts a Mapping.Value, so one instance covers a deployment that receives beacons, pixels and fetches at the same endpoint. The sender declares the transport, the source lifts it, the transformer resolves it per request: add ?transport=beacon to the collect URL and ?transport=pixel to the pixel embed URL, then map transport: { key: "query.transport" } in the source (the normalized express scope exposes the parsed query, so no extra plumbing is needed). Give the bot config a fallback array so unannotated senders still land on a sane profile: [{ "key": "ingest.transport" }, { "value": "beacon" }]. Mind the shape: a bare string is read as a lookup path and must contain a dot, so a literal inside the array is written { "value": "beacon" } and never "beacon". Anything that resolves outside the vocabulary falls back to "auto", which scores less rather than scoring wrong. A query parameter is a claim by whoever controls the sender, which is fine for separating your own transports and worthless against a client that wants to be scored as a beacon; when you need server truth instead, give pixels their own route and derive the context from the request path.',
+    text: 'settings.context accepts a Mapping.Value, so one instance covers a deployment that receives beacons, pixels and fetches at the same endpoint. The sender declares the transport, the source lifts it, the transformer resolves it per request: add ?transport=pixel to the pixel embed URL, and ?transport=beacon to the collect URL only when the web destination sends with transport: "beacon", then map transport: { key: "query.transport" } in the source (the normalized express scope exposes the parsed query, so no extra plumbing is needed). Give the bot config a fallback array so unannotated senders still land on a sane profile: [{ "key": "ingest.transport" }, { "value": "fetch" }]. fetch is what the web API destination sends by default, with Content-Type application/json, and the beacon profile reads any Content-Type but text/plain as impossible (75), so never let a fetch sender fall back to beacon. Mind the shape: a bare string is read as a lookup path and must contain a dot, so a literal inside the array is written { "value": "fetch" } and never "fetch". Anything that resolves outside the vocabulary falls back to "auto", which scores less rather than scoring wrong. A query parameter is a claim by whoever controls the sender, which is fine for separating your own transports and worthless against a client that wants to be scored as a beacon; when you need server truth instead, give pixels their own route and derive the context from the request path.',
     code: [
       {
         lang: 'html',
@@ -100,7 +100,7 @@ export const hints: Hint.Hints = {
                 package: '@walkeros/server-transformer-bot',
                 config: {
                   settings: {
-                    context: 'beacon',
+                    context: 'fetch',
                     input: {
                       acceptLanguage: 'ingest.acceptLanguage',
                       acceptEncoding: 'ingest.acceptEncoding',

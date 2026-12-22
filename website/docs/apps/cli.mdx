@@ -1261,7 +1261,7 @@ Validate gives you fast feedback without the overhead of bundling.
 
 ### What validate guarantees
 
-- **Everything by default.** `walkeros validate flow.json` runs every check on every flow and every step: the schema, references, routes, examples, the root `contract`, the bundler's own preflight and resolver, and each step's settings against its package schema.
+- **Everything by default.** `walkeros validate flow.json` runs every check on every flow and every step: the schema, references, routes, examples, the root `contract`, the bundler's own preflight and resolver, and each step's settings, mapping rule settings and setup options against its package schemas.
 - **Narrowing is explicit.** `--flow <name>` narrows every per-flow check to that flow; file-level checks (file shape, root `contract`) still run. `--path <section.key>` checks one entry in every flow that has it, or only in `--flow`. An unknown flow is `FLOW_NOT_FOUND`, an unknown entry `ENTRY_NOT_FOUND` (exit 1).
 - **Every skip is reported.** A check that could not run is listed in `details.skipped` (and in the text output) with a reason and a code. A run with skips never prints `All checks passed`.
 - **The result states its scope.** `details.scope` lists the flows and checks that ran; the text output starts with a `Scope:` line.
@@ -1431,7 +1431,7 @@ Every step with a `package` has its resolved `config.settings` checked against t
 - A schema that cannot be fetched is a skip (`SCHEMA_UNAVAILABLE`); a package without a settings schema is a skip (`NO_SETTINGS_SCHEMA`).
 - **Steps that import a named export** are checked against that export's schema. The check picks the step's `import`, else the first `imports` entry of its `config.bundle.packages` pin, else the default export. The bundler runs the step's `import`, else the default export, and never an `imports` entry, so a step without `import` whose package lists `imports` is checked against a different export than the one that runs (`walkeros setup` loads that `imports` entry too). Set `import` on the step to select an export. A package with several exports publishes a settings schema per export (`exportSchemas` in its `walkerOS.json`); a package with one export uses its `settings` schema for a named import too. An export missing from `exportSchemas`, a multi-export package version published before per-export schemas, or a package version that does not list its exports, is a skip (`NO_SETTINGS_SCHEMA`), so `--strict` fails on it.
 - `--offline` skips this check without fetching anything; the `Scope:` line says `offline: package settings not checked`.
-- A mapping rule's `settings` are not checked: a misspelt or mistyped rule setting passes, also under `--strict`, and has no effect.
+- Each mapping rule's `settings` are checked the same way against the package's mapping schema, and an object `config.setup` against its setup schema: an unknown key is an error where the schema is closed, other findings are warnings.
 
 Unknown keys are errors (`UNKNOWN_KEY`) on a source, transformer, destination or store entry, inside any step `config`, in the `collector` block and in inline `code`, because the runtime ignores them. Contract rules accept only `extend`, `tagging`, `description`, `events` and `schema`; the sections `globals`, `context`, `custom`, `user` and `consent` are rejected, use `schema`. A removed package such as `@walkeros/store-memory` is a warning (`DEPRECATED_PACKAGE`).
 
@@ -1452,7 +1452,7 @@ Validate and the bundle (so also `push` with or without `--simulate`, `setup` an
 
 Flow validation compares each step's example `out` with the `in` of the steps it connects to. An `out` written as effects (`[["elb", event]]`, `[["return", { "event": ... }]]`, `[["return", [...]]]`) contributes the events those effects pass on; other effects (`message.ack`, `response`, vendor calls, `["return", false]`) pass nothing on.
 
-Contracts are checked where the runtime applies them: only in `@walkeros/transformer-validate` steps. Each validate step's own examples run through that step's `contract`, `mode`, `format` and `output` settings, and the example `out` must agree with the verdict. See [Validate](/docs/getting-started/flow/validate#design-time-checks).
+Contracts are checked where the runtime applies them: only in `@walkeros/transformer-validate` steps. Each validate step's own examples run through that step's `contract`, `mode`, `format` and `output` settings, each key of an example's own `settings` in place of the step's, and the example `out` must agree with the verdict. An example `in` with only a `name` gets its entity and action from that name, as the collector gives them. See [Validate](/docs/getting-started/flow/validate#design-time-checks).
 
 ### Options
 

@@ -6,7 +6,7 @@ import type { DestinationWeb } from '@walkeros/web-core';
 // mixpanel-browser's Config interface covers every init option (api_host,
 // persistence, batch_requests, record_sessions_percent, etc.). Extending it
 // directly keeps IntelliSense complete and prevents drift from the SDK.
-import type { Config as MixpanelConfig } from 'mixpanel-browser';
+import type { Callback, Config as MixpanelConfig } from 'mixpanel-browser';
 
 /**
  * Destination-level settings.
@@ -24,6 +24,8 @@ export interface Settings extends Partial<MixpanelConfig> {
   apiKey: string;
   /** Named mixpanel-browser instance this destination runs on; unset, the main one. */
   instanceName?: string;
+  /** Deletes the identified person's Mixpanel profile on a consent revocation. Default: false. */
+  deleteOnRevoke?: boolean;
   identify?: WalkerOSMapping.Value;
   group?: WalkerOSMapping.Value;
   /** Runtime state — populated by init() and mutated by push(). Not user-facing. */
@@ -35,6 +37,8 @@ export interface RuntimeState {
   lastIdentity?: {
     distinctId?: string;
   };
+  /** settings.identify set the id: once it resolves none, the id is released. */
+  identified?: boolean;
   /** The named instance init returned, which push, on and destroy call. */
   instance?: MixpanelSDK;
 }
@@ -140,7 +144,7 @@ export interface MixpanelSDK {
   track: (
     event: string,
     properties?: Record<string, unknown>,
-    callback?: () => void,
+    callback?: Callback,
   ) => void;
   identify: (distinctId?: string) => void;
   reset: () => void;
@@ -150,8 +154,9 @@ export interface MixpanelSDK {
     callback?: () => void,
   ) => void;
   get_group: (groupKey: string, groupId: string) => MixpanelGroup;
+  has_opted_in_tracking: () => boolean;
   opt_in_tracking: (options?: Record<string, unknown>) => void;
-  opt_out_tracking: (options?: Record<string, unknown>) => void;
+  opt_out_tracking: (options?: { delete_user?: boolean }) => void;
   stop_batch_senders?: () => void;
   people: MixpanelPeople;
 }

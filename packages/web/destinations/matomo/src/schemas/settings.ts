@@ -27,6 +27,12 @@ export const SettingsSchema = z
       .boolean()
       .default(false)
       .describe('Disable all tracking cookies for cookie-free analytics'),
+    disableBrowserFeatureDetection: z
+      .boolean()
+      .optional()
+      .describe(
+        'Send no browser features (plugins, screen resolution) with the tracking requests',
+      ),
     enableLinkTracking: z
       .boolean()
       .default(true)

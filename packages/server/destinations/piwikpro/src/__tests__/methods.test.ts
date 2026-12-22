@@ -30,6 +30,15 @@ describe('methodParams', () => {
       ],
     ],
     [
+      'trackGoal',
+      ['g1', 5, undefined, { currencyCode: 'EUR' }],
+      [
+        ['idgoal', 'g1'],
+        ['revenue', '5'],
+        ['cur', 'EUR'],
+      ],
+    ],
+    [
       'trackSiteSearch',
       ['shoes', ['footwear', 'sale'], 12],
       [
@@ -132,7 +141,7 @@ describe('methodParams', () => {
     ],
     ['ping', [], [['ping', '6']]],
   ])('%s %j', (name, args, params) => {
-    expect(methodParams(name, args)).toEqual({ params });
+    expect(methodParams(name, args)).toEqual({ params, warned: [] });
   });
 
   it.each<[MethodName, unknown[], string]>([
@@ -183,19 +192,52 @@ describe('methodParams', () => {
       [products, { orderId: 'o1' }],
       'ecommerceOrder: grandTotal missing',
     ],
-    [
-      'ecommerceAddToCart',
-      [products, { currencyCode: 'eur' }],
-      'ecommerceAddToCart: currencyCode not an ISO 4217 code',
-    ],
   ])('%s %j is invalid', (name, args, invalid) => {
     expect(methodParams(name, args)).toEqual({ invalid });
   });
 
-  it('rejects a non-numeric event value', () => {
-    expect(methodParams('trackEvent', ['c', 'a', 'n', 'abc'])).toEqual({
-      invalid: 'trackEvent: value not numeric',
-    });
+  it.each<[MethodName, unknown[], Hit, string]>([
+    [
+      'ecommerceAddToCart',
+      [products, { currencyCode: 'eur' }],
+      [
+        ['e_t', 'add-to-cart'],
+        ['ec_products', ecProducts],
+        ['cur', 'eur'],
+      ],
+      'ecommerceAddToCart: currencyCode not an ISO 4217 code',
+    ],
+    [
+      'trackEvent',
+      ['c', 'a', 'n', 'abc'],
+      [
+        ['e_c', 'c'],
+        ['e_a', 'a'],
+        ['e_n', 'n'],
+        ['e_v', 'abc'],
+      ],
+      'trackEvent: value not numeric',
+    ],
+    [
+      'trackSiteSearch',
+      ['shoes', undefined, 2.5],
+      [
+        ['search', 'shoes'],
+        ['search_count', '2.5'],
+      ],
+      'trackSiteSearch: count not an integer',
+    ],
+    [
+      'ecommerceAddToCart',
+      [[{ sku: 'x', price: '12,50' }]],
+      [
+        ['e_t', 'add-to-cart'],
+        ['ec_products', '[["x",null,null,"12,50",null,null,null,null]]'],
+      ],
+      'ecommerceAddToCart: ec_products: price not numeric',
+    ],
+  ])('%s %j is sent as mapped and warned', (name, args, params, reason) => {
+    expect(methodParams(name, args)).toEqual({ params, warned: [reason] });
   });
 
   it('accepts a numeric string as event value', () => {
@@ -205,6 +247,7 @@ describe('methodParams', () => {
         ['e_a', 'a'],
         ['e_v', '4.5'],
       ],
+      warned: [],
     });
   });
 
@@ -214,6 +257,7 @@ describe('methodParams', () => {
         ['e_c', 'c'],
         ['e_a', 'a'],
       ],
+      warned: [],
     });
   });
 
@@ -229,6 +273,7 @@ describe('methodParams', () => {
         ['search', 'shoes'],
         ['search_cats', '["x"]'],
       ],
+      warned: [],
     });
   });
 
@@ -238,6 +283,7 @@ describe('methodParams', () => {
         ['search', 'shoes'],
         ['search_cats', '["1","2"]'],
       ],
+      warned: [],
     });
   });
 
@@ -257,6 +303,7 @@ describe('methodParams', () => {
     if (!('params' in without)) throw new Error(`${method} is invalid`);
     expect(withCurrency).toEqual({
       params: [...without.params, ['cur', 'EUR']],
+      warned: [],
     });
   });
 });

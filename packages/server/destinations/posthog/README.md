@@ -31,13 +31,18 @@ npm install @walkeros/server-destination-posthog
       "destinations": {
         "posthog": {
           "package": "@walkeros/server-destination-posthog",
-          "config": { "settings": { "apiKey": "$secret.POSTHOG_API_KEY" } }
+          "config": {
+            "settings": { "apiKey": "$secret.POSTHOG_API_KEY" },
+            "consent": { "analytics": true }
+          }
         }
       }
     }
   }
 }
 ```
+
+This config waits for `analytics` consent.
 
 ## Documentation
 

@@ -8,11 +8,32 @@ import type {
 import {
   getMappingValue,
   isObject,
+  mappedData,
   isString,
-  isArray,
   isNumber,
+  reportCause,
+  stepId,
   StepError,
 } from '@walkeros/core';
+
+/** How many profiles the identify check remembers; the oldest leaves. */
+const MAX_IDENTITIES = 1000;
+
+/** The profile attributes the SDK sends; it leaves out any other name. */
+const PROFILE_ATTRIBUTES = [
+  'email',
+  'phoneNumber',
+  'externalId',
+  'kx',
+  'firstName',
+  'lastName',
+  'organization',
+  'locale',
+  'title',
+  'image',
+  'location',
+  'properties',
+];
 
 /**
  * One call to the SDK, awaited. A failure becomes a StepError with a fixed
@@ -46,7 +67,7 @@ function statusOf(error: unknown): number | undefined {
 
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, env },
+  { config, rule, data, collector, env, logger, id },
 ) {
   const settings = config.settings!;
 
@@ -68,18 +89,19 @@ export const push: PushFn = async function (
   const state: RuntimeState = settings._state || {};
   const mappingSettings = rule?.settings || {};
   const timestamp = new Date(event.timestamp || Date.now());
+  const step = stepId('destination', id);
 
   // 1. Resolve identity from event
   const email = settings.email
-    ? resolveString(await getMappingValue(event, settings.email, { collector }))
+    ? resolveId(await getMappingValue(event, settings.email, { collector }))
     : undefined;
   const externalId = settings.externalId
-    ? resolveString(
+    ? resolveId(
         await getMappingValue(event, settings.externalId, { collector }),
       )
     : undefined;
   const phoneNumber = settings.phoneNumber
-    ? resolveString(
+    ? resolveId(
         await getMappingValue(event, settings.phoneNumber, { collector }),
       )
     : undefined;
@@ -102,21 +124,32 @@ export const push: PushFn = async function (
       collector,
     });
     if (isObject(resolved)) {
-      await applyIdentify(
+      const leftOut = await applyIdentify(
         profilesApi,
-        resolved as Record<string, unknown>,
+        resolved,
         profileIdentifiers,
         state,
       );
+      if (leftOut.length)
+        reportCause(
+          collector,
+          logger,
+          { step, code: 'not-sent' },
+          'Klaviyo has no such profile attributes and they are left out: map them under properties',
+          { event: event.name, error: leftOut.join(', ') },
+        );
     }
   }
 
   // 3. Track event (unless silent: true)
   if (rule?.silent !== true) {
     const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data)
-      ? { ...(data as Record<string, unknown>) }
-      : {};
+    const properties = {
+      ...mappedData(
+        { config, rule, data, collector, logger, id },
+        { object: true },
+      ).data,
+    };
 
     // Handle revenue value.
     //
@@ -125,37 +158,49 @@ export const push: PushFn = async function (
     // NOT from `properties`. A number nested in `properties` is stored as a
     // segmentable custom property and is ignored by revenue reporting, so
     // emitting `valueCurrency` without a sibling `value` denominates nothing.
-    let value: number | undefined;
-    let valueCurrency: string | undefined;
+    let value: unknown;
+    let valueCurrency: unknown;
     if (mappingSettings.value !== undefined) {
-      const resolvedValue = await getMappingValue(
-        event,
-        mappingSettings.value,
-        {
-          collector,
-        },
-      );
-      const numericValue = toNumber(resolvedValue);
-      if (numericValue !== undefined) {
-        value = numericValue;
-        if (settings.currency) {
-          valueCurrency = settings.currency;
+      const odd: string[] = [];
+      value = await getMappingValue(event, mappingSettings.value, {
+        collector,
+      });
+      if (!Number.isFinite(value)) odd.push('value');
+
+      if (value !== undefined) {
+        valueCurrency = settings.currency;
+        if (mappingSettings.currency !== undefined) {
+          const currency = await getMappingValue(
+            event,
+            mappingSettings.currency,
+            { collector },
+          );
+          valueCurrency = currency || settings.currency;
+          if (!resolveString(valueCurrency)) odd.push('currency');
         }
       }
+
+      if (odd.length)
+        reportCause(
+          collector,
+          logger,
+          { step, code: 'mapping' },
+          'Klaviyo got a mapped value or currency that is missing or not of its documented type',
+          { event: event.name, error: odd.join(', ') },
+          'warn',
+        );
     }
 
     // Klaviyo's dedup key. Repeats of the same uniqueId for one profile and
     // metric keep only the first event, which is what lets the same order
     // arrive from several producers (browser, import, a second server)
-    // without being counted twice. Defaults to the walkerOS event id, so
-    // omitting it never falls back to Klaviyo's time-to-the-second window.
-    let uniqueId: string | undefined;
+    // without being counted twice. The walkerOS event id stands in where
+    // nothing is mapped or found: without one Klaviyo falls back to its
+    // time-to-the-second window.
     const uniqueIdMapping = mappingSettings.uniqueId ?? settings.uniqueId;
-    if (uniqueIdMapping !== undefined) {
-      uniqueId = resolveId(
-        await getMappingValue(event, uniqueIdMapping, { collector }),
-      );
-    }
+    const uniqueId =
+      resolveId(await getMappingValue(event, uniqueIdMapping, { collector })) ??
+      event.id;
 
     const eventBody: Record<string, unknown> = {
       data: {
@@ -196,23 +241,14 @@ function resolveString(value: unknown): string | undefined {
 }
 
 /**
- * Resolve an identifier that Klaviyo types as a string. Order ids are commonly
- * numeric, and dropping one would silently return Klaviyo to its
- * time-to-the-second dedup fallback, so coerce finite numbers rather than
- * rejecting them.
+ * Resolve an identifier that Klaviyo types as a string. Customer and order ids
+ * are commonly numeric, and dropping one would lose the person or silently
+ * return Klaviyo to its time-to-the-second dedup fallback, so coerce finite
+ * numbers rather than rejecting them.
  */
 function resolveId(value: unknown): string | undefined {
   if (isNumber(value) && Number.isFinite(value)) return String(value);
   return resolveString(value);
-}
-
-function toNumber(value: unknown): number | undefined {
-  if (typeof value === 'number' && !isNaN(value)) return value;
-  if (isString(value)) {
-    const parsed = parseFloat(value);
-    if (!isNaN(parsed)) return parsed;
-  }
-  return undefined;
 }
 
 function hashTraits(traits: Record<string, unknown> | undefined): string {
@@ -224,47 +260,32 @@ function hashTraits(traits: Record<string, unknown> | undefined): string {
   }
 }
 
+/**
+ * Upsert the profile, unless its last upsert carried the same attributes.
+ * Answers the mapped keys Klaviyo has no attribute for.
+ */
 async function applyIdentify(
   profilesApi: KlaviyoProfilesApiMock,
   resolved: Record<string, unknown>,
   profileIdentifiers: Record<string, string>,
   state: RuntimeState,
-): Promise<void> {
-  const last = state.lastIdentity || {};
-
-  // Build traits hash from resolved attributes for dedup
+): Promise<string[]> {
+  const leftOut: string[] = [];
+  const identities = (state.identities ??= new Map());
+  const identity = JSON.stringify(profileIdentifiers);
   const traitsHash = hashTraits(resolved);
-  const identityChanged =
-    profileIdentifiers.email !== last.email ||
-    profileIdentifiers.externalId !== last.externalId ||
-    profileIdentifiers.phoneNumber !== last.phoneNumber;
-  const traitsChanged = traitsHash !== (last.traitsHash ?? '');
 
-  if (!identityChanged && !traitsChanged) return;
+  if (identities.get(identity) === traitsHash) return leftOut;
 
   // Build profile attributes from resolved mapping
   const attributes: Record<string, unknown> = {
     ...profileIdentifiers,
   };
 
-  // Standard Klaviyo profile attributes
-  const standardAttrs = [
-    'firstName',
-    'lastName',
-    'organization',
-    'title',
-    'image',
-    'location',
-  ];
-  for (const attr of standardAttrs) {
-    if (resolved[attr] !== undefined) {
-      attributes[attr] = resolved[attr];
-    }
-  }
-
-  // Custom properties
-  if (isObject(resolved.properties) && !isArray(resolved.properties)) {
-    attributes.properties = resolved.properties;
+  for (const [name, value] of Object.entries(resolved)) {
+    if (value === undefined) continue;
+    if (PROFILE_ATTRIBUTES.includes(name)) attributes[name] = value;
+    else leftOut.push(`identify.${name}`);
   }
 
   const body: Record<string, unknown> = {
@@ -278,10 +299,9 @@ async function applyIdentify(
     profilesApi.createOrUpdateProfile(body),
   );
 
-  state.lastIdentity = {
-    email: profileIdentifiers.email,
-    externalId: profileIdentifiers.externalId,
-    phoneNumber: profileIdentifiers.phoneNumber,
-    traitsHash,
-  };
+  identities.delete(identity);
+  identities.set(identity, traitsHash);
+  const [oldest] = identities.keys();
+  if (identities.size > MAX_IDENTITIES) identities.delete(oldest);
+  return leftOut;
 }

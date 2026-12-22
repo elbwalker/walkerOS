@@ -18,7 +18,6 @@ export function getConfig(partialConfig: PartialConfig = {}): Config {
   }
 
   const settingsConfig: Settings = {
-    siteType: 'd',
     url: DEFAULT_URL,
     ...settings,
     partnerId,

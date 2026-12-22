@@ -145,7 +145,7 @@ A `RouteConfig` is a disjoint union. Pick the operator that matches the routing 
 - `many`: all-match fan-out, allowed in every chain field. Every matching entry becomes its own copy of the event, and each copy finishes the rest of the path on its own: the rest of the array, every enclosing chain, and the positions after it (collector, destinations). Copies are never merged. If only one entry matches, the event continues without a copy.
 - `stop`: `{ "stop": true }` ends the running copy of the event. With `match`, it ends the copy only when the match passes; otherwise the chain continues.
 
-An array made only of route configs, with no transformer id in it, is an implicit `one`: the first matching entry wins. Write `{ "one": [...] }` to make that explicit, or add a transformer id to make it a sequence.
+An array made only of route configs, with no transformer id in it, is an implicit `one`: the first matching entry wins, so a matching earlier entry keeps every later entry from running. Add a transformer id to make it a sequence.
 
 First-match dispatch is the `one` operator. The server source of the complete
 example sorts raw requests before an event exists:
@@ -264,7 +264,7 @@ What a stop means depends on the position it is resolved in:
 | `destination.before` | This destination skips the event; other destinations are unaffected |
 | `destination.next` | The post-push chain ends; delivery already happened |
 
-`collector.next` runs before the destination fan-out, so a `stop` there drops the event for **all** destinations. To drop an event for one destination only, put the `stop` in that destination's `before`.
+`collector.next` runs before the destination fan-out, so a `stop` there drops the event for **all** destinations. To drop an event for one destination only, put the `stop` in that destination's `before`. The recipe [keep broken events from vendors](/docs/recipes/keep-broken-events-from-vendors) puts such a `stop` in each vendor's `before`, so your warehouse destination still keeps the event.
 
 Drop product impressions everywhere:
 

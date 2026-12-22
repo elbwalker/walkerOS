@@ -2,6 +2,20 @@ import React from 'react';
 import { formatOut, type Flow } from '@walkeros/core';
 import { CodeView } from './code-view';
 
+// A request body sent as a JSON string reads as JSON, not as one escaped
+// line; the example's data is left as it is.
+function parsedJson(value: unknown): unknown {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+const readable = (out: Flow.StepOut): Flow.StepOut =>
+  out.map(([callable, ...args]) => [callable, ...args.map(parsedJson)]);
+
 export interface StepExampleProps {
   example: Flow.StepExample;
   className?: string;
@@ -45,7 +59,7 @@ export function StepExample({ example, className }: StepExampleProps) {
         )}
         <CodeView
           label="Out"
-          code={formatOut(example.out ?? [])}
+          code={formatOut(readable(example.out ?? []))}
           language="javascript"
         />
       </div>

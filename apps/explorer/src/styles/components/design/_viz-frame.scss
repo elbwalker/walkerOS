@@ -40,7 +40,8 @@
     }
   }
 
-  .elb-viz--mapping {
+  .elb-viz--mapping,
+  .elb-viz--panel {
     overflow: hidden;
     border: 1px solid var(--viz-border);
   }

@@ -33,6 +33,22 @@ npm install @walkeros/web-destination-linkedin
         "linkedin": {
           "package": "@walkeros/web-destination-linkedin",
           "config": {
+            "consent": { "marketing": true },
+            "mapping": {
+              "order": {
+                "complete": {
+                  "settings": {
+                    "conversion": {
+                      "map": {
+                        "id": { "value": 12345678 },
+                        "value": "data.value",
+                        "currency": "data.currency"
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "loadScript": true,
             "settings": { "apiKey": "123456" }
           }
@@ -45,9 +61,8 @@ npm install @walkeros/web-destination-linkedin
 
 LinkedIn tracks only the events whose rule sets a `conversion`, see the docs.
 
-This quick start sets no consent, so the Insight Tag loads and sends every
-conversion you map without consent, and a revocation changes nothing: add
-`consent: { marketing: true }` to `config` before you go live, see the docs.
+This quick start waits for `marketing` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

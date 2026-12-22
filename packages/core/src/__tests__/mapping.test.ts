@@ -5,6 +5,7 @@ import { createMockCollector } from './helpers/mocks';
 
 const {
   createEvent,
+  createMappingRoot,
   getEvent,
   getMappingEvent,
   getMappingValue,
@@ -1278,6 +1279,56 @@ describe('processEventMapping', () => {
     expect(result.data).toEqual({ email: 'john@example.com' });
   });
 
+  test("merges an object at one key of config data and the rule's data, the rule's keys winning", async () => {
+    // Title case of capi-user-data-precedence-flips: a rule that maps only
+    // user_data.em keeps config data's user_data.fbp.
+    const event = {
+      name: 'order complete',
+      user: { id: 'us3r', email: 'person@example.com' },
+    };
+    const userData = (rule: Mapping.Rule) => ({
+      data: {
+        map: {
+          user_data: {
+            map: { fbp: { value: 'c' }, external_id: 'user.id' },
+          },
+          currency: { value: 'EUR' },
+        },
+      },
+      mapping: { order: { complete: rule } },
+    });
+    const rule = {
+      data: {
+        map: {
+          user_data: {
+            map: { em: 'user.email', external_id: { value: 'r' } },
+          },
+          currency: { value: 'USD' },
+        },
+      },
+    };
+
+    const merged = await processEventMapping(
+      event,
+      userData(rule),
+      mockCollector,
+    );
+    const removed = await processEventMapping(
+      event,
+      userData({ ...rule, remove: ['user_data.fbp'] }),
+      mockCollector,
+    );
+
+    expect(merged.data).toEqual({
+      user_data: { fbp: 'c', external_id: 'r', em: 'person@example.com' },
+      currency: 'USD',
+    });
+    expect(removed.data).toEqual({
+      user_data: { external_id: 'r', em: 'person@example.com' },
+      currency: 'USD',
+    });
+  });
+
   describe('silent flag', () => {
     test('returns silent: false when rule has no silent flag', async () => {
       const result = await processEventMapping(
@@ -1529,6 +1580,56 @@ describe('loop items never supply their own consent', () => {
         { collector: createMockCollector({ consent: collector }) },
       ),
     ).toEqual(expected);
+  });
+});
+
+describe('a mapping root gives its event to the value gate', () => {
+  const ip = '192.0.2.1';
+  const rootOf = (consent?: WalkerOS.Consent) =>
+    createMappingRoot(
+      { ip },
+      { name: 'order complete', ...(consent ? { consent } : {}) },
+    );
+  const ipGate: Mapping.Value = {
+    key: 'ingest.ip',
+    consent: { marketing: true },
+  };
+
+  test.each<
+    [WalkerOS.Consent | undefined, WalkerOS.Consent, string | undefined]
+  >([
+    [{ marketing: true }, {}, ip],
+    [{}, { marketing: true }, undefined],
+    [{ marketing: false }, { marketing: true }, undefined],
+    [undefined, { marketing: true }, ip],
+  ])(
+    'event consent %j, collector consent %j gives %s',
+    async (event, collector, expected) => {
+      expect(
+        await getMappingValue(rootOf(event), ipGate, {
+          collector: createMockCollector({ consent: collector }),
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  test('hands a fn the root event as its event', async () => {
+    expect(
+      await getMappingValue(
+        rootOf({ marketing: true }),
+        { fn: (_value, context) => context.event.name },
+        { collector: createMockCollector() },
+      ),
+    ).toBe('order complete');
+  });
+
+  test("keeps an explicit context consent over the root event's", async () => {
+    expect(
+      await getMappingValue(rootOf({}), ipGate, {
+        collector: createMockCollector(),
+        consent: { marketing: true },
+      }),
+    ).toBe(ip);
   });
 });
 

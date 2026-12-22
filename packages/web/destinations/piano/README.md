@@ -37,6 +37,15 @@ npm install @walkeros/web-destination-piano
         "piano": {
           "package": "@walkeros/web-destination-piano",
           "config": {
+            "consent": { "analytics": true },
+            "mapping": {
+              "page": {
+                "view": {
+                  "name": "page.display",
+                  "data": { "map": { "page": "data.title" } }
+                }
+              }
+            },
             "loadScript": true,
             "settings": {
               "site": 123456789,
@@ -57,9 +66,8 @@ yourself before walkerOS starts, omit `loadScript`. Either way the destination
 calls `pa.setConfigurations` with `site`, `collectDomain` and `options` before
 its first event.
 
-This quick start sets no consent, so the Piano SDK loads and receives every
-event without consent, and a revocation changes nothing: add
-`consent: { analytics: true }` to `config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Settings
 

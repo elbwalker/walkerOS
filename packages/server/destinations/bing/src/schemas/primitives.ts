@@ -9,6 +9,7 @@ export const EventTypeSchema = z.enum(['pageLoad', 'custom']);
 
 /**
  * adStorageConsent: `G` when granted, `D` when denied. Defaults to `G`
- * when the event reaches the destination (pre-filtered via consent rules).
+ * when the event reaches the destination (pre-filtered via consent rules),
+ * and to `D` when a mapping names it and resolves to nothing.
  */
 export const AdStorageConsentSchema = z.enum(['G', 'D']);

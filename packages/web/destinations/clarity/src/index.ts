@@ -2,10 +2,14 @@ import type { Logger, WalkerOS } from '@walkeros/core';
 import {
   getGrantedConsent,
   getMappingValue,
+  isArray,
   isObject,
   isString,
+  mappedData,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import { claimVendorAccount, getEnv, loadVendor } from '@walkeros/web-core';
 import Clarity from '@microsoft/clarity';
@@ -25,7 +29,7 @@ export * as DestinationClarity from './types';
 /** The Clarity tag script, as `@microsoft/clarity` addresses it. */
 const SCRIPT_SRC = 'https://www.clarity.ms/tag/';
 
-type Category = keyof ConsentV2;
+const CATEGORIES = ['analytics_Storage', 'ad_Storage'] as const;
 
 /**
  * The `window.clarity` stub the tag script replays, the one
@@ -70,13 +74,14 @@ function realClarity(
       installStub();
       vendor(apiKey, env, timeout);
     },
+    // Values go to the queue as mapped, which the SDK's typing does not allow.
     identify: (...args) => {
       loaded();
-      Clarity.identify(...args);
+      installStub()('identify', ...args);
     },
     setTag: (key, value) => {
       loaded();
-      Clarity.setTag(key, value);
+      installStub()('set', key, value);
     },
     event: (name) => {
       loaded();
@@ -119,24 +124,33 @@ function getClarity(
 const send = (fn: () => unknown) =>
   stepCall(fn, 'transport', 'Clarity call failed');
 
-function coerceTagValue(value: unknown): string | string[] | undefined {
-  if (value == null || value === '') return undefined;
-  if (Array.isArray(value)) return value.map(String);
-  if (isString(value)) return value;
-  if (typeof value === 'number' || typeof value === 'boolean')
-    return String(value);
-  return undefined; // skip nested objects
-}
+const isScalar = (value: unknown) =>
+  isString(value) || typeof value === 'number' || typeof value === 'boolean';
 
-/** The tags of a resolved object, as Clarity.setTag takes them. */
-function tagsOf(resolved: unknown): Array<[string, string | string[]]> {
-  if (!isObject(resolved)) return [];
-  const tags: Array<[string, string | string[]]> = [];
-  for (const [key, raw] of Object.entries(resolved)) {
-    const value = coerceTagValue(raw);
-    if (value !== undefined) tags.push([key, value]);
+/**
+ * The tags of an object: numbers and booleans as strings, lists of them as
+ * strings, any other value as mapped. Values that resolved to nothing are
+ * left out.
+ */
+function tagsOf(values: Record<string, unknown>): Array<[string, unknown]> {
+  const tags: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(values)) {
+    if (value == null || value === '') continue;
+    if (isScalar(value)) tags.push([key, String(value)]);
+    else if (isArray(value) && value.every(isScalar))
+      tags.push([key, value.map(String)]);
+    else tags.push([key, value]);
   }
   return tags;
+}
+
+/** Why Clarity's script drops a tag, when it does. */
+function tagProblem(key: string, value: unknown): string | undefined {
+  const values = isString(value) ? [value] : value;
+  if (!isArray(values) || !values.every(isString))
+    return `Clarity tag ${key} is no string or list of strings`;
+  if (key.length >= 255 || values.some((item) => item.length >= 255))
+    return `Clarity tag ${key} has 255 characters or more`;
 }
 
 /**
@@ -146,10 +160,10 @@ function tagsOf(resolved: unknown): Array<[string, string | string[]]> {
  */
 function callIdentify(
   clarity: ClaritySDK,
-  customId: string,
-  customSessionId?: string,
-  customPageId?: string,
-  friendlyName?: string,
+  customId: unknown,
+  customSessionId?: unknown,
+  customPageId?: unknown,
+  friendlyName?: unknown,
 ): unknown {
   if (friendlyName !== undefined)
     return clarity.identify(
@@ -165,16 +179,12 @@ function callIdentify(
   return clarity.identify(customId);
 }
 
-function isCategory(value: unknown): value is Category {
-  return value === 'analytics_Storage' || value === 'ad_Storage';
-}
-
 /**
  * Clarity's ConsentV2 update for one consent change, or none to send. With
- * `settings.consent` each mapped key present in the change sets its
- * category. Without it the destination's required consent decides, as it
- * gates the pushes: a grant grants analytics storage only, a revocation
- * denies both. Ad storage is granted only through `settings.consent`.
+ * `settings.consent` each category a key of the change is mapped to is
+ * granted only when every key mapped to it is granted in the consent state.
+ * Without it the destination's required consent decides, as it gates the
+ * pushes: a grant grants analytics storage only, a revocation denies both.
  */
 function consentOf(
   settings: unknown,
@@ -182,12 +192,15 @@ function consentOf(
   change: Record<string, unknown>,
   state: WalkerOS.Consent,
 ): ConsentV2 | undefined {
-  const consentMap = isObject(settings) ? settings.consent : undefined;
-  if (isObject(consentMap)) {
+  const table = isObject(settings) ? settings.consent : undefined;
+  if (isObject(table)) {
     const v2: ConsentV2 = {};
-    for (const [walkerKey, category] of Object.entries(consentMap)) {
-      if (!isCategory(category) || !(walkerKey in change)) continue;
-      v2[category] = change[walkerKey] === true ? 'granted' : 'denied';
+    for (const category of CATEGORIES) {
+      const keys = Object.keys(table).filter((key) => table[key] === category);
+      if (!keys.some((key) => key in change)) continue;
+      v2[category] = keys.every((key) => state[key] === true)
+        ? 'granted'
+        : 'denied';
     }
     return Object.keys(v2).length ? v2 : undefined;
   }
@@ -220,13 +233,28 @@ export const destinationClarity: Destination = {
 
   config: {},
 
-  async init({ config, env }) {
+  async init({ config, env, logger }) {
     const apiKey = config.settings?.apiKey;
     if (!apiKey)
       throw new StepError('Clarity needs settings.apiKey', { code: 'config' });
 
     // The page runs one Clarity project; init hands the tag no other option
-    claimVendorAccount('clarity', apiKey, getEnv<Env>(env).document);
+    const { document } = getEnv<Env>(env);
+    claimVendorAccount('clarity', apiKey, document);
+
+    // A Clarity no tag of this project started (the page's own tag, another
+    // bundle's) keeps running: this project's tag then adds nothing.
+    const tags = Array.from(document?.querySelectorAll('script[src]') ?? []);
+    if (
+      !env?.clarity &&
+      getEnv().window.clarity &&
+      !tags.some(
+        (tag) => tag.getAttribute('src')?.split('?')[0] === SCRIPT_SRC + apiKey,
+      )
+    )
+      logger.warn(
+        `Clarity already runs on this page: project ${apiKey} adds no recording`,
+      );
 
     await stepCall(
       () => getClarity(env, apiKey, config.timeout).init(apiKey),
@@ -235,10 +263,30 @@ export const destinationClarity: Destination = {
     );
   },
 
-  async push(event, { config, rule, env, data, collector, logger }) {
+  async push(event, context) {
+    const { config, rule, env, collector, logger, id } = context;
     const settings: Partial<Settings> = config.settings || {};
     const clarity = getClarity(env, settings.apiKey ?? '', config.timeout);
     const mappingSettings: Mapping = rule?.settings || {};
+    // A value Clarity cannot take is sent as mapped, with one WARN naming it.
+    const warn = (message: string, mappingKey: string) =>
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'mapping' },
+        message,
+        { event: event.name, mappingKey },
+        'warn',
+      );
+    const setTags = async (values: Record<string, unknown>) => {
+      const tags = tagsOf(values);
+      for (const [key, value] of tags) {
+        const problem = tagProblem(key, value);
+        if (problem) warn(problem, key);
+        await send(() => clarity.setTag(key, value));
+      }
+      return tags.length;
+    };
 
     // 1. Identify - rule-level override wins over destination-level.
     //    Fires first per Clarity's own guidance so subsequent tag/event
@@ -248,34 +296,50 @@ export const destinationClarity: Destination = {
       const resolved = await getMappingValue(event, identifyMapping, {
         collector,
       });
-      const { customId, customSessionId, customPageId, friendlyName } =
-        isObject(resolved) ? resolved : {};
-      if (isString(customId) && customId) {
+      const args = isObject(resolved) ? resolved : {};
+      const { customId, customSessionId, customPageId, friendlyName } = args;
+      if (customId != null && customId !== '') {
+        for (const key of [
+          'customId',
+          'customSessionId',
+          'customPageId',
+          'friendlyName',
+        ])
+          if (args[key] !== undefined && !isString(args[key]))
+            warn(`Clarity identify ${key} is no string`, key);
         await send(() =>
           callIdentify(
             clarity,
             customId,
-            isString(customSessionId) ? customSessionId : undefined,
-            isString(customPageId) ? customPageId : undefined,
-            isString(friendlyName) ? friendlyName : undefined,
+            customSessionId,
+            customPageId,
+            friendlyName,
           ),
         );
       } else skipped(logger, event, 'identify', 'identify');
     }
 
     // 2. Include tags - pre-flattened by core into context.data
-    for (const [key, value] of tagsOf(data))
-      await send(() => clarity.setTag(key, value));
+    const { data } = mappedData(context, { object: true });
+    if (data) await setTags(data);
 
     // 3. Explicit tags via mapping.settings.set
     if (mappingSettings.set !== undefined) {
       const resolved = await getMappingValue(event, mappingSettings.set, {
         collector,
       });
-      const tags = tagsOf(resolved);
-      for (const [key, value] of tags)
-        await send(() => clarity.setTag(key, value));
-      if (!tags.length) skipped(logger, event, 'setTag', 'set');
+      if (isObject(resolved)) {
+        if (!(await setTags(resolved))) skipped(logger, event, 'setTag', 'set');
+      } else if (resolved == null) skipped(logger, event, 'setTag', 'set');
+      else
+        reportCause(
+          collector,
+          logger,
+          { step: stepId('destination', id), code: 'not-sent' },
+          'Clarity settings.set is not an object and sets no tag',
+          { event: event.name, mappingKey: 'set' },
+          'error',
+        );
     }
 
     // 4. Session priority upgrade
@@ -297,27 +361,37 @@ export const destinationClarity: Destination = {
     // declared skip, not a failure.
   },
 
-  async on(type, { config, data, env, collector }) {
+  async on(type, { config, data, env, collector, logger, id }) {
     if (type !== 'consent' || !isObject(data)) return;
-    const v2 = consentOf(
-      config.settings,
-      config.consent,
-      data,
-      collector.consent,
-    );
-    if (!v2) return;
+    const required = config.consent;
+    const v2 = consentOf(config.settings, required, data, collector.consent);
 
     const apiKey = isObject(config.settings) ? config.settings.apiKey : '';
-    await stepCall(
-      () =>
-        getClarity(
-          env,
-          isString(apiKey) ? apiKey : '',
-          config.timeout,
-        ).consentV2(v2),
-      'consent-not-applied',
-      'Clarity did not take the consent update',
-    );
+    if (v2)
+      await stepCall(
+        () =>
+          getClarity(
+            env,
+            isString(apiKey) ? apiKey : '',
+            config.timeout,
+          ).consentV2(v2),
+        'consent-not-applied',
+        'Clarity did not take the consent update',
+      );
+
+    // Clarity documents no call that stops its recording.
+    if (
+      required &&
+      Object.keys(required).some((key) => key in data) &&
+      getGrantedConsent(required, collector.consent) === false
+    )
+      reportCause(
+        collector,
+        logger,
+        { step: stepId('destination', id), code: 'consent-not-applied' },
+        'Clarity keeps recording without cookies until the page unloads',
+        {},
+      );
   },
 };
 

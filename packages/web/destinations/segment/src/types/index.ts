@@ -47,6 +47,8 @@ export interface RuntimeState {
     anonymousId?: string;
     traitsHash?: string;
   };
+  /** settings.identify set the userId: once it resolves none, it is released. */
+  identified?: boolean;
   /** Last-set group assignment, used to skip redundant group() calls. */
   lastGroup?: {
     groupId?: string;
@@ -109,11 +111,14 @@ export interface SegmentAnalytics {
 }
 
 /**
- * Segment event options: the fourth argument to track/identify/group/page
- * that carries context and integration overrides. The destination uses
- * this to stamp consent context on every event.
+ * Segment event options: the last argument to track/identify/group/page
+ * that carries the event time, context and integration overrides. The
+ * destination uses this to stamp the event's own time and, when configured,
+ * its consent on every call.
  */
 export interface SegmentEventOptions {
+  /** ISO 8601 time the event happened. */
+  timestamp?: string;
   context?: {
     consent?: {
       categoryPreferences?: Record<string, boolean>;

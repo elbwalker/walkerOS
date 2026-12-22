@@ -116,27 +116,50 @@ describe('GTM Implementation', () => {
       });
     });
 
-    it('should push event with data when data is object', () => {
-      const data = { price: 99.99, currency: 'USD' };
+    // GTM merges each pushed object or array into the previous value, so a
+    // first push clears them.
+    it.each<[string, unknown, unknown[]]>([
+      [
+        'an ecommerce object',
+        { ecommerce: { items: [{ item_id: 'a' }] } },
+        [
+          { ecommerce: null },
+          {
+            event: 'product view',
+            ecommerce: { items: [{ item_id: 'a' }] },
+          },
+        ],
+      ],
+      [
+        'only primitives',
+        { price: 99.99 },
+        [{ event: 'product view', price: 99.99 }],
+      ],
+      [
+        'no data, the whole event',
+        undefined,
+        [
+          {
+            data: null,
+            context: null,
+            globals: null,
+            custom: null,
+            user: null,
+            nested: null,
+            consent: null,
+            source: null,
+          },
+          { event: mockEvent.name, ...mockEvent },
+        ],
+      ],
+    ])(
+      'clears the object and array keys before the event push: %s',
+      (_, data, pushes) => {
+        pushGTMEvent(mockEvent, settings, {}, data, mockEnv);
 
-      pushGTMEvent(mockEvent, settings, {}, data, mockEnv);
-
-      expect(mockDataLayer).toHaveLength(1);
-      expect(mockDataLayer[0]).toEqual({
-        event: 'product view',
-        price: 99.99,
-        currency: 'USD',
-      });
-    });
-
-    it('should fallback to event object when data is not an object', () => {
-      // pushGTMEvent guards isObject(data) at runtime, falling back to the
-      // event when data is not an object. A non-object exercises that guard.
-      pushGTMEvent(mockEvent, settings, {}, 'invalid-data', mockEnv);
-
-      expect(mockDataLayer).toHaveLength(1);
-      expect(mockDataLayer[0]).toEqual({ event: mockEvent.name, ...mockEvent });
-    });
+        expect(mockDataLayer).toEqual(pushes);
+      },
+    );
 
     it('should handle custom dataLayer name in environment', () => {
       const customDataLayer: unknown[] = [];

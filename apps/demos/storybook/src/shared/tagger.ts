@@ -12,6 +12,13 @@ export function tagger(entity?: string) {
   return taggerInstance(entity);
 }
 
+/**
+ * The attributes that tag `data` as properties of `entity`, for the element
+ * holding the values. Spread them onto any kit atom.
+ */
+export const propertyProps = (entity: string, data: WalkerOS.Properties) =>
+  tagger(entity).data(data).get();
+
 // DataElb interface for component props
 export interface DataElb {
   entity?: string;

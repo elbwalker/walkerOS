@@ -10,8 +10,15 @@ export const destinationPinterest: Destination = {
 
   config: {},
 
-  async init({ config: partialConfig }) {
-    return getConfig(partialConfig);
+  async init({ config: partialConfig, logger }) {
+    const config = getConfig(partialConfig);
+    // testMode of pinterest/vendor.server.json: "The events will not be
+    // recorded but the API will still return the same response messages."
+    if (config.settings.test)
+      logger.warn(
+        'Pinterest test is on: Pinterest validates these events and records none',
+      );
+    return config;
   },
 
   async push(event, context) {

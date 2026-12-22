@@ -1,5 +1,5 @@
 import { schemas, z } from '@walkeros/core/dev';
-import { normalizers } from '../hash';
+import { normalizers, userDataKeys } from '../hash';
 
 const InputSchema = z.union([
   schemas.MappingSchemas.ValueSchema,
@@ -18,17 +18,9 @@ export const SettingsSchema = z
       .describe('Caller ID for user mapping (provided by Criteo)'),
     siteType: z
       .enum(['d', 'm', 't'])
-      .describe('Site type: d (desktop), m (mobile web), t (tablet)')
-      .optional(),
-    country: z
-      .string()
-      .length(2)
-      .describe('ISO 3166-1 alpha-2 country code')
-      .optional(),
-    language: z
-      .string()
-      .length(2)
-      .describe('2-letter language code')
+      .describe(
+        "Site type sent for every visitor: d (desktop), m (mobile web), t (tablet). Default: read from each visitor's user agent, d without one",
+      )
       .optional(),
     url: z
       .string()
@@ -38,17 +30,17 @@ export const SettingsSchema = z
       )
       .optional(),
     user_data: z
-      .record(z.string(), z.string())
+      .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
-        "Mapping for identity fields (like { email: 'user.email', mapped_user_id: 'user.id' })",
+        "Mapping of Criteo identity fields to event values, applied to every event: email is hashed, mapped_user_id, retailer_visitor_id, ip and user_agent sent as mapped; any other key is left out. mapped_user_id is the GUM ID your GUM call returns, never your user ID (like { email: 'user.email', mapped_user_id: 'globals.criteo_gum_id' })",
       )
       .optional(),
     ...schemas.createHashSettingsSchema(Object.keys(normalizers)).shape,
     ip: InputSchema.describe(
-      'Client IP, sent as ip. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapped user_data.ip wins.',
+      'Client IP, sent as ip. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapping that names user_data.ip replaces the default, also when it resolves to nothing.',
     ).optional(),
     userAgent: InputSchema.describe(
-      'Client user agent, sent as useragent. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off. A mapped user_data.useragent wins.',
+      'Client user agent, sent as user_agent. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off. A mapping that names user_data.user_agent replaces the default, also when it resolves to nothing.',
     ).optional(),
   })
   .strict();

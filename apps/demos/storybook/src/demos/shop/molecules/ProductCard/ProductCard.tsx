@@ -6,8 +6,11 @@ import { Price } from '../../../../shared/atoms/Price';
 import { useText } from '../../../../shared/language';
 import { ProductImage } from '../../atoms/ProductImage';
 import { shopCurrency, type Product } from '../../data';
-import { propertyProps } from '../../tagging';
-import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
+import {
+  createTrackingProps,
+  propertyProps,
+  type DataElb,
+} from '../../../../shared/tagger';
 
 export interface ProductCardProps {
   product: Product;

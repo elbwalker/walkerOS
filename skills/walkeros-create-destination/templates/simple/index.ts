@@ -1,6 +1,11 @@
 import type { Config, Destination, Env, Types } from './types';
 import type { Destination as CoreDestination, WalkerOS } from '@walkeros/core';
-import { getGrantedConsent, isObject, StepError } from '@walkeros/core';
+import {
+  getGrantedConsent,
+  isObject,
+  mappedData,
+  StepError,
+} from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 import { getEnv, loadVendor } from '@walkeros/web-core';
 
@@ -64,11 +69,11 @@ async function call(
 /** The vendor call that sends one event. */
 async function send(
   event: WalkerOS.Event,
-  { data, env }: CoreDestination.PushContext<Types>,
+  context: CoreDestination.PushContext<Types>,
 ): Promise<void> {
-  const params = isObject(data) ? data : {};
+  const { data: params = {} } = mappedData(context, { object: true });
   await call(
-    () => sdk(env)('track', event.name, params),
+    () => sdk(context.env)('track', event.name, params),
     'transport',
     'Vendor call failed',
   );

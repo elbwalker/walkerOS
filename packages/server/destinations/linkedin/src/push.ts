@@ -3,7 +3,6 @@ import type {
   ConversionEventsRequest,
   ConversionValue,
   Env,
-  Mapping,
   PushFn,
   UserIdentifier,
   UserInfo,
@@ -11,18 +10,41 @@ import type {
 import {
   getMappingValue,
   isArray,
+  isNumber,
   isObject,
+  mappedData,
   isString,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  mapsKey,
+  sendServer,
+  withoutRemovedKeys,
+} from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 
-// A silent rule has no linkedin call of its own: nothing to send.
+const USER_INFO_KEYS: ReadonlyArray<keyof UserInfo> = [
+  'firstName',
+  'lastName',
+  'title',
+  'companyName',
+  'countryCode',
+];
+
 export const push: PushFn = async function (event, context) {
-  if (!context.rule?.silent) await send(event, context);
+  const { rule, logger } = context;
+  // LinkedIn takes no event name: an event no rule maps would count as the default
+  // conversion.
+  if (!rule)
+    logger.debug('Event without a mapping rule not sent', {
+      event: event.name,
+    });
+  // A silent rule has no linkedin call of its own: nothing to send.
+  else if (!rule.silent) await send(event, context);
 };
 
 const send: PushFn = async function (
@@ -38,36 +60,80 @@ const send: PushFn = async function (
     user_data,
   } = config.settings!;
 
-  // Resolve user data from settings-level mapping
-  const userDataCustom = user_data
-    ? await getMappingValue(event, { map: user_data }, { collector })
-    : {};
+  // A key a mapping names gets no default, so a consent gate or condition there
+  // that drops the value stays in force.
+  const named = mapsKey([config.data, rule?.data], ['user_data', 'email']);
+  const userDataCustom = await getMappingValue(
+    event,
+    { map: { ...(named ? {} : { email: 'user.email' }), ...user_data } },
+    { collector },
+  );
 
   // Merge user data sources: config mapping + event mapping data
-  const eventData = isObject(data) ? data : {};
+  const eventData =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
   const userData: Record<string, unknown> = {
-    ...(isObject(userDataCustom) ? userDataCustom : {}),
+    ...withoutRemovedKeys(
+      isObject(userDataCustom) ? userDataCustom : {},
+      rule,
+      'user_data',
+    ),
     ...(isObject(eventData.user_data) ? eventData.user_data : {}),
   };
 
-  // A mapped email wins over event.user.email
   const {
-    userData: { email },
+    userData: user,
     dropped,
-  } = await hashUserData(
-    { email: userData.email ?? event.user.email },
-    normalizers,
-    doNotHash,
-    oneValue,
+    unknown,
+  } = await hashUserData(userData, normalizers, doNotHash, oneValue, clear);
+
+  // Resolve per-event conversion override
+  const conversionResolved = rule?.settings?.conversion
+    ? await getMappingValue(event, rule.settings.conversion, { collector })
+    : undefined;
+  const {
+    id: ruleId,
+    value,
+    currency,
+    ...otherKeys
+  } = isObject(conversionResolved) ? conversionResolved : {};
+
+  // Build optional userInfo
+  let userInfo: UserInfo | undefined;
+  const firstName = user.firstName;
+  const lastName = user.lastName;
+  if (isString(firstName) && isString(lastName) && firstName && lastName) {
+    userInfo = { firstName, lastName };
+    if (isString(user.title) && user.title) userInfo.title = user.title;
+    if (isString(user.companyName) && user.companyName)
+      userInfo.companyName = user.companyName;
+    if (isString(user.countryCode) && user.countryCode)
+      userInfo.countryCode = user.countryCode;
+  }
+  const infoLeftOut = USER_INFO_KEYS.filter(
+    (key) => (user[key] ?? '') !== '' && userInfo?.[key] === undefined,
   );
-  if (dropped.length)
+
+  // One line per push: the cause log keeps one line per step and code.
+  const leftOut = [leftOutMessage('LinkedIn', { unknown, dropped })];
+  if (infoLeftOut.length)
+    leftOut.push(
+      `LinkedIn userInfo ${infoLeftOut.join(', ')} left out: LinkedIn takes it as text, together with firstName and lastName`,
+    );
+  if (Object.keys(otherKeys).length)
+    leftOut.push(
+      `LinkedIn conversion keys ${Object.keys(otherKeys).join(', ')} left out: a conversion takes id, value and currency`,
+    );
+  if (leftOut.some(isString))
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `LinkedIn user_data ${dropped.join(', ')} left out: LinkedIn takes one value, not a list`,
+      { step: stepId('destination', id), code: 'not-sent' },
+      leftOut.filter(isString).join('. '),
       { event: event.name },
     );
+  const { email, ip } = user;
 
   // Build userIds array
   const userIds: UserIdentifier[] = [];
@@ -77,7 +143,7 @@ const send: PushFn = async function (
 
   // LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID from li_fat_id
   // Handle both string and context tuple [value, order] formats
-  const liFatIdRaw = userData.li_fat_id;
+  const liFatIdRaw = user.li_fat_id;
   const liFatId = isString(liFatIdRaw)
     ? liFatIdRaw
     : isArray(liFatIdRaw) && isString(liFatIdRaw[0])
@@ -90,51 +156,44 @@ const send: PushFn = async function (
     });
   }
 
-  // An event without a user identifier cannot be matched by LinkedIn
-  if (userIds.length === 0)
+  // PLAINTEXT_IP_ADDRESS
+  if (isString(ip) && ip)
+    userIds.push({ idType: 'PLAINTEXT_IP_ADDRESS', idValue: ip });
+
+  // LinkedIn matches an event on a user identifier or on both names
+  if (userIds.length === 0 && !userInfo)
     throw new StepError('No user identifier to send the event with', {
       code: 'missing-input',
     });
 
-  // Build optional userInfo
-  let userInfo: UserInfo | undefined;
-  const firstName = userData.firstName;
-  const lastName = userData.lastName;
-  if (isString(firstName) && isString(lastName) && firstName && lastName) {
-    userInfo = { firstName, lastName };
-    if (isString(userData.title) && userData.title)
-      userInfo.title = userData.title;
-    if (isString(userData.companyName) && userData.companyName)
-      userInfo.companyName = userData.companyName;
-    if (isString(userData.countryCode) && userData.countryCode)
-      userInfo.countryCode = userData.countryCode;
-  }
-
-  // Resolve per-event conversion override
-  const mappingSettings = (rule?.settings || {}) as Mapping;
-  const conversionResolved = mappingSettings.conversion
-    ? await getMappingValue(event, mappingSettings.conversion, { collector })
-    : undefined;
-  const conversionOverride = isObject(conversionResolved)
-    ? conversionResolved
-    : {};
-
   // Build conversion URN
-  const ruleId = isString(conversionOverride.ruleId)
-    ? conversionOverride.ruleId
-    : conversionRuleId;
-  const conversion = `urn:lla:llaPartnerConversion:${ruleId}`;
+  const warned: string[] = [];
+  const mapped = isString(ruleId) || isNumber(ruleId);
+  if (!mapped && mapsKey(rule?.settings?.conversion, ['id']))
+    warned.push(
+      'LinkedIn conversion id is no rule ID: sent as conversionRuleId',
+    );
+  const conversion = `urn:lla:llaPartnerConversion:${mapped ? ruleId : conversionRuleId}`;
 
   // Build conversion value
   let conversionValue: ConversionValue | undefined;
-  const valueRaw = conversionOverride.value;
-  const currencyRaw = conversionOverride.currency;
-  if (valueRaw !== undefined && valueRaw !== null) {
+  if (value !== undefined && value !== null) {
     conversionValue = {
-      currencyCode: isString(currencyRaw) ? currencyRaw : 'USD',
-      amount: String(valueRaw),
+      ...(isString(currency) ? { currencyCode: currency } : {}),
+      amount: String(value),
     };
+    if (!isString(currency))
+      warned.push('LinkedIn conversion value sent without currencyCode');
   }
+  if (warned.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', id), code: 'mapping' },
+      warned.join('. '),
+      { event: event.name },
+      'warn',
+    );
 
   // Construct the conversion event
   const conversionEvent: ConversionEvent = {

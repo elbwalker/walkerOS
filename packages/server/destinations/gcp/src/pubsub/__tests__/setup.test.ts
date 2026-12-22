@@ -8,7 +8,8 @@ import {
   __setCreateTopicHarness,
 } from '@google-cloud/pubsub';
 import { createMockLogger } from '@walkeros/core';
-import { setup, DEFAULT_SETUP } from '../setup';
+import { setup, DEFAULT_SETUP, SETUP_KEYS } from '../setup';
+import { SetupSchema } from '../schemas/setup';
 
 const env = {};
 
@@ -192,6 +193,28 @@ describe('Pub/Sub setup', () => {
         logger,
       }),
     ).rejects.toThrow('projectId is missing');
+  });
+
+  test('refuses an unknown setup option, naming it', async () => {
+    const options = { kmsKeyName: 'k', lables: { team: 'data' } };
+    await expect(
+      setup({
+        id: 'pubsub',
+        config: {
+          settings: { projectId: 'p', topic: 'events', client: makeClient() },
+          setup: options,
+        },
+        env,
+        logger: createMockLogger(),
+      }),
+    ).rejects.toThrow(/lables/);
+    expect(__getMockCalls().map(({ method }) => method)).toEqual([
+      'PubSub.ctor',
+    ]);
+  });
+
+  test('checks the keys of SetupSchema', () => {
+    expect(SETUP_KEYS).toEqual(Object.keys(SetupSchema.shape));
   });
 
   test('throws when settings.topic is missing', async () => {

@@ -24,7 +24,7 @@ import type { Settings } from '../types';
 export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
-    'An event is sent to Klaviyo as a metric with an inline profile resolved from the user email and id.',
+    'An event is sent to Klaviyo as a metric with an inline profile resolved from the user email.',
   in: getEvent('product view', {
     id: 'a1b2c3d4e5f60100',
     timestamp: 1700000100000,
@@ -42,7 +42,6 @@ export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
                 type: 'profile',
                 attributes: {
                   email: 'user@example.com',
-                  externalId: 'us3r',
                 },
               },
             },
@@ -103,7 +102,6 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
                 type: 'profile',
                 attributes: {
                   email: 'user@example.com',
-                  externalId: 'us3r',
                 },
               },
             },
@@ -128,13 +126,14 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Revenue event -- order complete with value mapping. Sets $value and
- * valueCurrency on the Klaviyo event for revenue tracking.
+ * Revenue event -- order complete with value and currency mapping. Sets value
+ * and valueCurrency on the Klaviyo event for revenue tracking, and the order
+ * id as the dedup key, which Canceled Order and Refunded Order refer to.
  */
 export const revenueEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Placed order',
   description:
-    'An order complete is sent to Klaviyo as Placed Order with value and currency for revenue attribution: the rule maps settings.value, the currency (EUR) comes from settings.currency on the destination.',
+    'An order complete is sent to Klaviyo as Placed Order with its value and currency for revenue attribution, and the order id as the unique id Klaviyo deduplicates by.',
   in: getEvent('order complete', {
     id: 'a1b2c3d4e5f60102',
     timestamp: 1700000102000,
@@ -142,12 +141,10 @@ export const revenueEvent: Flow.StepExample<Partial<Settings>> = {
     data: {
       id: 'ORD-123',
       value: 99.99,
+      currency: 'EUR',
       itemNames: ['Widget A', 'Widget B'],
     },
   }),
-  settings: {
-    currency: 'EUR',
-  },
   mapping: {
     name: 'Placed Order',
     data: {
@@ -158,6 +155,8 @@ export const revenueEvent: Flow.StepExample<Partial<Settings>> = {
     },
     settings: {
       value: 'data.value',
+      currency: 'data.currency',
+      uniqueId: 'data.id',
     },
   },
   out: [
@@ -172,7 +171,6 @@ export const revenueEvent: Flow.StepExample<Partial<Settings>> = {
                 type: 'profile',
                 attributes: {
                   email: 'user@example.com',
-                  externalId: 'us3r',
                 },
               },
             },
@@ -189,7 +187,7 @@ export const revenueEvent: Flow.StepExample<Partial<Settings>> = {
             time: new Date(1700000102000).toISOString(),
             value: 99.99,
             valueCurrency: 'EUR',
-            uniqueId: 'a1b2c3d4e5f60102',
+            uniqueId: 'ORD-123',
           },
         },
       },
@@ -242,7 +240,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
           type: 'profile',
           attributes: {
             email: 'user@acme.com',
-            externalId: 'us3r',
             firstName: 'Jane',
             lastName: 'Doe',
             organization: 'Acme Corp',
@@ -284,7 +281,6 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
           type: 'profile',
           attributes: {
             email: 'user@example.com',
-            externalId: 'us3r',
             firstName: 'Jane',
           },
         },
@@ -301,7 +297,6 @@ export const destinationIdentify: Flow.StepExample<Partial<Settings>> = {
                 type: 'profile',
                 attributes: {
                   email: 'user@example.com',
-                  externalId: 'us3r',
                 },
               },
             },
@@ -334,9 +329,6 @@ export const emailOnly: Flow.StepExample<Partial<Settings>> = {
     timestamp: 1700000105000,
     user: { email: 'subscriber@example.com' },
   }),
-  settings: {
-    externalId: undefined,
-  },
   out: [
     [
       'eventsApi.createEvent',
@@ -366,6 +358,23 @@ export const emailOnly: Flow.StepExample<Partial<Settings>> = {
       },
     ],
   ],
+};
+
+/**
+ * User id only -- user.id is no external id unless settings.externalId maps
+ * it, so the event names no profile.
+ */
+export const userIdOnly: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'An event with only a user id names no Klaviyo profile, since no external id is sent unless mapped: the push fails with missing-input.',
+  in: getEvent('product view', {
+    id: 'a1b2c3d4e5f60109',
+    timestamp: 1700000109000,
+    user: { id: 'us3r' },
+  }),
+  out: [],
+  outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
 
 /**
@@ -417,7 +426,6 @@ export const dedupedOrder: Flow.StepExample<Partial<Settings>> = {
                 type: 'profile',
                 attributes: {
                   email: 'user@example.com',
-                  externalId: 'us3r',
                 },
               },
             },
@@ -466,7 +474,6 @@ export const numericUniqueId: Flow.StepExample<Partial<Settings>> = {
                 type: 'profile',
                 attributes: {
                   email: 'user@example.com',
-                  externalId: 'us3r',
                 },
               },
             },
@@ -490,7 +497,10 @@ export const numericUniqueId: Flow.StepExample<Partial<Settings>> = {
 export const silentRule: Flow.StepExample = {
   public: false,
   description: 'A rule with silent: true sends nothing to Klaviyo.',
-  in: getEvent('page view', { timestamp: 1700000990000 }),
+  in: getEvent('page view', {
+    timestamp: 1700000990000,
+    user: { email: 'user@example.com' },
+  }),
   mapping: { silent: true },
   out: [],
 };

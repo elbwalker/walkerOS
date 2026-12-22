@@ -1,49 +1,3 @@
-jest.mock('customerio-node', () => ({
-  __esModule: true,
-  TrackClient: class {
-    identify() {
-      return Promise.resolve();
-    }
-    track() {
-      return Promise.resolve();
-    }
-    trackAnonymous() {
-      return Promise.resolve();
-    }
-    trackPageView() {
-      return Promise.resolve();
-    }
-    destroy() {
-      return Promise.resolve();
-    }
-    suppress() {
-      return Promise.resolve();
-    }
-    unsuppress() {
-      return Promise.resolve();
-    }
-    addDevice() {
-      return Promise.resolve();
-    }
-    deleteDevice() {
-      return Promise.resolve();
-    }
-    mergeCustomers() {
-      return Promise.resolve();
-    }
-  },
-  APIClient: class {
-    sendEmail() {
-      return Promise.resolve();
-    }
-    sendPush() {
-      return Promise.resolve();
-    }
-  },
-  RegionUS: 'us',
-  RegionEU: 'eu',
-}));
-
 import type { WalkerOS, Mapping as WalkerOSMapping } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { examples } from '../dev';
@@ -73,9 +27,6 @@ function spyEnv(): { env: Env; collected: () => CallRecord[] } {
     },
     trackAnonymous: async (...args) => {
       calls.push(['trackClient.trackAnonymous', ...args]);
-    },
-    trackPageView: async (...args) => {
-      calls.push(['trackClient.trackPageView', ...args]);
     },
     destroy: async (...args) => {
       calls.push(['trackClient.destroy', ...args]);
@@ -139,8 +90,6 @@ describe('customerio server destination -- step examples', () => {
     const baseSettings: Partial<Settings> = {
       siteId: 'test-site-id',
       apiKey: 'test-api-key',
-      customerId: 'user.id',
-      anonymousId: 'user.session',
     };
     const { settings, config } = applyExample(rawExample, baseSettings, {
       mapping: mappingConfig,

@@ -9,22 +9,14 @@ import { getEvent } from '@walkeros/core';
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    'Destination bootstrap loads the Publytics script for the configured site ID and installs the queue.',
+    'Destination bootstrap loads the Publytics script (script.manual.min.js) for the configured site ID and installs the queue. The queue gets no call at start.',
   settings: {
     domain: 'example.com/AbC123',
   },
   config: {
     loadScript: true,
   },
-  out: [
-    [
-      'script.appendChild',
-      {
-        src: 'https://api.publytics.net/js/script.manual.min.js',
-        domain: 'example.com/AbC123',
-      },
-    ],
-  ],
+  out: [],
 };
 
 /** A page view needs no mapping: it is sent as the pageview Publytics counts. */

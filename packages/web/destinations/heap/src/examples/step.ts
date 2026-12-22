@@ -61,23 +61,23 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Per-event login identify - heap.identify() from data.email + user
+ * Per-event login identify - heap.identify() from user.id + user
  * properties from the same rule. silent: true suppresses the track() call.
  */
 export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'User login identify',
   description:
-    'A user login identifies the Heap user by email and adds user properties while skipping the track.',
+    'A user login identifies the Heap user by user id and adds user properties while skipping the track.',
   in: createEvent({
     name: 'user login',
     timestamp: 1700000103000,
     data: { plan: 'premium', company: 'Acme' },
-    user: { email: 'user@example.com' },
+    user: { id: 'us3r' },
   }),
   mapping: {
     silent: true,
     settings: {
-      identify: 'user.email',
+      identify: 'user.id',
       userProperties: {
         map: {
           plan: 'data.plan',
@@ -87,18 +87,40 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['window.heap.identify', 'user@example.com'],
+    ['window.heap.identify', 'us3r'],
     ['window.heap.addUserProperties', { plan: 'premium', company: 'Acme' }],
   ],
 };
 
 /**
- * User logout - heap.resetIdentity(). silent: true suppresses the track() call.
+ * The login rule of userLoginIdentify on a login without user id, plan and
+ * company: no identity and no user property to send, so nothing is called.
+ */
+export const userLoginWithoutValues: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A user login without user id, plan and company calls nothing: identify has no value and the user properties resolve to no keys.',
+  in: createEvent({
+    name: 'user login',
+    timestamp: 1700000109000,
+    user: {},
+    data: {},
+    globals: {},
+    context: {},
+  }),
+  mapping: userLoginIdentify.mapping,
+  out: [],
+};
+
+/**
+ * User logout - heap.resetIdentity(), then heap.clearEventProperties(), so the
+ * next person in the browser carries neither. silent: true suppresses the
+ * track() call.
  */
 export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
   title: 'User logout reset',
   description:
-    'A user logout calls heap.resetIdentity to clear the identified user from the Heap client.',
+    'A user logout calls heap.resetIdentity and heap.clearEventProperties, so the next person in the same browser starts anonymous and without the event properties set before.',
   in: createEvent({ name: 'user logout', timestamp: 1700000104000 }),
   mapping: {
     silent: true,
@@ -106,7 +128,7 @@ export const userLogoutReset: Flow.StepExample<Partial<Settings>> = {
       reset: true,
     },
   },
-  out: [['window.heap.resetIdentity']],
+  out: [['window.heap.resetIdentity'], ['window.heap.clearEventProperties']],
 };
 
 /**
@@ -170,6 +192,32 @@ export const globalEventProperties: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
+ * Clear, then add - Heap's best practice on each page: the clear runs before
+ * the add, so the new event properties stay.
+ */
+export const clearThenAddEventProperties: Flow.StepExample<Partial<Settings>> =
+  {
+    title: 'Clear then add event properties',
+    description:
+      'A page view clears the persistent Heap event properties and then adds the page category, as Heap recommends on every page.',
+    in: getEvent('page view', {
+      timestamp: 1700000108000,
+      data: { id: '/docs/', category: 'docs' },
+    }),
+    mapping: {
+      silent: true,
+      settings: {
+        clearEventProperties: true,
+        eventProperties: { map: { page_category: 'data.category' } },
+      },
+    },
+    out: [
+      ['window.heap.clearEventProperties'],
+      ['window.heap.addEventProperties', { page_category: 'docs' }],
+    ],
+  };
+
+/**
  * Consent granted then revoked: the destination loads under the grant, and
  * the revoke calls heap.stopTracking via the on('consent') handler; `out` is
  * the revoke's call. A gated destination never loads under denial, so the
@@ -178,7 +226,7 @@ export const globalEventProperties: Flow.StepExample<Partial<Settings>> = {
 export const consentRevokeStopTracking: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent revoked',
   description:
-    'With consent: { analytics: true } in the destination config, a revocation of analytics calls heap.stopTracking once Heap has loaded. The classic Heap SDK that loadScript loads has no such method, so there only the pushes stop.',
+    'With consent: { analytics: true } in the destination config, a revocation of analytics calls heap.stopTracking (heap.js 5) once Heap has loaded. The classic Heap SDK that loadScript loads has no such method: there the destination sets heap.loaded to false, its documented tracking switch.',
   command: 'consent',
   in: { analytics: false },
   out: [['window.heap.stopTracking']],
@@ -191,9 +239,10 @@ export const consentRevokeStopTracking: Flow.StepExample<Partial<Settings>> = {
 export const consentGrantStartTracking: Flow.StepExample<Partial<Settings>> = {
   title: 'Consent granted',
   description:
-    'With consent: { analytics: true } in the destination config, a walker consent grant for analytics calls heap.startTracking.',
+    'With consent: { analytics: true } in the destination config, a walker consent grant for analytics calls heap.startTracking where Heap has it (the classic SDK gets heap.loaded set to true).',
   command: 'consent',
   in: { analytics: true },
+  config: { consent: { analytics: true } },
   out: [['window.heap.startTracking']],
 };
 

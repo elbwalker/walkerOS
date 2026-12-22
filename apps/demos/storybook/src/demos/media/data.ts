@@ -3,6 +3,7 @@
 
 import type { NavLink } from '../../shared/molecules/NavLinks';
 import type { FooterLink } from '../../shared/organisms/Footer';
+import type { PromotionTags } from '../../shared/organisms/PromotionBanner';
 
 /** A piece in a row; its id is what a click on its tile sends. */
 export interface MediaItem {
@@ -16,13 +17,6 @@ export interface MediaRow {
   title: string;
   contentType: string;
   items: MediaItem[];
-}
-
-/** A promotion's tags: the id and slot no element shows, and its name. */
-export interface PromotionTags {
-  id: string;
-  name: string;
-  slot: string;
 }
 
 /** The header's links, each to a section of the page. */
@@ -59,6 +53,13 @@ export const video = {
   title: 'Life in Code',
   duration: 30,
 };
+
+/** The filter over the rows; each value is a row's content type. */
+export const contentTypeOptions = [
+  { value: 'series', label: 'Series' },
+  { value: 'movie', label: 'Movies' },
+  { value: 'documentary', label: 'Documentaries' },
+];
 
 export const topSeries: MediaRow = {
   title: 'Our Top Series',
@@ -150,4 +151,4 @@ export const footerLinks: FooterLink[] = [
   'Imprint',
 ].map((label) => ({ label, href: '#' }));
 
-export const copyright = '© 2024 Media Platform. All rights reserved.';
+export const copyright = '© Media Platform. All rights reserved.';

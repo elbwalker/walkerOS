@@ -121,6 +121,60 @@ describe('deterministic ladder', () => {
       'link-preview',
       'Meta external hit',
     ],
+    [
+      'Claude-Agent',
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-Agent/1.0) Chrome/154.0.0.0 Safari/537.36',
+      'ai-agent',
+      'Claude-Agent',
+    ],
+    [
+      'MistralAI-Index',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MistralAI-Index/1.0; +https://docs.mistral.ai/robots)',
+      'ai-crawler',
+      'MistralAI-Index',
+    ],
+    [
+      'MistralAI-Training',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MistralAI-Training/1.0; +https://docs.mistral.ai/robots)',
+      'ai-crawler',
+      'MistralAI-Training',
+    ],
+    [
+      'Meta-WebIndexer',
+      'meta-webindexer/1.1 (+/documentation/sharing/webmasters/web-crawlers)',
+      'ai-crawler',
+      'Meta-WebIndexer',
+    ],
+    [
+      'Amzn-SearchBot',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Amzn-SearchBot/0.1) Chrome/119.0.6045.214 Safari/537.36',
+      'ai-crawler',
+      'Amzn-SearchBot',
+    ],
+    [
+      'Amzn-User',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Amzn-User/0.1) Chrome/119.0.6045.214 Safari/537.36',
+      'ai-agent',
+      'Amzn-User',
+    ],
+    [
+      'MicrosoftPreview',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MicrosoftPreview/2.0; +https://aka.ms/MicrosoftPreview) Chrome/131.0.0.0 Safari/537.36',
+      'link-preview',
+      'MicrosoftPreview',
+    ],
+    [
+      'BingVideoPreview',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; BingVideoPreview/1.0; +https://aka.ms/microsoftbots) Chrome/131.0.0.0 Safari/537.36',
+      'search-crawler',
+      'BingVideoPreview',
+    ],
+    [
+      'Google Web Preview',
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; Google Web Preview) Chrome/131.0.0.0 Safari/537.36',
+      'link-preview',
+      'Google Web Preview',
+    ],
   ])('%s scores 90 in category %s', (_, userAgent, botCategory, botProduct) => {
     expect(computeScore({ userAgent })).toMatchObject({
       botScore: 90,

@@ -32,13 +32,23 @@ npm install @walkeros/server-destination-mixpanel
       "destinations": {
         "mixpanel": {
           "package": "@walkeros/server-destination-mixpanel",
-          "config": { "settings": { "apiKey": "YOUR_PROJECT_TOKEN" } }
+          "config": {
+            "settings": {
+              "apiKey": "$secret.MIXPANEL_API_KEY"
+            },
+            "consent": { "analytics": true }
+          }
         }
       }
     }
   }
 }
 ```
+
+This config waits for `analytics` consent. Without `settings.identify`, each
+event carries the walkerOS `user.device` as `$device_id` and `user.id` as
+`$user_id`, and Mixpanel derives the `distinct_id` from them. An event with
+neither id carries `distinct_id ''`, which Mixpanel files under no user.
 
 ## Documentation
 

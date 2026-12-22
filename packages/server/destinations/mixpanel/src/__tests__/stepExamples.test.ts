@@ -16,7 +16,7 @@ type CallRecord = [callable: string, ...args: unknown[]];
 /**
  * Replaces every method on the mock env.Mixpanel with a spy that appends
  * to a shared `calls` array. The factory `init()` is also spied — call
- * records are prefixed with `mp.`.
+ * records are named as the simulation paths name them (`Mixpanel.init.`).
  *
  * Server SDK differences from web:
  * - people.* methods take `distinct_id` as first arg
@@ -40,7 +40,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
           properties: Record<string, unknown>,
           cb?: MixpanelCallback,
         ) => {
-          push('mp.track', [eventName, properties]);
+          push('Mixpanel.init.track', [eventName, properties]);
           cb?.(undefined);
         },
         import: (
@@ -49,11 +49,11 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
           properties?: Record<string, unknown>,
           cb?: MixpanelCallback,
         ) => {
-          push('mp.import', [eventName, time, properties ?? {}]);
+          push('Mixpanel.init.import', [eventName, time, properties ?? {}]);
           cb?.(undefined);
         },
         alias: (distinctId: string, alias: string, cb?: MixpanelCallback) => {
-          push('mp.alias', [distinctId, alias]);
+          push('Mixpanel.init.alias', [distinctId, alias]);
           cb?.(undefined);
         },
         people: {
@@ -62,7 +62,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             props: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.set', [distinctId, props]);
+            push('Mixpanel.init.people.set', [distinctId, props]);
             cb?.(undefined);
           },
           set_once: (
@@ -70,7 +70,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             props: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.set_once', [distinctId, props]);
+            push('Mixpanel.init.people.set_once', [distinctId, props]);
             cb?.(undefined);
           },
           increment: (
@@ -78,7 +78,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             props: Record<string, number>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.increment', [distinctId, props]);
+            push('Mixpanel.init.people.increment', [distinctId, props]);
             cb?.(undefined);
           },
           append: (
@@ -86,7 +86,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             props: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.append', [distinctId, props]);
+            push('Mixpanel.init.people.append', [distinctId, props]);
             cb?.(undefined);
           },
           union: (
@@ -94,7 +94,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             data: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.union', [distinctId, data]);
+            push('Mixpanel.init.people.union', [distinctId, data]);
             cb?.(undefined);
           },
           remove: (
@@ -102,7 +102,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             data: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.remove', [distinctId, data]);
+            push('Mixpanel.init.people.remove', [distinctId, data]);
             cb?.(undefined);
           },
           unset: (
@@ -110,11 +110,11 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             prop: string | string[],
             cb?: MixpanelCallback,
           ) => {
-            push('mp.people.unset', [distinctId, prop]);
+            push('Mixpanel.init.people.unset', [distinctId, prop]);
             cb?.(undefined);
           },
           delete_user: (distinctId: string, cb?: MixpanelCallback) => {
-            push('mp.people.delete_user', [distinctId]);
+            push('Mixpanel.init.people.delete_user', [distinctId]);
             cb?.(undefined);
           },
         },
@@ -125,7 +125,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             props: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.groups.set', [gk, gi, props]);
+            push('Mixpanel.init.groups.set', [gk, gi, props]);
             cb?.(undefined);
           },
           set_once: (
@@ -134,7 +134,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             props: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.groups.set_once', [gk, gi, props]);
+            push('Mixpanel.init.groups.set_once', [gk, gi, props]);
             cb?.(undefined);
           },
           union: (
@@ -143,7 +143,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             data: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.groups.union', [gk, gi, data]);
+            push('Mixpanel.init.groups.union', [gk, gi, data]);
             cb?.(undefined);
           },
           remove: (
@@ -152,7 +152,7 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             data: Record<string, unknown>,
             cb?: MixpanelCallback,
           ) => {
-            push('mp.groups.remove', [gk, gi, data]);
+            push('Mixpanel.init.groups.remove', [gk, gi, data]);
             cb?.(undefined);
           },
           unset: (
@@ -161,11 +161,11 @@ function spyEnv(env: Env): { env: Env; collected: () => CallRecord[] } {
             prop: string | string[],
             cb?: MixpanelCallback,
           ) => {
-            push('mp.groups.unset', [gk, gi, prop]);
+            push('Mixpanel.init.groups.unset', [gk, gi, prop]);
             cb?.(undefined);
           },
           delete_group: (gk: string, gi: string, cb?: MixpanelCallback) => {
-            push('mp.groups.delete_group', [gk, gi]);
+            push('Mixpanel.init.groups.delete_group', [gk, gi]);
             cb?.(undefined);
           },
         },

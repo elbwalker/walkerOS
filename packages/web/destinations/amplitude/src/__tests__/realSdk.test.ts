@@ -6,6 +6,51 @@ import { getEvent, isArray, isObject, isString, Level } from '@walkeros/core';
 import { mockScriptDocument } from '@walkeros/web-core/dev';
 import { destinationAmplitude } from '..';
 
+type BodyMethod<K extends keyof Response> = ReturnType<
+  Extract<Response[K], () => unknown>
+>;
+
+/** A Response for jsdom, which has no fetch API of its own. */
+class FakeResponse implements Response {
+  readonly headers = new Headers();
+  readonly redirected = false;
+  readonly url = '';
+  readonly body = null;
+  readonly bodyUsed = false;
+  readonly statusText = '';
+  readonly type: ResponseType = 'basic';
+  readonly ok: boolean;
+
+  constructor(
+    private readonly content: string,
+    readonly status = 200,
+  ) {
+    this.ok = status >= 200 && status < 300;
+  }
+
+  clone(): Response {
+    return new FakeResponse(this.content, this.status);
+  }
+  text(): Promise<string> {
+    return Promise.resolve(this.content);
+  }
+  json(): Promise<unknown> {
+    return Promise.resolve(JSON.parse(this.content));
+  }
+  arrayBuffer(): BodyMethod<'arrayBuffer'> {
+    return Promise.reject(new Error('unsupported'));
+  }
+  blob(): BodyMethod<'blob'> {
+    return Promise.reject(new Error('unsupported'));
+  }
+  bytes(): BodyMethod<'bytes'> {
+    return Promise.reject(new Error('unsupported'));
+  }
+  formData(): BodyMethod<'formData'> {
+    return Promise.reject(new Error('unsupported'));
+  }
+}
+
 // The real @amplitude/unified, with the client the destination creates kept.
 const mockClients: UnifiedClient[] = [];
 jest.mock('@amplitude/unified', () => {
@@ -29,12 +74,12 @@ describe('amplitude destination on the real SDK', () => {
     mockClients.length = 0;
     bodies.length = 0;
     // The SDK's own timers (remote config, flush) run for real; the network
-    // is a stub that answers every request with an empty 200.
+    // is a stub that answers every request as taken.
     jest.useRealTimers();
     globalThis.fetch = async (input, init) => {
       requests.push(String(input));
       if (isString(init?.body)) bodies.push(init.body);
-      return new Response('{}', { status: 200 });
+      return new FakeResponse('{"code":200}');
     };
   });
 
@@ -163,6 +208,49 @@ describe('amplitude destination on the real SDK', () => {
     expect(mockClients.map((client) => client.getOptOut())).toEqual([
       false,
       true,
+    ]);
+  });
+
+  it('refused upload: one ERROR line', async () => {
+    globalThis.fetch = async () =>
+      new FakeResponse('{"code":400,"error":"Invalid API key: bad"}', 400);
+    const lines: Array<[string, unknown]> = [];
+    let resolveLine: () => void = () => {};
+    const line = new Promise<void>((resolve) => (resolveLine = resolve));
+    const { elb } = await startFlow({
+      logger: {
+        handler: (level, message, context) => {
+          if (level !== Level.ERROR) return;
+          lines.push([message, context]);
+          resolveLine();
+        },
+      },
+      destinations: {
+        amplitude: {
+          code: destinationAmplitude,
+          config: {
+            settings: { apiKey: 'bad', flushQueueSize: 1 },
+            env: { document: mockScriptDocument() },
+          },
+        },
+      },
+    });
+
+    expect((await elb(getEvent('page view'))).ok).toBe(true);
+    expect((await elb(getEvent('page view'))).ok).toBe(true);
+    await line;
+    await Promise.all(mockClients.map((client) => client.flush().promise));
+
+    expect(lines).toEqual([
+      [
+        expect.stringMatching(/^Amplitude did not take the event/),
+        expect.objectContaining({
+          code: 'vendor-error',
+          status: 400,
+          event: 'page view',
+          error: 'Invalid API key: bad',
+        }),
+      ],
     ]);
   });
 

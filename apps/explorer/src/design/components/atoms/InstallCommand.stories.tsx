@@ -10,3 +10,7 @@ const meta: Meta<typeof InstallCommand> = {
 export default meta;
 
 export const Default: StoryObj<typeof InstallCommand> = {};
+
+export const InAnAgent: StoryObj<typeof InstallCommand> = {
+  args: { command: '/plugin install walkeros@elbwalker', prompt: '>' },
+};

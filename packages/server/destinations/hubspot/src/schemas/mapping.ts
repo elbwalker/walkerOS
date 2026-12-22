@@ -16,7 +16,7 @@ export const MappingSchema = z.object({
   properties: z
     .unknown()
     .describe(
-      'Additional event properties mapping. Resolved values are merged with defaultProperties and serialized to strings.',
+      'Additional event properties mapping, serialized to strings. Resolved values win over the data the mapping resolves, which wins over defaultProperties.',
     )
     .optional(),
 });

@@ -12,6 +12,7 @@ import {
   events,
   id,
   initialized,
+  recordTexts,
   recordingEnv,
 } from './support';
 
@@ -92,6 +93,56 @@ describe('Firehose pushBatch outcomes', () => {
       code: 'ServiceUnavailableException',
       retryable: true,
     });
+  });
+
+  test('sends mapped data, and nothing for an entry whose data resolved to nothing', async () => {
+    const recording = recordingEnv();
+    const config = await initialized(
+      { settings: { streamName: STREAM } },
+      recording.env,
+    );
+    const [mapped, empty, plain] = events(3);
+    const rule = { data: 'data' };
+    const result = await destination.pushBatch(
+      {
+        key: 'default',
+        entries: [
+          { event: mapped, rule, data: { a: 1 } },
+          { event: empty, rule, data: {} },
+          { event: plain },
+        ],
+        events: [mapped, empty, plain],
+        data: [],
+      },
+      createMockContext({ config, env: recording.env, id }),
+    );
+    expect(result).toBeUndefined();
+    expect(recordTexts(recording.sends[0])).toEqual([
+      '{"a":1}\n',
+      `${JSON.stringify(plain)}\n`,
+    ]);
+  });
+
+  test("leaves a removed field out of an entry's event", async () => {
+    const recording = recordingEnv();
+    const config = await initialized(
+      { settings: { streamName: STREAM } },
+      recording.env,
+    );
+    const [event] = events(1);
+    event.user = { email: 'person@example.com' };
+    await destination.pushBatch(
+      {
+        key: 'default',
+        entries: [{ event, rule: { remove: ['user.email'] } }],
+        events: [event],
+        data: [],
+      },
+      createMockContext({ config, env: recording.env, id }),
+    );
+    const [text] = recordTexts(recording.sends[0]);
+    expect(text).toContain(event.id);
+    expect(text).not.toContain('person@example.com');
   });
 
   test('an empty batch makes no call', async () => {

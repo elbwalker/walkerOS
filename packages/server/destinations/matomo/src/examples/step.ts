@@ -15,8 +15,8 @@ import { createEvent, getEvent, isObject } from '@walkeros/core';
  * bulk format, `{"requests": ["?idsite=...", ...]}`, one query string per hit
  * (a goal adds a second hit to the same request). Parameters follow a fixed
  * order: idsite, rec, apiv, the method's parameters, dimensions, then the
- * context (url, urlref, res, lang, ua, cip, cid, uid, pv_id, cdt). Each query
- * string below is written out as sent, form-encoded.
+ * context (url, urlref, res, lang, ua, bots, cip, cid, uid, pv_id, cdt). Each
+ * query string below is written out as sent, form-encoded.
  *
  * The examples run with `{ url: 'https://matomo.example.com/', siteId: '1' }`,
  * an example's optional `settings` merged on top. Each input is a browser
@@ -50,12 +50,13 @@ const USER = {
 const COMMON = 'idsite=1&rec=1&apiv=1';
 
 /**
- * Context of a hit of the relayed event, as sent: cid is the 16 hex sha256
- * of the device id c00k13, pv_id the trace's first 6 hex, cdt the event time
- * in seconds. No cip, ua or uid without the ip, userAgent and userId settings.
+ * Context of a hit of the relayed event, as sent: bots=1 since no ua goes,
+ * cid is the 16 hex sha256 of the device id c00k13, pv_id the trace's first 6
+ * hex, cdt the event time in seconds. No cip, ua or uid without the ip,
+ * userAgent and userId settings.
  */
 const CONTEXT =
-  'url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&res=1920x1080&cid=cc8e27118413234d&pv_id=0a1b2c&cdt=1700000000';
+  'url=https%3A%2F%2Fwww.example.com%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&res=1920x1080&bots=1&cid=cc8e27118413234d&pv_id=0a1b2c&cdt=1700000000';
 
 function event(
   name: StandardEventName,
@@ -227,6 +228,25 @@ export const customEvent: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
+export const customEventCommaValue: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Custom event with a comma decimal',
+  description:
+    'A value Matomo cannot count, like 12,5 with a decimal comma, is sent as mapped, with one WARN line naming it; the event is delivered.',
+  in: otherEvent('video start', {
+    data: { id: 'intro', title: 'walkerOS in 60 seconds', seconds: '12,5' },
+  }),
+  mapping: {
+    name: 'trackEvent',
+    data: { set: ['entity', 'action', 'data.title', 'data.seconds'] },
+  },
+  out: [
+    call([
+      `?${COMMON}&e_c=video&e_a=start&e_n=walkerOS+in+60+seconds&e_v=12%2C5&${CONTEXT}`,
+    ]),
+  ],
+};
+
 export const siteSearch: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Site search',
@@ -358,17 +378,24 @@ export const customDimensions: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
-/** Each shop's page views go to its own Matomo and site, by the page's host. */
+/**
+ * Each shop's page views go to its own Matomo and site, by the page's host:
+ * the host picks a key of urls, never the URL the token goes to.
+ */
 const TWO_SITES: Partial<Settings> = {
   url: {
     fn: (_, context) => {
-      const urls: Record<string, string> = {
-        'shop-a.example': 'https://a.matomo.example/',
-        'shop-b.example': 'https://b.matomo.example/',
+      const keys: Record<string, string> = {
+        'shop-a.example': 'a',
+        'shop-b.example': 'b',
       };
       const page = context.event.source?.url;
-      return page ? urls[new URL(page).hostname] : undefined;
+      return page ? keys[new URL(page).hostname] : undefined;
     },
+  },
+  urls: {
+    a: 'https://a.matomo.example/',
+    b: 'https://b.matomo.example/',
   },
   siteId: {
     fn: (_, context) => {
@@ -386,7 +413,7 @@ export const twoSitesA: Flow.StepExample<Partial<Settings>> = {
   public: false,
   title: 'Several sites: shop A',
   description:
-    'With url and siteId as fn maps of the page host, a page view of shop A goes to its own Matomo as site 1.',
+    'With url as a fn map of the page host to a key of urls, and siteId as one to the site, a page view of shop A goes to its own Matomo as site 1.',
   in: event('page view', {
     source: { ...SOURCE, url: 'https://shop-a.example/' },
   }),
@@ -394,7 +421,7 @@ export const twoSitesA: Flow.StepExample<Partial<Settings>> = {
   out: [
     call(
       [
-        '?idsite=1&rec=1&apiv=1&action_name=walkerOS+documentation&url=https%3A%2F%2Fshop-a.example%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&res=1920x1080&cid=cc8e27118413234d&pv_id=0a1b2c&cdt=1700000000',
+        '?idsite=1&rec=1&apiv=1&action_name=walkerOS+documentation&url=https%3A%2F%2Fshop-a.example%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&res=1920x1080&bots=1&cid=cc8e27118413234d&pv_id=0a1b2c&cdt=1700000000',
       ],
       'https://a.matomo.example/matomo.php',
     ),
@@ -413,7 +440,7 @@ export const twoSitesB: Flow.StepExample<Partial<Settings>> = {
   out: [
     call(
       [
-        '?idsite=2&rec=1&apiv=1&action_name=walkerOS+documentation&url=https%3A%2F%2Fshop-b.example%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&res=1920x1080&cid=cc8e27118413234d&pv_id=0a1b2c&cdt=1700000000',
+        '?idsite=2&rec=1&apiv=1&action_name=walkerOS+documentation&url=https%3A%2F%2Fshop-b.example%2F&urlref=https%3A%2F%2Fwww.walkeros.io%2F&res=1920x1080&bots=1&cid=cc8e27118413234d&pv_id=0a1b2c&cdt=1700000000',
       ],
       'https://b.matomo.example/matomo.php',
     ),

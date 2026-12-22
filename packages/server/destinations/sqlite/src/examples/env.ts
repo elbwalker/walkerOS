@@ -14,8 +14,8 @@ type CloseFn = () => Promise<void>;
 const asyncExecute: ExecuteFn = () => Promise.resolve();
 const asyncClose: CloseFn = () => Promise.resolve();
 const asyncPrepare: PrepareFn = () => () => Promise.resolve();
-// The only query at init is the table probe (`name = ?`): answer that the
-// asked-for table exists, so a simulated init reaches the prepared insert.
+// A push asks whether its table exists and whether `event_id` is unique, both
+// by table name: one row says yes, as for a table `walkeros setup` creates.
 const asyncQuery: QueryFn = (_sql, args) =>
   Promise.resolve(typeof args?.[0] === 'string' ? [{ name: args[0] }] : []);
 
@@ -35,11 +35,6 @@ export const push: Env = {
 /**
  * Simulation tracking paths. Specifies which function calls to record when
  * running step examples through the collector. The client comes from the
- * async `SqliteDriver` factory, so the paths continue on its resolved value.
- * `prepare` records the INSERT statement; the row values go to the prepared
- * statement it returns, an anonymous function no path segment can name.
+ * async `SqliteDriver` factory, so the path continues on its resolved value.
  */
-export const simulation = [
-  'call:SqliteDriver.prepare',
-  'call:SqliteDriver.execute',
-];
+export const simulation = ['call:SqliteDriver.execute'];

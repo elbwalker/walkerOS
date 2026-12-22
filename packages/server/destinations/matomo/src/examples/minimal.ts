@@ -8,4 +8,5 @@ export const minimal: Flow.MinimalExample = {
     url: 'https://matomo.example.com/',
     siteId: '1',
   },
+  config: { consent: { analytics: true } },
 };

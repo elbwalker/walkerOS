@@ -46,17 +46,24 @@ With `loadScript: true`, the destination loads the Snowplow tracker script
 
 <Quickstart data={data} />
 
-The quickstart above sends no event yet. Every event needs a rule: its `name` is
+The quickstart sends page views. Every other event needs a rule: its `name` is
 the action type of the self-describing event (like `add_to_cart` for the
 ecommerce action schema). An event that no rule maps, and that is not the
 `pageViewEvent`, fails with `missing-input`; add an `ignore: true` rule for
-events you do not send. To send page views, add `pageViewEvent: 'page view'` to
-`settings`, as the package README's quick start does.
+events you do not send. A collector that refuses a request writes one ERROR
+line, `Snowplow collector refused a request`; a request that Snowplow retries
+writes one WARN line. Both carry the code `transport` and the HTTP status.
 
-The quickstart also sets no consent, so sp.js loads and its tracker starts
-without `analytics` consent, every event you map is sent without it, and a
-revocation changes nothing. Add `consent: { analytics: true }` to `config`, next
-to `settings`, before you go live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
+Every event carries its own timestamp (`dtm`), also after a consent hold. A
+rule `name` outside the eleven types of the action schema writes one WARN. On
+the action schema, the event data always carries `type`, the rule's `name`, with
+the mapped data and `settings.data` laid over it, so a mapped `type` wins. The
+schema allows no other field, so map only `name` there and put the rest in
+context entities. A context entity that resolves to nothing is left out. A known
+ecommerce or media entity that lacks a required field is sent with one WARN that
+names it. A struct `label`, `property` or `value` of the wrong type is sent as
+mapped, with one WARN. With `settings.page`, give `page.type` a fallback: once a
+type was set, an event without one keeps the earlier type and writes an ERROR.
 
 ## npm tracker
 
@@ -75,17 +82,17 @@ Available packages and functions:
 | `@snowplow/browser-tracker` | `addPlugin`, `addGlobalContexts` | `plugins`, `globalContexts` |
 | `@snowplow/browser-plugin-snowplow-ecommerce` | `SnowplowEcommercePlugin`, `setPageType` | Ecommerce tracking, `page` |
 
-Pass every function your settings and rules use: a call whose function is
-missing is skipped and the event still counts as delivered (a `struct` rule
-without `trackStructEvent` sends nothing). A plugin in
-`plugins` is added with `addPlugin`; give a plugin factory a `config` (an empty
-object when it takes none), because without one the destination adds the
-factory itself and the plugin never starts. The destination cannot call a
+Pass every function your settings use: a function that is missing fails `init`
+with the code `config` and names it. A plugin in `plugins` is added with
+`addPlugin`. The destination calls a plugin factory with its `config`, or
+without one when the plugin has none. The destination cannot call a
 plugin's enable function, such as `enableLinkClickTracking`, in this mode:
 call it yourself, or use sp.js with a URL plugin. A plugin you enable yourself
-keeps sending after a consent revocation until you disable it. Consent tracking
-(`settings.consent`) and the runtime privacy controls below work only with
-sp.js.
+keeps sending after a consent revocation until you disable it. With
+`settings.consent`, also pass `trackConsentAllow` and `trackConsentSelected`
+(and with `recordDenial`, `trackConsentDeny`, `trackConsentWithdrawn`,
+`enableAnonymousTracking` and `disableAnonymousTracking`). The runtime privacy
+controls below need sp.js.
 
 <Tabs groupId="mode">
   <TabItem value="integrated" label="Integrated" default>
@@ -204,8 +211,11 @@ const { elb } = await startFlow({
 
 ### Cross-session user stitching
 
-Use `userId` to link events across sessions when users log in. The ID is set
-once via Snowplow's `setUserId()` on the first event where the value resolves:
+Use `userId` to link events across sessions when users log in. The destination
+resolves the ID on every event and calls Snowplow's `setUserId()` when it
+changes. Once the value stops resolving (a logout), it calls `setUserId(null)`,
+so the next person on that browser gets no earlier ID. A value that is not a
+string is sent as mapped, with one WARN:
 
 <CodeSnippet
   code={`{
@@ -238,9 +248,9 @@ Enable anonymous tracking for privacy-focused collection or before consent:
 ### Runtime privacy controls
 
 Control tracking modes at runtime using exported utility functions. They call
-every sp.js tracker on the page (`window.snowplow`) and do nothing with
-`settings.tracker`; there, call the browser tracker's own functions of the same
-name:
+every sp.js tracker on the page (`window.snowplow`). Without sp.js they throw
+an error with the code `config` (`Snowplow <name> needs sp.js`). With
+`settings.tracker`, call the browser tracker's own functions of the same name:
 
 <CodeSnippet
   code={`import {
@@ -254,6 +264,10 @@ enableAnonymousTracking({ withServerAnonymisation: true });
 disableAnonymousTracking();`}
   language="typescript"
 />
+
+`enableAnonymousTracking` takes `withServerAnonymisation`, `withSessionTracking`
+and `stateStorageStrategy`, and sends Snowplow's
+`{ options, stateStorageStrategy }`.
 
 ### Consent revocation
 
@@ -269,8 +283,8 @@ sending after a revocation until you disable it.
 
 Track GDPR/CCPA consent events using Snowplow's [Enhanced Consent plugin](https://docs.snowplow.io/docs/collecting-data/collecting-from-own-applications/javascript-trackers/web-tracker/tracking-events/consent-gdpr/).
 With `settings.consent`, the destination reacts to walkerOS consent commands and
-calls the matching Snowplow consent method. This works with sp.js only: with
-`settings.tracker`, no consent event is sent.
+calls the matching Snowplow consent method, through sp.js or through
+`settings.tracker`.
 
 **Prerequisites:** load the Enhanced Consent plugin via the `plugins` setting
 or include it in your Snowplow script bundle.
@@ -294,27 +308,42 @@ or include it in your Snowplow script bundle.
 |--------|------|-------------|
 | `required` | `string[]` | walkerOS consent groups to check |
 | `basisForProcessing` | `string` | GDPR basis: `consent`, `contract`, `legal_obligation`, `vital_interests`, `public_task`, `legitimate_interests` |
-| `consentUrl` | `string` | Privacy policy URL |
-| `consentVersion` | `string` | Policy version |
-| `domainsApplied` | `string[]` | Domains where consent applies |
+| `consentUrl` | `string` | Privacy policy URL (required) |
+| `consentVersion` | `string` | Policy version, at most 16 characters (required) |
+| `domainsApplied` | `string[]` | Domains where consent applies (required) |
 | `gdprApplies` | `boolean` | Whether GDPR applies |
+| `recordDenial` | `boolean` | Also record a denial, see below |
 
-The destination decides on the keys of each consent command. A required scope
-the command does not name counts as not granted, so a command that only revokes
-`marketing` sends `trackConsentDeny` for `analytics` too:
+Without `consentUrl`, `consentVersion` or `domainsApplied`, `init` fails with the
+code `config`. A `consentVersion` longer than 16 characters is sent with one WARN.
 
-| Required scopes in the consent command | Snowplow method |
+The destination decides on the whole walkerOS consent state, not on the keys of
+the command. `consentScopes` lists every scope that is granted:
+
+| Required scopes granted | Snowplow method |
 |------------------------|-----------------|
-| All granted | `trackConsentAllow` |
-| None granted | `trackConsentDeny` |
-| Some granted | `trackConsentSelected` |
+| All | `trackConsentAllow` |
+| Some | `trackConsentSelected` |
+| None | nothing, unless `recordDenial` is set |
+
+With `recordDenial: true`, a denial switches the tracker to anonymous tracking
+with server anonymisation first. It then records a withdrawal if the person
+granted consent before, and a denial otherwise, listing only the scopes still
+granted. Anonymous tracking ends with the next grant. A denial with no granted
+scope at all writes one ERROR line, because Snowplow's consent record needs at
+least one scope.
+
+walkerOS keeps no consent across pages. A CMP that restates the grant on every
+page therefore records one opt-in per page.
 
 ## Media tracking
 
 Track video and audio playback events using Snowplow's [media tracking schemas](https://docs.snowplow.io/docs/collecting-data/collecting-from-own-applications/javascript-trackers/web-tracker/tracking-events/media/).
 Each media event is a self-describing event with the media schema as its
 `actionSchema`. Like every other event, it needs a rule with a `name`; the
-event data comes from the rule's `settings.data`.
+event data comes from the rule's mapped data (the destination's `data`, the
+rule's `data`, `include` and `remove`), with the rule's `settings.data` laid over
+it.
 
 ### Basic usage
 
@@ -353,11 +382,10 @@ Configure media event mappings with the `MEDIA_SCHEMAS` constants. Give every
 media rule the `SESSION` entity with one `mediaSessionId` per playback:
 Snowplow's media data model groups the events of a playback by this ID, and the
 destination attaches only the entities a rule lists. Every event of the playback
-must carry the ID (`session` in the events above): an event without it is
-still sent, with an empty `SESSION` entity that fails Snowplow's schema
-validation. The `MEDIA_PLAYER` entity (`media_player` 1-0-0) requires
-`currentTime`, `duration`, `ended`, `loop`, `muted`, `paused`, `playbackRate`
-and `volume`:
+must carry the ID (`session` in the events above): an event without it leaves
+the `SESSION` entity out, with a DEBUG line, and Snowplow's media model cannot
+group it. The `MEDIA_PLAYER` entity (`media_player` 2-0-0) requires
+`currentTime`, `ended` and `paused`:
 
 <CodeSnippet
   code={`import { MEDIA_SCHEMAS } from '@walkeros/web-destination-snowplow';
@@ -540,7 +568,8 @@ CONSENT_SCHEMAS.GDPR;`}
 ### Several collectors
 
 Each destination sends only to its own Snowplow tracker, the one its
-`trackerName` names (default `sp`). To send to a second collector, add a second
+`trackerName` names. The default is the destination's id, so the page's own `sp`
+tracker keeps its setup. To send to a second collector, add a second
 destination with its own `trackerName`:
 
 <CodeSnippet
@@ -556,8 +585,8 @@ destinations with the same `trackerName` therefore need the same `collectorUrl`
 and tracker settings (`appId`, `platform`, `appVersion`, `discoverRootDomain`,
 `cookieSameSite`, `contexts`, `anonymousTracking`); otherwise the second one
 fails with a `config` error. A tracker the page creates itself, with its own
-sp.js tag or `newTracker` call, is not checked: if it is named `sp`, set another
-`trackerName`, or Snowplow ignores the destination's settings.
+sp.js tag or `newTracker` call, is not checked: a `trackerName` that names it
+makes Snowplow ignore the destination's settings.
 
 ### Activity tracking (page pings)
 
@@ -577,7 +606,8 @@ sp.js tag or `newTracker` call, is not checked: if it is named `sp`, set another
 Snowplow's native `trackPageView()` can be triggered either on init or via a
 walkerOS event. Both options require explicit configuration. If neither
 `trackPageView` nor `pageViewEvent` is set, no automatic page view tracking
-occurs.
+occurs. A page view sent through `pageViewEvent` carries the rule's `context`
+entities and the event's timestamp.
 
 <CodeSnippet
   code={`{
@@ -598,9 +628,10 @@ occurs.
 ### Plugins
 
 Load Snowplow plugins for automatic tracking. The destination supports both
-URL-based plugins (sp.js) and npm BrowserPlugin instances. URL plugins need
-sp.js: with `settings.tracker`, a URL plugin fails `init` with a `config`
-error.
+URL-based plugins (sp.js) and npm BrowserPlugin instances. sp.js takes URL
+plugins only: a code or BrowserPlugin plugin needs `settings.tracker`, or `init`
+fails with the code `config`. With `settings.tracker`, a URL plugin fails `init`
+with a `config` error.
 
 <CodeSnippet
   code={`{

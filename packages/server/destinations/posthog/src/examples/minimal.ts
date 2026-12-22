@@ -7,4 +7,5 @@ import type { Flow } from '@walkeros/core';
 export const minimal: Flow.MinimalExample = {
   settings: { apiKey: 'phc_test' },
   secrets: { apiKey: 'POSTHOG_API_KEY' },
+  config: { consent: { analytics: true } },
 };

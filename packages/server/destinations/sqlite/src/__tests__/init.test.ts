@@ -1,9 +1,13 @@
+import type { WalkerOS } from '@walkeros/core';
 import {
   createEvent,
   createMockContext,
   createMockLogger,
+  getEvent,
 } from '@walkeros/core';
+import { startFlow } from '@walkeros/collector';
 import { destinationSQLite } from '..';
+import { createBetterSqliteClient } from '../drivers';
 import type { Settings, SqliteClient, SqliteClientFactory } from '../types';
 
 function makeLogger() {
@@ -48,7 +52,7 @@ function makeClientSpy(): {
   return { client, calls };
 }
 
-/** The first push, which checks the table and prepares the insert. */
+/** The first push, which checks the table. */
 function firstPush(config: Awaited<ReturnType<typeof initOf>>) {
   if (!config) throw new Error('init returned no config');
   return destinationSQLite.push(
@@ -61,7 +65,7 @@ function firstPush(config: Awaited<ReturnType<typeof initOf>>) {
 const initOf = destinationSQLite.init;
 
 describe('init', () => {
-  it('stays offline: no query, no CREATE TABLE and no prepare', async () => {
+  it('stays offline: no query and no statement', async () => {
     const { client, calls } = makeClientSpy();
     const query = jest.fn(client.query);
     client.query = query;
@@ -123,7 +127,9 @@ describe('init', () => {
     await firstPush(result);
     expect(calls[0].kind).toBe('execute');
     expect(calls[0].sql).toMatch(/^CREATE TABLE IF NOT EXISTS events/);
-    expect(calls.some((c) => c.kind === 'prepare')).toBe(true);
+    expect(calls.some((c) => c.sql?.startsWith('INSERT INTO events'))).toBe(
+      true,
+    );
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('config.settings.sqlite.schema is deprecated'),
     );
@@ -175,7 +181,9 @@ describe('init', () => {
       (c) => c.kind === 'execute' && (c.sql ?? '').startsWith('CREATE TABLE'),
     );
     expect(tableCreate).toBeUndefined();
-    expect(calls.some((c) => c.kind === 'prepare')).toBe(true);
+    expect(calls.some((c) => c.sql?.startsWith('INSERT INTO events'))).toBe(
+      true,
+    );
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('config.settings.sqlite.schema is deprecated'),
     );
@@ -186,7 +194,7 @@ describe('init', () => {
     // Default makeClientSpy.query returns [], so tableExists -> false.
 
     const result = await initOf({
-      config: { settings: { sqlite: { url: ':memory:' } } },
+      config: { settings: { sqlite: { url: './events.db' } } },
       env: { client },
       logger: createMockLogger(),
       id: 'sqlite',
@@ -201,6 +209,68 @@ describe('init', () => {
       ),
     });
   });
+
+  it('leaves the setup hint out for an in-memory database', async () => {
+    const result = await initOf({
+      config: { settings: { sqlite: { url: ':memory:' } } },
+      env: { client: makeClientSpy().client },
+      logger: createMockLogger(),
+      id: 'sqlite',
+      collector: createMockContext().collector,
+    });
+
+    await expect(firstPush(result)).rejects.toMatchObject({
+      code: 'config',
+      message: 'SQLite table "events" not found in :memory:.',
+    });
+  });
+
+  const canary = 'sqlite-kit-canary';
+  it.each(
+    [false, true].flatMap((ruleTable) =>
+      [
+        [
+          `libsql://db.example.turso.io?authToken=${canary}`,
+          'libsql://db.example.turso.io',
+        ],
+        [
+          `https://user:${canary}@db.example.com/v1`,
+          'https://db.example.com/v1',
+        ],
+        ['./events.db', './events.db'],
+      ].map(([url, name]) => ({ ruleTable, url, name })),
+    ),
+  )(
+    'names the database without its credential when the table is missing ($url, rule table $ruleTable)',
+    async ({ ruleTable, url, name }) => {
+      const lines: unknown[] = [];
+      const { collector } = await startFlow({
+        logger: {
+          level: 'DEBUG',
+          handler: (...line) => lines.push(line),
+        },
+        destinations: {
+          sqlite: {
+            code: destinationSQLite,
+            config: {
+              settings: { sqlite: { url } },
+              ...(ruleTable && {
+                mapping: { page: { view: { settings: { table: 'orders' } } } },
+              }),
+            },
+            env: { client: makeClientSpy().client },
+          },
+        },
+      });
+
+      const result = await collector.push(getEvent('page view'));
+
+      const message = result.failed?.sqlite?.reason?.message;
+      expect(message).toContain(`not found in ${name}.`);
+      expect(JSON.stringify([message, lines])).not.toContain(canary);
+      await collector.command('shutdown');
+    },
+  );
 
   it('does NOT auto-create when setup: true is configured (table created by setup, not init)', async () => {
     const logger = makeLogger();
@@ -229,7 +299,9 @@ describe('init', () => {
       (c) => c.kind === 'execute' && (c.sql ?? '').startsWith('CREATE TABLE'),
     );
     expect(tableCreate).toBeUndefined();
-    expect(calls.some((c) => c.kind === 'prepare')).toBe(true);
+    expect(calls.some((c) => c.sql?.startsWith('INSERT INTO events'))).toBe(
+      true,
+    );
   });
 
   it('reuses pre-wired _client without creating a new one', async () => {
@@ -296,8 +368,8 @@ describe('push error handling', () => {
   it('fails the push on an insert failure, without a log line of its own', async () => {
     const logger = makeLogger();
     const failingClient: SqliteClient = {
-      execute: () => Promise.resolve(),
-      prepare: () => () => Promise.reject(new Error('disk I/O error')),
+      execute: () => Promise.reject(new Error('disk I/O error')),
+      prepare: () => () => Promise.resolve(),
       // Report the table exists so init() succeeds and we can exercise push().
       query: () => Promise.resolve([{ name: 'events' }]),
       close: () => Promise.resolve(),
@@ -338,8 +410,8 @@ describe('push error handling', () => {
   /** A client whose database holds only the events table. */
   function eventsOnly(run: () => Promise<void>): SqliteClient {
     return {
-      execute: () => Promise.resolve(),
-      prepare: () => run,
+      execute: run,
+      prepare: () => () => Promise.resolve(),
       query: (_sql, args) =>
         Promise.resolve(args?.[0] === 'events' ? [{ name: 'events' }] : []),
       close: () => Promise.resolve(),
@@ -364,6 +436,40 @@ describe('push error handling', () => {
     });
   });
 
+  const refused = (fields: object) =>
+    Object.assign(new Error('refused'), fields);
+  it.each([
+    ['SQLITE_ERROR', refused({ code: 'SQLITE_ERROR' }), false, undefined],
+    ['SQLITE_READONLY', refused({ code: 'SQLITE_READONLY' }), false, undefined],
+    ['a TypeError', new TypeError('bad value'), false, undefined],
+    ['SQLITE_BUSY', refused({ code: 'SQLITE_BUSY' }), true, undefined],
+    [
+      'SQLITE_IOERR_WRITE',
+      refused({ code: 'SQLITE_IOERR_WRITE' }),
+      true,
+      undefined,
+    ],
+    ['status 401', refused({ cause: { status: 401 } }), false, 401],
+    ['status 503', refused({ cause: { status: 503 } }), true, 503],
+  ])(
+    'reports a failed insert retryable only when a retry can succeed (%s)',
+    async (_, error, retryable, status) => {
+      const config = await initOf({
+        config: { settings: { sqlite: { url: ':memory:' } } },
+        env: { client: eventsOnly(() => Promise.reject(error)) },
+        logger: createMockLogger(),
+        id: 'sqlite',
+        collector: createMockContext().collector,
+      });
+
+      await expect(firstPush(config)).rejects.toMatchObject({
+        code: 'transport',
+        retryable,
+        status,
+      });
+    },
+  );
+
   it('fails a missing rule table with config', async () => {
     const config = await initOf({
       config: { settings: { sqlite: { url: ':memory:' } } },
@@ -387,4 +493,86 @@ describe('push error handling', () => {
       message: expect.stringContaining('"orders"'),
     });
   });
+});
+
+describe('rows on a real better-sqlite3 database', () => {
+  /** An in-memory database holding `events`, with the destination on it. */
+  async function onEvents(columns: string) {
+    const client = await createBetterSqliteClient(':memory:');
+    await client.execute(`CREATE TABLE events (${columns})`);
+    const config = await initOf({
+      config: { settings: { sqlite: { url: ':memory:' } } },
+      env: { client },
+      logger: createMockLogger(),
+      id: 'sqlite',
+      collector: createMockContext().collector,
+    });
+    if (!config) throw new Error('init returned no config');
+    const push = (event: WalkerOS.Event, rule: object, data?: unknown) =>
+      destinationSQLite.push(
+        event,
+        createMockContext({ config, id: 'sqlite', rule, data }),
+      );
+    return { client, push };
+  }
+
+  it('leaves a removed field out of the event row', async () => {
+    const { client, push } = await onEvents(
+      'timestamp, event_id, name, entity, action, session_id, user_id, ' +
+        'page_url, page_title, referrer_url, data, globals, consent',
+    );
+    const event = getEvent('product view', {
+      user: { id: 'person-id-1', email: 'person@example.com' },
+    });
+
+    // The canonical row carries user.id, never user.email.
+    await push(event, { remove: ['user.email', 'user.id'] });
+
+    const rows = JSON.stringify(await client.query('SELECT * FROM events'));
+    expect(rows).toContain(event.id);
+    expect(rows).not.toContain('person-id-1');
+    expect(rows).not.toContain('person@example.com');
+  });
+
+  it('writes a mapped key that is an SQL keyword', async () => {
+    const { client, push } = await onEvents('"order" TEXT, name TEXT');
+
+    await push(
+      getEvent('order complete'),
+      { data: 'data' },
+      {
+        order: 'o-1',
+        name: 'order complete',
+      },
+    );
+
+    expect(await client.query('SELECT "order", name FROM events')).toEqual([
+      { order: 'o-1', name: 'order complete' },
+    ]);
+  });
+
+  it.each([
+    ['a column the table lacks', { name: 'secret-value', nope: 'x' }, 'nope'],
+    [
+      'a boolean the driver cannot bind',
+      { name: 'secret-value', flag: true },
+      'flag',
+    ],
+  ])(
+    'fails %s with mapping, not retryable, naming the column',
+    async (_, data, column) => {
+      const { push } = await onEvents('name TEXT, flag INTEGER');
+
+      const failure = push(getEvent('page view'), { data: 'data' }, data);
+
+      await expect(failure).rejects.toMatchObject({
+        code: 'mapping',
+        retryable: false,
+        message: expect.stringContaining(`"${column}"`),
+      });
+      await expect(failure).rejects.not.toMatchObject({
+        message: expect.stringContaining('secret-value'),
+      });
+    },
+  );
 });

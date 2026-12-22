@@ -23,10 +23,8 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 
 [Hotjar](https://www.hotjar.com/) provides session recordings, heatmaps, and
 on-page feedback for web products. This destination forwards walkerOS events to
-Hotjar via the official
-[`@hotjar/browser`](https://www.npmjs.com/package/@hotjar/browser) SDK,
-translating events into `Hotjar.event(...)` calls and handling identity and
-SPA state changes.
+Hotjar. walkerOS injects Hotjar's tracking script, then translates events into
+`hj('event', name)` calls and handles identity and SPA state changes.
 
 <WhereThisFits
   pre={<>Hotjar is a <strong>web destination</strong> in the walkerOS flow:</>}
@@ -39,14 +37,17 @@ SPA state changes.
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so Hotjar starts and receives every event
-without `marketing` consent, and a revocation changes nothing. Add
-`consent: { marketing: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
+Before you go live, add the consent your banner asks for Hotjar to `config`,
+next to `settings`, for example `consent: { marketing: true }` (see
+[Consent](#consent)).
 
 <Configuration type="destination" data={data} />
 
-A page runs one Hotjar site: a second Hotjar destination for another site fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself.
+A page runs one Hotjar site: a second Hotjar destination for another site fails its init with a `config` error and the first keeps sending. walkerOS checks only the destinations it runs, not a tag the page adds itself. If the page's own Hotjar runs another site, the destination writes one WARN at start and loads nothing; if it runs the same site, the destination sends through it.
+
+If the Hotjar script is blocked (an ad blocker, a Content Security Policy), each event fails with the code `vendor-not-loaded`. A call that Hotjar refuses fails with `vendor-not-ready` and is not retried.
+
+A Hotjar event is a name only. When a rule maps `data`, the data is not sent, with one WARN. An event name outside the characters Hotjar documents is sent with one WARN. Attributes without a `userId` go out as `identify(null, attributes)` and attach to the visitor's Hotjar ID, so they must hold no personal data.
 
 ## Consent
 

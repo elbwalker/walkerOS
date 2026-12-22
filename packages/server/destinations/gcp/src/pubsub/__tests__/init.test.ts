@@ -79,6 +79,35 @@ describe('Server Destination Pub/Sub init', () => {
     expect(methods).toContain('PubSub.ctor');
   });
 
+  // The SDK drops TLS and credentials for every endpoint outside
+  // googleapis.com unless it is told not to.
+  test.each([
+    ['localhost:8085', true],
+    ['http://127.0.0.1:8085', true],
+    ['pubsub.example.com:443', false],
+    ['https://pubsub.example.com', false],
+    ['europe-west3-pubsub.googleapis.com', false],
+  ])(
+    'sets emulator mode only for a local endpoint (%s)',
+    async (apiEndpoint, emulatorMode) => {
+      const settings = { projectId: 'p', topic: 'events', apiEndpoint };
+      const options = { projectId: 'p', apiEndpoint, emulatorMode };
+
+      await callInit(destination, settings);
+      await destination.setup?.({
+        id: 'test-pubsub',
+        config: { settings, setup: true },
+        env: {},
+        logger: createMockLogger(),
+      });
+
+      const created = __getMockCalls().filter(
+        (call) => call.method === 'PubSub.ctor',
+      );
+      expect(created.map((call) => call.args)).toEqual([[options], [options]]);
+    },
+  );
+
   test('init populates settings.client', async () => {
     const result = await callInit(destination, {
       projectId: 'p',
@@ -190,6 +219,48 @@ describe('Server Destination Pub/Sub init', () => {
           createMockContext({ config, id: 'test-pubsub' }),
         ),
       ).rejects.toMatchObject({ code: 'transport', ...expected });
+    },
+  );
+
+  test.each([
+    [10000, { attempt: 2500, wait: 1000, total: 9500 }],
+    [4000, { attempt: 1000, wait: 400, total: 3800 }],
+  ])(
+    'a publish at config.timeout %i retries only inside it',
+    async (timeout, { attempt, wait, total }) => {
+      const config = await callInit(destination, {
+        projectId: 'p',
+        topic: 'events',
+      });
+      if (!isResolvedConfig(config) || !destination.push)
+        throw new Error('init returned no config');
+      await destination.push(
+        createEvent(),
+        createMockContext({
+          config: { ...config, timeout },
+          id: 'test-pubsub',
+        }),
+      );
+
+      const topicCall = __getMockCalls().find((c) => c.method === 'topic');
+      expect(topicCall?.args[1]).toEqual({
+        messageOrdering: false,
+        gaxOpts: {
+          timeout: attempt,
+          retry: {
+            backoffSettings: {
+              initialRetryDelayMillis: wait,
+              retryDelayMultiplier: 1,
+              maxRetryDelayMillis: wait,
+              initialRpcTimeoutMillis: attempt,
+              rpcTimeoutMultiplier: 1,
+              maxRpcTimeoutMillis: attempt,
+              totalTimeoutMillis: total,
+            },
+          },
+        },
+      });
+      expect(total).toBeLessThanOrEqual(timeout);
     },
   );
 });

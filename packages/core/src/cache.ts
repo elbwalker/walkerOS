@@ -7,7 +7,7 @@ import { getByPath, setByPath } from './byPath';
 import { getMappingValue } from './mapping';
 import { wrapCacheEnvelope, readCacheEnvelope } from './cache-envelope';
 import { isStoreValue } from './store/codec';
-import { isThenable } from './is';
+import { isObject, isThenable } from './is';
 import { FatalError } from './fatalError';
 import { reportCause } from './causeLog';
 import { toFailureReason } from './stepError';
@@ -43,6 +43,14 @@ export function createMappingRoot(
   event?: WalkerOS.DeepPartialEvent,
 ): Mapping.Root {
   return event === undefined ? { ingest } : { ingest, event };
+}
+
+export function isMappingRoot(value: unknown): value is Mapping.Root {
+  return (
+    isObject(value) &&
+    isObject(value.ingest) &&
+    Object.keys(value).every((key) => key === 'ingest' || key === 'event')
+  );
 }
 
 export function compileCache(cache: Cache<EventCacheRule>): CompiledCache {

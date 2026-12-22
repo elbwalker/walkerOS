@@ -38,11 +38,6 @@ identity, user properties, persistent event properties, and runtime consent.
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so Heap's script loads and Heap receives
-every event without `analytics` consent, and a revocation changes nothing. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 :::caution
 `loadScript: true` loads the classic Heap SDK
 (`https://cdn.heapanalytics.com/js/heap-<appId>.js`). Events pushed while the
@@ -51,10 +46,13 @@ blocked or fails to load, those and later pushes fail with `vendor-not-loaded`
 and show up as failed events. `disableTextCapture` (default `true`),
 `secureCookie` and further SDK options in `heapConfig` go into the config the
 classic SDK reads when it loads, so they apply only with `loadScript: true`.
-Without `loadScript` the destination ignores them and nothing reports it: set
-these options in your own Heap snippet. The classic SDK has no switch to stop
-tracking, so a consent revocation stops the events walkerOS sends but not
-Heap's own autocapture (see Consent).
+Without `loadScript`, or beside the page's own Heap, the destination cannot apply
+them: set these options in your own Heap snippet. It writes an ERROR line for
+`disableTextCapture`, as Heap then captures text unless your snippet turns that
+off, and a WARN for `secureCookie` and `heapConfig`. With `loadScript` over
+the page's own Heap, it warns that a second Heap SDK is added. The page's own
+Heap for another app writes one WARN and loads nothing. The page's snippet (an
+array) counts as Heap, and pushes go to its queue.
 :::
 
 <Configuration type="destination" data={data} />
@@ -70,12 +68,15 @@ each consent command that names a required key, once Heap has loaded, the
 destination calls `heap.startTracking()` while the required consent is granted
 (one granted key is enough) and `heap.stopTracking()` otherwise.
 
-The classic SDK that `loadScript: true` loads has neither method, so the
-destination calls neither. A revocation then only stops the events walkerOS
-sends: Heap's own autocapture keeps running because the classic SDK cannot be
-switched off. To keep Heap from capturing
-before consent, load Heap's script only after consent is granted, which is what
-`config.consent` does with `loadScript: true`.
+The classic SDK that `loadScript: true` loads has neither method. There, a
+revocation sets `heap.loaded = false`, the classic SDK's documented switch, and a
+grant sets `heap.loaded = true`. heap.js 5 has `stopTracking` but no
+`startTracking`, so its stop holds until the page unloads, and a re-grant writes
+one WARN. A Heap with neither switch fails the revocation with the code
+`consent-not-applied`; so does a revocation on a page whose classic snippet has
+not loaded yet (no `loadScript`), and events wait until a retry finds the loaded
+SDK. To keep Heap from capturing before consent, load Heap's script only after
+consent is granted, which is what `config.consent` does with `loadScript: true`.
 
 <CodeSnippet
   code={`destinations: {
@@ -90,3 +91,18 @@ before consent, load Heap's script only after consent is granted, which is what
 }`}
   language="typescript"
 />
+
+## Identity and properties
+
+Once `settings.identify` stops resolving, because its consent was withdrawn or the
+person logged out, the destination calls `resetIdentity` before it sends the
+event, and later events belong to a new anonymous user. An identity that resolved
+only on an earlier page stays until a rule with `reset` runs.
+
+A rule with `reset` calls
+`resetIdentity` and also clears the event properties, so the next person starts
+without the last one's properties. `clearEventProperties` runs before
+`eventProperties`. User properties go out only when they changed; otherwise the
+destination writes a DEBUG line. A value outside Heap's types (strings, numbers,
+booleans, and lists for event properties) is sent as mapped with one WARN.
+Properties that are not an object are not sent, and an ERROR line says so.

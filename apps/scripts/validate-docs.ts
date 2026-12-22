@@ -7,21 +7,31 @@
 import { existsSync, readFileSync } from 'fs';
 import { glob } from 'glob';
 import { dirname, join, relative } from 'path';
+import { escapeMarkdownHeadingIds } from '@docusaurus/utils';
+import remarkDirective from 'remark-directive';
+import remarkFrontmatter from 'remark-frontmatter';
+import remarkGfm from 'remark-gfm';
+import remarkMdx from 'remark-mdx';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
+import { VFile } from 'vfile';
 import { getUnknownStepKeys, type Flow, type StepType } from '@walkeros/core';
 import {
   MINIMAL_EXAMPLE_FILE,
+  resolvePointer,
   schemas,
   validateFlowStructure,
 } from '@walkeros/core/dev';
-import {
-  flowCompleteFeatures,
-  resolvePointer,
-} from '../../packages/cli/src/examples/flow-complete.manifest';
+import { flowCompleteFeatures } from '../../packages/cli/src/examples/flow-complete.manifest';
 import {
   GUIDE_CHAPTERS,
   findStepExample,
   guideHeading,
 } from '../../website/src/components/snippets/flow-complete';
+import flowSnippets, {
+  FlowSnippetsError,
+} from '../../website/src/remark/flow-snippets';
+import { recipeDocs } from '../../website/src/remark/recipe-docs';
 
 interface Issue {
   file: string;
@@ -933,7 +943,6 @@ function checkFirstEventSnippet(): void {
 
   const docFiles = [
     'website/docs/getting-started/quickstart/index.mdx',
-    'README.md',
     'website/docs/getting-started/modes/integrated.mdx',
     'website/docs/getting-started/ga4-ecommerce.mdx',
   ];
@@ -1412,6 +1421,12 @@ export function findFeatureDriftIssues(
       });
     }
     for (const render of findFeatureRenders(content)) {
+      // A recipe part, which findRecipeDocsIssues checks.
+      if (
+        render.component === 'FlowSlice' &&
+        render.attributes.includes('recipe')
+      )
+        continue;
       const at = { file: pageFile(page), line: render.line };
       if (!render.feature) {
         findings.push({
@@ -1522,6 +1537,57 @@ export function findFeatureDriftIssues(
   return findings;
 }
 
+// Recipes as code: the recipe tags (<RecipeFlow>, <RecipeProof>,
+// <RecipeFacts>, <FlowSlice recipe part>) resolve against
+// packages/core/recipes at build time. The build runs the flow-snippets
+// plugin; this check runs the same plugin over every recipe page and every
+// page with a recipe tag, so a recipe or part id a change renamed fails here
+// with file and line, before any build. The recipes
+// themselves are checked first: each has its page, and explorer draws and
+// proves each flow.
+const RECIPE_TAG =
+  /<(RecipeFlow|RecipeProof|RecipeFacts)\b|<FlowSlice\b[^>]*\brecipe=/;
+
+export function findRecipeDocsIssues(
+  pages: Map<string, string>,
+  root: string,
+): DocsFinding[] {
+  const problems = recipeDocs(root).problems;
+  if (problems.length) return problems;
+  const processor = unified()
+    .use(remarkParse)
+    .use(remarkFrontmatter)
+    .use(remarkMdx)
+    .use(remarkGfm)
+    .use(remarkDirective)
+    .use(flowSnippets, { flowFile: join(root, FLOW_COMPLETE_FILE), root });
+  const findings: DocsFinding[] = [];
+  for (const [page, content] of pages) {
+    if (page.split('/').some((segment) => segment.startsWith('_'))) continue;
+    if (!page.startsWith('recipes/') && !RECIPE_TAG.test(blankCode(content)))
+      continue;
+    const file = `${DOCS_DIR}/${page}.mdx`;
+    // Docusaurus escapes {#id} heading anchors before MDX parses a page.
+    const value = escapeMarkdownHeadingIds(content);
+    try {
+      processor.runSync(
+        processor.parse(value),
+        new VFile({ path: file, value }),
+      );
+    } catch (error) {
+      findings.push(
+        error instanceof FlowSnippetsError
+          ? { file, line: error.line, message: error.message }
+          : {
+              file,
+              message: error instanceof Error ? error.message : String(error),
+            },
+      );
+    }
+  }
+  return findings;
+}
+
 function isChapterId(value: string): value is keyof typeof GUIDE_CHAPTERS {
   return Object.prototype.hasOwnProperty.call(GUIDE_CHAPTERS, value);
 }
@@ -1540,7 +1606,10 @@ function checkFlowCompleteDocs(): void {
     readFileSync(join(ROOT, FLOW_COMPLETE_FILE), 'utf-8'),
   );
   const guide = readFileSync(join(ROOT, FLOW_COMPLETE_GUIDE), 'utf-8');
-  for (const finding of findFeatureDriftIssues(pages, file, guide)) {
+  for (const finding of [
+    ...findFeatureDriftIssues(pages, file, guide),
+    ...findRecipeDocsIssues(pages, ROOT),
+  ]) {
     issues.push({ ...finding, severity: 'error' });
   }
 }

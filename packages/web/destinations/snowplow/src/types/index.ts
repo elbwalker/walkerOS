@@ -86,8 +86,8 @@ export interface TrackerFunctions {
     event: Record<string, unknown>,
     trackers?: string[],
   ) => void;
-  /** Set user ID */
-  setUserId?: (userId?: string | null, trackers?: string[]) => void;
+  /** Set user ID; a method, so Snowplow's string-typed setUserId fits */
+  setUserId?(userId: WalkerOS.Property | null, trackers?: string[]): void;
   /** Enable activity tracking */
   enableActivityTracking?: (
     config: ActivityTrackingConfiguration,
@@ -127,6 +127,10 @@ export interface TrackerFunctions {
     params: Record<string, unknown>,
     trackers?: string[],
   ) => void;
+  trackConsentWithdrawn?: (
+    params: Record<string, unknown>,
+    trackers?: string[],
+  ) => void;
   /** Set page context - from Snowplow Ecommerce plugin */
   setPageType?: (
     page: { type: string; language?: string; locale?: string },
@@ -144,12 +148,10 @@ export interface SnowplowAdapter {
   trackPageView(event?: Record<string, unknown>): void;
   trackSelfDescribingEvent(event: SelfDescribingEvent): void;
   trackStructEvent(event: Record<string, unknown>): void;
-  setUserId(userId?: string | null): void;
+  setUserId(userId: WalkerOS.Property | null): void;
   enableActivityTracking(config: ActivityTrackingConfiguration): void;
   disableActivityTracking(): void;
-  addPlugin(
-    config: { plugin: BrowserPlugin } | [string, [string, string]],
-  ): void;
+  addPlugin(config: { plugin: BrowserPlugin }): void;
   addGlobalContexts(contexts: unknown[]): void;
   clearUserData(config?: Record<string, unknown>): void;
   enableAnonymousTracking(config?: Record<string, unknown>): void;
@@ -157,6 +159,7 @@ export interface SnowplowAdapter {
   trackConsentAllow(params: Record<string, unknown>): void;
   trackConsentDeny(params: Record<string, unknown>): void;
   trackConsentSelected(params: Record<string, unknown>): void;
+  trackConsentWithdrawn(params: Record<string, unknown>): void;
   /** Set page context - from Snowplow Ecommerce plugin */
   setPageType(page: { type: string; language?: string; locale?: string }): void;
   /** For URL-based plugins that need enable methods */
@@ -242,10 +245,6 @@ export interface TrackerContexts {
   session?: boolean;
   /** Browser context - device info, viewport, language, etc. */
   browser?: boolean;
-  /** Performance timing context */
-  performanceTiming?: boolean;
-  /** Geolocation context */
-  geolocation?: boolean;
 }
 
 /**
@@ -285,9 +284,11 @@ export type BasisForProcessing =
 /**
  * Consent tracking configuration
  *
- * Enables consent event tracking via the Snowplow Enhanced Consent plugin.
- * When configured, walkerOS consent events are translated to Snowplow
- * trackConsentAllow/Deny/Selected calls via the `on('consent')` handler.
+ * Enables consent records via the Snowplow Enhanced Consent plugin. On every
+ * walkerOS consent command the `on('consent')` handler records the whole
+ * consent state, listing the granted scopes: trackConsentAllow when every
+ * required scope is granted, trackConsentSelected when some are. A no sends
+ * no record unless `recordDenial` is set.
  *
  * Requires @snowplow/browser-plugin-enhanced-consent to be loaded.
  *
@@ -305,7 +306,7 @@ export interface ConsentConfig {
   /**
    * walkerOS consent groups to check
    *
-   * If not specified, all consent groups from the event are used.
+   * If not specified, all consent groups of the consent state are used.
    * Use this to filter which consent groups are relevant for Snowplow.
    *
    * @example ['analytics', 'marketing']
@@ -320,38 +321,37 @@ export interface ConsentConfig {
   basisForProcessing?: BasisForProcessing;
 
   /**
-   * URL to the privacy policy or consent document
+   * URL to the privacy policy or consent document (the record requires it)
    */
-  consentUrl?: string;
+  consentUrl: string;
 
   /**
-   * Version of the consent document/policy
+   * Version of the consent document/policy, at most 16 characters (the
+   * record requires it)
    */
-  consentVersion?: string;
+  consentVersion: string;
 
   /**
-   * Domains where this consent applies
+   * Domains where this consent applies (the record requires them)
    *
    * @example ['example.com', 'shop.example.com']
    */
-  domainsApplied?: string[];
+  domainsApplied: string[];
 
   /**
    * Whether GDPR applies to this user/region
    */
   gdprApplies?: boolean;
-}
 
-/**
- * walkerOS mapping-based global context
- */
-export interface MappedGlobalContext {
-  /** Iglu schema URI */
-  schema: string;
-  /** Data mapping using walkerOS syntax */
-  data: WalkerOSMapping.Map;
-  /** Discriminator flag */
-  __mapped: true;
+  /**
+   * Record a no too: the tracker switches to anonymous tracking with server
+   * anonymisation first, then sends trackConsentWithdrawn after an earlier
+   * grant or trackConsentDeny otherwise, listing only the scopes still
+   * granted. The next grant ends the anonymous tracking.
+   *
+   * @default false
+   */
+  recordDenial?: boolean;
 }
 
 /**
@@ -370,10 +370,7 @@ export type GlobalContextGenerator = () => StaticGlobalContext | null;
 /**
  * Union type for all global context forms
  */
-export type GlobalContext =
-  | StaticGlobalContext
-  | GlobalContextGenerator
-  | MappedGlobalContext;
+export type GlobalContext = StaticGlobalContext | GlobalContextGenerator;
 
 /**
  * Internal runtime state for the destination
@@ -382,10 +379,16 @@ export type GlobalContext =
  * not configured by users. It solves SSR/serverless state leakage.
  */
 export interface RuntimeState {
+  /** The destination's step id, for its cause lines */
+  step: string;
   /** JSON stringified page object for setPageType change detection */
   page?: string;
-  /** Whether setUserId has been called for this instance */
-  userIdSet?: boolean;
+  /** The user id last set, undefined when none is set */
+  userId?: WalkerOS.Property;
+  /** A required consent scope was granted on this page */
+  consentGranted?: boolean;
+  /** recordDenial switched the tracker to anonymous tracking */
+  anonymised?: boolean;
   /** The initialized adapter instance */
   adapter?: SnowplowAdapter;
   /** Activity pings and the plugin senders with an off switch are off after a consent revocation */
@@ -457,9 +460,9 @@ export interface Settings {
   /**
    * Tracker instance name
    *
-   * Name for the tracker instance. Useful when running multiple trackers.
+   * Every command of the destination names this tracker only.
    *
-   * @default "sp"
+   * @default the destination id
    */
   trackerName?: string;
 
@@ -524,8 +527,9 @@ export interface Settings {
   /**
    * User ID for Snowplow's cross-session user stitching
    *
-   * Called once via setUserId() on the first event where the value resolves.
-   * Subsequent events automatically include this user_id.
+   * Resolved on every event: setUserId() runs when the value differs from
+   * the one set last, and with null once it stops resolving (a logout). A
+   * value that is no string is sent as mapped, with a WARN.
    *
    * @example
    * // From walkerOS user object (recommended)
@@ -579,6 +583,34 @@ export interface Settings {
   anonymousTracking?: boolean | AnonymousTrackingConfig;
 
   /**
+   * Send nothing when the browser's Do Not Track is on
+   * @default false
+   */
+  respectDoNotTrack?: boolean;
+
+  /**
+   * Where the tracker keeps its user and session ids
+   * @default 'cookieAndLocalStorage'
+   */
+  stateStorageStrategy?:
+    | 'cookieAndLocalStorage'
+    | 'cookie'
+    | 'localStorage'
+    | 'none';
+
+  /**
+   * The domain the tracker's cookies are set on
+   * @default the current domain
+   */
+  cookieDomain?: string;
+
+  /**
+   * How long the tracker's cookies last, in seconds
+   * @default 63072000 (two years)
+   */
+  cookieLifetime?: number;
+
+  /**
    * Snowplow plugins to load (BrowserPlugin or URL-based)
    */
   plugins?: SnowplowPlugin[];
@@ -596,7 +628,7 @@ export interface Settings {
   /**
    * Consent tracking configuration
    *
-   * When configured, enables consent event tracking via the `on('consent')` handler.
+   * When configured, enables consent records via the `on('consent')` handler.
    * Requires @snowplow/browser-plugin-enhanced-consent to be loaded.
    *
    * @example
@@ -605,6 +637,7 @@ export interface Settings {
    *   basisForProcessing: 'consent',
    *   consentUrl: 'https://example.com/privacy',
    *   consentVersion: '2.0',
+   *   domainsApplied: ['example.com'],
    * }
    */
   consent?: ConsentConfig;
@@ -628,83 +661,6 @@ export interface SnowplowSettings {
    * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/snowplow_ecommerce_action/jsonschema/1-0-2"
    */
   actionSchema?: string;
-
-  /**
-   * Product entity schema URI
-   *
-   * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/product/jsonschema/1-0-0"
-   */
-  productSchema?: string;
-
-  /**
-   * Cart entity schema URI
-   *
-   * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/cart/jsonschema/1-0-0"
-   */
-  cartSchema?: string;
-
-  /**
-   * Transaction entity schema URI
-   *
-   * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/transaction/jsonschema/1-0-0"
-   */
-  transactionSchema?: string;
-
-  /**
-   * Refund entity schema URI
-   *
-   * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/refund/jsonschema/1-0-0"
-   */
-  refundSchema?: string;
-
-  /**
-   * Checkout step entity schema URI
-   *
-   * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/checkout_step/jsonschema/1-0-0"
-   */
-  checkoutStepSchema?: string;
-
-  /**
-   * Promotion entity schema URI
-   *
-   * @default "iglu:com.snowplowanalytics.snowplow.ecommerce/promotion/jsonschema/1-0-0"
-   */
-  promotionSchema?: string;
-
-  /**
-   * User entity schema URI (optional)
-   *
-   * @example "iglu:com.snowplowanalytics.snowplow/client_session/jsonschema/1-0-0"
-   */
-  userSchema?: string;
-
-  /**
-   * Custom entity schemas
-   *
-   * Define schemas for custom context entities.
-   *
-   * @example { custom_entity: "iglu:com.example/custom/jsonschema/1-0-0" }
-   */
-  customSchemas?: {
-    [entityType: string]: string;
-  };
-
-  /**
-   * Default currency code (ISO 4217)
-   *
-   * Used as fallback when currency is not specified in event data.
-   *
-   * @example "USD", "EUR", "GBP"
-   * @default "USD"
-   */
-  currency?: string;
-
-  /**
-   * Data mapping at destination level
-   *
-   * Global data transformation applied to all events.
-   */
-  data?: WalkerOSMapping.Value | WalkerOSMapping.Values;
 }
 
 /**
@@ -996,12 +952,32 @@ export const MEDIA_SCHEMAS = {
 
   // Contexts (attached to media events)
   MEDIA_PLAYER:
-    'iglu:com.snowplowanalytics.snowplow/media_player/jsonschema/1-0-0',
+    'iglu:com.snowplowanalytics.snowplow/media_player/jsonschema/2-0-0',
   SESSION: 'iglu:com.snowplowanalytics.snowplow.media/session/jsonschema/1-0-0',
   AD: 'iglu:com.snowplowanalytics.snowplow.media/ad/jsonschema/1-0-0',
   AD_BREAK:
     'iglu:com.snowplowanalytics.snowplow.media/ad_break/jsonschema/1-0-0',
 } as const;
+
+/**
+ * The fields each known entity's Iglu schema requires: an entity without one
+ * is sent with a WARN that names it.
+ */
+export const REQUIRED_FIELDS: Record<string, string[]> = {
+  [SCHEMAS.PRODUCT]: ['id', 'category', 'price', 'currency'],
+  [SCHEMAS.TRANSACTION]: [
+    'transaction_id',
+    'revenue',
+    'payment_method',
+    'currency',
+    'total_quantity',
+  ],
+  [SCHEMAS.CART]: ['total_value', 'currency'],
+  [SCHEMAS.PAGE]: ['type'],
+  [SCHEMAS.USER]: ['id'],
+  [MEDIA_SCHEMAS.SESSION]: ['mediaSessionId'],
+  [MEDIA_SCHEMAS.MEDIA_PLAYER]: ['currentTime', 'ended', 'paused'],
+};
 
 /**
  * Media action types for event mapping
@@ -1051,15 +1027,6 @@ export function isCodeBasedPlugin(
   plugin: SnowplowPlugin,
 ): plugin is CodeBasedPlugin {
   return typeof plugin === 'object' && 'code' in plugin && !('url' in plugin);
-}
-
-/**
- * Type guard for mapped global contexts
- */
-export function isMappedGlobalContext(
-  ctx: GlobalContext,
-): ctx is MappedGlobalContext {
-  return typeof ctx === 'object' && ctx !== null && '__mapped' in ctx;
 }
 
 /**

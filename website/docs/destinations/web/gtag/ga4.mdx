@@ -203,20 +203,32 @@ Event names are never rewritten this way. `snakeCase` lowercases the event name
 and replaces its spaces with underscores; set it to `false` and the name is sent
 exactly as configured.
 
-Two parameters are dropped rather than renamed:
+`include` produces two parameters that GA4 reserves:
 
-| Parameter         | Produced by `include` from |
-| ----------------- | -------------------------- |
-| `source_platform` | `event.source.platform`    |
-| `user_id`         | `event.user.id`            |
+| Parameter         | Produced by `include` from | What the destination does              |
+| ----------------- | -------------------------- | -------------------------------------- |
+| `source_platform` | `event.source.platform`    | Leaves it out, with one WARN           |
+| `user_id`         | `event.user.id`            | Sends it, and names it in the limits WARN |
 
-Required ecommerce parameters such as `currency`, `value` and `transaction_id`
-are unaffected. To keep the platform value, map it to a name of your own:
+GA4 reads `source_platform` as a manual traffic source and would report every
+visit as Unassigned, so it never goes out. GA4 takes identity through gtag's
+`config` and `set`, so a `user_id` event parameter is reserved and ignored there
+and costs a parameter slot. Required ecommerce parameters such as `currency`,
+`value` and `transaction_id` are unaffected. To keep the platform value, map it
+to a name of your own:
 
 <CodeSnippet
   code={`data: { map: { platform: 'source.platform' } }`}
   language="typescript"
 />
+
+## GA4 limits
+
+GA4 logs at most 25 parameters per event, an event name of at most 40
+characters, and parameter values of at most 100 characters (`page_title` 300,
+`page_referrer` 420, `page_location` 1000). The destination sends everything as
+mapped, `include` as well, and writes one WARN per event that names each limit
+the event crossed. A parameter GA4 reserves is named in the same WARN.
 
 ## Verify in GA4
 
@@ -227,6 +239,9 @@ web stream and copy its Measurement ID. Watch Reports > Realtime to confirm the
 DebugView lists only events sent in debug mode, so while you test, add
 `debug: true` to `settings.ga4`: the destination then adds `debug_mode: true` to
 every event. Open Admin > Data display > DebugView to inspect the `add_to_cart`
-event and its parameters as they arrive, and remove `debug` before going live.
+event and its parameters as they arrive. While `debug` is on, the destination
+writes one WARN at every start: `GA4 debug is on: GA4 records these events and
+also shows them in DebugView`. Debug events also count in the property's reports
+unless you filter out developer traffic, so remove `debug` before going live.
 
 <Configuration type="destination" data={data} />

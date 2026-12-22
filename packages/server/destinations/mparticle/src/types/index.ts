@@ -3,6 +3,7 @@ import type {
   Destination as CoreDestination,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
+import type { UserIdentityKey } from '../batch';
 
 /**
  * mParticle data pod. Determines the regional endpoint used for the Events
@@ -67,23 +68,29 @@ export interface Settings {
    * is a walkerOS mapping value; the resolved object is placed into the
    * mParticle batch `user_identities` envelope.
    */
-  userIdentities?: WalkerOSMapping.Map;
+  userIdentities?: UserIdentitiesMap;
   /**
    * Mapping that resolves to `user_attributes` per batch.
    */
   userAttributes?: WalkerOSMapping.Value;
   /**
-   * Optional static consent state passthrough — shape is forwarded verbatim
-   * to `consent_state` on the batch.
+   * Mapping value resolving to `mp_deviceid`. Default: `user.device` as a
+   * UUID (the first 32 hex of its sha256, a UUID as it is); false sends none.
    */
-  consent?: ConsentState;
-  /** walkerOS mapping value resolving to the client IP for the batch. */
+  deviceId?: WalkerOSMapping.Value | false;
+  /** Mapping value resolving to the client IP, against `{ ingest, event }`. */
   ip?: WalkerOSMapping.Value;
   /**
-   * Optional request correlation id. When omitted, falls back to `event.id`.
+   * Mapping value resolving to `source_request_id`, unique per event:
+   * mParticle drops a repeat for 30 to 60 days. Default: `event.id`.
    */
   sourceRequestId?: WalkerOSMapping.Value;
 }
+
+/** Mapping of mParticle identity types to event values */
+export type UserIdentitiesMap = Partial<
+  Record<UserIdentityKey, WalkerOSMapping.Value>
+>;
 
 export type InitSettings = Partial<Settings>;
 
@@ -98,8 +105,10 @@ export interface Mapping {
   customEventType?: CustomEventType;
   /** Commerce mapping resolving to ProductAction and related fields. */
   commerce?: WalkerOSMapping.Value;
+  /** Screen name of a `screen_view`. Default: the rule name or event name. */
+  screenName?: WalkerOSMapping.Value;
   /** Per-event override for `user_identities`. Merged over settings. */
-  userIdentities?: WalkerOSMapping.Map;
+  userIdentities?: UserIdentitiesMap;
   /** Per-event override for `user_attributes`. */
   userAttributes?: WalkerOSMapping.Value;
 }
@@ -132,13 +141,13 @@ export type Rules = WalkerOSMapping.Rules<Rule>;
  */
 export interface MParticleBatch {
   events: MParticleEvent[];
-  user_identities?: Record<string, string | number>;
+  user_identities?: Record<string, unknown>;
   user_attributes?: Record<string, unknown>;
   environment: Environment;
   schema_version?: number;
-  ip?: string;
-  source_request_id?: string;
-  consent_state?: ConsentState;
+  mp_deviceid?: unknown;
+  ip?: unknown;
+  source_request_id?: unknown;
   context?: Record<string, unknown>;
 }
 
@@ -162,7 +171,7 @@ export interface CustomEventData extends CommonEventData {
 }
 
 export interface ScreenViewEventData extends CommonEventData {
-  screen_name?: string;
+  screen_name?: unknown;
 }
 
 export interface CommerceEventData extends CommonEventData {
@@ -213,29 +222,4 @@ export interface PromotionAction {
 export interface ProductImpression {
   product_impression_list?: string;
   products?: Product[];
-}
-
-/**
- * mParticle consent state envelope forwarded verbatim on the batch.
- * https://docs.mparticle.com/developers/server/http/#consent-state
- */
-export interface ConsentState {
-  gdpr?: Record<string, GDPRConsentState>;
-  ccpa?: { data_sale_opt_out?: CCPAConsentState };
-}
-
-export interface GDPRConsentState {
-  consented: boolean;
-  document?: string;
-  timestamp_unixtime_ms?: number;
-  location?: string;
-  hardware_id?: string;
-}
-
-export interface CCPAConsentState {
-  consented: boolean;
-  document?: string;
-  timestamp_unixtime_ms?: number;
-  location?: string;
-  hardware_id?: string;
 }

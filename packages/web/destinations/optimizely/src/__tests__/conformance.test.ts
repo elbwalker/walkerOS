@@ -23,17 +23,11 @@ describe('optimizely conformance', () => {
         autoUpdate: true,
         batchSize: 10,
         flushInterval: 1000,
+        eventStore: 'localStorage',
       },
       minimal: examples.minimal,
       env: { push: examples.env.push, simulation: examples.env.simulation },
       root: path.join(__dirname, '..', '..'),
-      pending: [
-        { item: 1, example: 'attributesOnlySilent' },
-        { item: 1, example: 'defaultEventForwarding' },
-        { item: 1, example: 'mappedEventName' },
-        { item: 1, example: 'orderCompleteRevenue' },
-        { item: 1, example: 'signupWithAttributes' },
-      ],
     });
   });
 });

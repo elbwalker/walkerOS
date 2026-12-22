@@ -29,16 +29,12 @@ export const SettingsSchema = z
     test_event_code: z
       .string()
       .describe(
-        'Test event code for debugging Meta Conversions API events (like TEST12345)',
+        'Test event code from Events Manager > Test Events, sent at the top level of every request (like TEST123). Test mode while set: Meta records these events and shows them under Test Events',
       )
       .optional(),
-    url: z
-      .string()
-      .url()
-      .describe(
-        'Custom URL for Meta Conversions API endpoint (like https://graph.facebook.com/v22.0)',
-      )
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Custom URL for Meta Conversions API endpoint (like https://graph.facebook.com/v22.0)',
+    ).optional(),
     user_data: z
       .partialRecord(z.enum(userDataKeys), schemas.MappingSchemas.ValueSchema)
       .describe(
@@ -46,10 +42,10 @@ export const SettingsSchema = z
       )
       .optional(),
     ip: InputSchema.describe(
-      'Client IP, sent as user_data.client_ip_address. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapped user_data.client_ip_address wins.',
+      'Client IP, sent as user_data.client_ip_address. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. A mapping that names user_data.client_ip_address replaces the default, also when it resolves to nothing.',
     ).optional(),
     userAgent: InputSchema.describe(
-      'Client user agent, sent as user_data.client_user_agent. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off. A mapped user_data.client_user_agent wins.',
+      'Client user agent, sent as user_data.client_user_agent. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off. A mapping that names user_data.client_user_agent replaces the default, also when it resolves to nothing.',
     ).optional(),
   })
   .strict();

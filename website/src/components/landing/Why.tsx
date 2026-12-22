@@ -11,28 +11,40 @@ export default function WhySection() {
   return (
     <Section {...sectionTags('why')} id={SECTION_ID.why} tone="alt">
       <SectionHeading
-        eyebrow="Because event instrumentation is real engineering effort"
-        title="Hand-written tracking doesn't scale."
-        lead="Three ways the usual setup costs you, release after release."
+        eyebrow="Why walkerOS"
+        title="Your tag manager shouldn't be a black box."
       />
       <CardGrid min={280}>
-        <ProblemCard number="01" title="Every feature needs a tracking ticket">
-          A tracking spec, a Jira ticket, and a dev hand-writing the push.
-          Tracking always comes after shipping, and a missing event looks
-          exactly like a quiet afternoon.
+        <ProblemCard
+          number="01"
+          title="Your data gets worse, and nothing warns you"
+          answer="Config in git, validated and tested before it ships."
+        >
+          Meta events don't de-duplicate, GA4 traffic turns "Unassigned", events
+          quietly stop arriving. You find out from your ad results.
         </ProblemCard>
         <ProblemCard
           number="02"
-          title="Your code speaks your vendor's language"
+          title="Nobody can see what the server does"
+          answer="Data flows anyone can read, as plain code."
         >
-          Tracking calls are written in GA4's or Amplitude's exact shape.
-          Switching vendors means rewriting every call site, so nobody switches.
+          A container your DPO can't inspect, a template language without npm,
+          and no real way to keep the setup in git.
         </ProblemCard>
-        <ProblemCard number="03" title="Events without structure">
-          Ten teams, ten ways to name a click: "click_btn_new2", "teaser-click",
-          "TeaserClick_v3". No shared syntax, so the tag manager fills up with
-          workarounds just to make the data usable, and every new report starts
-          with cleanup.
+        <ProblemCard
+          number="03"
+          title="Setup takes days"
+          answer="Your agent sets it up. You review the diff."
+        >
+          Cloud, DNS and a second container, before a single event is right.
+        </ProblemCard>
+        <ProblemCard
+          number="04"
+          title="Costs you can't fully control"
+          answer="Your infrastructure, sized your way: serverless, containers or always-on."
+        >
+          Setup, logging and pricing are decided for you, by a cloud template or
+          a hosting partner. Request counts rarely match your events.
         </ProblemCard>
       </CardGrid>
     </Section>

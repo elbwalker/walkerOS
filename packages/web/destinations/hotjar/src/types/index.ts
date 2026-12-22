@@ -4,6 +4,17 @@ import type {
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 
+/** The `window.hj` queue: the stub until Hotjar's script takes it over. */
+export type HotjarQueue = ((...args: unknown[]) => unknown) & { q?: unknown[] };
+
+declare global {
+  interface Window {
+    hj?: HotjarQueue;
+    /** What Hotjar's script reads on load: the site, snippet version, debug. */
+    _hjSettings?: { hjid: number; hjsv: number; hjdebug: boolean };
+  }
+}
+
 /**
  * Settings (destination-level).
  *
@@ -32,9 +43,9 @@ export interface Mapping {
 }
 
 /**
- * Hotjar SDK surface -- the subset of @hotjar/browser methods this
- * destination uses. Mirrors the default export so tests can mock
- * each method individually.
+ * Hotjar SDK surface -- the calls this destination makes, each answering
+ * false when Hotjar refused it, so tests can mock each method individually.
+ * Values go to Hotjar as mapped.
  */
 export interface HotjarSDK {
   init: (
@@ -43,18 +54,15 @@ export interface HotjarSDK {
     opts?: { debug?: boolean; nonce?: string },
   ) => boolean;
   event: (actionName: string) => boolean;
-  identify: (
-    userId: string | null,
-    userInfo: Record<string, string | number | Date | boolean>,
-  ) => boolean;
+  identify: (userId: unknown, userInfo: Record<string, unknown>) => boolean;
   stateChange: (relativePath: string) => boolean;
   isReady: () => boolean;
 }
 
 /**
  * Env -- optional override for the vendor SDK. Production leaves this
- * undefined and the destination falls back to the real @hotjar/browser
- * default export. Tests provide a mock via env.hotjar = { ... }.
+ * undefined and the destination drives Hotjar's tracking code on the page.
+ * Tests provide a mock via env.hotjar = { ... }.
  */
 export interface Env extends DestinationWeb.Env {
   hotjar?: HotjarSDK;

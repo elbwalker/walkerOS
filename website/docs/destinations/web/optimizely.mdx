@@ -39,16 +39,17 @@ optional revenue/value tags and user attributes.
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so the Optimizely client starts and
-receives every event without `analytics` consent, and a revocation changes
-nothing. Add `consent: { analytics: true }` to `config`, next to `settings`,
-before you go live (see [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)).
-
 <Configuration type="destination" data={data} />
 
 Several Optimizely destinations each run their own client, but the default
 event stores share the browser's localStorage, so one destination may resend an
-event another one stored, still to that event's own project.
+event another one stored, still to that event's own project. Set
+`eventStore: 'memory'` in `settings` to keep the queue out of localStorage. A
+changed destination attribute is set on the same user's context, and one that
+stops resolving, for example after its consent was withdrawn, starts a new
+context without it. The SDK's
+warnings and errors write ERROR lines with the code `vendor-error`, with the user
+ID masked.
 
 ## User ID
 
@@ -59,27 +60,31 @@ destination does not start and fails with a `config` error. An event where
 that is every event of an anonymous visitor. To send those events too, give a
 fallback chain such as `userId: ['user.id', 'user.device']`; the
 [session source](/docs/sources/web/session) sets `user.device` in storage mode.
+A numeric ID goes out as text.
 
 ## Event key
 
 The event key sent to Optimizely is the walkerOS event name, or the rule's
-`name` (see the **Mapped event key** example). The rule setting `eventKey` has
-no effect: use `name`.
+`name` (see the **Mapped event key** example). A rule setting `eventKey` wins
+over the rule's `name`.
 
 ## Revenue
 
 Optimizely expects revenue as an **integer in cents** (e.g. `7281` =
 `$72.81`). The destination passes the resolved value through without
-conversion. The caller must provide cents. A `revenue` or `value` that does not
-resolve to a number, such as the string `"7281"`, is left out.
+conversion, so the mapping must provide cents, for example from the order total
+with a function (`Math.round(total * 100)`). A `revenue` or `value` outside its
+type, such as the string `"7281"` or a fraction, is sent as mapped with one WARN.
+`eventTags` that are not an object fail the push with the code `mapping`.
 
 ## Consent
 
 With `config.consent`, the collector holds the destination's events in a queue
 until a required consent key is granted, see
-[consent management](/docs/guides/consent). The destination's Optimizely client
-sends only the events walkerOS tracks, so a revocation needs no vendor call: the
-client keeps running, and new events wait for the next grant.
+[consent management](/docs/guides/consent). A revocation needs no vendor call:
+the destination's event dispatchers read the consent at each send, so events the
+SDK queued, stored or flushes when the page unloads are dropped while the consent
+is denied, and new events wait for the next grant.
 
 <CodeSnippet
   code={`destinations: {

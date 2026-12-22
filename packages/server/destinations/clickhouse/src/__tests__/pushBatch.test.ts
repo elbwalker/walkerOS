@@ -38,8 +38,11 @@ function batchOf(...entries: Entry[]): Batch {
   };
 }
 
+/** An entry; mapped `data` comes with the data mapping that produced it. */
 function entryOf(event: WalkerOS.Event, data?: Entry['data']): Entry {
-  return { event, data };
+  return data === undefined
+    ? { event }
+    : { event, rule: { data: 'data' }, data };
 }
 
 beforeEach(() => {
@@ -92,6 +95,35 @@ describe('pushBatch', () => {
     );
 
     expect(insertedRows()).toEqual([mapped, eventToRow(second)]);
+  });
+
+  it('leaves out an entry whose data mapping resolved to nothing', async () => {
+    const mapped = { customer: 'acme' };
+    const [first, second, third] = events;
+    const config = await bootstrap();
+
+    await destination.pushBatch(
+      batchOf(entryOf(first, mapped), entryOf(second, {}), entryOf(third)),
+      batchContext(config),
+    );
+
+    expect(insertedRows()).toEqual([mapped, eventToRow(third)]);
+  });
+
+  it("leaves a removed field out of an entry's event row", async () => {
+    const event = getEvent('page view', {
+      user: { email: 'person@example.com' },
+    });
+    const config = await bootstrap();
+
+    await destination.pushBatch(
+      batchOf({ event, rule: { remove: ['user.email'] } }),
+      batchContext(config),
+    );
+
+    const rows = JSON.stringify(insertedRows());
+    expect(rows).toContain(event.id);
+    expect(rows).not.toContain('person@example.com');
   });
 
   it.each([

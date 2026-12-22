@@ -7,7 +7,17 @@ import type {
   Settings,
 } from './types';
 import { createHash } from 'crypto';
-import { getMappingValue, isObject, isString, StepError } from '@walkeros/core';
+import {
+  getMappingValue,
+  isArray,
+  isObject,
+  isString,
+  mappedData,
+  type MappedDataContext,
+  reportCause,
+  StepError,
+  stepId,
+} from '@walkeros/core';
 import { batchOutcome } from '@walkeros/server-core';
 
 /**
@@ -31,11 +41,27 @@ async function call(
   } finally {
     off?.();
   }
-  if (failure !== undefined)
-    throw new StepError(message, {
+  if (failure === undefined) return;
+  const status = fieldOf(failure, 'status');
+  // A request that got no answer stays in the SDK's queue for its next flush.
+  const kept = fieldOf(failure, 'name') === 'PostHogFetchNetworkError';
+  throw new StepError(
+    kept
+      ? `${message}: no answer, the SDK sends these events again with its next flush`
+      : message,
+    {
       code: timedOut(failure) ? 'timeout' : 'transport',
+      status: typeof status === 'number' ? status : undefined,
       cause: failure,
-    });
+    },
+  );
+}
+
+/** A field of a thrown value, which can be anything. */
+function fieldOf(error: unknown, key: string): unknown {
+  return typeof error === 'object' && error !== null
+    ? Reflect.get(error, key)
+    : undefined;
 }
 
 /**
@@ -82,13 +108,41 @@ function skipped(
   });
 }
 
-/** Run one queueing call; an injected client may answer with a promise. */
+/**
+ * Run one queueing call. A call the client throws on is refused: it never
+ * reaches PostHog, and the same call is refused again. An injected client
+ * may answer with a promise, whose rejection is a failed send.
+ */
 async function queue(message: string, send: () => unknown): Promise<void> {
+  let answer: unknown;
   try {
-    await send();
+    answer = send();
+  } catch (error) {
+    throw new StepError(message, { code: 'missing-input', cause: error });
+  }
+  try {
+    await answer;
   } catch (error) {
     throw new StepError(message, { code: 'transport', cause: error });
   }
+}
+
+/**
+ * Whether an identify mapping names a distinctId. A named one identifies
+ * the event alone: an event.user fallback would refill an id its consent
+ * gate removed.
+ */
+export function namesDistinctId(mapping: unknown): boolean {
+  if (isArray(mapping)) return mapping.some(namesDistinctId);
+  return (
+    isObject(mapping) && isObject(mapping.map) && 'distinctId' in mapping.map
+  );
+}
+
+/** A mapped id PostHog takes: a string, or a number sent as resolved. */
+function idOf(value: unknown): string | number | undefined {
+  if (typeof value === 'number' || (isString(value) && value)) return value;
+  return undefined;
 }
 
 /**
@@ -121,11 +175,19 @@ function clientOf(settings: Partial<Settings> | undefined): {
 /** One event: its calls queued and sent by one flush. */
 export const push: PushFn = async function (
   event,
-  { config, rule, data, collector, logger },
+  { config, rule, data, collector, logger, id },
 ) {
   const { settings, client } = clientOf(config.settings);
   await exclusive(settings, async () => {
-    await send(event, rule, data, settings, client, collector, logger);
+    await send(
+      event,
+      rule,
+      { config, rule, data, collector, logger, id },
+      settings,
+      client,
+      collector,
+      logger,
+    );
     await call(client, 'PostHog send failed', () => client.flush());
   });
 };
@@ -137,7 +199,7 @@ export const push: PushFn = async function (
  */
 export const pushBatch: PushBatchFn = async function (
   batch,
-  { config, collector, logger },
+  { config, collector, logger, id },
 ) {
   const { settings, client } = clientOf(config.settings);
   const failed: Destination.BatchFailure[] = [];
@@ -149,7 +211,7 @@ export const pushBatch: PushBatchFn = async function (
       await send(
         entry.event,
         entry.rule,
-        entry.data,
+        { config, rule: entry.rule, data: entry.data, collector, logger, id },
         settings,
         client,
         collector,
@@ -176,17 +238,19 @@ export const pushBatch: PushBatchFn = async function (
 async function send(
   event: WalkerOS.Event,
   rule: Rule | undefined,
-  data: Destination.Data,
+  context: MappedDataContext,
   settings: Partial<Settings>,
   client: PostHogClient,
   collector: Collector.Instance,
   logger: Logger.Instance,
 ): Promise<void> {
   const mappingSettings = (rule?.settings || {}) as Record<string, unknown>;
+  // Values sent as resolved outside PostHog's documented type.
+  const fields: string[] = [];
 
   // Resolve distinctId: rule-level identify wins over destination-level
   const identifyMapping = mappingSettings.identify ?? settings.identify;
-  let distinctId: string | undefined;
+  let distinctId: string | number | undefined;
   let identifyResolved: Record<string, unknown> | undefined;
 
   if (identifyMapping !== undefined) {
@@ -195,20 +259,17 @@ async function send(
     });
     if (isObject(resolved)) {
       identifyResolved = resolved as Record<string, unknown>;
-      if (isString(identifyResolved.distinctId)) {
-        distinctId = identifyResolved.distinctId as string;
-      }
+      distinctId = idOf(identifyResolved.distinctId);
     } else skipped(logger, event, 'identify', 'identify');
   }
+  if (typeof distinctId === 'number') fields.push('distinctId');
 
-  // Fallback distinctId from event.user
-  if (!distinctId) {
-    distinctId =
-      (isString(event.user?.id) ? event.user.id : undefined) ||
-      (isString(event.user?.hash) ? event.user.hash : undefined) ||
-      (isString(event.user?.session) ? event.user.session : undefined) ||
-      'anonymous';
-  }
+  // Without a named distinctId: the event's user ids
+  if (distinctId === undefined && !namesDistinctId(identifyMapping))
+    distinctId = [event.user?.id, event.user?.hash, event.user?.session]
+      .map(idOf)
+      .find((id) => id !== undefined)
+      ?.toString();
 
   // 1. Identity - if $set or $set_once present, call client.identify()
   if (identifyResolved) {
@@ -219,7 +280,9 @@ async function send(
       ? (identifyResolved.$set_once as Record<string, unknown>)
       : undefined;
 
-    if ($set || $setOnce) {
+    if (distinctId === undefined)
+      skipped(logger, event, 'identify', 'distinctId');
+    else if ($set || $setOnce) {
       const properties: Record<string, unknown> = {};
       if ($set) properties.$set = $set;
       if ($setOnce) properties.$set_once = $setOnce;
@@ -245,7 +308,11 @@ async function send(
         ? (groupResolved.properties as Record<string, unknown>)
         : undefined;
 
-      if (isString(type) && (isString(key) || typeof key === 'number')) {
+      if (
+        (isString(type) || typeof type === 'number') &&
+        (isString(key) || typeof key === 'number')
+      ) {
+        if (typeof type === 'number') fields.push('group.type');
         // If properties present, call groupIdentify
         // No immediate variant: queued, then flushed in this push.
         if (properties)
@@ -257,23 +324,39 @@ async function send(
             }),
           );
         // Build groups object for capture
-        groups = { [type]: key as string | number };
+        groups = { [type]: key };
       } else skipped(logger, event, 'group', 'group');
     } else skipped(logger, event, 'group', 'group');
   }
 
+  if (fields.length)
+    reportCause(
+      collector,
+      logger,
+      { step: stepId('destination', context.id), code: 'mapping' },
+      'PostHog got mapped values outside its documented type',
+      { event: event.name, error: fields.join(', ') },
+      'warn',
+    );
+
   // 3. Capture - unless rule opts out via silent
   if (rule?.silent !== true) {
     const eventName = isString(rule?.name) ? rule.name : event.name;
-    const properties = isObject(data) ? (data as Record<string, unknown>) : {};
+    const properties = mappedData(context, { object: true }).data ?? {};
+    const uuid = event.id ? uuidOf(event.id) : undefined;
 
+    // An event without an id is anonymous: its own distinctId, no person.
     const captureArgs: Parameters<PostHogClient['capture']>[0] = {
-      distinctId,
+      distinctId: distinctId ?? uuid,
       event: eventName,
-      properties,
+      properties:
+        distinctId === undefined
+          ? { ...properties, $process_person_profile: false }
+          : properties,
+      timestamp: new Date(event.timestamp),
     };
     if (groups) captureArgs.groups = groups;
-    if (event.id) captureArgs.uuid = uuidOf(event.id);
+    if (uuid) captureArgs.uuid = uuid;
 
     await queue('PostHog capture failed', () => client.capture(captureArgs));
   }

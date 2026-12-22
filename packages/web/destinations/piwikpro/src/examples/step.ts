@@ -3,11 +3,10 @@ import { createEvent, getEvent } from '@walkeros/core';
 
 /**
  * Piwik PRO step examples. The four standard events follow the Piwik PRO
- * JavaScript API, run with the settings `{ appId: 'XXX-XXX-XXX-XXX-XXX',
- * url: 'https://your_account_name.piwik.pro/', linkTracking: false }`, so each
- * out holds only the event's own commands; `linkTrackingAfterFirstHit` runs
- * with the default instead. Each out is the call recorded on
- * `window._paq.push`, one per command.
+ * JavaScript API, run with the settings of the minimal example. Each event is
+ * the page's first hit, so `enableLinkTracking` follows it (the default
+ * linkTracking setting). Each out is the call recorded on `window._paq.push`,
+ * one per command.
  *
  * Functions in mappings are published as source code, so they must not use
  * imported helpers.
@@ -16,8 +15,7 @@ import { createEvent, getEvent } from '@walkeros/core';
 /**
  * Destination bootstrap.
  * Given the canonical settings, init loads the PiwikPro script and configures
- * the tracker URL and app id. Link tracking follows the first hit instead
- * (see `linkTrackingAfterFirstHit`).
+ * the tracker URL and app id. Link tracking follows the first hit instead.
  */
 export const init: Flow.StepExample = {
   title: 'Initialization',
@@ -44,7 +42,10 @@ export const pageView: Flow.StepExample = {
   description:
     'A page view calls Piwik PRO trackPageView with the page title from the event, without any mapping.',
   in: getEvent('page view'),
-  out: [['window._paq.push', ['trackPageView', 'walkerOS documentation']]],
+  out: [
+    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+    ['window._paq.push', ['enableLinkTracking']],
+  ],
 };
 
 export const productDetailView: Flow.StepExample = {
@@ -96,6 +97,7 @@ export const productDetailView: Flow.StepExample = {
         { currencyCode: 'EUR' },
       ],
     ],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -148,6 +150,7 @@ export const ecommerceAddToCart: Flow.StepExample = {
         { currencyCode: 'EUR' },
       ],
     ],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -227,21 +230,6 @@ export const ecommerceOrder: Flow.StepExample = {
         { currencyCode: 'EUR' },
       ],
     ],
-  ],
-};
-
-/**
- * Runs with the default settings (linkTracking on). The other event examples
- * run with `linkTracking: false`, so their `out` holds only their own commands.
- */
-export const linkTrackingAfterFirstHit: Flow.StepExample = {
-  public: false,
-  title: 'Link tracking after the first hit',
-  description:
-    'With the default linkTracking setting, the first hit is followed by enableLinkTracking for automatic outlink and download tracking.',
-  in: getEvent('page view'),
-  out: [
-    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
     ['window._paq.push', ['enableLinkTracking']],
   ],
 };
@@ -298,6 +286,7 @@ export const cartUpdate: Flow.StepExample = {
         { currencyCode: 'EUR' },
       ],
     ],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -318,6 +307,7 @@ export const customEvent: Flow.StepExample = {
   },
   out: [
     ['window._paq.push', ['trackEvent', 'Setting up tracking easily', 'hero']],
+    ['window._paq.push', ['enableLinkTracking']],
     ['window._paq.push', ['trackGoal', '6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c']],
   ],
 };
@@ -331,7 +321,10 @@ export const pageViewWithTitle: Flow.StepExample = {
   mapping: {
     data: 'data.title',
   },
-  out: [['window._paq.push', ['trackPageView', 'walkerOS documentation']]],
+  out: [
+    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+    ['window._paq.push', ['enableLinkTracking']],
+  ],
 };
 
 export const pageViewWithGoal: Flow.StepExample = {
@@ -347,6 +340,7 @@ export const pageViewWithGoal: Flow.StepExample = {
   },
   out: [
     ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+    ['window._paq.push', ['enableLinkTracking']],
     ['window._paq.push', ['trackGoal', '6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c']],
   ],
 };
@@ -369,6 +363,7 @@ export const eventWithGoalValue: Flow.StepExample = {
   },
   out: [
     ['window._paq.push', ['trackEvent', 'order', 'complete', '0rd3r1d']],
+    ['window._paq.push', ['enableLinkTracking']],
     [
       'window._paq.push',
       ['trackGoal', '6a0f4c1e-3b2d-4e8f-a7c9-1d2e3f4a5b6c', 462],
@@ -430,6 +425,7 @@ export const ecommerceRemoveFromCart: Flow.StepExample = {
         { currencyCode: 'EUR' },
       ],
     ],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -449,7 +445,10 @@ export const siteSearch: Flow.StepExample = {
       set: ['data.term', 'data.category', 'data.results'],
     },
   },
-  out: [['window._paq.push', ['trackSiteSearch', 'rucksack', 'bags', 12]]],
+  out: [
+    ['window._paq.push', ['trackSiteSearch', 'rucksack', 'bags', 12]],
+    ['window._paq.push', ['enableLinkTracking']],
+  ],
 };
 
 export const linkDownload: Flow.StepExample = {
@@ -473,6 +472,7 @@ export const linkDownload: Flow.StepExample = {
       'window._paq.push',
       ['trackLink', 'https://www.example.com/whitepaper.pdf', 'download'],
     ],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -489,7 +489,10 @@ export const ping: Flow.StepExample = {
   mapping: {
     name: 'ping',
   },
-  out: [['window._paq.push', ['ping']]],
+  out: [
+    ['window._paq.push', ['ping']],
+    ['window._paq.push', ['enableLinkTracking']],
+  ],
 };
 
 export const customDimensionsEvent: Flow.StepExample = {
@@ -522,6 +525,7 @@ export const customDimensionsEvent: Flow.StepExample = {
         { dimension1: 'l', dimension2: 'Everyday%20Ruck%20Snack' },
       ],
     ],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -541,6 +545,7 @@ export const customDimensionsPageView: Flow.StepExample = {
   out: [
     ['window._paq.push', ['setCustomDimensionValue', 1, 'docs']],
     ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+    ['window._paq.push', ['enableLinkTracking']],
     ['window._paq.push', ['deleteCustomDimension', 1]],
   ],
 };
@@ -570,14 +575,20 @@ export const unmappedEvent: Flow.StepExample = {
 
 /**
  * A revocation of the consent the destination requires turns off the link
- * tracking it enabled: config.consent { marketing: true }, granted first,
- * then revoked.
+ * tracking it enabled and drops the tracker's cookies: config.consent
+ * { marketing: true }, granted first, then revoked.
  */
 export const consentRevoke: Flow.StepExample = {
   public: false,
   description:
-    'For a destination with config.consent { marketing: true }, revoking marketing pushes disableLinkTracking, so the tracker stops sending link clicks on its own.',
+    'For a destination with config.consent { marketing: true }, revoking marketing pushes disableLinkTracking, so the tracker stops sending link clicks on its own, and switches it to anonymous mode: no cookies, existing ones deleted, no device reads.',
   command: 'consent',
   in: { marketing: false },
-  out: [['window._paq.push', ['disableLinkTracking']]],
+  out: [
+    ['window._paq.push', ['disableLinkTracking']],
+    ['window._paq.push', ['disableCookies']],
+    ['window._paq.push', ['deleteCookies']],
+    ['window._paq.push', ['setUserIsAnonymous', true]],
+    ['window._paq.push', ['setSessionIdStrictPrivacyMode', true]],
+  ],
 };

@@ -9,6 +9,8 @@ export interface InstallCommandProps extends Omit<
 > {
   /** The command shown and copied. */
   command?: string;
+  /** What stands before it: `$` for a shell, `>` for an agent. Not copied. */
+  prompt?: string;
 }
 
 /**
@@ -21,6 +23,7 @@ export interface InstallCommandProps extends Omit<
  */
 export function InstallCommand({
   command = 'npm i -g @walkeros/cli',
+  prompt = '$',
   className,
   title,
   'aria-describedby': describedBy,
@@ -43,7 +46,7 @@ export function InstallCommand({
       >
         <span>
           <span className="elb-cmd__prompt" aria-hidden="true">
-            ${' '}
+            {prompt}{' '}
           </span>
           {command}
         </span>

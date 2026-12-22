@@ -1,6 +1,6 @@
 import type { Payload, Response, Transport } from '@amplitude/analytics-core';
 import { BaseTransport, Status } from '@amplitude/analytics-core';
-import { isObject, StepError } from '@walkeros/core';
+import { isNumber, isObject, StepError } from '@walkeros/core';
 import { sendServer } from '@walkeros/server-core';
 
 /**
@@ -14,9 +14,9 @@ const RETRIED: Status[] = [Status.Failed, Status.Timeout, Status.Unknown];
  * request ends after `timeout` ms (a quarter of `config.timeout`). The SDK's
  * own Node transport has none, so a request Amplitude never answered kept
  * its flush running and every later flush was skipped. A request that times
- * out or fails on the network throws, as does an answer the SDK retries: the
- * SDK then sends the events again, an explicit flush included, up to
- * `flushMaxRetries` attempts.
+ * out or fails on the network throws, as does an answer the SDK retries or a
+ * 2xx that ingested fewer events than it got: the SDK then sends the events
+ * again, an explicit flush included, up to `flushMaxRetries` attempts.
  */
 export class AmplitudeTransport extends BaseTransport implements Transport {
   constructor(private readonly timeout: number) {
@@ -45,6 +45,17 @@ export class AmplitudeTransport extends BaseTransport implements Transport {
     });
     if (!response || RETRIED.includes(response.status))
       throw new StepError(`Amplitude answered ${status}`, {
+        code: 'transport',
+        status,
+      });
+    const ingested = isObject(body) ? body.events_ingested : undefined;
+    const sent = payload.events.length;
+    if (
+      response.status === Status.Success &&
+      isNumber(ingested) &&
+      ingested < sent
+    )
+      throw new StepError(`Amplitude ingested ${ingested} of ${sent} events`, {
         code: 'transport',
         status,
       });

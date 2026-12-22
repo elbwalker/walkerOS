@@ -15,6 +15,10 @@ import {
 const demos = [
   { label: 'Shop', path: '/demos/shop/' },
   { label: 'Media', path: '/demos/media/' },
+  { label: 'Careers', path: '/demos/careers/' },
+  { label: 'Lead gen', path: '/demos/leadgen/' },
+  { label: 'SaaS', path: '/demos/saas/' },
+  { label: 'Travel', path: '/demos/travel/' },
 ];
 
 interface DemoBookmark extends BrowserBookmark {

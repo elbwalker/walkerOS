@@ -1,7 +1,12 @@
 import type { ClickHouseClientConfigOptions } from '@clickhouse/client';
 import type { Logger, MockLogger } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { createMockContext, createMockLogger, getEvent } from '@walkeros/core';
+import {
+  Level,
+  createMockContext,
+  createMockLogger,
+  getEvent,
+} from '@walkeros/core';
 import {
   __getCalls,
   __reset,
@@ -14,6 +19,7 @@ import type {
   Env,
   PartialConfig,
 } from '../types';
+import { insertedRows } from './support';
 
 const id = 'clickhouse';
 const url = 'https://clickhouse.example.com:8443';
@@ -240,6 +246,85 @@ describe('insert settings', () => {
       input_format_skip_unknown_fields: 0,
     });
   });
+});
+
+describe('progress headers', () => {
+  // With them the server answers 200 before the insert ends, so its failure
+  // has no status and no exception header left to travel in.
+  it.each([
+    [1, 1],
+    ['1', 1],
+    [true, 1],
+    [0, 0],
+    [undefined, 0],
+  ])(
+    'warns once at init when progress headers are on (%p)',
+    async (value, warnings) => {
+      const { env } = createStub();
+      const logger = createMockLogger();
+      // Parsed, as a flow file is: nothing checked its type.
+      const config: PartialConfig = JSON.parse(
+        JSON.stringify({
+          settings: {
+            url,
+            clickhouseSettings: { send_progress_in_http_headers: value },
+          },
+        }),
+      );
+
+      await init(config, env, logger);
+
+      expect(logger.warn).toHaveBeenCalledTimes(warnings);
+      if (warnings)
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('send_progress_in_http_headers'),
+        );
+    },
+  );
+});
+
+describe('a mapped key without a value', () => {
+  it.each(['rule', 'config'] as const)(
+    'warns once for a mapped key the row lacks (%s data)',
+    async (level) => {
+      const lines: Array<{ message: string; context: unknown }> = [];
+      const handler: Logger.Handler = (logged, message, context) => {
+        if (logged === Level.WARN) lines.push({ message, context });
+      };
+      const data = { map: { name: 'name', missing: 'data.none' } };
+      const { collector, elb } = await startFlow({
+        logger: { level: 'WARN', handler },
+        destinations: {
+          clickhouse: {
+            code: destination,
+            config: {
+              settings: { url },
+              batch: { size: 2 },
+              ...(level === 'rule'
+                ? { mapping: { page: { view: { data } } } }
+                : { data }),
+            },
+            env: { ClickHouseClient: createClient },
+          },
+        },
+      });
+
+      await elb(getEvent('page view'));
+      await elb(getEvent('page view'));
+      await collector.command('shutdown');
+
+      expect(insertedRows()).toEqual([
+        { name: 'page view' },
+        { name: 'page view' },
+      ]);
+      expect(lines).toEqual([
+        {
+          message: expect.stringContaining('missing'),
+          context: expect.objectContaining({ code: 'not-sent' }),
+        },
+      ]);
+    },
+  );
 });
 
 describe('credentials', () => {

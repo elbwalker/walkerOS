@@ -28,13 +28,28 @@ const states = new WeakMap<object, boolean>();
  * updates the state recorded for `key`. Anonymous runs without tracker
  * cookies: they are disabled, existing ones deleted (a returning visitor who
  * revoked consent loses them too), and enabled again on identification.
+ * Strict privacy mode, in which the tracker reads nothing from the device,
+ * follows, unless `strict` keeps it on for identified hits too.
  */
-export function transition(key: object, identified: boolean): unknown[][] {
+export function transition(
+  key: object,
+  identified: boolean,
+  strict = false,
+): unknown[][] {
   const current = states.get(key) ?? true;
   states.set(key, identified);
 
   if (current === identified) return [];
   return identified
-    ? [['enableCookies'], ['deanonymizeUser']]
-    : [['disableCookies'], ['deleteCookies'], ['setUserIsAnonymous', true]];
+    ? [
+        ['enableCookies'],
+        ...(strict ? [] : [['setSessionIdStrictPrivacyMode', false]]),
+        ['deanonymizeUser'],
+      ]
+    : [
+        ['disableCookies'],
+        ['deleteCookies'],
+        ['setUserIsAnonymous', true],
+        ['setSessionIdStrictPrivacyMode', true],
+      ];
 }

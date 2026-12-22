@@ -34,6 +34,16 @@ npm install @walkeros/web-destination-amplitude
         "amplitude": {
           "package": "@walkeros/web-destination-amplitude",
           "config": {
+            "consent": { "analytics": true },
+            "mapping": {
+              "*": {
+                "*": {
+                  "settings": {
+                    "identify": { "map": { "device": "user.device" } }
+                  }
+                }
+              }
+            },
             "settings": {
               "apiKey": "YOUR_AMPLITUDE_API_KEY"
             }
@@ -45,9 +55,8 @@ npm install @walkeros/web-destination-amplitude
 }
 ```
 
-This quick start sets no consent, so Amplitude receives every event without
-consent, and a revocation changes nothing: add `consent: { analytics: true }` to
-`config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Plugins
 

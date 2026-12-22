@@ -1,0 +1,73 @@
+// StepList (@walkeros/explorer/design/components): steps as ruled rows.
+@layer components {
+  .elb-step-list {
+    display: flex;
+    flex-direction: column;
+    max-width: 1080px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .elb-step-list__step {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 320px) minmax(0, 1fr);
+    gap: var(--space-2) var(--gutter);
+    align-items: baseline;
+    margin: 0;
+    padding: 22px 0;
+
+    + .elb-step-list__step {
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  .elb-step-list__number {
+    color: var(--link);
+    font-family: var(--type-code-step-family);
+    font-size: var(--type-code-step-size);
+    line-height: var(--type-code-step-line-height);
+    font-weight: var(--type-code-step-weight);
+  }
+
+  .elb-step-list__title {
+    margin: 0;
+    color: var(--fg);
+    font-family: var(--type-title-card-family);
+    font-size: var(--type-title-card-size);
+    line-height: var(--type-title-card-line-height);
+    font-weight: var(--type-title-card-weight);
+  }
+
+  .elb-step-list__content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    color: var(--fg-2);
+    font-family: var(--type-body-family);
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-line-height);
+    font-weight: var(--type-body-weight);
+
+    > p {
+      margin: 0;
+    }
+
+    > * {
+      max-width: 100%;
+    }
+  }
+
+  @media (max-width: 807px) {
+    .elb-step-list__step {
+      grid-template-columns: 32px minmax(0, 1fr);
+      gap: var(--space-2) var(--space-3);
+    }
+
+    .elb-step-list__content {
+      grid-column: 2;
+    }
+  }
+}

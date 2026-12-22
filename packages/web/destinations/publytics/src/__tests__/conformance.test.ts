@@ -24,7 +24,6 @@ describe('publytics conformance', () => {
       minimal: examples.minimal,
       env,
       root: path.join(__dirname, '..', '..'),
-      pending: [{ item: 1, example: 'init' }],
     });
   });
 

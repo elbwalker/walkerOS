@@ -7,13 +7,14 @@ import type {
   Settings,
 } from './types';
 import type { Logger } from '@walkeros/core';
-import { isObject, StepError } from '@walkeros/core';
+import { isLocalHost, isObject, StepError } from '@walkeros/core';
 import { PubSub } from '@google-cloud/pubsub';
 
 interface ResolvedClientConfig {
   projectId: string;
   credentials?: ServiceAccountCredentials;
   apiEndpoint?: string;
+  emulatorMode?: boolean;
 }
 
 interface PartialPubSubSettings {
@@ -115,11 +116,9 @@ export function parseCredentials(
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch (err) {
-    throw new StepError('Invalid credentials JSON', {
-      code: 'config',
-      cause: err,
-    });
+  } catch {
+    // The parser's error quotes the credentials, so it is not kept as a cause.
+    throw new StepError('Invalid credentials JSON', { code: 'config' });
   }
   if (!isServiceAccountCredentials(parsed))
     throw new StepError('Invalid credentials JSON', { code: 'config' });
@@ -160,7 +159,20 @@ interface ClientOptionsInput {
   apiEndpoint?: string;
 }
 
-function buildClientOptions(input: ClientOptionsInput): ResolvedClientConfig {
+/** Whether an endpoint (`localhost:8085`, with or without a scheme) is local. */
+function isLocalEndpoint(endpoint: string): boolean {
+  const url = /^https?:\/\//.test(endpoint) ? endpoint : `http://${endpoint}`;
+  return URL.canParse(url) && isLocalHost(new URL(url).hostname);
+}
+
+/**
+ * The SDK's client options. With an endpoint, `emulatorMode` is always set:
+ * left out, the SDK takes every host outside googleapis.com for an emulator
+ * and sends to it without TLS and without credentials.
+ */
+export function buildClientOptions(
+  input: ClientOptionsInput,
+): ResolvedClientConfig {
   const result: ResolvedClientConfig = { projectId: input.projectId };
   if (
     input.credentials !== undefined &&
@@ -168,7 +180,10 @@ function buildClientOptions(input: ClientOptionsInput): ResolvedClientConfig {
   ) {
     result.credentials = input.credentials;
   }
-  if (input.apiEndpoint) result.apiEndpoint = input.apiEndpoint;
+  if (input.apiEndpoint) {
+    result.apiEndpoint = input.apiEndpoint;
+    result.emulatorMode = isLocalEndpoint(input.apiEndpoint);
+  }
   return result;
 }
 

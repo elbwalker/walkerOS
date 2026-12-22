@@ -7,7 +7,7 @@
 # @walkeros/server-destination-mparticle
 
 Server-side event delivery to mParticle via the HTTP Events API, with support
-for user identities, attributes, consent state, and environment targeting.
+for user identities, attributes, and environment targeting.
 
 [Documentation](https://www.walkeros.io/docs/destinations/server/mparticle)
 &bull;
@@ -36,7 +36,8 @@ npm install @walkeros/server-destination-mparticle
             "settings": {
               "apiKey": "$secret.MPARTICLE_API_KEY",
               "apiSecret": "$secret.MPARTICLE_API_SECRET"
-            }
+            },
+            "consent": { "marketing": true }
           }
         }
       }
@@ -44,6 +45,10 @@ npm install @walkeros/server-destination-mparticle
   }
 }
 ```
+
+This config waits for `marketing` consent. Without `userIdentities`, each batch
+carries the walkerOS `user.id` as `customer_id`; an event without `user.id` goes
+out as an anonymous batch with an `mp_deviceid` made from `user.device`.
 
 ## Documentation
 

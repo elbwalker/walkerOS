@@ -222,7 +222,9 @@ Every destination test also passes `minimal`: the package's `examples.minimal`
 plus any that `init` refuses to start without under the example's `config`. A
 server destination's minimal example maps credential settings to secret names
 in `secrets`, and a web destination that
-loads its script only on request also sets `config: { loadScript: true }`. The
+loads its script only on request also sets `config: { loadScript: true }`. A
+destination that sends to a vendor names the consent its events wait for in
+`config.consent`, such as `{ marketing: true }`; the kit grants it. The
 kit composes the minimal example into the integrated code and the flow file a
 quickstart shows, and requires it to deliver one public example. A package with
 several exports passes `exportName` and `exportExamples` instead; a package
@@ -240,11 +242,9 @@ happens. The package's docs page lists it under "When it fails" with that
 description; a failure example without one fails the docs build. See
 [step examples](/docs/getting-started/flow/step-examples#what-a-package-page-shows-from-its-examples).
 
-Run the failure examples through `runExamples` from `@walkeros/collector/dev`
-in one of the package's tests, for example next to the `conformance` call: it
-compares each example's outcome with the push result. `conformance` does not
-do that for every profile, and never for `http`, so without such a test a
-wrong outcome still passes and is published:
+The `conformance` call runs every example and compares its outcome with the push
+result, so a wrong outcome fails the test. To run one example alone, for example
+while you write it, use `runExamples` from `@walkeros/collector/dev`:
 
 <CodeSnippet
   code={`import { runExamples } from '@walkeros/collector/dev';

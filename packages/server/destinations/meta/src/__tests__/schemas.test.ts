@@ -45,6 +45,8 @@ describe('SettingsSchema', () => {
     'page_id',
     'page_scoped_user_id',
     'ctwa_clid',
+    'whatsapp_business_account_id',
+    'instagram_business_account_id',
     'ig_account_id',
     'ig_sid',
     'fbclid',

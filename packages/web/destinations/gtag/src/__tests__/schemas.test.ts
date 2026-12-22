@@ -84,13 +84,18 @@ describe('settings schema', () => {
     expect(sorted(GTMSettingsSchema.shape)).toEqual(sorted(gtmKeys));
   });
 
-  // The container id is appended to `domain`, so it is a URL up to `?id=`;
-  // a label alone sends no conversion, the rule needs a name too.
+  // The container id is appended to `domain`, so it is a URL up to `?id=`.
   it.each<[string, unknown, string, RegExp]>([
     ['gtm.domain', gtm, 'domain', /\?id=/],
     ['ga4.pageview', ga4, 'pageview', /send_page_view/],
-    ['ads.currency', ads, 'currency', /default: EUR/],
-    ['ads.label', mapping, 'ads.label', /name/],
+    ['ads.currency', ads, 'currency', /mapped currency/],
+    [
+      'ads.enhancedConversions.phone_number',
+      ads,
+      'enhancedConversions.phone_number',
+      /E\.164/,
+    ],
+    ['ads.label', mapping, 'ads.label', /Only a rule with a label/],
   ])('describes %s as the destination uses it', (_, schema, path, text) => {
     expect(described(schema, path)).toMatch(text);
   });

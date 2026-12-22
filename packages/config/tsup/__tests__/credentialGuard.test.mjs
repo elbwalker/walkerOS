@@ -21,6 +21,11 @@ describe('assertNoPublishedCredentials', () => {
     ['a live Stripe key', 'sk_live_51Habcdefghijkl', 'live key token sk_live_'],
     ['a GitHub token', 'token ghp_abcdefghijklmnop', 'live key token ghp_'],
     ['a Slack bot token', 'xoxb-1234-5678-abcd', 'live key token xoxb-'],
+    [
+      'a Slack user token in the documented shape',
+      'xoxp-111-222-333-d6bc768406e5c2e6958cfc399b438004',
+      'live key token xoxp-',
+    ],
     ['an AWS access key id', 'AKIAABCDEFGHIJKLMNOP', 'live key token AKIA'],
   ])(
     'throws on %s with the path and fix, never the value',
@@ -124,6 +129,9 @@ describe('assertNoPublishedCredentials', () => {
     ['a test Stripe key', 'sk_test_x'],
     ['the AWS documentation key id', 'AKIDEXAMPLE'],
     ['a prefix inside a word', 'mask_live_ and task_ghp_x'],
+    ['a Slack bot token placeholder', 'xoxb-example'],
+    ['a Slack test token placeholder', 'xoxb-test'],
+    ['a Slack user token placeholder', 'xoxp-your-user-token'],
   ])('passes %s', (_l, value) => {
     expect(() =>
       assertNoPublishedCredentials('@walkeros/x', {

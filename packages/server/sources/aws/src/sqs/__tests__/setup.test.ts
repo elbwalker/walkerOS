@@ -9,7 +9,8 @@ import {
 } from '@aws-sdk/client-sqs';
 import { __resetSnsMockCalls, __getSnsMockCalls } from '@aws-sdk/client-sns';
 import { sourceSqs } from '../index';
-import { setup as setupFn } from '../setup';
+import { setup as setupFn, SETUP_KEYS } from '../setup';
+import { SetupSchema } from '../schemas/setup';
 import { createIngest, createMockContext } from '@walkeros/core';
 import type { Ingest, Source } from '@walkeros/core';
 import type { Config, Setup, Types } from '../types';
@@ -402,4 +403,60 @@ describe('SQS setup direct invocation', () => {
     });
     expect(result).toBeDefined();
   });
+
+  function run(setup: Setup, region?: string) {
+    const config: Config = {
+      settings: { queueName: 'walkeros-events', ...(region && { region }) },
+      setup,
+    };
+    const { logger } = createMockContext<Types>({ config, env: pushEnv });
+    return setupFn({ id: 'sqs', config, env: pushEnv, logger });
+  }
+
+  it.each([
+    ['deadLetter', { tags: { env: 'prod' }, deadLetter: { create: true } }],
+    ['snsTopicArn', { tags: { env: 'prod' }, snsTopicArn: 'arn:aws:sns:x' }],
+  ])('refuses the unknown setup option %s, naming it', async (key, options) => {
+    await expect(run(options)).rejects.toThrow(
+      `setup: unknown keys in config.setup: ${key}`,
+    );
+    expect(__getMockCalls()).toEqual([]);
+  });
+
+  it('checks the keys of SetupSchema', () => {
+    expect(SETUP_KEYS).toEqual(Object.keys(SetupSchema.shape));
+  });
+
+  it.each([
+    [
+      'settings.region when setup.region is unset',
+      {},
+      'us-east-1',
+      'us-east-1',
+    ],
+    [
+      'setup.region over settings.region',
+      { region: 'sa-east-1' },
+      'us-east-1',
+      'sa-east-1',
+    ],
+    ['eu-central-1 when neither is set', {}, undefined, 'eu-central-1'],
+  ])(
+    'creates the queue in %s',
+    async (_case, setupRegion, settingsRegion, region) => {
+      const topicArn = 'arn:aws:sns:us-east-1:000000000000:events-topic';
+      await run(
+        { ...setupRegion, subscribeToSnsTopic: { topicArn } },
+        settingsRegion,
+      );
+
+      const created = [...__getMockCalls(), ...__getSnsMockCalls()].filter(
+        (call) => call.method.endsWith('.ctor'),
+      );
+      expect(created.map(({ input }) => input)).toEqual([
+        { region },
+        { region },
+      ]);
+    },
+  );
 });

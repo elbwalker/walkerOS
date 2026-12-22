@@ -56,14 +56,66 @@ describe('buildMessage', () => {
       {
         type: 'section',
         fields: [
-          { type: 'mrkdwn', text: '*name:*\nAcme' },
-          { type: 'mrkdwn', text: '*email:*\nsales@acme.test' },
+          { type: 'mrkdwn', text: '*name:*\nAcme', verbatim: true },
+          {
+            type: 'mrkdwn',
+            text: '*email:*\nsales@acme.test',
+            verbatim: true,
+          },
         ],
       },
       {
         type: 'context',
         elements: [{ type: 'mrkdwn', text: 'Source: crm' }],
       },
+    ]);
+  });
+
+  it.each([
+    ['quotes, a backslash and a line break', 'Say "hi"\\ now\nplease'],
+    ['a value shaped like JSON', '"}},{"type":"divider'],
+  ])('fills a block template with %s as one value', (_, title) => {
+    const event = getEvent('order complete', { data: { title } });
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: '${data.title}' } },
+    ];
+    expect(buildMessage(event, baseSettings, { blocks }).blocks).toEqual([
+      { type: 'section', text: { type: 'mrkdwn', text: title } },
+    ]);
+    expect(blocks[0].text.text).toBe('${data.title}');
+  });
+
+  it('escapes event values in templates and default fields', () => {
+    const q = '<!everyone> & <https://example.com|click>';
+    const escaped = '&lt;!everyone&gt; &amp; &lt;https://example.com|click&gt;';
+    const event = createEvent({ data: { q } });
+
+    expect(
+      buildMessage(event, baseSettings, { text: '<!here> ${data.q}' }).text,
+    ).toBe(`<!here> ${escaped}`);
+    expect(buildMessage(event, baseSettings, {}).blocks).toContainEqual({
+      type: 'section',
+      fields: [{ type: 'mrkdwn', text: `*q:*\n${escaped}`, verbatim: true }],
+    });
+  });
+
+  it('puts at most ten fields in a section', () => {
+    const numbers = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    const field = (n: number) => ({
+      type: 'mrkdwn',
+      text: `*f${n}:*\n${n}`,
+      verbatim: true,
+    });
+    const event = createEvent({
+      data: Object.fromEntries(numbers(1, 12).map((n) => [`f${n}`, n])),
+      source: { type: 'crm', platform: 'server' },
+    });
+
+    expect(buildMessage(event, { includeHeader: false }, {}).blocks).toEqual([
+      { type: 'section', fields: numbers(1, 10).map(field) },
+      { type: 'section', fields: numbers(11, 12).map(field) },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: 'Source: crm' }] },
     ]);
   });
 });

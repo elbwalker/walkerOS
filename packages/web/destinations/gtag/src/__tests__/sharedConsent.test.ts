@@ -4,6 +4,7 @@ import {
   resolveConsentMapping,
   buildDefaultConsent,
   hasConsentSignal,
+  unmappedParameters,
 } from '../shared/consent';
 import type { Settings } from '../types';
 
@@ -28,14 +29,35 @@ describe('shared/consent', () => {
     expect(DEFAULT_CONSENT_MAPPING).toBe(DEFAULT_CONSENT_MODE_MAPPING);
   });
 
-  it('builds an all-denied default object', () => {
-    expect(buildDefaultConsent({})).toEqual({
-      ad_storage: 'denied',
-      ad_user_data: 'denied',
-      ad_personalization: 'denied',
-      analytics_storage: 'denied',
-    });
-  });
+  const FOUR = {
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+    analytics_storage: 'denied',
+  };
+
+  it.each<[string, Settings['como'], unknown, string[]]>([
+    [
+      'a mapping without two of them',
+      { marketing: ['ad_storage', 'ad_personalization'] },
+      FOUR,
+      ['ad_user_data', 'analytics_storage'],
+    ],
+    [
+      'a misspelt parameter',
+      { marketing: 'ad_storge' },
+      { ...FOUR, ad_storge: 'denied' },
+      ['ad_storage', 'ad_user_data', 'ad_personalization', 'analytics_storage'],
+    ],
+    ['the default mapping', true, FOUR, []],
+    ['consent mode off', false, undefined, []],
+  ])(
+    'denies every Google parameter by default: %s',
+    (_, como, denied, unmapped) => {
+      expect(buildDefaultConsent({ como })).toEqual(denied);
+      expect(unmappedParameters({ como })).toEqual(unmapped);
+    },
+  );
 
   it('adds wait_for_update when como_advanced is set', () => {
     expect(buildDefaultConsent({ como_advanced: true })).toMatchObject({

@@ -90,7 +90,7 @@ export async function setupWebBasic(): Promise<{
                 name: 'purchase',
                 include: ['data', 'context'],
                 settings: {
-                  ads: {},
+                  ads: { label: 'purchase' },
                 },
                 data: {
                   map: {

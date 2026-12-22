@@ -29,10 +29,10 @@ Persists walkerOS events to SQLite. One destination, two drivers behind a single
 
 <CodeSnippet
   code={`# Local file / :memory:
-npm install @walkeros/server-destination-sqlite better-sqlite3
+npm install @walkeros/server-destination-sqlite better-sqlite3@12
 
 # Remote Turso / libSQL
-npm install @walkeros/server-destination-sqlite @libsql/client`}
+npm install @walkeros/server-destination-sqlite @libsql/client@0.17`}
   language="bash"
 />
 
@@ -102,16 +102,16 @@ Without a driver, init fails with `SQLite driver load failed`.
 
 <Configuration type="destination" data={data} />
 
-The destination opens the connection during `init()`. The table check and the prepared INSERT run at the first push, so a flow starts without querying the database. With `schema` unset, a missing table fails that push with a `config` error that names `walkeros setup destination.sqlite` (for a rule's `table`, it names the table); with `schema: "manual"` the check is skipped and the push fails with `SQLite prepare failed`. A failed INSERT fails the event with a `transport` error and the event goes to the dead-letter queue ([when delivery fails](/docs/destinations#when-delivery-fails)); a constraint violation (a duplicate under a unique index, a `NOT NULL` column) is marked not retryable. On `destroy()` the connection is closed cleanly. User-provided clients (wired via `env.client` or `settings.sqlite._client`) are left untouched.
+The destination opens the connection during `init()`. The table check runs at the first push, so a flow starts without querying the database. With `schema` unset, a missing table fails that push with a `config` error that names `walkeros setup destination.sqlite` (for a rule's `table`, it names the table; for `:memory:` it carries no setup hint, because setup cannot reach that database); with `schema: "manual"` the check is skipped and the push fails with `SQLite INSERT failed`. A failed INSERT fails the event with a `transport` error and the event goes to the dead-letter queue ([when delivery fails](/docs/destinations#when-delivery-fails)). Only a lock (`SQLITE_BUSY`, `SQLITE_LOCKED`), an I/O error (`SQLITE_IOERR`) or a full disk (`SQLITE_FULL`) is retryable, and for libSQL a 429 or 5xx answer, with the status kept; any other failure, such as a constraint violation (a `NOT NULL` column or a unique index other than `event_id`), is not. Messages name the database without its credentials. On `destroy()` the connection is closed cleanly. User-provided clients (wired via `env.client` or `settings.sqlite._client`) are left untouched.
 
 ## Table columns
 
-Each event is one `INSERT` into these columns. The table that `schema: "auto"` creates has them, plus `id INTEGER PRIMARY KEY AUTOINCREMENT` and `created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`.
+Each event is one `INSERT` into these columns. The table that `schema: "auto"` creates has them, with `event_id` unique, plus `id INTEGER PRIMARY KEY AUTOINCREMENT` and `created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`.
 
 | Column         | Type      | Value                                   |
 | -------------- | --------- | --------------------------------------- |
 | `timestamp`    | `INTEGER` | `event.timestamp`, epoch milliseconds  |
-| `event_id`     | `TEXT`    | `event.id`                              |
+| `event_id`     | `TEXT` (unique) | `event.id`                        |
 | `name`         | `TEXT`    | `event.name`                            |
 | `entity`       | `TEXT`    | `event.entity`                          |
 | `action`       | `TEXT`    | `event.action`                          |
@@ -124,7 +124,13 @@ Each event is one `INSERT` into these columns. The table that `schema: "auto"` c
 | `globals`      | `TEXT`    | `event.globals` as JSON                 |
 | `consent`      | `TEXT`    | `event.consent` as JSON                 |
 
-A missing text value is an empty string, a missing `data`, `globals` or `consent` is `{}`, and a missing timestamp is the time of the insert. `context`, `custom`, `nested`, `trigger`, `timing`, the other `user` fields and the other `source` fields are not stored, and a mapping's `data` does not change the row.
+A missing text value is an empty string, a missing `data`, `globals` or `consent` is `{}`, and a missing timestamp is the time of the insert. `context`, `custom`, `nested`, `trigger`, `timing`, the other `user` fields and the other `source` fields are not stored.
+
+Without a data mapping, a redelivered event, one with the same `event_id`, is skipped and the push counts as delivered, where `event_id` alone is unique. On a table where it is not, the event is stored again, and the destination writes one WARN at the first push that names the remedy: remove the duplicates, run `CREATE UNIQUE INDEX` on `event_id`, then restart the flow. A conflict on another unique index still fails the push.
+
+### Mapped rows
+
+When a data mapping is set (`config.data`, the rule's `data` or `include`), the mapped object is the row and its keys are the columns, written into a table you made (`schema: "manual"`, or a table from `config.setup`). Object and array values are stored as JSON, and column names are quoted, so a keyword works as a name. A key that is not an identifier fails the event with `mapping`. A mapped column the table does not have, or a value `better-sqlite3` cannot bind (a boolean: map it to `1` or `0` yourself), fails with `mapping`, is not retryable, and names the column. libSQL binds booleans itself. A data mapping that resolves to nothing writes no row. Without a data mapping, the row is the event less the rule's `remove` paths.
 
 ## Setup
 
@@ -132,37 +138,7 @@ A missing text value is an empty string, a missing `data`, `globals` or `consent
 its indexes when `config.setup` is `true` or an object. When it is omitted or
 `false`, the command provisions nothing.
 
-:::caution The default setup table does not fit the insert
-By default setup creates one column per event field (`name`, `data`,
-`context`, `globals`, `custom`, `user`, `nested`, `consent`, `id`, `trigger`,
-`entity`, `action`, `timestamp`, `timing`, `source`), while each event is
-inserted into the columns in [Table columns](#table-columns). Every push into
-that table fails with `SQLite prepare failed` (the driver reports
-`table events has no column named event_id`). Use `schema: "auto"`, or declare
-the inserted columns in `setup.schema`.
-:::
-
-<CodeSnippet
-  code={`"setup": {
-  "schema": [
-    { "name": "timestamp", "type": "INTEGER" },
-    { "name": "event_id", "type": "TEXT" },
-    { "name": "name", "type": "TEXT" },
-    { "name": "entity", "type": "TEXT" },
-    { "name": "action", "type": "TEXT" },
-    { "name": "session_id", "type": "TEXT" },
-    { "name": "user_id", "type": "TEXT" },
-    { "name": "page_url", "type": "TEXT" },
-    { "name": "page_title", "type": "TEXT" },
-    { "name": "referrer_url", "type": "TEXT" },
-    { "name": "data", "type": "TEXT" },
-    { "name": "globals", "type": "TEXT" },
-    { "name": "consent", "type": "TEXT" }
-  ],
-  "indexes": [{ "name": "idx_events_name", "columns": ["name"] }]
-}`}
-  language="json"
-/>
+The table setup creates has the columns in [Table columns](#table-columns), with `event_id` unique. Declare other columns in `setup.schema` and other indexes in `setup.indexes`, for example when a data mapping writes the row. `:memory:` is not set up: the database ends with setup's own connection, so use `schema: "auto"` there.
 
 Setup applies four pragmas before it creates the table, each overridable in
 `setup.pragmas` (for example `{ "journal_mode": "DELETE" }`):
@@ -227,4 +203,5 @@ URL prefixes `libsql://`, `http://`, `https://`, `ws://`, `wss://` route to the 
 ## Limitations
 
 - Each event is one `INSERT`. The destination has no `pushBatch`, so a `batch` setting has no effect, and the collector logs an ERROR line that names it.
-- Nothing resends a failed `INSERT`: the event fails and goes to the dead-letter queue. A failed table check or prepare is tried again at the next push.
+- Nothing resends a failed `INSERT`: the event fails and goes to the dead-letter queue. A failed table check is tried again at the next push.
+- A client you inject through `env.client` must bind `args` in `execute`; its `prepare` is deprecated.

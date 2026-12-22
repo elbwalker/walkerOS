@@ -146,7 +146,6 @@ export const pageView: Flow.StepExample = {
     },
   }),
   mapping: {
-    settings: { eventType: 'pageLoad' },
     data: {
       map: {
         userData: {
@@ -274,7 +273,20 @@ export const addToCart: Flow.StepExample = {
       map: {
         customData: {
           map: {
-            value: 'data.price',
+            // price times quantity, 1 when the event has none
+            value: {
+              fn: (event: unknown) => {
+                if (typeof event !== 'object' || event === null) return;
+                if (!('data' in event)) return;
+                const { data } = event;
+                if (typeof data !== 'object' || data === null) return;
+                if (!('price' in data) || data.price === '') return;
+                if (data.price === null || data.price === undefined) return;
+                const quantity = 'quantity' in data ? data.quantity : 1;
+                const total = Number(data.price) * Number(quantity ?? 1);
+                return Number.isFinite(total) ? total : undefined;
+              },
+            },
             currency: { value: 'EUR' },
             items: {
               loop: [
@@ -339,6 +351,117 @@ export const addToCart: Flow.StepExample = {
       OPTIONS,
     ],
   ],
+};
+
+export const addToCartQuantity: Flow.StepExample = {
+  public: false,
+  title: 'Add to cart, two units',
+  description:
+    'Two units of a product are added: add_to_cart carries the price times the quantity as its value.',
+  in: getEvent('product add', {
+    id: 'b1c2d3e4f5a60005',
+    timestamp: 1700000904000,
+    data: {
+      id: 'SKU-B2',
+      name: 'Running Shoes',
+      price: 89.99,
+      quantity: 2,
+      currency: 'EUR',
+    },
+    nested: [
+      {
+        entity: 'product',
+        data: {
+          id: 'SKU-B2',
+          name: 'Running Shoes',
+          price: 89.99,
+          quantity: 2,
+        },
+      },
+    ],
+    user: { device: 'device-456' },
+    source: {
+      type: 'browser',
+      platform: 'web',
+      url: 'https://shop.example.com/products/running-shoes',
+    },
+  }),
+  mapping: addToCart.mapping,
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        data: [
+          {
+            eventType: 'custom',
+            eventId: 'b1c2d3e4f5a60005',
+            eventTime: 1700000904,
+            adStorageConsent: 'G',
+            userData: {
+              anonymousId: 'device-456',
+            },
+            eventName: 'add_to_cart',
+            eventSourceUrl: 'https://shop.example.com/products/running-shoes',
+            customData: {
+              value: 179.98,
+              currency: 'EUR',
+              items: [
+                {
+                  id: 'SKU-B2',
+                  name: 'Running Shoes',
+                  price: 89.99,
+                  quantity: 2,
+                },
+              ],
+            },
+          },
+        ],
+        dataProvider: 'walkerOS',
+      }),
+      OPTIONS,
+    ],
+  ],
+};
+
+/**
+ * Microsoft accepts the event under a 200 and names the optional fields it
+ * removed from it, as its documented error answer lists them.
+ */
+export const fieldsRemoved: Flow.StepExample = {
+  public: false,
+  title: 'Fields removed under a 200',
+  description:
+    'Microsoft accepts the event and removes an optional field it cannot accept: the push is done, and one WARN line names each removed field with its error code.',
+  in: purchase.in,
+  mapping: purchase.mapping,
+  respond: {
+    status: 200,
+    body: {
+      error: {
+        code: 'ValidationError',
+        message:
+          'One or multiple parameters did not pass validation checks, see details. Note that only the first 10 errors and warnings are shown.',
+        details: [
+          {
+            index: 0,
+            propertyName: 'data[0].referrerUrl',
+            errorMessage: "'referrerUrl' must be a valid URL.",
+            errorCode: 'InvalidUrl',
+            isWarning: true,
+          },
+          {
+            index: 0,
+            propertyName: 'data[0].userData.em',
+            errorMessage: "'em' must be a valid SHA256 string.",
+            errorCode: 'InvalidSha256',
+            isWarning: true,
+          },
+        ],
+      },
+    },
+  },
+  out: purchase.out,
 };
 
 /** A silent rule sends nothing to Bing UET CAPI. */

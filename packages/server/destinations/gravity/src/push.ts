@@ -17,13 +17,14 @@ import {
   getMappingValue,
   isArray,
   isObject,
+  mappedData,
   isString,
   reportCause,
   StepError,
   stepId,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { normalizers, oneValue } from './hash';
+import { hashUserData, mapsKey, sendServer } from '@walkeros/server-core';
+import { clear, normalizers, oneValue } from './hash';
 
 const DEFAULT_URL = 'https://api.trygravity.com/gateway/events';
 
@@ -61,6 +62,7 @@ const EVENT_FIELDS: readonly string[] = [
   'content_name',
   'content_category',
   'predicted_ltv',
+  'opt_out',
 ];
 
 /** user_data keys Gravity takes as a list of strings. */
@@ -162,8 +164,8 @@ function passedUserData(
 /**
  * user_data before hashing. A mapped key wins over the same key in a mapped
  * user_data object, which wins over the client IP and user agent settings.
- * The click parameters of a mapped user_data object win over mapped ones:
- * grsig signs them, so they go back as one set.
+ * The click parameters of a mapped user_data object with a grclid win over
+ * mapped ones: grsig signs them, so they go back as one set.
  */
 function collectUserData(
   data: WalkerOS.AnyObject,
@@ -177,8 +179,9 @@ function collectUserData(
     if (value !== undefined) mapped[key] = value;
   }
   const clicks: Partial<Record<UserDataKey, unknown>> = {};
-  for (const key of CLICK_KEYS)
-    if (passed[key] !== undefined) clicks[key] = passed[key];
+  if (!blank(passed.grclid))
+    for (const key of CLICK_KEYS)
+      if (passed[key] !== undefined) clicks[key] = passed[key];
 
   const userData = { ...passed, ...mapped, ...clicks };
   if (userData.client_ip_address === undefined && client.ip)
@@ -262,7 +265,7 @@ export const push: PushFn = async function (event, context) {
 
 const send: PushFn = async function (
   event,
-  { config, data, ingest, env, logger, collector, id },
+  { config, rule, data, ingest, env, logger, collector, id },
 ) {
   const {
     apiKey,
@@ -278,7 +281,23 @@ const send: PushFn = async function (
       code: 'not-ready',
     });
 
-  const mapped = isObject(data) ? data : {};
+  const mapped =
+    mappedData({ config, rule, data, collector, logger, id }, { object: true })
+      .data ?? {};
+  // Gravity stores nothing for opt_out true: walkerOS sends nothing.
+  const optOut = mapped.opt_out;
+  if (optOut === true) {
+    logger.debug('Gravity skipped the event: opt_out is true', {
+      event: event.name,
+    });
+    return;
+  }
+  if (optOut !== undefined && optOut !== false)
+    throw new StepError('Gravity opt_out is not true or false', {
+      code: 'mapping',
+      retryable: false,
+    });
+
   const left: string[] = [];
   const leave: Leave = (key, reason) => left.push(`${key} (${reason})`);
   for (const key of Object.keys(mapped))
@@ -295,24 +314,41 @@ const send: PushFn = async function (
   const customData = customDataOf(mapped, leave);
 
   const root = createMappingRoot(ingest, event);
+  // A key a mapping names gets no default, so a consent gate or condition there
+  // that drops the value stays in force.
+  const named = (field: string, key: UserDataKey) =>
+    mapsKey([config.data, rule?.data], [field]) ||
+    mapsKey([config.data, rule?.data], ['user_data', key]);
+  // The rule's `remove` holds over the settings and defaults too.
+  const removed = (field: string, key: UserDataKey) =>
+    [field, 'user_data', `user_data.${key}`].some((path) =>
+      rule?.remove?.includes(path),
+    );
   const client = {
-    ip: await resolveClient(ip, DEFAULT_IP, root, collector, event),
+    ip: await resolveClient(
+      removed('ip_address', 'client_ip_address') ? false : ip,
+      named('ip_address', 'client_ip_address') ? undefined : DEFAULT_IP,
+      root,
+      collector,
+      event,
+    ),
     userAgent: await resolveClient(
-      userAgent,
-      DEFAULT_USER_AGENT,
+      removed('user_agent', 'client_user_agent') ? false : userAgent,
+      named('user_agent', 'client_user_agent') ? undefined : DEFAULT_USER_AGENT,
       root,
       collector,
       event,
     ),
   };
-  const { userData, dropped } = await hashUserData(
+  const { userData, dropped, unknown } = await hashUserData(
     collectUserData(mapped, client, leave),
     normalizers,
     doNotHash,
     oneValue,
+    clear,
   );
-  for (const key of dropped)
-    leave(`user_data.${key}`, 'a list, Gravity takes one value');
+  for (const entry of dropped) left.push(`user_data.${entry}`);
+  for (const key of unknown) leave(`user_data.${key}`, 'not in its key table');
 
   const conversion: ConversionEvent = {
     event_name: event.name,
@@ -327,6 +363,7 @@ const send: PushFn = async function (
     user_data: userData,
     client_context: clientContextOf(mapped, leave),
     custom_data: customData,
+    opt_out: optOut,
   };
   const body: RequestBody = {
     test_event_code: text(test_event_code),
@@ -337,7 +374,7 @@ const send: PushFn = async function (
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
+      { step: stepId('destination', id), code: 'not-sent' },
       `Gravity left out ${left.join(', ')}`,
       { event: event.name },
     );
@@ -366,10 +403,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
   event: WalkerOS.Event,

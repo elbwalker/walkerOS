@@ -2,7 +2,7 @@ import { Price } from '../../../../shared/atoms/Price';
 import { Text } from '../../../../shared/atoms/Text';
 import { useText } from '../../../../shared/language';
 import type { SummaryLine } from '../../data';
-import { propertyProps } from '../../tagging';
+import { propertyProps } from '../../../../shared/tagger';
 
 export interface SummaryRowProps {
   /** The entity the amount is a property of. */

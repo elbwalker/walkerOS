@@ -931,7 +931,7 @@ describe('validateFlow', () => {
       metaExampleWithoutHash?: boolean;
       noValidateStep?: boolean;
       mode?: 'strict' | 'pass';
-      validateExample?: { in: unknown; out: unknown };
+      validateExample?: { in: unknown; out: unknown; settings?: unknown };
       contractSetting?: unknown;
     }) {
       const contractSetting: unknown = opts.contractSetting ?? [
@@ -1010,6 +1010,107 @@ describe('validateFlow', () => {
         { strict: true },
       );
       expect(violations(result)).toEqual([]);
+    });
+
+    it('judges a validate example on its own settings merged over the step settings', () => {
+      const result = validateFlow(
+        config({
+          mode: 'pass',
+          validateExample: {
+            in: withoutHash,
+            settings: { mode: 'strict' },
+            out: [['return', false]],
+          },
+        }),
+        { strict: true },
+      );
+      expect(result.errors).toEqual([]);
+    });
+
+    it('judges a validate example on its own contract setting', () => {
+      const result = validateFlow(
+        config({
+          validateExample: {
+            in: withoutHash,
+            settings: { contract: ['$contract.default'] },
+            out: [['return', { event: withoutHash }]],
+          },
+        }),
+        { strict: true },
+      );
+      expect(result.errors).toEqual([]);
+    });
+
+    it("reports a validate example's own contract that does not resolve", () => {
+      const result = validateFlow(
+        config({
+          validateExample: {
+            in: withHash,
+            settings: { contract: ['$contract.missing'] },
+            out: [['return', { event: withHash }]],
+          },
+        }),
+        { strict: true },
+      );
+      expect(result.errors).toEqual([
+        expect.objectContaining({
+          path: 'flows.server.transformers.validate.examples.example.settings.contract.0',
+          code: 'UNRESOLVED_CONTRACT',
+        }),
+      ]);
+    });
+
+    it('skips a validate example whose own contract setting is not a list', () => {
+      const result = validateFlow(
+        config({
+          validateExample: {
+            in: withHash,
+            settings: { contract: '$contract.default' },
+            out: [['return', { event: withHash }]],
+          },
+        }),
+        { strict: true },
+      );
+      expect(result.details.skipped).toContainEqual(
+        expect.objectContaining({
+          path: 'flows.server.transformers.validate.examples.example',
+          check: 'flow:contract-examples',
+          code: 'CONTRACT_NOT_STATIC',
+        }),
+      );
+    });
+
+    it('derives entity and action from the name of a name-only in', () => {
+      const nameOnly = { name: 'order complete', data: { id: 1, value: 2 } };
+      const result = validateFlow(
+        config({
+          contractSetting: [
+            {
+              events: {
+                order: {
+                  complete: {
+                    type: 'object',
+                    properties: {
+                      data: { type: 'object', required: ['currency'] },
+                    },
+                  },
+                },
+              },
+            },
+          ],
+          validateExample: {
+            in: nameOnly,
+            out: [['return', { event: nameOnly }]],
+          },
+        }),
+        { strict: true },
+      );
+      expect(violations(result)).toEqual([
+        expect.objectContaining({
+          path: 'flows.server.transformers.validate.examples.example.out',
+          message: expect.stringContaining('"currency"'),
+        }),
+      ]);
     });
 
     it('accepts a validate example whose out passes a valid event on', () => {

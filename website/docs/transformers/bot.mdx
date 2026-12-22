@@ -114,7 +114,7 @@ Until then `ingest.bot.reasons` reports `ch_not_declared`, `fetchmeta_not_declar
       "package": "@walkeros/server-transformer-bot",
       "config": {
         "settings": {
-          "context": "beacon",
+          "context": "fetch",
           "input": {
             "acceptLanguage": "ingest.acceptLanguage",
             "acceptEncoding": "ingest.acceptEncoding",
@@ -139,17 +139,19 @@ The same header value means opposite things in different contexts: a wildcard `A
 
 **A per-request lookup resolves the context from the request.** Any other `Mapping.Value` is resolved per request against `{ event, ingest }`: a dot-path string such as `"ingest.transport"`, or a `{ "key": … }` / `{ "value": … }` / `{ "fn": … }` object.
 
-**A fallback array tries its entries in order.** `[{ "key": "ingest.transport" }, { "value": "beacon" }]` uses the sender's annotation when there is one and pins `beacon` otherwise.
+**A fallback array tries its entries in order.** `[{ "key": "ingest.transport" }, { "value": "fetch" }]` uses the sender's annotation when there is one and pins `fetch` otherwise.
 
-A bare string is always read as a lookup path, so a string context that is not one of the six literals must contain a dot. `walkeros validate` reports a typo like `"beacn"` as a warning (an error under `--strict`); at runtime such a string resolves to nothing and the context falls back to `auto`. The guard applies inside the array too: a literal there is written `{ "value": "beacon" }`, and `walkeros validate` reports the bare `["beacon"]`.
+A bare string is always read as a lookup path, so a string context that is not one of the six literals must contain a dot. `walkeros validate` reports a typo like `"beacn"` as a warning (an error under `--strict`); at runtime such a string resolves to nothing and the context falls back to `auto`. The guard applies inside the array too: a literal there is written `{ "value": "fetch" }`, and `walkeros validate` reports the bare `["fetch"]`.
 
 ### Wiring the transport
 
 The sender declares the transport, the source lifts it into `ingest`, the transformer resolves it per request. Neither package knows the other exists, and one instance then serves a deployment that receives beacons, pixels and fetches on the same endpoint.
 
-1. Add `?transport=beacon` to the collect URL your web destination posts to, and `?transport=pixel` to the pixel embed URL.
+1. Add `?transport=pixel` to the pixel embed URL. If your web destination sends with `transport: 'beacon'`, add `?transport=beacon` to its collect URL too.
 2. Map it in the source's ingest block with `"transport": { "key": "query.transport" }`. The normalized request scope already exposes the parsed query, so nothing else is needed.
-3. Point the bot config at `ingest.transport`, with a static entry behind it for senders that carry no annotation.
+3. Point the bot config at `ingest.transport`, with `fetch` behind it for senders that carry no annotation.
+
+`fetch` is the right fallback because the [web API destination](/docs/destinations/api/web) posts with `fetch` and `Content-Type: application/json` by default. The beacon profile reads any `Content-Type` but `text/plain` as impossible, so a fetch sender pinned to `beacon` scores every person 75.
 
 <CodeSnippet
   code={`<img
@@ -182,7 +184,7 @@ The sender declares the transport, the source lifts it into `ingest`, the transf
       "package": "@walkeros/server-transformer-bot",
       "config": {
         "settings": {
-          "context": [{ "key": "ingest.transport" }, { "value": "beacon" }]
+          "context": [{ "key": "ingest.transport" }, { "value": "fetch" }]
         }
       }
     }
@@ -228,7 +230,7 @@ The graded layer is capped at 60, so the layers never overlap: `ch_version_misma
 | `ai-crawler`     | AI training or search-index crawler                              | 90     |
 | `unknown`        | nothing resolvable at all                                        | `null` |
 
-Which categories can appear depends on how events reach the pipeline. Link unfurlers do not run JavaScript, so `link-preview` is structurally invisible to a JS tag and real only for server-side collection. Googlebot renders, so `search-crawler` does fire in a JS tag. The README carries the full reachability table.
+Which categories can appear depends on how events reach the pipeline. Link unfurlers do not run JavaScript, so `link-preview` is structurally invisible to a JS tag and real only for server-side collection. Googlebot renders, so `search-crawler` does fire in a JS tag, and so do hosted browser agents such as Claude-Agent as `ai-agent`. The README carries the full reachability table.
 
 ## Destination filtering recipes
 

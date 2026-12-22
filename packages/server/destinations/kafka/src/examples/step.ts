@@ -1,6 +1,17 @@
-import type { Flow } from '@walkeros/core';
+import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Settings } from '../types';
+
+// Build-time version define: the collector stamps it as source.release.
+declare const __VERSION__: string;
+
+/** An event as its JSON: the collector appends the release to source. */
+function json(event: WalkerOS.Event): string {
+  const release = { [event.source.platform ?? 'default']: __VERSION__ };
+  return JSON.stringify({ ...event, source: { ...event.source, release } });
+}
+
+const pageView = getEvent('page view', { timestamp: 1700000100000 });
 
 /**
  * Default event -- full WalkerOS.Event serialized as JSON to the configured
@@ -10,18 +21,16 @@ export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
     'An event is produced to the configured Kafka topic with the full JSON body and entity_action as the message key.',
-  in: getEvent('page view', {
-    timestamp: 1700000100000,
-  }),
+  in: pageView,
   out: [
     [
-      'producer.send',
+      'Kafka.Kafka.producer.send',
       {
         topic: 'walkeros-events',
         messages: [
           {
             key: 'page_view',
-            value: 'json:event',
+            value: json(pageView),
             headers: { 'content-type': 'application/json' },
             timestamp: '1700000100000',
           },
@@ -33,6 +42,8 @@ export const defaultEvent: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
+const orderRenamed = getEvent('order complete', { timestamp: 1700000101000 });
+
 /**
  * Mapped event name -- rule.name renames the event, which also changes the
  * default message key when no key mapping is configured.
@@ -41,21 +52,19 @@ export const mappedEventName: Flow.StepExample<Partial<Settings>> = {
   title: 'Renamed event',
   description:
     'A mapping renames the event which also changes the default Kafka message key used for partitioning.',
-  in: getEvent('order complete', {
-    timestamp: 1700000101000,
-  }),
+  in: orderRenamed,
   mapping: {
     name: 'purchase',
   },
   out: [
     [
-      'producer.send',
+      'Kafka.Kafka.producer.send',
       {
         topic: 'walkeros-events',
         messages: [
           {
             key: 'purchase',
-            value: 'json:event',
+            value: json({ ...orderRenamed, name: 'purchase' }),
             headers: { 'content-type': 'application/json' },
             timestamp: '1700000101000',
           },
@@ -91,13 +100,17 @@ export const mappedData: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'producer.send',
+      'Kafka.Kafka.producer.send',
       {
         topic: 'walkeros-events',
         messages: [
           {
             key: 'purchase',
-            value: 'json:data',
+            value: JSON.stringify({
+              order_id: 'ORD-400',
+              revenue: 99.99,
+              currency: 'EUR',
+            }),
             headers: { 'content-type': 'application/json' },
             timestamp: '1700000102000',
           },
@@ -109,6 +122,13 @@ export const mappedData: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
+const signup = createEvent({
+  name: 'user signup',
+  timestamp: 1700000103000,
+  user: { id: 'usr-789' },
+  data: { plan: 'pro' },
+});
+
 /**
  * Key from user -- settings.kafka.key path resolves the message key from
  * the event (here user.id).
@@ -117,12 +137,7 @@ export const keyFromUser: Flow.StepExample<Partial<Settings>> = {
   title: 'Key from user id',
   description:
     'A settings.kafka.key path resolves the message key from the event, here using user.id for per-user partitioning.',
-  in: createEvent({
-    name: 'user signup',
-    timestamp: 1700000103000,
-    user: { id: 'usr-789' },
-    data: { plan: 'pro' },
-  }),
+  in: signup,
   settings: {
     kafka: {
       brokers: ['localhost:9092'],
@@ -132,13 +147,13 @@ export const keyFromUser: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'producer.send',
+      'Kafka.Kafka.producer.send',
       {
         topic: 'walkeros-events',
         messages: [
           {
             key: 'usr-789',
-            value: 'json:event',
+            value: json(signup),
             headers: { 'content-type': 'application/json' },
             timestamp: '1700000103000',
           },
@@ -150,6 +165,11 @@ export const keyFromUser: Flow.StepExample<Partial<Settings>> = {
   ],
 };
 
+const routedOrder = getEvent('order complete', {
+  timestamp: 1700000104000,
+  data: { id: 'ORD-500', value: 42 },
+});
+
 /**
  * Topic override -- rule.settings.topic routes this rule to a different
  * topic than the destination default.
@@ -158,10 +178,7 @@ export const topicOverride: Flow.StepExample<Partial<Settings>> = {
   title: 'Topic override',
   description:
     'A mapping rule overrides the destination topic so specific events are routed to a dedicated stream.',
-  in: getEvent('order complete', {
-    timestamp: 1700000104000,
-    data: { id: 'ORD-500', value: 42 },
-  }),
+  in: routedOrder,
   mapping: {
     settings: {
       topic: 'orders-stream',
@@ -169,13 +186,13 @@ export const topicOverride: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'producer.send',
+      'Kafka.Kafka.producer.send',
       {
         topic: 'orders-stream',
         messages: [
           {
             key: 'order_complete',
-            value: 'json:event',
+            value: json(routedOrder),
             headers: { 'content-type': 'application/json' },
             timestamp: '1700000104000',
           },
@@ -205,5 +222,41 @@ export const silentRule: Flow.StepExample<Partial<Settings>> = {
   description: 'A rule with silent: true sends no message.',
   in: getEvent('page view', { timestamp: 1700000106000 }),
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};
+
+/**
+ * The data rule of mappedData on an order without data: it resolves to
+ * nothing, so no message is produced. A declared skip: an unmet mapping, not
+ * a failure.
+ */
+export const orderCompleteWithoutData: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  description:
+    'A data mapping that finds no data produces nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: {
+    name: 'order complete',
+    entity: 'order',
+    action: 'complete',
+    timestamp: 1700000102000,
+  },
+  mapping: mappedData.mapping,
   out: [],
 };

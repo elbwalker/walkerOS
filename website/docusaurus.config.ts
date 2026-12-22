@@ -1,6 +1,7 @@
 import type { Config, Plugin } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import type { PluginOptions as LlmsTxtOptions } from '@signalwire/docusaurus-plugin-llms-txt';
+import { join } from 'path';
 import { version as coreVersion } from '../packages/core/package.json';
 // The site's own version, kept in lockstep with every @walkeros/* package by
 // the changesets "fixed" group. Reading it here rather than from core keeps
@@ -15,7 +16,6 @@ import normalizeExportLinks from './src/remark/normalize-export-links';
 import prependExportContext from './src/remark/prepend-export-context';
 import { prismTheme } from './src/prism-theme';
 import { EXTERNAL, ROUTES } from './src/components/landing/links';
-import { releaseLine } from './src/components/landing/release';
 import {
   fontSans,
   vizBg,
@@ -25,6 +25,9 @@ import {
   vizFg2,
   vizSurface,
 } from '@walkeros/explorer/design';
+
+const baseUrl = process.env.DOCUSAURUS_BASEURL || '/';
+const repositoryRoot = join(__dirname, '..');
 
 const LEGAL_PATHS = [
   'privacy',
@@ -46,9 +49,9 @@ const vars = {
   npm: 'https://www.npmjs.com/org/walkeros',
 };
 
-// The announcement bar names the release line; each new minor shows it again
-// (the bar's id changes), patches do not.
-const release = releaseLine(walkerosVersion);
+/** A Product menu entry: its name and what it is for, in two lines. */
+const productItem = (name: string, text: string): string =>
+  `<span class="product-menu__name">${name}</span><span class="product-menu__text">${text}</span>`;
 
 // The llms.txt header is a single blockquote: the plugin writes one `> ` in
 // front of `siteDescription` and nothing else, so a multi-paragraph preamble
@@ -93,7 +96,7 @@ const config: Config = {
   url: 'https://www.walkeros.io',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: process.env.DOCUSAURUS_BASEURL || '/',
+  baseUrl,
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
@@ -210,8 +213,9 @@ const config: Config = {
           // expression, which flattens every nested snippet written as
           // `<CodeSnippet code={`...`} />`. Put that indentation back before
           // any other plugin sees the tree.
-          // <FlowSlice> and <FlowExample> resolve against flow-complete.json
-          // at build time, so a page ships only its own slices.
+          // <FlowSlice>, <FlowExample> and the recipe tags resolve against
+          // flow-complete.json and the recipe files at build time, so a page
+          // ships only its own slices.
           beforeDefaultRemarkPlugins: [
             restoreExpressionIndent,
             [
@@ -219,6 +223,8 @@ const config: Config = {
               {
                 flowFile:
                   require.resolve('@walkeros/cli/examples/flow-complete.json'),
+                root: repositoryRoot,
+                baseUrl,
               },
             ],
           ],
@@ -254,8 +260,8 @@ const config: Config = {
     },
     image: 'img/elbwalker_socialcard.png',
     announcementBar: {
-      id: `release-v${release}`,
-      content: `What's new: walkerOS v${release} is out · <a href="${EXTERNAL.releases}">Read the release notes</a>`,
+      id: 'walkeros-app',
+      content: `New: the walkerOS app for teams · <a href="${EXTERNAL.talk}">Book a demo</a>`,
       isCloseable: true,
     },
     navbar: {
@@ -264,6 +270,40 @@ const config: Config = {
         src: 'img/walkerOS_logo.svg',
       },
       items: [
+        {
+          type: 'dropdown',
+          label: 'Product',
+          position: 'left',
+          className: 'product-menu',
+          items: [
+            {
+              type: 'html',
+              className: 'product-menu__group',
+              value: 'Open source',
+            },
+            {
+              to: ROUTES.taggingPage,
+              className: 'product-menu__item',
+              html: productItem(
+                'Design system tagging',
+                'Tag a component once. Every page is tracked.',
+              ),
+            },
+            {
+              type: 'html',
+              className: 'product-menu__group',
+              value: 'For teams',
+            },
+            {
+              href: EXTERNAL.app,
+              className: 'product-menu__item',
+              html: productItem(
+                'walkerOS app',
+                'Plan, Pipeline and Observe for teams.',
+              ),
+            },
+          ],
+        },
         {
           type: 'docSidebar',
           sidebarId: 'docsSidebar',
@@ -287,6 +327,13 @@ const config: Config = {
     footer: {
       style: 'dark',
       links: [
+        {
+          title: 'Products',
+          items: [
+            { label: 'Tagging', to: ROUTES.taggingPage },
+            { label: 'walkerOS app', href: EXTERNAL.app },
+          ],
+        },
         {
           title: 'Learn',
           items: [
@@ -816,6 +863,7 @@ const config: Config = {
         // Order the llms.txt sections along the pipeline taxonomy.
         includeOrder: [
           '/docs/getting-started/**',
+          '/docs/recipes/**',
           '/docs/sources/**',
           '/docs/collector/**',
           '/docs/destinations/**',
@@ -844,8 +892,12 @@ const config: Config = {
           // - React's server render leaves `<!-- -->` between adjacent text
           //   nodes; drop every comment so none reaches the Markdown.
           // - Caption the flow-complete snippets and check their code blocks
-          //   name a language.
-          beforeDefaultRehypePlugins: [exportDropComments, exportFlowSnippets],
+          //   name a language; write each recipe figure's Markdown twin from
+          //   the recipe files.
+          beforeDefaultRehypePlugins: [
+            exportDropComments,
+            [exportFlowSnippets, { root: repositoryRoot }],
+          ],
           // These run on the mdast of the per-page exports only, so neither
           // touches llms.txt:
           // - The export appends `.md` to the route path, so a trailing-slash

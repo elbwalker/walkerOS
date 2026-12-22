@@ -15,3 +15,7 @@ const meta: Meta<typeof ProblemCard> = {
 export default meta;
 
 export const Default: StoryObj<typeof ProblemCard> = {};
+
+export const WithAnswer: StoryObj<typeof ProblemCard> = {
+  args: { answer: 'The tag ships with the component.' },
+};

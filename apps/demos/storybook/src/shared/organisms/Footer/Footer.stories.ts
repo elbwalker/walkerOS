@@ -20,6 +20,6 @@ export const Default: Story = {
       { label: 'Blog', href: '#' },
       { label: 'Press', href: '#' },
     ],
-    copyright: '© 2024 Your Company, Inc. All rights reserved.',
+    copyright: '© Your Company, Inc. All rights reserved.',
   },
 };

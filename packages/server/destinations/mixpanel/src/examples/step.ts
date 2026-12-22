@@ -15,9 +15,9 @@ import type { Config, Settings } from '../types';
  *   - `mp.people.{set,set_once,increment,append,union,remove,unset,delete_user}(...)`
  *   - `mp.groups.{set,set_once,union,remove,unset,delete_group}(...)`
  *
- * Each `out` is `[[callable, ...args], ...]`. The test filters out the
- * one-time `Mixpanel.init` call (fired during destination init) so only
- * per-event SDK calls are compared.
+ * Each `out` is `[[callable, ...args], ...]`, the callable named as its
+ * simulation path records it (`Mixpanel.init.track`). The one-time
+ * `Mixpanel.init` call (fired during destination init) is not recorded.
  *
  * For events marked `silent: true` or `ignore: true`, `track()` does not
  * fire - only the side-effect calls (people/groups/alias) appear.
@@ -31,8 +31,11 @@ import type { Config, Settings } from '../types';
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default track',
   description:
-    "With settings.identify mapping distinctId to 'user.id', a walkerOS event is forwarded to Mixpanel as a track call with that distinct_id. Without identify the track call carries no distinct_id.",
-  in: getEvent('product view', { timestamp: 1700000100000 }),
+    "With settings.identify mapping distinctId to 'user.id', a walkerOS event is forwarded to Mixpanel as a track call with that distinct_id. Every track carries the event id as $insert_id and its timestamp as time. Without identify the track call carries $device_id from user.device and $user_id from user.id instead, and Mixpanel derives distinct_id from them.",
+  in: getEvent('product view', {
+    timestamp: 1700000100000,
+    id: 'ev1700000100',
+  }),
   settings: {
     identify: {
       map: {
@@ -40,7 +43,13 @@ export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
       },
     },
   },
-  out: [['mp.track', 'product view', { distinct_id: 'us3r' }]],
+  out: [
+    [
+      'Mixpanel.init.track',
+      'product view',
+      { distinct_id: 'us3r', $insert_id: 'ev1700000100', time: 1700000100000 },
+    ],
+  ],
 };
 
 /**
@@ -54,7 +63,10 @@ export const trackWithInclude: Flow.StepExample<
   title: 'Track with include',
   description:
     "With settings.identify mapping distinctId to 'user.id' and include: ['data'] in the destination config, the event data section is flattened into prefixed Mixpanel track properties.",
-  in: getEvent('product view', { timestamp: 1700000101000 }),
+  in: getEvent('product view', {
+    timestamp: 1700000101000,
+    id: 'ev1700000101',
+  }),
   settings: {
     identify: {
       map: {
@@ -65,10 +77,12 @@ export const trackWithInclude: Flow.StepExample<
   config: { include: ['data'] },
   out: [
     [
-      'mp.track',
+      'Mixpanel.init.track',
       'product view',
       {
         distinct_id: 'us3r',
+        $insert_id: 'ev1700000101',
+        time: 1700000101000,
         data_id: 'ers',
         data_name: 'Everyday Ruck Snack',
         data_color: 'black',
@@ -91,6 +105,7 @@ export const perEventIdentify: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000102000,
+    id: 'ev1700000102',
     data: { plan: 'premium' },
     user: { id: 'resolved-id' },
   }),
@@ -105,10 +120,12 @@ export const perEventIdentify: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'mp.track',
+      'Mixpanel.init.track',
       'user login',
       {
         distinct_id: 'resolved-id',
+        $insert_id: 'ev1700000102',
+        time: 1700000102000,
       },
     ],
   ],
@@ -123,6 +140,7 @@ export const trackWithGroup: Flow.StepExample<Partial<Settings>> = {
     "With settings.identify mapping distinctId to 'user.id', a group key and id are attached as a Mixpanel track property so the event is associated with a company or account.",
   in: getEvent('page view', {
     timestamp: 1700000103000,
+    id: 'ev1700000103',
     data: { id: '/', company_id: 'acme' },
   }),
   settings: {
@@ -144,10 +162,12 @@ export const trackWithGroup: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'mp.track',
+      'Mixpanel.init.track',
       'page view',
       {
         distinct_id: 'us3r',
+        $insert_id: 'ev1700000103',
+        time: 1700000103000,
         company_id: 'acme',
       },
     ],
@@ -165,8 +185,9 @@ export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000104000,
+    id: 'ev1700000104',
     data: { plan: 'premium', company: 'Acme' },
-    user: { id: 'new-user-123', email: 'user@acme.com' },
+    user: { id: 'new-user-123' },
   }),
   mapping: {
     silent: true,
@@ -182,7 +203,6 @@ export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'user.email',
             },
           },
           set_once: {
@@ -201,12 +221,16 @@ export const userLoginPeopleSet: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'mp.people.set',
+      'Mixpanel.init.people.set',
       'new-user-123',
-      { plan: 'premium', company: 'Acme', email: 'user@acme.com' },
+      { plan: 'premium', company: 'Acme' },
     ],
-    ['mp.people.set_once', 'new-user-123', { first_login: 1700000104000 }],
-    ['mp.people.increment', 'new-user-123', { login_count: 1 }],
+    [
+      'Mixpanel.init.people.set_once',
+      'new-user-123',
+      { first_login: 1700000104000 },
+    ],
+    ['Mixpanel.init.people.increment', 'new-user-123', { login_count: 1 }],
   ],
 };
 
@@ -222,12 +246,13 @@ export const allPeopleOperations: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user identify',
     timestamp: 1700000105000,
+    id: 'ev1700000105',
     data: {
       page: '/docs/getting-started',
       removed_tag: 'trial',
       source: 'referral',
     },
-    user: { id: 'us3r', name: 'Jane Doe', email: 'jane@acme.com' },
+    user: { id: 'us3r', name: 'Jane Doe' },
   }),
   mapping: {
     silent: true,
@@ -242,7 +267,6 @@ export const allPeopleOperations: Flow.StepExample<Partial<Settings>> = {
           set: {
             map: {
               name: 'user.name',
-              email: 'user.email',
             },
           },
           set_once: {
@@ -276,13 +300,17 @@ export const allPeopleOperations: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['mp.people.set', 'us3r', { name: 'Jane Doe', email: 'jane@acme.com' }],
-    ['mp.people.set_once', 'us3r', { signup_source: 'referral' }],
-    ['mp.people.increment', 'us3r', { page_views: 1 }],
-    ['mp.people.append', 'us3r', { visited_pages: '/docs/getting-started' }],
-    ['mp.people.union', 'us3r', { unique_tags: ['active'] }],
-    ['mp.people.remove', 'us3r', { tags: 'trial' }],
-    ['mp.people.unset', 'us3r', ['old_plan']],
+    ['Mixpanel.init.people.set', 'us3r', { name: 'Jane Doe' }],
+    ['Mixpanel.init.people.set_once', 'us3r', { signup_source: 'referral' }],
+    ['Mixpanel.init.people.increment', 'us3r', { page_views: 1 }],
+    [
+      'Mixpanel.init.people.append',
+      'us3r',
+      { visited_pages: '/docs/getting-started' },
+    ],
+    ['Mixpanel.init.people.union', 'us3r', { unique_tags: ['active'] }],
+    ['Mixpanel.init.people.remove', 'us3r', { tags: 'trial' }],
+    ['Mixpanel.init.people.unset', 'us3r', ['old_plan']],
   ],
 };
 
@@ -296,6 +324,7 @@ export const companyGroupProfile: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'company update',
     timestamp: 1700000106000,
+    id: 'ev1700000106',
     data: {
       company_id: 'acme-inc',
       company_name: 'Acme, Inc.',
@@ -329,12 +358,17 @@ export const companyGroupProfile: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'mp.groups.set',
+      'Mixpanel.init.groups.set',
       'company_id',
       'acme-inc',
       { name: 'Acme, Inc.', plan: 'enterprise', employee_count: 250 },
     ],
-    ['mp.groups.set_once', 'company_id', 'acme-inc', { founded: 2010 }],
+    [
+      'Mixpanel.init.groups.set_once',
+      'company_id',
+      'acme-inc',
+      { founded: 2010 },
+    ],
   ],
 };
 
@@ -344,15 +378,17 @@ export const companyGroupProfile: Flow.StepExample<Partial<Settings>> = {
 export const historicalImport: Flow.StepExample<Partial<Settings>> = {
   title: 'Historical import',
   description:
-    "With settings.useImport: true and settings.identify mapping distinctId to 'user.id', the event goes through mp.import with its timestamp, for backfilling historical Mixpanel data. The /import endpoint also needs settings.secret: without it every event fails.",
+    "With settings.useImport: true and settings.identify mapping distinctId to 'user.id', the event goes through Mixpanel's /import with its timestamp and its id as $insert_id, for backfilling historical Mixpanel data. The /import endpoint also needs settings.secret, here the project token: without it every event fails.",
   in: getEvent('order complete', {
     timestamp: 1700000107000,
+    id: 'ev1700000107',
     data: {
       value: 99.99,
     },
   }),
   settings: {
     useImport: true,
+    secret: 'token',
     identify: {
       map: {
         distinctId: 'user.id',
@@ -360,7 +396,56 @@ export const historicalImport: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['mp.import', 'order complete', 1700000107000, { distinct_id: 'us3r' }],
+    [
+      'Mixpanel.init.import',
+      'order complete',
+      1700000107000,
+      { distinct_id: 'us3r', $insert_id: 'ev1700000107' },
+    ],
+  ],
+};
+
+/**
+ * No identify and no walkerOS user id: distinct_id is the empty string, as
+ * Mixpanel prescribes for an event without a user.
+ */
+export const trackWithoutUser: Flow.StepExample<Partial<Settings>> = {
+  title: 'Track without a user',
+  description:
+    "An event with no identify and neither user.device nor user.id goes out with distinct_id '', so Mixpanel files it under no user instead of building one from the server's IP.",
+  in: getEvent('product view', {
+    timestamp: 1700000120000,
+    id: 'ev1700000120',
+    user: {},
+  }),
+  settings: {},
+  out: [
+    [
+      'Mixpanel.init.track',
+      'product view',
+      { distinct_id: '', $insert_id: 'ev1700000120', time: 1700000120000 },
+    ],
+  ],
+};
+
+/** The same for /import: distinct_id '' and the event id as $insert_id. */
+export const importWithoutUser: Flow.StepExample<Partial<Settings>> = {
+  title: 'Import without a user',
+  description:
+    "With settings.useImport: true, an event with neither user.device nor user.id goes to /import with distinct_id '' and its id as $insert_id. The /import endpoint also needs settings.secret, here the project token.",
+  in: getEvent('order complete', {
+    timestamp: 1700000121000,
+    id: 'ev1700000121',
+    user: {},
+  }),
+  settings: { useImport: true, secret: 'token' },
+  out: [
+    [
+      'Mixpanel.init.import',
+      'order complete',
+      1700000121000,
+      { distinct_id: '', $insert_id: 'ev1700000121' },
+    ],
   ],
 };
 
@@ -374,6 +459,7 @@ export const aliasBeforeTrack: Flow.StepExample<Partial<Settings>> = {
   in: createEvent({
     name: 'user login',
     timestamp: 1700000108000,
+    id: 'ev1700000108',
     data: { anon_id: 'anon-789' },
     user: { id: 'new-user-456' },
   }),
@@ -388,8 +474,16 @@ export const aliasBeforeTrack: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['mp.alias', 'new-user-456', 'anon-789'],
-    ['mp.track', 'user login', { distinct_id: 'new-user-456' }],
+    ['Mixpanel.init.alias', 'new-user-456', 'anon-789'],
+    [
+      'Mixpanel.init.track',
+      'user login',
+      {
+        distinct_id: 'new-user-456',
+        $insert_id: 'ev1700000108',
+        time: 1700000108000,
+      },
+    ],
   ],
 };
 
@@ -398,7 +492,11 @@ export const aliasBeforeTrack: Flow.StepExample<Partial<Settings>> = {
  */
 export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
   public: false,
-  in: createEvent({ name: 'debug noise', timestamp: 1700000109000 }),
+  in: createEvent({
+    name: 'debug noise',
+    timestamp: 1700000109000,
+    id: 'ev1700000109',
+  }),
   mapping: { ignore: true },
   out: [],
 };
@@ -407,7 +505,7 @@ export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
 export const silentRule: Flow.StepExample = {
   public: false,
   description: 'A rule with silent: true sends nothing to Mixpanel.',
-  in: getEvent('page view', { timestamp: 1700000990000 }),
+  in: getEvent('page view', { timestamp: 1700000990000, id: 'ev1700000990' }),
   mapping: { silent: true },
   out: [],
 };
@@ -427,7 +525,7 @@ function skipWithoutInput(
   return {
     public: false,
     description: `A ${name} event without the data its rule reads has no profile or group to address: nothing is sent, and that is not a failure.`,
-    in: { name, entity, action, timestamp },
+    in: { name, entity, action, timestamp, id: `ev${timestamp / 1000}` },
     mapping: target.mapping,
     out: [],
   };
@@ -448,3 +546,20 @@ export const companyGroupProfileSkip = skipWithoutInput(
   'company update',
   1700000993000,
 );
+
+/**
+ * Mixpanel's answer while test is on. The flag is an init option, so the SDK
+ * adds test=1 to each request's query; no recorded call shows it.
+ */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With test on, the SDK adds test=1 to every request; Mixpanel answers status 1 as for any valid event (the SDK asks for its verbose answer) and records it in the project like any other. The push counts as done.',
+  settings: { test: true },
+  in: getEvent('product view', {
+    timestamp: 1700000994000,
+    id: 'ev1700000994',
+  }),
+  respond: { status: 200, body: { status: 1, error: null } },
+};

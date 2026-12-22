@@ -1,5 +1,11 @@
+import type { Transformer } from '@walkeros/core';
+import { createIngest, createMockContext } from '@walkeros/core';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { hints } from '../hints';
 import { SettingsSchema } from '../schemas/settings';
+import { transformerBot } from '../transformer';
+import type { BotSettings } from '../types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -36,6 +42,48 @@ describe('hint examples', () => {
     (_, code) => {
       expect(SettingsSchema.safeParse(settingsOf(code))).toMatchObject({
         success: true,
+      });
+    },
+  );
+});
+
+describe('hint settings on the default web sender', () => {
+  // walkerOS's web API destination posts with fetch and a JSON Content-Type
+  // unless told otherwise, so a hint that pins a context must read that
+  // request as a person.
+  const fetchSender = JSON.parse(
+    readFileSync(
+      join(__dirname, 'fixtures', 'headers', 'chrome-fetch.json'),
+      'utf-8',
+    ),
+  ).signals;
+
+  const botSettingsOf = (json: string): BotSettings | undefined =>
+    JSON.parse(json).transformers?.bot?.config?.settings;
+
+  const contextBlocks = settingsBlocks.filter(
+    ([, code]) => botSettingsOf(code)?.context !== undefined,
+  );
+
+  it.each(contextBlocks)(
+    '%s scores an unannotated default fetch as human',
+    async (_, code) => {
+      type Types = Transformer.Types<BotSettings>;
+      const instance = await transformerBot(
+        createMockContext<Types>({
+          id: 'bot',
+          config: { settings: botSettingsOf(code) },
+        }),
+      );
+      const result = await instance.push(
+        { name: 'page view' },
+        createMockContext<Types>({
+          id: 'bot',
+          ingest: { ...createIngest('test'), ...fetchSender },
+        }),
+      );
+      expect(result).toMatchObject({
+        event: { user: { botScore: 0, botCategory: 'human' } },
       });
     },
   );

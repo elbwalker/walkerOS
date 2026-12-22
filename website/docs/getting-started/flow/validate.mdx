@@ -100,7 +100,7 @@ Filtering is the same mechanism, not a separate setting. Author an inline schema
 
 ## Design-time checks
 
-`walkeros validate` checks contracts the way the runtime applies them. A contract binds only where a `@walkeros/transformer-validate` step links it, so the validator runs each validate step's own examples through that step's resolved `contract`, with that step's `mode`, `format` and `output` settings, and checks that each example's `out` agrees with the verdict: a valid event goes on, an invalid one is dropped in `strict` mode or goes on with its `isValid` flag set to `false` in `pass` mode.
+`walkeros validate` checks contracts the way the runtime applies them. A contract binds only where a `@walkeros/transformer-validate` step links it, so the validator runs each validate step's own examples through that step's resolved `contract`, with that step's `mode`, `format` and `output` settings (each key of an example's own `settings` in place of the step's), and checks that each example's `out` agrees with the verdict: a valid event goes on, an invalid one is dropped in `strict` mode or goes on with its `isValid` flag set to `false` in `pass` mode. An example `in` with only a `name` gets its entity and action from that name, as the collector gives them.
 
 <CodeSnippet code={`walkeros validate flow.json`} language="bash" />
 
@@ -126,4 +126,5 @@ A disagreement is a warning by default; add `--strict` to turn it into an error 
 
 - **[Contract](/docs/getting-started/flow/contract)**: named, inheritable schemas referenced via `$contract`
 - **[Validate transformer](/docs/transformers/validate)**: full settings reference and recipes
+- **[Keep broken events from vendors](/docs/recipes/keep-broken-events-from-vendors)**: a recipe with a complete server flow that keeps broken events from GA4 and other vendors and stores every event with its verdict
 - **[Mapping](/docs/mapping)**: transform events between steps

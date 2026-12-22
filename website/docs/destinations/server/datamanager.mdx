@@ -64,11 +64,16 @@ tried, such as `config.credentials` or Application Default Credentials.
 
 <Quickstart data={data} />
 
-As shown, the quickstart has no mapping, so for a Google Ads destination every
-event fails with `missing-input` until you add the `transactionId` rule of the
-next section. For the first run, add `validateOnly: true` to `settings`: Google checks the
-request and answers as it would for a real one, but ingests nothing. Remove it
-to go live.
+As shown, the quickstart maps the order ID (`data.id`) to `transactionId` and
+ignores every other event (see [Map your conversions](#map-your-conversions)).
+The visitor's IP from the source's `ingest` identifies the conversion: without
+it, and without mapped user data, Google refuses the event. For the first run,
+add `validateOnly: true` to `settings`: Google checks the request and answers as
+it would for a real one, but ingests nothing. Remove it to go live.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
 
 ## Map your conversions
 
@@ -325,9 +330,14 @@ The destination reads these keys from the mapped data (Settings helpers, then `c
 - `params`, `userProperties`, `device` and `location`: the [Google Analytics](#google-analytics-events) fields, not hashed.
 
 Normalization follows Google's [formatting rules](https://developers.google.com/data-manager/api/devguides/concepts/formatting).
-A phone number is sent only in E.164 (`+491701234567`) or with `00` before its
-country code (`0049 170 1234567`); a number without a country code is not sent,
-since its country would be a guess. An address goes only with all four of
+A phone number is brought to E.164 before hashing. A phone after `+` or `00` is
+international, and digits that start with 1 to 9 are taken to include the
+country code, so map them with it (`+491701234567`). A number that starts with a
+single `0` (national, such as `0170 1234567`) is not sent, since its country
+would be a guess. A `(0)` right after the country code is dropped, and `00`
+followed by `1` counts as +1 only for a ten-digit North American number.
+walkerOS never adds or guesses a country code. A phone stored as a number is
+read as its digits. An address goes only with all four of
 `firstName`, `lastName`, `regionCode` and `postalCode`; an incomplete address is
 not sent.
 
@@ -362,9 +372,15 @@ identifier. The `ip` and `userAgent` settings resolve against
 `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and
 `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the
 source provides them (see the `config.ingest` recipe on the
-[Express source](/docs/sources/server/express#ingest-metadata)). A value your
-event mapping sets for `ipAddress` or `userAgent` wins; a value that resolves to
-nothing is not sent. Set either to `false` to turn it off:
+[Express source](/docs/sources/server/express#ingest-metadata)). A key that
+`config.data` or the rule's `data` names (`ipAddress` or `userAgent`) gets no
+default, also when that mapping resolves to nothing, such as behind a denied
+consent gate. Write the keys in a `map`: a function or a path to a whole object
+names no key, so the default stays. To gate the default itself, set
+`config.consent`, or give the setting a consent value such as
+`{ key: 'ingest.ip', consent: { marketing: true } }`, which follows each
+visitor's own consent. A value that resolves to nothing is not sent. Set either
+to `false` to turn it off:
 
 <CodeSnippet
   code={`settings: {
@@ -389,7 +405,7 @@ step to keep the IP off.
 
 Every event carries `adUserData` and `adPersonalization` from the `como` setting, as on the gtag destination ([Google Consent Mode](/docs/guides/consent#google-consent-mode)): unset or `true` maps `marketing` to both, an object maps your own keys (like `{ ads: ['ad_user_data', 'ad_personalization'] }`), and `false` sends none. A field is `CONSENT_GRANTED` only when every key mapped to it is granted, otherwise `CONSENT_DENIED`. A mapped `adUserData` or `adPersonalization` boolean wins. Without a CMP, both are `CONSENT_DENIED` until the collector's consent default is set ([initial consent state](/docs/guides/consent#set-an-initial-consent-state)) or `como` is `false`. With the default map, `marketing` grants `adPersonalization` too, so your marketing banner text must name ads personalization; otherwise give `ad_personalization` its own key in `como`.
 
-An event without the consent `config.consent` requires is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+An event without the consent `config.consent` requires is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Simulate
 

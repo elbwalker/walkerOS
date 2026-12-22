@@ -4,6 +4,7 @@ export const SERVER_INSTRUCTIONS = `walkerOS is an open-source, privacy-first ev
 
 - **Never guess package names.** Always use \`package_search\` first to find exact names, then \`package_get\` for details.
 - **Never construct flow configs from memory.** Read \`walkeros://reference/flow-schema\` and use \`package_get\` for package-specific schemas.
+- **For a common task, start from a recipe.** Read the recipes index (\`https://www.walkeros.io/docs/recipes/\`) and the recipe's Markdown twin (\`https://www.walkeros.io/docs/recipes/<id>.md\`). Each need is a role: find the step in your flow that plays it by kind and meaning, since names differ. Merge each part where its chain placement says, then validate with \`strict: true\`.
 - **Always validate.** Run \`flow_validate\` after every config change. If validation fails, fix and re-validate. By default it checks every flow and step, package settings included; a valid result can still list \`details.skipped\` checks, so read them before trusting it (\`strict: true\` turns warnings and skips into failures: \`valid\` is false).
 - **Simulate before you build.** Use \`flow_simulate\` to test with mocked API calls before \`flow_bundle\` or \`flow_push\`.
 

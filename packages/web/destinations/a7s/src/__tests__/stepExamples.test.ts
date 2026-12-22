@@ -13,7 +13,6 @@ type CallRecord = [string, ...unknown[]];
 
 const initOwn = applyExample(examples.step.init);
 const initConfig = { ...initOwn.config, settings: initOwn.settings };
-const initOut = (examples.step.init.out ?? []) as ReadonlyArray<CallRecord>;
 
 const noopLogger = createLogger();
 
@@ -78,7 +77,18 @@ describe('a7s destination -- step examples', () => {
       },
     ]);
 
-    expect([...scripts, ...collected()]).toEqual(initOut);
+    expect(scripts).toEqual([
+      [
+        'script.appendChild',
+        {
+          src: 'https://a7s.ai/js/a7s-privacy.js',
+          site: 'site_example123',
+          urlPrivacy: 'standard',
+          referrerpolicy: 'no-referrer',
+        },
+      ],
+    ]);
+    expect(collected()).toEqual(examples.step.init.out);
   });
 
   it.each(stepEntries)('%s', async (_name, rawExample) => {

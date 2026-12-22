@@ -68,8 +68,15 @@ as before.
 
 Each push carries `event` with the event name. With a data mapping (`data` or
 `include` on the rule or the destination config, or `settings.gtm.data`), it
-carries the mapped values. Without one, it carries the whole walkerOS event as
-it is.
+carries the mapped values: the destination's `data`, then the rule's `data`,
+with `settings.gtm.data` laid over both and the rule's `remove` paths holding
+over all of them. A mapping that resolves to nothing sends only `event`. Without
+a data mapping, the push carries the whole walkerOS event, less the rule's
+`remove` paths.
+
+GTM merges an object or array into the value an earlier push left under the same
+key. Each push is therefore preceded by one that sets its object and array keys
+to `null`, as Google's `ecommerce: null` pattern does.
 
 `loadScript` is set once per destination and applies to every flavor configured
 on it. On a destination that also configures `ga4` or `ads`, the same flag
@@ -97,6 +104,9 @@ example for its own Consent Mode default. The first consent command pushes the d
 `consent default`, followed by the `consent update`, through `gtag`, and every
 later change pushes a `consent update`. With `loadScript: true`, these come
 after `gtm.js`.
+
+A renamed `dataLayer` (a `settings.gtm.dataLayer` other than `dataLayer`) gets
+the Consent Mode default and every update as well.
 
 A container that is already on the page loads before walkerOS starts, so its
 Consent Mode default has to come from the page, set by your CMP or inside the

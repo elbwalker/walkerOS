@@ -91,6 +91,12 @@ ls node_modules/@vendor/analytics-browser/lib/esm/
 - [ ] **Identity management**: How does the SDK handle user/device/session IDs?
       Does it manage cookies/storage? Can this be disabled (since walkerOS
       manages identity)?
+- [ ] **Visitor ids**: the defaults come from the event's user values
+      (`user.device`, `user.session`, `user.id`), converted by one documented
+      hash where the vendor takes only its own id format, never from the
+      vendor's cookie. A user id stays on `user.id`: no example maps
+      `user.email` to it. A click id reaches a server destination only as a
+      value the source maps.
 - [ ] **Consent**: Does the SDK have a consent mode or just binary opt-out?
 
 ### 1.3 Identify All Event Methods
@@ -128,17 +134,17 @@ Record each fact as
 [Vendor facts](../walkeros-using-step-examples/SKILL.md#vendor-facts) says. A
 destination relies on:
 
-| Fact              | What to record                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| Version           | The version used, the current version, deprecation and sunset dates from the changelog     |
-| Endpoint and auth | Host, path, query parameters, auth header                                                  |
-| Body              | Required and optional fields, their types, which fields take a list                        |
-| Identity          | Which fields the vendor wants hashed, each with its normalization rule, and which go clear |
-| Deduplication     | The key and the window                                                                     |
-| Limits            | Batch size, rate limits, payload size, timestamp windows                                   |
-| Answers           | Status codes, and whether a 2xx answer can carry a rejection or a processed count          |
-| Test mode         | How to send an event the vendor validates but does not record                              |
-| Vendor examples   | The vendor's published example requests, responses and example hashes, copied verbatim     |
+| Fact              | What to record                                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version           | The version used, the current version, deprecation and sunset dates from the changelog                                                                |
+| Endpoint and auth | Host, path, query parameters, auth header                                                                                                             |
+| Body              | Required and optional fields, their types, which fields take a list                                                                                   |
+| Identity          | Which fields the vendor wants hashed, each with its normalization rule, and which go clear                                                            |
+| Deduplication     | The key and the window                                                                                                                                |
+| Limits            | Batch size, rate limits, payload size, timestamp windows                                                                                              |
+| Answers           | Status codes, and whether a 2xx answer can carry a rejection or a processed count                                                                     |
+| Test mode         | Its kind (a test code routed to a test view, a validate-only flag, a debug endpoint, none), its field name, and what the vendor keeps of a test event |
+| Vendor examples   | The vendor's published example requests, responses and example hashes, copied verbatim                                                                |
 
 For an SDK destination the same table covers the SDK version and the methods and
 parameters it calls.
@@ -191,8 +197,9 @@ orchestration. HTTP API is a fallback when no SDK exists.
 
 When using the vendor SDK:
 
-- Disable features walkerOS replaces (autocapture, identity storage) **by
-  default**, but allow users to re-enable via settings
+- Disable features walkerOS replaces (autocapture, link tracking, query-string
+  APIs, identity storage) **by default**, but allow users to re-enable via
+  settings
 - Pass through all SDK init options for full configurability
 - Import types from the SDK package directly
 
@@ -283,7 +290,8 @@ export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
     'The destination loads the vendor script and initializes the SDK with the API key.',
-  in: { loadScript: true, settings: { apiKey: 'YOUR_API_KEY' } },
+  settings: { apiKey: 'YOUR_API_KEY' },
+  config: { loadScript: true },
   out: [['window.vendorSdk', 'init', 'YOUR_API_KEY']],
 };
 
@@ -324,29 +332,32 @@ A consent example sets `command: 'consent'`, which routes `in` through
 `elb('walker consent', in)` instead of an event push (see `consentRevoke`
 below).
 
+An example whose feature needs a setting carries it in its own `settings` and
+`config`. They are merged over the run's own, so the example works when copied
+into a flow.
+
+A value function (`fn`) in a published example accepts numeric strings and
+returns nothing for a missing or non-numeric price.
+
 #### Init step example
 
 A destination whose `init` makes vendor calls (script tags, SDK initializers,
 queue setup) can ship them as an `examples.step.init` entry, as plausible, meta
 and snowplow do.
 
-- `in` mirrors the real `Destination.Config` shape users copy-paste, typically
-  `{ loadScript: true, settings: { /* vendor-specific */ } }`. Whatever a user
-  would configure in their flow goes here verbatim.
+- `settings` and `config` hold what a user would configure in their flow,
+  verbatim, typically the vendor settings and `config: { loadScript: true }`.
+  The example has no `in` and no `command`, which makes it an init example.
 - `out` is the ordered list of vendor calls the `init()` lifecycle produces.
   Each effect tuple follows the standard `[callable, ...args]` shape.
 
-`runExamples` keeps init calls out of every event example's `out` and takes
-events only, so the init example runs in a test of its own: start a real
-collector, call `destination.init(...)` with an env that records the paths
-`examples.env.simulation` names, and compare the calls with `init.out`. The
-template [index.test.ts](./templates/simple/index.test.ts) does this, as
-`packages/web/destinations/meta/src/__tests__/conformance.test.ts` does.
+The conformance kit and `runExamples` start the destination with these settings
+and compare the calls `init` makes on the paths `examples.env.simulation` names
+with `out`. They keep init calls out of every other example's `out`.
 
 **Multi-tool packages** (like `gtag`, which drives GA4, Google Ads, and GTM)
 ship **per-tool init examples** (`examples.step.ga4Init`, `adsInit`, `gtmInit`)
-instead of a single `init`, and their tests run each with its sub-tool's
-settings.
+instead of a single `init`, each with its sub-tool's `settings`.
 
 #### Failure, silent and consent examples
 
@@ -447,26 +458,37 @@ export const simulation = ['call:window.vendorSdk'];
 
 The minimal example is the setup a reader copies: the docs page renders its
 install line, integrated code and `flow.json` under `## Installation` from it
-(`<Quickstart data={data} />`), and the conformance test runs exactly those
-settings and requires one public example delivered.
+(`<Quickstart data={data} />`), and the conformance test runs exactly that setup
+with its consent gate granted, never with an example's mapping, and requires one
+public example delivered.
 
 ```typescript
 import type { Flow } from '@walkeros/core';
 
-/** The settings the vendor needs to deliver: the API key, with the vendor script loaded by the destination. */
+/**
+ * The settings the vendor needs to deliver: the API key, with the vendor script
+ * loaded by the destination once marketing consent is granted.
+ */
 export const minimal: Flow.MinimalExample = {
   settings: { apiKey: 'YOUR_API_KEY' },
-  config: { loadScript: true },
+  config: { loadScript: true, consent: { marketing: true } },
 };
 ```
 
 - `settings`: only the keys the settings schema requires, plus any that `init`
   refuses to start without under the example's `config` (Plausible's `domain`
-  with `loadScript: true`), with placeholder values. Other keys stay in the step
-  examples that need them; the kit fails a minimal example that sets one.
-- `config`: only `{ loadScript: true }`, for a web destination that loads its
-  vendor script only when asked to; the kit fails a script-loaded destination
-  without it.
+  with `loadScript: true`) or without which the quick start delivers nothing,
+  with placeholder values. Other keys stay in the step examples that need them;
+  the kit fails a minimal example that sets one.
+- `config`:
+  - `loadScript: true` for a web destination that loads its vendor script only
+    when asked to (the kit fails a script-loaded destination without it).
+  - `consent` with the one walkerOS key the docs page names, from the CMP
+    sources' default vocabulary; the key is the user's own to change. A
+    destination that writes to the operator's own systems declares no gate.
+  - `mapping` only where the quick start delivers nothing without it: the
+    conversion a vendor without event names needs, or the identity its vendor
+    requires.
 - `secrets` (server destinations): each credential setting mapped to its secret
   name, `<VENDOR>_<SETTING>` (for example
   `{ accessToken: 'META_ACCESS_TOKEN' }`). The generated code reads
@@ -485,10 +507,10 @@ hand-written setup.
 The examples authored here **are** the Phase 8 test fixtures. No parallel
 fixtures allowed.
 
-- Every event example runs through `runExamples` from `@walkeros/collector/dev`
-  with `claims` (the standard events the destination maps): it runs each one on
-  a real collector as `walkerOS.json` publishes it and compares its `out` and
-  its `outcome`. Do not hand-roll that loop.
+- Every example runs through `runExamples` from `@walkeros/collector/dev` with
+  `claims` (the standard events the destination maps): it runs each one on a
+  real collector as `walkerOS.json` publishes it and compares its `out` and its
+  `outcome`. Do not hand-roll that loop.
 - Tests **must NOT** contain hardcoded payloads, vendor configs, or expected
   outputs.
 - If a test needs a value that is not in `examples.step`, **add it to `step.ts`
@@ -515,13 +537,14 @@ export * as examples from './examples';
 - [ ] `src/examples/minimal.ts`: `Flow.MinimalExample` with only the settings
       the schema requires or `init` refuses to start without (`secrets` for
       server credentials, `config.loadScript` for a script-loaded web
-      destination)
+      destination, `config.consent`, and `config.mapping` where the quick start
+      needs it)
 - [ ] `src/examples/index.ts`: barrel exports `env`, `step` and `minimal`
 - [ ] No standalone `events.ts`, `outputs.ts`, or `mapping.ts` files
 - [ ] All vendor SDK types imported from the official package, no `any`, no
       reinvented local output types
-- [ ] `src/__tests__/conformance.test.ts` runs the event examples through
-      `runExamples` with `claims`, and a test runs the init example (if any)
+- [ ] `src/__tests__/conformance.test.ts` runs `examples.step` through
+      `runExamples` with `claims`
 - [ ] Tests contain zero hardcoded payloads / vendor configs / expected outputs:
       everything flows from `examples.step`
 - [ ] `npm run build` passes: examples compile against published types
@@ -576,7 +599,7 @@ cd packages/web/destinations/[name]
 packages/web/destinations/[name]/
 ├── src/
 │   ├── index.ts           # Main destination (init + push)
-│   ├── index.test.ts      # The init example and other boundary tests
+│   ├── index.test.ts      # Boundary tests no example states
 │   ├── __tests__/         # conformance.test.ts: conformance + runExamples
 │   ├── dev.ts             # Exports schemas and examples
 │   ├── examples/          # env.ts, step.ts, minimal.ts, index.ts
@@ -691,7 +714,7 @@ Use these templates as your starting point:
 | ------------------------------- | ------------------------------ | ------------------------------------------------------------- |
 | `types/index.ts`                | Type definitions               | [types.ts](./templates/simple/types.ts)                       |
 | `index.ts`                      | Main destination               | [index.ts](./templates/simple/index.ts)                       |
-| `index.test.ts`                 | Init example test              | [index.test.ts](./templates/simple/index.test.ts)             |
+| `index.test.ts`                 | Boundary tests                 | [index.test.ts](./templates/simple/index.test.ts)             |
 | `__tests__/conformance.test.ts` | Failure contract, all examples | [conformance.test.ts](./templates/simple/conformance.test.ts) |
 
 ### Key Patterns
@@ -699,7 +722,12 @@ Use these templates as your starting point:
 1. **Init receives context**: Destructure `config`, `env`, `logger`, `id` from
    context
 2. **Push receives context**: Includes `data` (the mapped data), `rule` (the
-   matching mapping rule), `ingest`
+   matching mapping rule), `ingest`. Send `data` as given and never resolve
+   `config.data` again: a rule's `remove` or a consent-gated value would come
+   back. An event writer (a table, a queue, a file) sends the whole event only
+   when no data mapping is set, through `mappedData(context)` from
+   `@walkeros/core`; `{ object: true }` reports a mapping that resolves to a
+   non-object instead of sending `{}`.
 3. **Use `getEnv<Env>(env)`**: Never access `window`/`document` directly, and
    never cast them. Declare your SDK global
    (`declare global { interface Window { vendorSdk?: ... } }`) and narrow
@@ -719,7 +747,8 @@ Use these templates as your starting point:
    `getMappingValue(event, value, { collector })` in `push()`, with the
    `collector` from the push context, and interpret the resolved object's keys
    as SDK method instructions. This keeps config agnostic and reuses the mapping
-   engine.
+   engine. Never combine an operation that deletes a person with another call
+   for the same person in one push: that call could create the person again.
 7. **Consent two-layer**: `config.consent` gates walkerOS event delivery.
    `on('consent')` controls vendor SDK internals (opt-out, pause capture, etc.).
    Both needed for complete consent compliance. `on()` may be async: the
@@ -757,16 +786,31 @@ Use these templates as your starting point:
    - Await every call the vendor makes. A call that is not awaited fails after
      the push was already counted as delivered. The lint rules
      `walkeros/await-send` and `walkeros/no-silent-return` flag both.
-   - A response body goes on the error's `body`, never into its message;
-     messages and log lines never carry event data.
+   - A response body goes on the error's `body` and an SDK's error on its
+     `cause`. An error text never quotes a request URL, a header or an SDK
+     message, and messages and log lines never carry event data.
    - Read the vendor's answer. When a 2xx body can report rejected events or a
      processed count (1.5, Answers), check it and throw `transport`, not
      retryable, with the body on the error, and add a `public: false` step
      example that answers that way. A 2xx counted as delivered while the vendor
-     dropped the event is a silent failure.
+     dropped the event is a silent failure. A web SDK that reports a refusal
+     later (a callback, an event) gets one ERROR line per cause from the
+     package; the call itself counted as sent.
+   - An SDK error keeps the vendor's answer: its HTTP status goes on `status`,
+     and for a wire protocol or a local error (socket, file, constraint)
+     `retryable` follows the error code. A vendor refusal (400, 401, 404, 413)
+     is not retryable.
+   - **Test mode.** The setting keeps the vendor's field name; a test mode that
+     is an endpoint becomes the boolean `validateOnly`. Its schema description
+     names the kind and what the vendor keeps, `init` writes one WARN while it
+     is on, and the vendor's documented test answer is a `public: false`
+     example, `testModeAnswer`, with the setting on in its `settings`.
    - A value-level problem (one mapped field cannot be built) drops that field,
-     sends the event and reports once with `reportCause`. Only a wholly
-     unsendable event throws `missing-input`.
+     sends the event and reports once with `reportCause` (code `not-sent`).
+     Throw `missing-input` only when the request cannot be built, or when the
+     vendor's documented answer to it is a 2xx that drops it; otherwise send it
+     and let the vendor's loud answer fail the push, pinned as a `public: false`
+     example with that `respond`.
 9. **Scripts through `loadVendor`** (`@walkeros/web-core`). It injects the
    script once per page into the document `env` provides (the page's own by
    default) and reports `vendor-not-loaded`, `vendor-not-ready` and
@@ -781,7 +825,11 @@ Use these templates as your starting point:
    `claimVendorAccount(vendor, account, getEnv(env).document, options)` in
    `init`, after its own config checks, with every option the vendor reads once
    as `options`, so another account or other options fail with `config`. The
-   error names the accounts, never an option value.
+   error names the accounts, never an option value. Where the SDK has named
+   instances, each destination uses its own. A script the SDK injects itself is
+   held to the same rule: once it fires `error`, later pushes fail. A setting
+   the SDK reads only at load writes one WARN when the page's own snippet loaded
+   it (`loadScript` off), and is never refused.
 10. **Honour `rule.silent`.** A rule with `silent: true` sends no event of its
     own and runs only the side effects it maps (identify, group). Do not
     `return` early for it (`walkeros/no-silent-return` is an error): write
@@ -790,32 +838,80 @@ Use these templates as your starting point:
     resolves to nothing sends nothing, counts as delivered and writes one DEBUG
     line (`<Vendor> skipped <call>: <mappingKey> resolved to nothing`, the event
     name, never the value). Every destination ships a `silent` step example (see
-    Phase 3).
+    Phase 3). An identity or profile call (`identify`, `setUserId`) runs only
+    when its resolved value changed, a skipped one writes one DEBUG line
+    (`<Vendor> skipped <call>: <mappingKey> unchanged`), and a change of person
+    resets what the SDK kept for the last one.
 11. **Consent reaches the vendor.** `config.consent` decides: in
     `on('consent')`, tell the vendor about a revocation and a grant when it has
     a switch (`getGrantedConsent(config.consent, collector.consent)`), and throw
     a `consent-not-applied` StepError when the vendor does not take it.
-12. **Batching.** A server SDK that batches implements `pushBatch` and ships a
-    default `config.batch` in the destination's own config (the server segment
-    destination: `{ size: 15, wait: 10_000 }`); each entry has its own outcome,
-    and `config.batch: { size: 1 }` is the per-event setting. See
+    - Prefer the vendor's own consent switch and check what it sends (an opt-in
+      that tracks an event is no switch); opt in only when not opted in.
+    - A revocation also stops the SDK's own queue, recorder or autocapture, and
+      deletes nothing at the vendor unless a documented setting asks for it.
+    - Several vendor signals (a consent mode, ad signals) come from a map of
+      walkerOS keys with a documented default that a setting replaces, never
+      from a key in code. Google's consent mode resolves through
+      `resolveConsentMode` and its default map (`@walkeros/transformer-ga4`). On
+      a server, an event without a consent state sends them denied.
+12. **Batching.** A server destination whose vendor API or SDK takes a list
+    implements `pushBatch` and ships a default `config.batch` in the
+    destination's own config (the server segment destination:
+    `{ size: 15, wait: 10_000 }`); each entry has its own outcome, and
+    `config.batch: { size: 1 }` is the per-event setting. It resolves a
+    `BatchOutcome` only where the vendor's answer names the refused entry;
+    otherwise it throws. See
     [batch scheduling](https://www.walkeros.io/docs/mapping/rule#batch-scheduling)
     for `size`, `wait` and `age`.
 13. **Hash identity fields the vendor's way** (server destinations). The event
     stays raw: the package hashes exactly the fields the vendor lists as hashed,
-    with the vendor's normalization, and sends every other field as mapped.
+    with the vendor's normalization, sends the fields it lists in clear as
+    mapped, and leaves out any other identity key, reported at ERROR. The
+    settings enum of identity keys is built from the same key table, so a wrong
+    key name fails validation. Check the closed table against the vendor's own
+    page: a field missing from it is lost.
     - `settings.doNotHash` is the one opt-out, for values that are already
       SHA-256 digests. Never detect a digest by its shape.
     - A list is hashed item by item and stays a list where the vendor takes a
-      list. A field that takes one value and gets a list is left out and
-      reported with `reportCause`. A value that normalizes to nothing is left
-      out.
-    - Hash through `@walkeros/server-core`. The package keeps only its key table
-      with the vendor's rules, never a hash loop of its own; when the shared
-      code lacks something the vendor needs, extend it there.
+      list. A field that takes one value and gets a list, and a value that
+      normalizes to nothing, are left out and reported.
+    - Hash through `@walkeros/server-core`: `hashUserData(..., clear)` returns
+      `{ userData, dropped, unknown }`. Report from it with one `reportCause`
+      line (code `not-sent`) worded by `leftOutMessage`. Phone fields use its
+      `phoneE164` or `phoneDigits`. The package keeps only its key table with
+      the vendor's rules, never a hash loop of its own; when the shared code
+      lacks something the vendor needs, extend it there.
     - Tests pin the vendor's published example hashes in one `it.each` per key,
       a list case and an empty case included. Never compute an expected hash
       with the code under test.
+14. **Send what the flow configures; inform about vendor limits.** A vendor
+    limit or recommendation never drops, cuts or rewrites a configured value:
+    the docs name it, and one WARN line (`reportCause`, code `mapping`) names a
+    value that crosses it.
+    - Event names: a name outside the vendor's pattern is sent and warned about,
+      never rewritten. A vendor that takes no event name sends only the events a
+      rule maps to a conversion; an unmapped event is skipped with a DEBUG line.
+    - Event time: `event.timestamp` is the vendor's event time by default; an
+      event outside the vendor's time window is sent, with one WARN (code
+      `outside-window`) that names the window.
+    - Amounts: minor units come from `getCurrencyMinorUnits` (`@walkeros/core`);
+      no package default currency; a value without a currency is sent and warned
+      about.
+    - Deduplication: the key defaults to `event.id`, a mapping may replace it,
+      and every SDK attempt reuses it. A vendor that needs a business key (an
+      order id) maps it in its minimal example.
+    - Identity defaults: a built-in default gives way as soon as any mapping
+      names the key, even when that mapping resolves to nothing (a denied
+      consent gate), and the rule's `remove` holds over it and over
+      `settings.user_data` (`withoutRemovedKeys`).
+    - Endpoints: a `url` setting that receives a credential takes `https`, or
+      `http` only to a loopback host (`schemas.SecureUrlSchema` from
+      `@walkeros/core/dev`).
+    - Protection fields are the exception: a field whose only job is to keep
+      data from the vendor (`opt_out`, limited data use) fails the event before
+      the send, with code `mapping`, when its value is not the vendor's
+      documented type.
 
 ### Reserved fields
 
@@ -964,6 +1060,9 @@ endpoints the user already provisioned.
   provisioned environment must be a safe no-op. Use try-create-catch-409 on REST
   APIs, `IF NOT EXISTS` on SQL, native idempotent operations where available.
   The framework does not retry, track state, or detect drift.
+- A re-run with a changed declared state (another partitioning, a new column)
+  applies the change or throws a `StepError` that names it, never passes as a
+  no-op; an unknown setup key fails.
 - Return structured data from `setup()` when useful for operator scripting. The
   CLI emits non-undefined return values as JSON to stdout.
 - For packages where `setup: true` (boolean form) is meaningless because
@@ -996,9 +1095,8 @@ if (config.setup === true) {
 
 Use the test templates:
 [conformance.test.ts](./templates/simple/conformance.test.ts) (the conformance
-kit and every event example) and
-[index.test.ts](./templates/simple/index.test.ts) (the init example). Reference
-canonical implementation:
+kit and every example) and [index.test.ts](./templates/simple/index.test.ts) (a
+boundary no example states). Reference canonical implementation:
 `packages/web/destinations/meta/src/__tests__/conformance.test.ts`.
 
 ### Conformance test
@@ -1009,18 +1107,16 @@ Every destination has a conformance test that runs it on a real collector with
 [conformance.test.ts](./templates/simple/conformance.test.ts)). It checks the
 failure contract: a failing send is reported with a cause, a failure never leaks
 event data into a log line, a `silent` example sends nothing, a consent
-revocation reaches the vendor, `init` throws on a missing setting, and every
-event the destination cannot send has a declared outcome. It fails with every
-broken item at once.
+revocation reaches the vendor, `init` throws on a missing setting, every event
+the destination cannot send has a declared outcome, and every example's `out`
+and `outcome` hold. It fails with every broken item at once.
 
-`conformance` does not compare a failure example's `outcome` with what the push
-reported. The same test file therefore runs the event examples through
-`runExamples` with `claims`, which compares each example's `out` and `outcome`:
-a failure example with a wrong outcome fails the test and is not published under
-"When it fails".
+The same test file runs the examples through `runExamples` with `claims`, which
+also checks that each standard event the destination maps has its public
+example.
 
 It also runs the minimal example: pass `minimal: examples.minimal` (the template
-does), and the kit starts the destination with the settings its docs quickstart
+does), and the kit starts the destination with the setup its docs quickstart
 shows and requires one public example delivered. A package without
 `src/examples/minimal.ts` passes `withoutMinimal: '<reason>'` instead. A test
 with neither, with both, or with an option that disagrees with the file fails
@@ -1039,10 +1135,11 @@ collector: `startFlow` and mock only the network or the vendor global.
 
 ### Key Test Patterns
 
-1. **`runExamples` runs every event example** on a real collector, with `claims`
+1. **`runExamples` runs every example** on a real collector, with `claims`
    listing the standard events the destination maps. Do not write per-feature
    tests with hand-rolled payloads.
-2. **The init example runs on its own**: its `in` is a config, not an event.
+2. **The init example runs with the others**: it has `settings` and `config` and
+   no `in`.
 3. **Zero hardcoded payloads**: every input, vendor config, and expected output
    comes from `examples.step` or `examples.env`. If you need something new, add
    it to examples first.
@@ -1052,7 +1149,7 @@ collector: `startFlow` and mock only the network or the vendor global.
 ### Gate: Tests Pass
 
 - [ ] `npm run verify:touched -- <platform>-destination-<name>` passes (L1)
-- [ ] The event examples run through `runExamples` with `claims`
+- [ ] The examples run through `runExamples` with `claims`
 - [ ] Tests contain no hardcoded payloads, vendor configs, or expected outputs
 - [ ] Every assertion reads from `examples.step[...].out`
 - [ ] The conformance test passes with the right profile and
@@ -1083,6 +1180,8 @@ Key requirements for destination documentation:
 - [ ] `## Installation` renders `<Quickstart data={data} />`: the install line,
       integrated code and `flow.json` generated from `examples.minimal`. No
       hand-written install or setup snippet there; the doc-lint fails one
+- [ ] A destination that reads the ingest (client IP, user agent) shows
+      `<FlowSlice feature="source-ingest" />` under its Quickstart
 - [ ] `<Configuration type="destination" data={data} />` renders settings,
       mapping, examples and "When it fails" (from the failure examples'
       `description`) from `walkerOS.json`

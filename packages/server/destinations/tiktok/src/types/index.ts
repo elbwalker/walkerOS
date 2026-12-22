@@ -4,14 +4,14 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   pixelCode: string;
   accessToken: string;
   url?: string;
   test_event_code?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   partner_name?: string;
   /**
    * Client IP, sent as user.ip. Resolves against { ingest, event }.
@@ -26,6 +26,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of TikTok user parameters to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
@@ -64,14 +67,21 @@ export interface RequestBody {
   data: EventData[];
 }
 
-// Individual event in the data array
+// Individual event in the data array. A mapped value outside the documented
+// type is sent as mapped, except limited_data_use, which fails the event.
 export interface EventData {
   event: string;
-  event_id: string;
-  /** Unix time in seconds */
-  event_time: number;
+  /** Text: the ID TikTok deduplicates server and pixel events by */
+  event_id: unknown;
+  /** Unix time in seconds, an integer */
+  event_time: unknown;
   user?: UserData;
-  page?: PageContext;
+  /** PageContext */
+  page?: unknown;
+  /** Asks TikTok for limited processing; it needs user.ip in the event */
+  limited_data_use?: boolean;
+  /** An object such as { campaign_id, ad_id, creative_id } */
+  ad?: unknown;
   properties?: Record<string, unknown>;
 }
 
@@ -83,9 +93,15 @@ export interface UserData {
   phone?: string | string[];
   phone_number?: string | string[];
   external_id?: string | string[];
+  first_name?: string | string[];
+  last_name?: string | string[];
+  zip_code?: string | string[];
   ttp?: string;
   ttclid?: string;
   locale?: string;
+  city?: string;
+  state?: string;
+  country?: string;
   ip?: string;
   user_agent?: string;
 }

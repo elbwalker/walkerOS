@@ -1,0 +1,70 @@
+---
+id: the-recipe-id
+title: "The recipe's question, as recipe.json has it"
+sidebar_label: A short label for the sidebar and the links of the recipes that build on this one
+description: "The recipe's summary, as recipe.json has it"
+---
+
+{/*
+  A recipe is code first: packages/core/recipes/<id>/flow.json, a complete
+  flow with its proof as step examples, and recipe.json, what it answers,
+  when to use it, what it needs (each need with its provider) and the parts
+  it adds (each with its pointer). This page tells its story for a reader
+  new to walkerOS and places the checked pieces by id. It holds no JSON
+  block, no pasted output and no version. The build fails when the title or
+  the description is not the recipe's question or summary, and when a tag
+  names a recipe or a part that does not exist. <RecipeFacts>, <RecipeFlow>
+  and <RecipeProof> appear once each.
+
+  The tags show a person no id and no pointer, and neither does the prose:
+  each walkerOS term gets a clause where the page first needs it, with the
+  link on the words that name it. Write each section to stand alone, and
+  read the "Recipe articles" section of
+  skills/walkeros-writing-documentation.
+
+  Leave out <RecipeProof> and its section for a recipe file without step
+  examples, such as a contract: its proof is strict validation and the
+  recipes that build on it.
+*/}
+
+{/* prose, no heading: the answer first, in the reader's words (their tool, their event, their tracking plan); then where it runs, each walkerOS term in a clause with the link on the words that name it, and what the page shows: one event in and what the tool receives */}
+
+## Before you start {#before}
+
+{/* prose (optional): what else the reader needs that the recipe files do not name, such as a walkerOS flow on your server */}
+
+<RecipeFacts id="the-recipe-id" />
+
+## The event {#event}
+
+{/* prose: what goes in, as walkerOS models it (entity and action, data, nested), and where it comes from */}
+
+## A section per part {#the-part}
+
+{/* prose: what this part does and where it sits, in words */}
+
+<FlowSlice recipe="the-recipe-id" part="the-part-id" />
+
+{/* prose: read the code above line by line, explaining each term and linking its owner page; say a place in a chain in words, with the reason */}
+
+## What the tool receives {#proof}
+
+{/* heading: name the tool, such as What GA4 receives */}
+
+<RecipeProof id="the-recipe-id" />
+
+{/* prose: one sentence on reading the proof, then the check on your own flow: walkeros validate --strict flow.json, or flow_validate with strict: true */}
+
+## The whole flow {#flow}
+
+{/* prose: the canvas and the complete flow; the steps marked "already in your flow" are the ones the reader brings */}
+
+<RecipeFlow id="the-recipe-id" />
+
+## What to watch {#watch}
+
+{/* prose: what to watch in production, vendor terms explained */}
+
+## Next steps {#next}
+
+{/* prose: the owner page of each concept used, the root page of each section used, and the docs root; then the GitHub Discussions line */}

@@ -365,6 +365,8 @@ export interface FlowStageConfig {
   highlight?: boolean;
   /** Makes box clickable. undefined = default URL, false = not clickable, string = custom URL */
   link?: false | string;
+  /** The link's accessible name, when the box's words do not say where it goes. */
+  linkLabel?: string;
 }
 
 export interface FlowSourceConfig extends FlowStageConfig {
@@ -439,6 +441,8 @@ export interface FlowMapProps {
   markers?: FlowMarker[];
   /** Optional: show two arrows per connection (forward → and return ←) with parallel offset */
   withReturn?: boolean;
+  /** Optional: the flow in words; the map is then announced as a figure with this name */
+  'aria-label'?: string;
 }
 
 // Layout constants
@@ -817,6 +821,7 @@ export function FlowMap({
   markers,
   className,
   withReturn,
+  'aria-label': ariaLabel,
 }: FlowMapProps): React.ReactElement {
   // Convert Record-based sources/destinations to arrays with names
   const sourceEntries = Object.entries(sources ?? { default: {} });
@@ -944,12 +949,12 @@ export function FlowMap({
   // Stages: stageBefore? + sources(1) + preTransformers + collector(1) + postTransformers + destinations(1) + afterStages?
   const stageCount =
     (stageBefore ? 1 : 0) +
-    1 + // sources column
+    (sourceEntries.length ? 1 : 0) + // sources column
     preTransformerList.length +
     1 + // collector
     collectorChainList.length +
     postTransformerList.length +
-    1 + // destinations column
+    (destinationEntries.length ? 1 : 0) + // destinations column
     (hasAnyAfterStage ? 1 : 0);
   const totalWidth = calculateTotalWidth(
     stageCount,
@@ -1012,8 +1017,8 @@ export function FlowMap({
   // Keep 'source' alias pointing to first source for backward compatibility
   if (sourcePositions.length > 0) {
     stages.source = sourcePositions[0].pos;
+    currentX += STAGE_WIDTH + STAGE_GAP;
   }
-  currentX += STAGE_WIDTH + STAGE_GAP;
 
   // Pre-transformer positions
   // Strategy: position at source Y if only ONE source connects, otherwise center
@@ -1302,6 +1307,8 @@ export function FlowMap({
     <div
       ref={containerRef}
       className={`elb-explorer elb-flow-map ${className || ''}`}
+      role={ariaLabel ? 'figure' : undefined}
+      aria-label={ariaLabel}
       style={{
         width: '100%',
         maxWidth: totalWidth,
@@ -1362,6 +1369,14 @@ export function FlowMap({
           // Where the destination fan-out starts: the collector, or the last
           // collector-chain transformer when collector.next is drawn
           const fanOutPos = stages.fanOut ?? collectorPos;
+          // Without a source or a destination column, the edge arrows meet
+          // the first and the last box drawn
+          const entryPos =
+            stages.source ??
+            (preTransformerList.length > 0
+              ? stages[`pre-${preTransformerList[0].name}`]
+              : collectorPos);
+          const exitPos = stages.destination ?? fanOutPos;
 
           // Helper to spread connection points vertically on an edge
           const getSpreadY = (
@@ -1404,12 +1419,12 @@ export function FlowMap({
 
           return (
             <>
-              {/* Incoming arrow - only show if no stageBefore and single source */}
-              {!stageBefore && sourceEntries.length === 1 && (
+              {/* Incoming arrow - only show if no stageBefore and at most one source */}
+              {!stageBefore && sourceEntries.length <= 1 && (
                 <RoughArrow
                   fromX={0}
                   fromY={centerY}
-                  toX={stages.source.x}
+                  toX={entryPos.x}
                   toY={centerY}
                   stroke="var(--border-strong)"
                   centerY={centerY}
@@ -1421,8 +1436,8 @@ export function FlowMap({
                 <RoughArrow
                   fromX={stages.before.x + STAGE_WIDTH}
                   fromY={centerY}
-                  toX={stages.source.x}
-                  toY={stages.source.y + boxHeight / 2}
+                  toX={entryPos.x}
+                  toY={entryPos.y + boxHeight / 2}
                   stroke="var(--border-strong)"
                   centerY={centerY}
                 />
@@ -1698,10 +1713,10 @@ export function FlowMap({
                 );
               })}
 
-              {/* Outgoing arrow - only show if no after stages and single destination */}
-              {!hasAnyAfterStage && destinationEntries.length === 1 && (
+              {/* Outgoing arrow - only show if no after stages and at most one destination */}
+              {!hasAnyAfterStage && destinationEntries.length <= 1 && (
                 <RoughArrow
-                  fromX={stages.destination.x + STAGE_WIDTH}
+                  fromX={exitPos.x + STAGE_WIDTH}
                   fromY={centerY}
                   toX={totalWidth}
                   toY={centerY}
@@ -1832,6 +1847,7 @@ export function FlowMap({
               <a
                 key={key}
                 href={linkUrl}
+                aria-label={config?.linkLabel}
                 style={{ cursor: 'pointer', textDecoration: 'none' }}
               >
                 {stageContent}

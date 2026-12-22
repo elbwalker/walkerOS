@@ -13,6 +13,7 @@ import {
   validateStepEntry,
 } from '@walkeros/core';
 import {
+  applyExample,
   checkStepKeys,
   schemas,
   validateFlowStructure,
@@ -105,11 +106,12 @@ export function validateFlow(
 
 /**
  * The whole-file run of `validate()`: {@link validateFlow} plus every step
- * with a `package` in scope checked against its package settings schema at
- * the pinned version. An unknown settings key is an error where the package
- * closes its schema (`additionalProperties: false`), as every closed schema
- * is; other findings are warnings for one minor (D3). A schema that cannot
- * be loaded is a skip; `offline` removes the check and says so.
+ * with a `package` in scope checked against its package schemas at the
+ * pinned version ({@link checkStepSettings}). An unknown key is an error
+ * where the package closes its schema (`additionalProperties: false`), as
+ * every closed schema is; other findings are warnings for one minor (D3). A
+ * schema that cannot be loaded is a skip; `offline` removes the check and
+ * says so.
  */
 export async function validateFlowWithPackages(
   input: unknown,
@@ -970,7 +972,7 @@ function lintRoute(
           message: `first-match array at ${at}: an array made only of route configs is an implicit one, the first matching entry wins`,
           code: 'ROUTE_FIRST_MATCH',
           suggestion:
-            'Write { "one": [...] } explicitly, or add the step ids as a sequence to run every entry in order.',
+            'A matching earlier entry keeps every later entry from running.',
         });
       }
     }
@@ -1058,14 +1060,60 @@ function resolveStepContracts(
   return { ok: true, sources };
 }
 
+type StepJudgement =
+  | { contracts: ContractSource[] }
+  | { error: ValidationError }
+  | { skip: string };
+
 /**
- * Check a validate step's own examples against its own contract and
- * settings: the verdict the step reaches on `in` must agree with what `out`
- * shows. A valid event goes on (its `output.isValid` flag, when shown, is
- * true); an invalid one is dropped in `strict` mode and otherwise goes on
- * with the flag false. A disagreement is CONTRACT_VIOLATION (error when
- * {@link strict}, else warning). Deterministic: the verdict comes from the
- * shared {@link validateEventAgainstContract} runtime authority.
+ * The contracts a validate step binds with `settings`, or why its examples
+ * cannot be judged: a contract entry that does not resolve is an error
+ * (UNRESOLVED_CONTRACT) at `stepPath.at`; a contract setting that is not a
+ * list, or that holds a `$env` or `$secret` value, is a skip.
+ */
+function judgeStepContracts(
+  settings: Record<string, unknown>,
+  stepPath: string,
+  at: string,
+  contract: Flow.Contract | undefined,
+): StepJudgement {
+  if (settings.contract === undefined) return { contracts: [] };
+  if (!Array.isArray(settings.contract))
+    return {
+      skip: `${at} is not a list, so the step cannot be judged statically`,
+    };
+  const resolution = resolveStepContracts(settings.contract, contract);
+  if (!resolution.ok) {
+    const path = `${stepPath}.${at}`;
+    return {
+      error: {
+        path:
+          resolution.index === undefined ? path : `${path}.${resolution.index}`,
+        message: `The validate step's contract does not resolve: ${resolution.message}`,
+        code: 'UNRESOLVED_CONTRACT',
+      },
+    };
+  }
+  // A `$env` or `$secret` value in the contract is known only when the
+  // bundle builds or runs; judged on its literal text, JSON Schema would
+  // ignore it.
+  if (resolution.sources.some(hasRuntimeValue))
+    return {
+      skip: 'the contract uses a $env or $secret value, known only when the bundle builds or runs, so the examples cannot be judged statically',
+    };
+  return { contracts: resolution.sources };
+}
+
+/**
+ * Check a validate step's own examples against its contract and settings,
+ * each example with its own `settings` merged over the step's as
+ * {@link applyExample} does: the verdict the step reaches on `in` must
+ * agree with what `out` shows. A valid event goes on (its
+ * `output.isValid` flag, when shown, is true); an invalid one is dropped in
+ * `strict` mode and otherwise goes on with the flag false. A disagreement is
+ * CONTRACT_VIOLATION (error when {@link strict}, else warning).
+ * Deterministic: the verdict comes from the shared
+ * {@link validateEventAgainstContract} runtime authority.
  * `stepPath` is the step's result path, `flows.<flow>.transformers.<name>`.
  * A contract entry that does not resolve is an error (UNRESOLVED_CONTRACT),
  * examples or not; a contract setting that is not a list is a skip.
@@ -1083,65 +1131,74 @@ export function checkValidateStepExamples(
   skipped?: ValidateSkip[],
   resolvedSettings?: Record<string, unknown>,
 ): void {
-  const settings =
+  const stepSettings =
     resolvedSettings ??
     (isObject(step.config) && isObject(step.config.settings)
       ? step.config.settings
       : {});
-  const contractPath = `${stepPath}.config.settings.contract`;
-  // A contract that is set but not a list cannot be judged statically.
-  if (settings.contract !== undefined && !Array.isArray(settings.contract)) {
-    if (step.examples)
-      skipped?.push({
-        path: stepPath,
-        check: 'flow:contract-examples',
-        reason:
-          'config.settings.contract is not a list, so the step cannot be judged statically',
-        code: 'CONTRACT_NOT_STATIC',
-      });
-    return;
-  }
-  const resolution: StepContracts = Array.isArray(settings.contract)
-    ? resolveStepContracts(settings.contract, contract)
-    : { ok: true, sources: [] };
-  if (!resolution.ok) {
-    errors.push({
-      path:
-        resolution.index === undefined
-          ? contractPath
-          : `${contractPath}.${resolution.index}`,
-      message: `The validate step's contract does not resolve: ${resolution.message}`,
-      code: 'UNRESOLVED_CONTRACT',
-    });
+  const stepJudgement = judgeStepContracts(
+    stepSettings,
+    stepPath,
+    'config.settings.contract',
+    contract,
+  );
+  if ('error' in stepJudgement) {
+    errors.push(stepJudgement.error);
     return;
   }
   if (!step.examples) return;
-  const contracts = resolution.sources;
-  // A `$env` or `$secret` value in the contract is known only when the
-  // bundle builds or runs; judged on its literal text, JSON Schema would
-  // ignore it. The check is deferred, and the skip says so.
-  if (contracts.some(hasRuntimeValue)) {
+  if ('skip' in stepJudgement) {
     skipped?.push({
       path: stepPath,
       check: 'flow:contract-examples',
-      reason:
-        'the contract uses a $env or $secret value, known only when the bundle builds or runs, so the examples cannot be judged statically',
+      reason: stepJudgement.skip,
       code: 'CONTRACT_NOT_STATIC',
     });
     return;
   }
 
-  const mode = settings.mode === 'strict' ? 'strict' : 'pass';
-  const format = settings.format === true;
-  const output = isObject(settings.output) ? settings.output : {};
-  const isValidPath =
-    typeof output.isValid === 'string' ? output.isValid : 'source.valid';
-
   for (const [exName, example] of Object.entries(step.examples)) {
     if (example.command || !isObject(example.in)) continue;
     if (example.out === undefined) continue;
 
-    const event: WalkerOS.DeepPartialEvent = example.in;
+    const merged = applyExample(example, stepSettings).settings;
+    const settings = isObject(merged) ? merged : {};
+    const judgement: StepJudgement =
+      example.settings === undefined
+        ? stepJudgement
+        : judgeStepContracts(
+            settings,
+            stepPath,
+            `examples.${exName}.settings.contract`,
+            contract,
+          );
+    if ('error' in judgement) {
+      errors.push(judgement.error);
+      continue;
+    }
+    if ('skip' in judgement) {
+      skipped?.push({
+        path: `${stepPath}.examples.${exName}`,
+        check: 'flow:contract-examples',
+        reason: judgement.skip,
+        code: 'CONTRACT_NOT_STATIC',
+      });
+      continue;
+    }
+    const contracts = judgement.contracts;
+    const mode = settings.mode === 'strict' ? 'strict' : 'pass';
+    const format = settings.format === true;
+    const output = isObject(settings.output) ? settings.output : {};
+    const isValidPath =
+      typeof output.isValid === 'string' ? output.isValid : 'source.valid';
+
+    // The example runner pushes through the collector, which derives entity
+    // and action from the name.
+    const [entity, action] =
+      typeof example.in.name === 'string' ? example.in.name.split(' ') : [];
+    const event: WalkerOS.DeepPartialEvent = { ...example.in };
+    event.entity ??= entity;
+    event.action ??= action;
     const verdict = validateEventAgainstContract(event, undefined, {
       contracts,
       format,

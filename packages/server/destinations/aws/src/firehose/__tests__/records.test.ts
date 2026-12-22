@@ -10,17 +10,16 @@ import {
 describe('toPayload', () => {
   const event = createEvent();
 
-  test('a mapped object is the payload', () => {
-    expect(toPayload(event, { id: 'x' })).toEqual({ id: 'x' });
+  test('without a data mapping the event is the payload', () => {
+    expect(toPayload(event, { set: false })).toBe(event);
   });
 
   test.each([
+    ['an object', { id: 'x' }],
     ['a string', 'text'],
     ['a number', 42],
-    ['empty', ''],
-    ['undefined', undefined],
-  ])('%s falls back to the event', (_case, data) => {
-    expect(toPayload(event, data)).toBe(event);
+  ])('with a data mapping, %s is the payload', (_case, data) => {
+    expect(toPayload(event, { set: true, data })).toBe(data);
   });
 });
 

@@ -74,7 +74,7 @@ describe('segment delivery failures', () => {
     await collector.command('shutdown');
   });
 
-  it('fails a call the SDK refuses at once with its own StepError', async () => {
+  it('fails a call the SDK refuses at once as missing-input, not retried', async () => {
     const refusing: SegmentAnalyticsMock = {
       ...analyticsFailing(() => false),
       track: () => {
@@ -95,8 +95,39 @@ describe('segment delivery failures', () => {
     const result = await collector.push(getEvent('product view'));
 
     expect(result.failed?.segment?.reason).toMatchObject({
-      code: 'transport',
+      code: 'missing-input',
       message: 'Segment track failed',
+      retryable: false,
+    });
+
+    await collector.command('shutdown');
+  });
+
+  it('fails an event the SDK refuses as over 32 KB as missing-input', async () => {
+    const { collector } = await startFlow({
+      logger: { level: 'ERROR', handler: () => undefined },
+      destinations: {
+        segment: {
+          code: destinationSegment,
+          config: { settings: { writeKey: 'test' }, batch: undefined },
+          env: {
+            analytics: {
+              ...analyticsFailing(() => false),
+              track: (_params, callback) =>
+                callback?.(
+                  new Error('Event exceeds maximum event size of 32 KB'),
+                ),
+            },
+          },
+        },
+      },
+    });
+
+    const result = await collector.push(getEvent('product view'));
+
+    expect(result.failed?.segment?.reason).toMatchObject({
+      code: 'missing-input',
+      retryable: false,
     });
 
     await collector.command('shutdown');

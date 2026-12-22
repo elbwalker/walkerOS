@@ -214,25 +214,7 @@ export const viewItem: Flow.StepExample = {
   }),
   mapping: {
     name: 'viewItem',
-    data: {
-      map: {
-        item: {
-          loop: [
-            'nested',
-            {
-              condition: (entity: unknown) =>
-                typeof entity === 'object' &&
-                entity !== null &&
-                'entity' in entity &&
-                entity.entity === 'product',
-              map: {
-                id: 'data.id',
-              },
-            },
-          ],
-        },
-      },
-    },
+    data: { map: { item: 'data.id' } },
   },
   out: [
     [
@@ -249,11 +231,7 @@ export const viewItem: Flow.StepExample = {
           {
             event: 'viewItem',
             timestamp: '2023-11-14T22:28:22.000Z',
-            item: [
-              {
-                id: 'SKU-C3',
-              },
-            ],
+            item: 'SKU-C3',
           },
         ],
         full_url: 'https://shop.example.com/products/coffee-maker',
@@ -300,6 +278,25 @@ export const pageView: Flow.StepExample = {
       {},
     ],
   ],
+};
+
+/**
+ * Criteo's documented answer to an event without a GUM ID or an email. It
+ * answers 200 to everything and names a refusal in the body.
+ */
+export const identifierMissing: Flow.StepExample = {
+  public: false,
+  title: 'No identifier, refused under a 200',
+  description:
+    "Criteo answers 200 with the error UserIdentifierMissing to an event that has neither a GUM ID nor an email: the push fails with transport, is not retried, and Criteo's answer stays on the error.",
+  in: pageView.in,
+  mapping: pageView.mapping,
+  respond: {
+    status: 200,
+    body: { errors: ['UserIdentifierMissing'], warnings: [] },
+  },
+  out: pageView.out,
+  outcome: { status: 'failed', code: 'transport', retryable: false },
 };
 
 /** A silent rule sends nothing to Criteo. */

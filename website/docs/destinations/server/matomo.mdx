@@ -17,7 +17,7 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 
 Send walker.js events to your [Matomo](https://matomo.org/) from the server, with visitors and location as matomo.js reports them. The destination turns each event into Matomo [HTTP Tracking API](https://developer.matomo.org/api-reference/tracking-api) requests and sends them as one bulk request, so walker.js stays the only script on your pages.
 
-With walker.js as the only script and consent granted, these work as they do with matomo.js: visits, page views, the Visits Log, new and returning visitors, ecommerce, goals, events, site search, content and custom dimensions. Location and device work too once you set `ip`, `credentials.token` and `userAgent`; without them Matomo sees the collector's. Matomo computes time on page from consecutive page views, so the last page of a visit shows 0 s. The destination turns a `page hide` event with `data.total` into Matomo's heartbeat: the last page of a visit gets its time on page only on Matomo 6; Matomo 5 shows it as 0 s and counts the heartbeat as visit duration. No walkerOS source sends a `page hide` event yet, see [time on page](#time-on-page). Product views need your product pages marked, see [product views](#product-views). Heatmaps, session recordings, media, form analytics and A/B tests run inside matomo.js and do not work from a server, see [Matomo's heatmap requirements](https://matomo.org/faq/heatmap-session-recording/matomo-heatmap-requirements/).
+With walker.js as the only script and consent granted, these work as they do with matomo.js: visits, page views, the Visits Log, new and returning visitors, ecommerce, goals, events, site search, content and custom dimensions. Location and device work too once you set `ip`, `credentials.token` and `userAgent`; without them Matomo sees the collector's location. A hit without a `userAgent` carries `bots=1`, so Matomo does not exclude it as a bot by the collector's own agent (Node's fetch sends `node`, which Matomo lists as a bot). Set `userAgent` to give Matomo the visitor's device; a mapped bot agent is still excluded. Matomo computes time on page from consecutive page views, so the last page of a visit shows 0 s. The destination turns a `page hide` event with `data.total` into Matomo's heartbeat: the last page of a visit gets its time on page only on Matomo 6; Matomo 5 shows it as 0 s and counts the heartbeat as visit duration. No walkerOS source sends a `page hide` event yet, see [time on page](#time-on-page). Product views need your product pages marked, see [product views](#product-views). Heatmaps, session recordings, media, form analytics and A/B tests run inside matomo.js and do not work from a server, see [Matomo's heatmap requirements](https://matomo.org/faq/heatmap-session-recording/matomo-heatmap-requirements/).
 
 <WhereThisFits
   pre={<>Matomo is a <strong>server destination</strong> in the walkerOS flow:</>}
@@ -54,6 +54,8 @@ A rule's `name` is a Matomo JavaScript tracker method, and its `data` resolves t
 | `trackEcommerceCartUpdate(grandTotal*)` | `idgoal=0`, `revenue`, and `ec_items` from the rule setting `items` |
 | `ping([totalMs])` | `ping=1`, and `pv_time` in whole seconds, see [time on page](#time-on-page) |
 
+An optional argument Matomo cannot count goes as mapped, as text: an item's price or quantity, a goal value, a product view price. An object or a list goes as its JSON text, in a context setting, a method argument or a custom dimension, and a timestamp that is no number goes as `cdt` text. Each case writes one WARN line per minute with code `mapping`, naming the fields in `mappingKey`. A required number that is not a number, such as `grandTotal`, still fails with `missing-input`.
+
 A `page view` without a rule name becomes `trackPageView` with `data.title`, and a `page hide` becomes `ping` with `data.total`. Any other event needs a rule with a `name` or a `goalId`, or it fails with `missing-input`. To keep unmapped events out without a failure, ignore everything with a wildcard and map what you need:
 
 <CodeSnippet
@@ -88,7 +90,7 @@ The visitor ID goes as `cid`, Matomo's forced visitor ID: 16 hex characters hash
 
 `uid` goes only when you set `userId`, like `"event.user.id"`. With `uid`, Matomo uses a hash of the user ID as the visitor ID instead of `cid`, and a user's first identified hit of a visit may join another visitor's visit by its fingerprint. Set `userId` together with `ip`, `credentials.token` and `userAgent`.
 
-Without `cid`, Matomo recognizes visitors by its fingerprint of IP address and user agent, and on a server those are the collector's unless `ip` and `userAgent` are set, so different visitors merge into one visit. The destination still sends such a hit and writes one ERROR line per minute with code `visitor-merge` when a hit does not carry both the visitor's IP and user agent and has either no visitor ID or a user ID.
+A hit with no visitor ID, no user ID, and not both the visitor's IP and user agent gets the hashed event ID as its `cid`. Matomo then counts each such event as a visitor of its own, and they never merge. One ERROR line per minute with code `visitor-split` reports it. To give visitors an ID, use the session source's storage mode, which sets `user.device`, or map `visitorId`. `visitorId: false` switches the split off; Matomo then recognizes visitors by its fingerprint of IP address and user agent, which on a server are the collector's unless `ip` and `userAgent` are set, so different visitors may merge into one visit. The destination still sends such a hit and writes one ERROR line per minute with code `visitor-merge` when a hit does not carry both the visitor's IP and user agent and has either no visitor ID or a user ID.
 
 ## IP, location and device
 
@@ -107,7 +109,7 @@ The destination sends no IP address, no user agent and no user ID unless you set
   language="json"
 />
 
-To send the user ID as well, add `"userId": "event.user.id"` to the same settings, see [visitors](#visitors). Your server source fills `ingest.ip` and `ingest.userAgent` with its [ingest map](/docs/sources/server/express#ingest-metadata); behind a proxy, see [client IP behind a proxy](/docs/sources/server/express#client-ip-behind-a-proxy). Matomo rejects a visitor IP (`cip`) without a token, so the destination does not start when `ip` is set without `credentials.token`. The token belongs to a Matomo user with at least write access to the site, see Matomo's [tracking API example](https://matomo.org/faq/general/matomo-tracking-api-example-for-developers/), and it goes only into the request body, as `token_auth`. Matomo anonymizes the IP address by its own privacy settings.
+To send the user ID as well, add `"userId": "event.user.id"` to the same settings, see [visitors](#visitors). Your server source fills `ingest.ip` and `ingest.userAgent` with its [ingest map](/docs/sources/server/express#ingest-metadata); behind a proxy, see [client IP behind a proxy](/docs/sources/server/express#client-ip-behind-a-proxy). Matomo rejects a visitor IP (`cip`) without a token, so the destination does not start when `ip` is set without `credentials.token`. The token belongs to a Matomo user with at least write access to the site, see Matomo's [tracking API example](https://matomo.org/faq/general/matomo-tracking-api-example-for-developers/), and it goes only into the request body, as `token_auth`. With `credentials.token`, `url` and every `urls` value must be https, or http to a loopback host, else the destination does not start (`config`); without a token, plain http to any host works, like a Matomo on a private network. Matomo anonymizes the IP address by its own privacy settings.
 
 <StepExample example={data.examples.step.withToken} />
 
@@ -121,12 +123,16 @@ Matomo 6 records the heartbeat as that page view's time on page. It finds the pa
 
 ## Several sites from one step
 
-`siteId` and `url` take a mapping value too, resolved for every event against `{ ingest, event }`. A function over the page's hostname sends each shop to its own Matomo and site ID:
+`siteId` and `url` take a mapping value too, resolved for every event against `{ ingest, event }`. A `url` value resolves to a key of `settings.urls`, never to a URL, so event data cannot choose the host that receives the hits and `credentials.token`. A function over the page's hostname sends each shop to its own Matomo and site ID:
 
 <CodeSnippet
   code={`"settings": {
   "url": {
-    "fn": "$code:(_, context) => context.event.source.url && ({ 'shop-a.example': 'https://a.matomo.example/', 'shop-b.example': 'https://b.matomo.example/' })[new URL(context.event.source.url).hostname]"
+    "fn": "$code:(_, context) => context.event.source.url && ({ 'shop-a.example': 'a', 'shop-b.example': 'b' })[new URL(context.event.source.url).hostname]"
+  },
+  "urls": {
+    "a": "https://a.matomo.example/",
+    "b": "https://b.matomo.example/"
   },
   "siteId": {
     "fn": "$code:(_, context) => context.event.source.url && ({ 'shop-a.example': '1', 'shop-b.example': '2' })[new URL(context.event.source.url).hostname]"
@@ -137,7 +143,7 @@ Matomo 6 records the heartbeat as that page view's time on page. It finds the pa
 
 <StepExample example={data.examples.step.twoSitesA} />
 
-An event from a host the function does not know fails with `missing-input`, naming `siteId` or `url`.
+An event from a host the function does not know fails with `missing-input`, naming `siteId` or `url` ("url resolved to no key of settings.urls"). `url` and every `urls` value take an http(s) base URL; with `credentials.token` they take https, or http to a loopback host, since they receive the token. Anything else, and a `url` mapping value without `urls`, stops the start with `config`.
 
 ## Events that arrive late
 
@@ -194,7 +200,7 @@ Matomo answers a bulk request with how many requests it tracked and how many it 
 
 With Matomo's QueuedTracking plugin, Matomo queues the request and answers before it tracks it, without counts. The push then counts as delivered, and a request Matomo refuses later cannot be seen. The destination writes one WARN line per minute with code `unconfirmed`, which the default log level (`ERROR`) does not show.
 
-Matomo counts a visit it excludes by its own settings (excluded IPs, bots, opt-outs) or by Tracking Spam Prevention (see [before you start on Matomo 6](#before-you-start-on-matomo-6)) as tracked. When visits are missing although the pushes are delivered, check those settings.
+Matomo counts a visit it excludes by its own settings (excluded IPs, a mapped bot user agent, opt-outs) or by Tracking Spam Prevention (see [before you start on Matomo 6](#before-you-start-on-matomo-6)) as tracked. When visits are missing although the pushes are delivered, check those settings.
 
 ## Consent
 

@@ -39,16 +39,23 @@ SDK for the browser tag. Mapped events become
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so the Pinterest Tag loads and receives
-every event without `marketing` consent, and a revocation changes nothing. Add
-`consent: { marketing: true }` to `config`, next to `settings`, before you go
-live (see [Consent](#consent)).
+`init` sends the page visit; order complete goes as `checkout`, with its value,
+currency and order ID. The quickstart's `'*': { '*': { ignore: true } }` rule
+ignores every other event: add a rule with a Pinterest `name` for each event you
+want to send (see [Standard event taxonomy](#standard-event-taxonomy)).
 
 The destination loads `core.js` unless `loadScript` is `false`, and walkerOS
 injects it once per page. If your page already has the Pinterest base code, set
 `loadScript: false`, or the tag loads twice; the destination still calls
 `pintrk('load', tagId)` and, unless `settings.pageview` is `false`,
 `pintrk('page')`.
+
+`settings.loadOptions` passes `fp_cookie` and `fp_localStorage` to
+`pintrk('load', tagId, loadOptions)`; `false` deletes and stops the tag's
+first-party cookies or localStorage. `settings.ldp` turns on Pinterest's limited
+data use: the destination calls `pintrk('set', { opt_out_type: 'LDP', st,
+country })` with the SHA-256 hashed state and country. An `ldp` that is not an
+object of the strings `st` and `country` fails `init` with the code `config`.
 
 A page runs one Pinterest tag: a second Pinterest destination with another tag
 ID fails its init with a `config` error and the first keeps sending; walkerOS
@@ -95,6 +102,12 @@ Identity is diffed against the destination's runtime state, and `pintrk('set',
 destination-level `settings.identify` is resolved lazily on the first event
 (init has no event to bind to), so `pintrk('load', tagId)` is called without
 an identity object.
+
+The tag has no call that removes a value. Once `em` or `external_id` in
+`settings.identify` stops resolving, because its consent was withdrawn or the
+person logged out, the tag keeps sending the earlier value and the destination
+writes one ERROR line. Require the consent in `config.consent` instead, so no
+event goes out without it.
 
 ## Consent
 

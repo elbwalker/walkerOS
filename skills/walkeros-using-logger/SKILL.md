@@ -273,10 +273,14 @@ logger.debug('API call', { endpoint });
 When updating a source/destination to use the logger:
 
 - [ ] Remove all `console.log`, `console.warn`, `console.error` statements
+- [ ] A vendor SDK that writes its own lines gets a logger adapter, kept in the
+      package, that writes through the step `logger`, or has its logging turned
+      off; an SDK never prints event data
 - [ ] Remove verbose init/push status logging (let collector handle)
 - [ ] Throw a `StepError` with a `code` for every failure (apiKey missing,
       failed request, unsendable event); never log a failure and return
-- [ ] Add `logger.debug` before external API calls (with endpoint, method)
+- [ ] Add `logger.debug` before external API calls (with the endpoint without
+      its query string, and the method)
 - [ ] Add `logger.debug` after external API calls (with response status)
 - [ ] Add `logger.debug` for auth operations (client creation, token refresh)
 - [ ] Use structured context (objects) instead of string concatenation

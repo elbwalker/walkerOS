@@ -91,7 +91,9 @@ export const KafkaSettingsSchema = z
       .int()
       .positive()
       .optional()
-      .describe('Request timeout in ms. Default: 30000.'),
+      .describe(
+        'Request timeout in ms. Default: a quarter of config.timeout (2500 at its 10 s default).',
+      ),
     topic: z.string().min(1).describe('Target Kafka topic name.'),
     acks: z
       .number()
@@ -100,7 +102,7 @@ export const KafkaSettingsSchema = z
       .max(1)
       .optional()
       .describe(
-        'Acknowledgement level. -1 = all replicas, 0 = fire-and-forget, 1 = leader only. Default: -1.',
+        'Acknowledgement level. -1 = all replicas, 1 = leader only, 0 = no answer from the broker, so a sent message counts delivered even if the broker did not write it (a WARN at init says so). Default: -1.',
       ),
     timeout: z
       .number()
@@ -128,14 +130,14 @@ export const KafkaSettingsSchema = z
       .string()
       .optional()
       .describe(
-        'Mapping value path for message key derivation (e.g. user.id, data.userId). Default: entity_action.',
+        'Mapping value path for message key derivation (e.g. user.id, data.userId). The value is text or a number, sent as its text; without a value the default is the key. Default: entity_action.',
       ),
     headers: z
       .record(z.string(), z.string())
       .optional()
       .describe('Static headers added to every message.'),
     retry: RetrySchema.optional().describe(
-      'Retry configuration for transient failures.',
+      'Retry configuration for transient failures. Default: 2 retries a tenth of config.timeout apart, so a send ends inside it. Set, it replaces that default, with the kafkajs defaults for any field left out.',
     ),
   })
   .strict();

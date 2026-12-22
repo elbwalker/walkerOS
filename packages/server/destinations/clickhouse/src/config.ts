@@ -191,7 +191,9 @@ interface Endpoint {
   url: string;
   pathname?: string;
   userinfo: boolean;
-  /** An `access_token` in the query, which the client reads as config. */
+  /** Whether the url has a query, which the client reads as config. */
+  query: boolean;
+  /** An `access_token` in that query. */
   queryToken: boolean;
 }
 
@@ -210,12 +212,13 @@ function splitEndpoint(url: string): Endpoint {
   try {
     parsed = new URL(url);
   } catch {
-    return { url, userinfo: false, queryToken: false };
+    return { url, userinfo: false, query: false, queryToken: false };
   }
 
   const userinfo = parsed.username !== '' || parsed.password !== '';
+  const query = parsed.search !== '';
   const queryToken = parsed.searchParams.has('access_token');
-  if (parsed.pathname.length <= 1) return { url, userinfo, queryToken };
+  if (parsed.pathname.length <= 1) return { url, userinfo, query, queryToken };
 
   const password = parsed.password ? `:${parsed.password}` : '';
   const auth = userinfo ? `${parsed.username}${password}@` : '';
@@ -224,6 +227,7 @@ function splitEndpoint(url: string): Endpoint {
     url: `${parsed.protocol}//${auth}${parsed.host}${parsed.search}`,
     pathname: parsed.pathname,
     userinfo,
+    query,
     queryToken,
   };
 }
@@ -253,8 +257,9 @@ const SIGNED_CLIENT_OPTIONS = ['request_timeout'];
 
 /**
  * Why `settings.signed` cannot hold, or undefined when it can: a signed
- * insert needs the host's signer, carries no credential, and uses no client,
- * so a credential or a client option beside it would be dropped in silence.
+ * insert needs the host's signer, carries no credential, uses no client and
+ * sends its own query, so a credential, a client option or a query beside it
+ * would be dropped in silence.
  */
 function signedRefusal(
   settings: ResolvedSettings,
@@ -282,6 +287,8 @@ function signedRefusal(
   );
   if (clientOptions.length)
     return `settings.clickhouse sets client options (${clientOptions.join(', ')}); a signed insert uses no client and reads only request_timeout`;
+  if (endpoint.query)
+    return 'settings.url carries a query; a signed insert sends its own, so put ClickHouse settings in settings.clickhouseSettings';
   return undefined;
 }
 
@@ -381,6 +388,17 @@ export function resolveClientOptions(
   return options;
 }
 
+/** Whether inserts ask for progress headers; an insert's own setting wins. */
+function progressHeaders(settings: ResolvedSettings): boolean {
+  // A flow file has no type check: '1' and true are on too.
+  return (
+    Number(
+      settings.clickhouseSettings?.send_progress_in_http_headers ??
+        settings.clickhouse?.clickhouse_settings?.send_progress_in_http_headers,
+    ) === 1
+  );
+}
+
 /**
  * Resolves the config init hands forward, and creates the one client every
  * insert reuses. Nothing is queried: a missing table surfaces at the first
@@ -397,6 +415,14 @@ export function getConfig(
   logger: Logger.Instance,
 ): Config {
   const resolved = withDefaults(config.settings);
+
+  // Refused here in words of our own: the url parser and the client quote the
+  // url they refuse, and it can hold a credential.
+  if (!/^https?:\/\//i.test(resolved.url) || !URL.canParse(resolved.url))
+    throw new StepError('Config settings url is not an http(s) URL', {
+      code: 'config',
+    });
+
   const refusal = resolved.signed
     ? signedRefusal(resolved, config.credentials, env)
     : undefined;
@@ -419,6 +445,11 @@ export function getConfig(
     resolved.signed && authorize
       ? createSignedClient(options, authorize)
       : factory(options);
+
+  if (progressHeaders(resolved))
+    logger.warn(
+      'ClickHouse send_progress_in_http_headers is on: the server answers 200 before the insert ends, so an insert that fails after that counts delivered',
+    );
 
   // Every credential stays out of this line deliberately, the url included:
   // init is the one place that holds them, and a debug log is the easiest way

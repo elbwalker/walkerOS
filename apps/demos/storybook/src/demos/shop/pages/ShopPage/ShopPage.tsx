@@ -1,10 +1,10 @@
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { ViewSource } from '@walkeros/explorer';
 import type { DemoPageProps } from '../../../../shared/controls';
 import { LanguageProvider } from '../../../../shared/language';
 import { Footer } from '../../../../shared/organisms/Footer';
 import { Header, HeaderControls } from '../../../../shared/organisms/Header';
-import { OnePager } from '../../../../shared/templates/OnePager';
+import { OnePager, VirtualPage } from '../../../../shared/templates/OnePager';
 import { CartLink } from '../../molecules/CartLink';
 import { Cart } from '../../organisms/Cart';
 import { Checkout } from '../../organisms/Checkout';
@@ -26,29 +26,6 @@ export interface ShopPageProps extends DemoPageProps {
   /** Shows "Add product", which appends a product to the recommendations. */
   onAddProduct?: () => void;
 }
-
-interface VirtualPageProps {
-  id: string;
-  /**
-   * Holds tagged content that appears after walker.js has run, which walker.js
-   * registers only inside a `data-elbobserve` container.
-   */
-  observe?: boolean;
-  children: ReactNode;
-}
-
-// A virtual page sits a feature gap below the previous one, so its
-// visibility triggers fire on their own while scrolling. Its id is the
-// anchor a navigation link scrolls to.
-const VirtualPage = ({ id, observe, children }: VirtualPageProps) => (
-  <div
-    id={id}
-    {...(observe ? { 'data-elbobserve': '' } : {})}
-    className="mt-(--feature-gap) border-t border-border"
-  >
-    {children}
-  </div>
-);
 
 /**
  * The shop demo as one page, every section tagged, in the order of a funnel:

@@ -33,6 +33,7 @@ npm install @walkeros/web-destination-piwikpro
         "piwikpro": {
           "package": "@walkeros/web-destination-piwikpro",
           "config": {
+            "consent": { "analytics": true },
             "loadScript": true,
             "settings": {
               "appId": "XXX-XXX-XXX-XXX-XXX",
@@ -46,9 +47,8 @@ npm install @walkeros/web-destination-piwikpro
 }
 ```
 
-This quick start sets no consent, so Piwik PRO's script loads and receives every
-event without consent, and a revocation changes nothing: add
-`consent: { analytics: true }` to `config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

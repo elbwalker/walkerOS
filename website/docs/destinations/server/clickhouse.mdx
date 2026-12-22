@@ -73,6 +73,9 @@ ClickHouse signs in with one of them. An empty token and an `access_token` in
 the query of `settings.url` fail the same way: a token belongs in
 `credentials.token`. Every event then fails with that reason.
 
+`settings.url` must be an `http://` or `https://` address. Any other value fails
+init with code `config`, and every event then fails with that reason.
+
 An insert that the walkerOS data proxy refuses fails with the proxy's reason:
 when the answer carries no ClickHouse code and its first line starts with
 `walkerOS data proxy`, the failure and its ERROR line quote that line (at most
@@ -100,11 +103,16 @@ the keys of the runner's deployment.
 - `signed: true` where no runner signs (a runner that is not paired), or beside
   a credential in `credentials`, `settings.clickhouse` or `settings.url`, or
   beside other `settings.clickhouse` client options than `request_timeout`,
-  fails init with code `config`, naming `settings.signed`. Every event then
+  or beside a query in `settings.url` (a signed insert sends its own query: set
+  ClickHouse settings in `settings.clickhouseSettings`), fails init with code `config`, naming `settings.signed`. Every event then
   fails with that reason.
 - A `503` with `Retry-After` (a key the data server does not know yet, or a
   data server that started after the insert was signed) is retried after that
   delay, signed anew, while the retry still fits the delivery's `timeout`.
+- An answer from the data server that carries a ClickHouse code is classified by
+  that code, also when the status is 2xx: a 2xx with an exception code fails the
+  insert. An answer without a code is retried on `429` and any `5xx`, and
+  final on other statuses.
 - A `403` is final: the batch goes to the dead letter queue at once with code
   `auth` and one ERROR line, which names the clock offset when the answer's
   `Date` is more than 5 seconds off this runner's clock.
@@ -129,6 +137,10 @@ options this destination does not model itself. Three rules apply on top:
   reaches storage, so a failure at the later flush has no way back to the
   caller, reaches no retry and no dead letter queue, and is lost without an
   error anywhere.
+- `send_progress_in_http_headers = 1`, set in `clickhouseSettings` or in
+  `settings.clickhouse`, makes the server answer `200` before the insert ends,
+  so an insert that fails after that counts as delivered. Init logs a WARN when
+  it is on.
 
 ## Event columns
 
@@ -304,8 +316,12 @@ deliberately does not make for you:
 ## Batching at scale
 
 Batching belongs to the collector, through `config.batch`. The package sets no
-batch, so each event is its own insert until the flow sets one. The numbers
-below are a recommendation for the flow config:
+batch, so each event is its own insert until the flow sets one. Set one for
+steady traffic, since ClickHouse wants few, large inserts. A batch has a cost:
+the source is told an event arrived when it is queued, so the events of a batch
+that is waiting are lost if the process is killed, and a failed insert of a
+batch is not delivered again. The numbers below are a recommendation for the
+flow config:
 
 <CodeSnippet
   code={`"batch": { "size": 5000, "age": 5000, "wait": 1000 }`}
@@ -478,8 +494,9 @@ Three things to know about a mapped row:
 - **A batch is one insert, and a row can be short.** A map key whose value
   resolves to `undefined` is left out of the row, and mapping only some events
   sends two shapes in one block. A column absent from a row is filled with its
-  default rather than raising an error, which is the one silent path left. Give
-  every column a default you can recognize, and keep one shape per destination:
+  default rather than raising an error. The destination logs one WARN naming the
+  mapped keys that got no value. Give every column a default you can recognize,
+  and keep one shape per destination:
   route a second shape to a second destination pointing at its own table.
 
 The event id still comes from the event, never from the mapped row, so

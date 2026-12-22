@@ -21,7 +21,7 @@ export function getConfig(partialConfig: PartialConfig = {}): Config {
     apiKey,
     // Default identity resolution paths
     customerId: settings.customerId ?? 'user.id',
-    anonymousId: settings.anonymousId ?? 'user.session',
+    anonymousId: settings.anonymousId ?? ['user.device', 'user.session'],
   };
 
   return { ...partialConfig, settings: settingsConfig };

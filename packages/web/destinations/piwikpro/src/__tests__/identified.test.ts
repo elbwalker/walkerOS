@@ -42,13 +42,26 @@ describe('identified', () => {
       ['disableCookies'],
       ['deleteCookies'],
       ['setUserIsAnonymous', true],
+      ['setSessionIdStrictPrivacyMode', true],
     ]);
     expect(transition(queue, false)).toEqual([]);
     expect(transition(queue, true)).toEqual([
       ['enableCookies'],
+      ['setSessionIdStrictPrivacyMode', false],
       ['deanonymizeUser'],
     ]);
     expect(transition(queue, true)).toEqual([]);
     expect(transition({}, true)).toEqual([]);
+  });
+
+  test('strict keeps strict mode', () => {
+    const queue = {};
+
+    transition(queue, false, true);
+
+    expect(transition(queue, true, true)).toEqual([
+      ['enableCookies'],
+      ['deanonymizeUser'],
+    ]);
   });
 });

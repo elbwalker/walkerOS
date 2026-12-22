@@ -550,6 +550,8 @@ describe('validateFlow: route targets and stop', () => {
       expect.objectContaining({
         path: 'flows.default.sources.browser.next',
         message: expect.stringMatching(/first-match array/),
+        suggestion:
+          'A matching earlier entry keeps every later entry from running.',
       }),
     ]);
   });

@@ -1,11 +1,20 @@
-import type { Flow } from '@walkeros/core';
+import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 
+// Build-time version define: the collector stamps it as source.release.
+declare const __VERSION__: string;
+
+/** An event as its JSON: the collector appends the release to source. */
+function json(event: WalkerOS.Event): string {
+  const release = { [event.source.platform ?? 'default']: __VERSION__ };
+  return JSON.stringify({ ...event, source: { ...event.source, release } });
+}
+
 /**
- * Firehose step examples. Each `out` is the recorded
- * `client.send(new PutRecordBatchCommand(input))` call. A record is the full
- * event as JSON plus a newline, or the mapped `data` when a mapping produced
- * an object; each record's bytes are written out below.
+ * Firehose step examples. Each `out` is the recorded `send` of a
+ * `PutRecordBatchCommand`, its request under `input`. A record is the full
+ * event as JSON plus a newline, or the mapped `data` when a data mapping is
+ * set (no record when it resolves to nothing), as bytes.
  */
 
 const STREAM = 'walkeros-events';
@@ -27,19 +36,7 @@ export const init: Flow.StepExample = {
       secretAccessKey: '$secret.AWS_SECRET_ACCESS_KEY',
     },
   },
-  out: [
-    [
-      'new FirehoseClient',
-      {
-        region: 'eu-central-1',
-        credentials: {
-          accessKeyId: '$secret.AWS_ACCESS_KEY_ID',
-          secretAccessKey: '$secret.AWS_SECRET_ACCESS_KEY',
-        },
-        requestHandler: { requestTimeout: 2500, throwOnRequestTimeout: true },
-      },
-    ],
-  ],
+  out: [],
 };
 
 const pageEvent = getEvent('page view', {
@@ -73,16 +70,18 @@ export const firehoseRecord: Flow.StepExample = {
   mapping: undefined,
   out: [
     [
-      'client.send',
+      'AWS.FirehoseClient.send',
       {
-        DeliveryStreamName: STREAM,
-        Records: [
-          {
-            Data: Buffer.from(
-              '{"name":"page view","data":{"id":"/","title":"Home"},"context":{"dev":["test",1]},"globals":{"pagegroup":"docs"},"custom":{"completely":"random"},"user":{"id":"us3r","device":"c00k13","session":"s3ss10n"},"nested":[],"consent":{"functional":true},"id":"ev-1700001000","trigger":"load","entity":"page","action":"view","timestamp":1700001000000,"timing":3.14,"source":{"count":1,"trace":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","type":"express","platform":"server"}}\n',
-            ),
+        PutRecordBatchCommand: {
+          input: {
+            DeliveryStreamName: STREAM,
+            Records: [
+              {
+                Data: Buffer.from(`${json(pageEvent)}\n`),
+              },
+            ],
           },
-        ],
+        },
       },
     ],
   ],
@@ -96,16 +95,18 @@ export const orderEvent: Flow.StepExample = {
   mapping: undefined,
   out: [
     [
-      'client.send',
+      'AWS.FirehoseClient.send',
       {
-        DeliveryStreamName: STREAM,
-        Records: [
-          {
-            Data: Buffer.from(
-              '{"name":"order complete","data":{"id":"ORD-400","value":99.99,"currency":"EUR"},"context":{"shopping":["complete",0]},"globals":{"pagegroup":"shop"},"custom":{"completely":"random"},"user":{"id":"us3r","device":"c00k13","session":"s3ss10n"},"nested":[{"entity":"product","data":{"id":"ers","name":"Everyday Ruck Snack","color":"black","size":"l","price":420},"context":{"shopping":["complete",0]},"nested":[]},{"entity":"product","data":{"id":"cc","name":"Cool Cap","size":"one size","price":42},"context":{"shopping":["complete",0]},"nested":[]},{"entity":"gift","data":{"name":"Surprise"},"context":{"shopping":["complete",0]},"nested":[]}],"consent":{"functional":true},"id":"ev-1700001001","trigger":"load","entity":"order","action":"complete","timestamp":1700001001000,"timing":3.14,"source":{"count":1,"trace":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","type":"express","platform":"server"}}\n',
-            ),
+        PutRecordBatchCommand: {
+          input: {
+            DeliveryStreamName: STREAM,
+            Records: [
+              {
+                Data: Buffer.from(`${json(orderEvt)}\n`),
+              },
+            ],
           },
-        ],
+        },
       },
     ],
   ],
@@ -119,16 +120,18 @@ export const userSignupEvent: Flow.StepExample = {
   mapping: undefined,
   out: [
     [
-      'client.send',
+      'AWS.FirehoseClient.send',
       {
-        DeliveryStreamName: STREAM,
-        Records: [
-          {
-            Data: Buffer.from(
-              '{"name":"user signup","data":{"plan":"pro","source":"landing-page"},"context":{"dev":["test",1]},"globals":{"lang":"elb"},"custom":{"completely":"random"},"user":{"id":"usr-789","email":"new@example.com"},"nested":[{"entity":"child","data":{"is":"subordinated"}}],"consent":{"functional":true},"id":"ev-1700001002","trigger":"test","entity":"user","action":"signup","timestamp":1700001002000,"timing":3.14,"source":{"count":1,"trace":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","type":"express","platform":"server"}}\n',
-            ),
+        PutRecordBatchCommand: {
+          input: {
+            DeliveryStreamName: STREAM,
+            Records: [
+              {
+                Data: Buffer.from(`${json(signupEvt)}\n`),
+              },
+            ],
           },
-        ],
+        },
       },
     ],
   ],
@@ -151,16 +154,20 @@ export const mappedRecord: Flow.StepExample = {
   },
   out: [
     [
-      'client.send',
+      'AWS.FirehoseClient.send',
       {
-        DeliveryStreamName: STREAM,
-        Records: [
-          {
-            Data: Buffer.from(
-              '{"id":"ev-1700001001","name":"order complete","order_id":"ORD-400","total":99.99}\n',
-            ),
+        PutRecordBatchCommand: {
+          input: {
+            DeliveryStreamName: STREAM,
+            Records: [
+              {
+                Data: Buffer.from(
+                  '{"id":"ev-1700001001","name":"order complete","order_id":"ORD-400","total":99.99}\n',
+                ),
+              },
+            ],
           },
-        ],
+        },
       },
     ],
   ],
@@ -172,5 +179,22 @@ export const silentRule: Flow.StepExample = {
   description: 'A rule with silent: true sends no record to Firehose.',
   in: pageEvent,
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing writes nothing, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
   out: [],
 };

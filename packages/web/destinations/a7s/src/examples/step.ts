@@ -9,24 +9,14 @@ import { getEvent } from '@walkeros/core';
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    'Destination bootstrap loads the A7s Analytics privacy script for the configured site key and installs the queue.',
+    'Destination bootstrap loads the A7s Analytics privacy script (a7s-privacy.js) for the configured site key and installs the queue. The queue gets no call at start.',
   settings: {
     siteKey: 'site_example123',
   },
   config: {
     loadScript: true,
   },
-  out: [
-    [
-      'script.appendChild',
-      {
-        src: 'https://a7s.ai/js/a7s-privacy.js',
-        site: 'site_example123',
-        urlPrivacy: 'standard',
-        referrerpolicy: 'no-referrer',
-      },
-    ],
-  ],
+  out: [],
 };
 
 /** A page view needs no mapping: it is sent as a7s('pageview'). */

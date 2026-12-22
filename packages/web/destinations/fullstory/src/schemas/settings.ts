@@ -1,5 +1,7 @@
 import { z } from '@walkeros/core/dev';
 
+const ConsentAction = z.enum(['capture', 'consent']);
+
 export const SettingsSchema = z
   .object({
     orgId: z
@@ -28,7 +30,7 @@ export const SettingsSchema = z
     startCaptureManually: z
       .boolean()
       .describe(
-        'Delay capture until FullStory("start") is called. The SDK script still loads at init. With settings.consent mapping a key to "capture", recording starts when that consent is granted.',
+        'Delay capture until FullStory("start") is called. The SDK script still loads at init. Capture starts when config.consent or a "capture" key of settings.consent is granted; without either nothing calls start, and init warns. With FullStory already on the page, the hold is applied by shutdown.',
       )
       .optional(),
     namespace: z
@@ -42,13 +44,13 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to { uid, properties? } for FullStory setIdentity. Fires on every push.',
+        'Destination-level identity mapping. Resolves to { uid, properties? } for FullStory setIdentity, sent once per person: an unchanged identity is not sent again, and when the uid stops resolving (a logout) the browser is released with setIdentity({ anonymous: true }).',
       )
       .optional(),
     consent: z
-      .record(z.string(), z.enum(['capture', 'consent']))
+      .record(z.string(), z.union([ConsentAction, z.array(ConsentAction)]))
       .describe(
-        'Translation table from walkerOS consent keys to FullStory consent actions. "capture" controls start/shutdown (recording on/off). "consent" controls setIdentity({ consent }) flag. Example: { "analytics": "capture" }.',
+        'Translation table from walkerOS consent keys to FullStory consent actions, applied on top of config.consent, whose revocation always stops capture. "capture" controls start/shutdown (recording on/off). "consent" controls the setIdentity({ consent }) flag. A key takes one action or both. Example: { "analytics": ["capture", "consent"] }.',
       )
       .optional(),
   })

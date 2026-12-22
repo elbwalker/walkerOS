@@ -5,6 +5,7 @@ import type {
   KlaviyoProfilesApiMock,
 } from './types';
 import { StepError } from '@walkeros/core';
+import { retryBudget } from '@walkeros/server-core';
 import { getConfig } from './config';
 import { push } from './push';
 
@@ -34,8 +35,24 @@ export const destinationKlaviyo: Destination = {
         // Use dynamic require to avoid bundling the SDK when not needed
         // and to allow tests to mock via jest.mock('klaviyo-api').
         const klaviyoApi = require('klaviyo-api');
-        const { ApiKeySession, EventsApi, ProfilesApi } = klaviyoApi;
-        const session = new ApiKeySession(settings.apiKey);
+        const {
+          ApiKeySession,
+          EventsApi,
+          ProfilesApi,
+          RetryWithExponentialBackoff,
+        } = klaviyoApi;
+        // The SDK's wait before a retry is capped near a tenth of
+        // config.timeout (maxInterval, in seconds, plus up to half of it at
+        // random), and numRetries counts attempts, so 2 is one retry. The SDK
+        // has no request timeout and waits out a Retry-After.
+        const { retries, wait } = retryBudget(partialConfig.timeout);
+        const session = new ApiKeySession(
+          settings.apiKey,
+          new RetryWithExponentialBackoff({
+            numRetries: retries,
+            maxInterval: wait / 1000,
+          }),
+        );
         settings._eventsApi = new EventsApi(session) as KlaviyoEventsApiMock;
         settings._profilesApi = new ProfilesApi(
           session,

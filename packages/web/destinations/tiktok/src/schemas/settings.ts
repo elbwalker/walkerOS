@@ -8,17 +8,16 @@ export const SettingsSchema = z
       .describe(
         'Your TikTok Pixel ID. Find it in TikTok Ads Manager under "Assets" → "Events" → "Web Events" → select your pixel → "Setup Web Event" → "Pixel ID".',
       ),
-    // No page view setting: the destination calls no ttq.page().
-    auto_config: z
-      .boolean()
-      .describe(
-        'Enable automatic form field detection for Advanced Matching. Forwarded to ttq.load(); when unset, the TikTok default applies.',
-      )
-      .optional(),
     limited_data_use: z
       .boolean()
       .describe(
         'Restrict data use for compliance with U.S. state privacy laws. Forwarded to ttq.load(); when unset, the TikTok default applies.',
+      )
+      .optional(),
+    deleteOnRevoke: z
+      .boolean()
+      .describe(
+        "A consent revocation calls ttq.revokeConsent(), which stops the Pixel and deletes the person's earlier website data at TikTok. Default: unset, a revocation calls ttq.holdConsent(), which holds the Pixel's reports until a later grant.",
       )
       .optional(),
     identify: z
@@ -28,8 +27,8 @@ export const SettingsSchema = z
       )
       .optional(),
   })
-  // Pass-through settings are loose: every other TikTok option is forwarded
-  // to ttq.load() as given.
+  // Pass-through settings are loose: every other TikTok option (such as
+  // historyObserver) is forwarded to ttq.load() as given.
   .loose();
 
 export type Settings = z.infer<typeof SettingsSchema>;

@@ -24,6 +24,7 @@ describe('toEcProducts', () => {
     ).toEqual({
       value:
         '[["ers","Everyday Ruck Snack",null,420,1,null,"black",{"1":"l"}],["cc","Cool Cap",null,42,1,null,null,{"1":"one size"}]]',
+      warned: [],
     });
   });
 
@@ -38,31 +39,56 @@ describe('toEcProducts', () => {
           brand: 'walker',
         },
       ]),
-    ).toEqual({ value: '[["7",null,["a","b"],9.5,2,"walker",null,null]]' });
+    ).toEqual({
+      value: '[["7",null,["a","b"],9.5,2,"walker",null,null]]',
+      warned: [],
+    });
   });
 
   const one = { sku: 'x' };
 
   it.each<[string, unknown, string]>([
     ['no products', [], 'ec_products: expected 1 to 100 products'],
-    [
-      '101 products',
-      Array.from({ length: 101 }, () => one),
-      'ec_products: expected 1 to 100 products',
-    ],
     ['not an array', one, 'ec_products: expected 1 to 100 products'],
     ['a missing sku', [{ name: 'n' }], 'ec_products: sku missing'],
+  ])('rejects %s', (_, products, invalid) => {
+    expect(toEcProducts(products)).toEqual({ invalid });
+  });
+
+  it.each<[string, unknown, string, string]>([
+    [
+      'a comma price',
+      [{ sku: 'x', price: '12,50' }],
+      '[["x",null,null,"12,50",null,null,null,null]]',
+      'ec_products: price not numeric',
+    ],
+    [
+      'a text quantity',
+      [{ sku: 'x', quantity: 'two' }],
+      '[["x",null,null,null,"two",null,null,null]]',
+      'ec_products: quantity not numeric',
+    ],
     [
       'six categories',
       [{ sku: 'x', category: ['a', 'b', 'c', 'd', 'e', 'f'] }],
+      '[["x",null,["a","b","c","d","e","f"],null,null,null,null,null]]',
       'ec_products: category must be a string or up to 5 strings',
     ],
     [
-      'a non-numeric price',
-      [{ sku: 'x', price: 'cheap' }],
-      'ec_products: price not numeric',
+      'custom dimensions that are no object',
+      [{ sku: 'x', customDimensions: 'l' }],
+      '[["x",null,null,null,null,null,null,"l"]]',
+      'ec_products: customDimensions not an object',
     ],
-  ])('rejects %s', (_, products, invalid) => {
-    expect(toEcProducts(products)).toEqual({ invalid });
+    [
+      '101 products',
+      Array.from({ length: 101 }, () => one),
+      JSON.stringify(
+        Array.from({ length: 101 }, () => ['x', ...Array(7).fill(null)]),
+      ),
+      'ec_products: expected 1 to 100 products',
+    ],
+  ])('sends %s as mapped and warns once', (_, products, value, reason) => {
+    expect(toEcProducts(products)).toEqual({ value, warned: [reason] });
   });
 });

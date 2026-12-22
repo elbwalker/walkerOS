@@ -21,6 +21,15 @@
       "recheck": "2027-09-01"
     },
     {
+      "id": "event-root-fields",
+      "claim": "A v2 event takes action_source, click_id, event_at, event_at_ms, event_metadata, event_type and user at its root; opt_out and data_processing_options are fields of user, and event_source_url exists only in v3.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/assets/js/6cc7485b.js",
+        "read": "2026-12-21",
+        "quote": "The timestamp when the conversion event occurred, in milliseconds. This is an alternative to event_at."
+      }
+    },
+    {
       "id": "dedup-window",
       "claim": "Events must arrive within two days for deduplication, which runs every hour and only within one action_source channel.",
       "source": {

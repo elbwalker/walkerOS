@@ -28,7 +28,13 @@ export const MappingSchema = z.object({
   alias: z
     .unknown()
     .describe(
-      'Per-event alias call. Resolves to { previousId }. Links that anonymous id to the event userId, which the call needs: an event without a userId fails. Use with rule-level silent: true.',
+      'Per-event alias call. Resolves to { previousId }. Links that anonymous id to the event userId, which the call needs: an event without a userId fails with missing-input. Use with rule-level silent: true.',
+    )
+    .optional(),
+  context: z
+    .unknown()
+    .describe(
+      "Per-event context, resolved against { ingest, event } and merged over settings.context. Example: { map: { userAgent: 'ingest.userAgent' } }.",
     )
     .optional(),
 });

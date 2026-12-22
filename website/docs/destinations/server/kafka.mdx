@@ -32,19 +32,21 @@ Server-side event streaming to [Apache Kafka](https://kafka.apache.org/) via the
 
 <Configuration type="destination" data={data} />
 
-The destination creates a single long-lived `kafkajs` producer and connects it at the first push, so a flow starts without a reachable broker. kafkajs retries a failed connect or send as `settings.kafka.retry` allows. When a send still fails, the event fails with a `transport` error, marked `retryable` unless no retry can fix it (such as `MESSAGE_TOO_LARGE`), and goes to the dead-letter queue ([when delivery fails](/docs/destinations#when-delivery-fails)). A topic that does not exist fails every event ([below](#runtime-error-when-the-topic-is-missing)). On server shutdown, `destroy()` calls `producer.disconnect()` to close the connections. It runs inside the collector's 8 second shutdown deadline; one that does not close in time is reported by name ([`walker shutdown`](/docs/collector/commands#shutdown)).
+The destination creates a single long-lived `kafkajs` producer and connects it at the first push, so a flow starts without a reachable broker. kafkajs retries a failed connect or send inside the destination's `config.timeout`: `requestTimeout` defaults to a quarter of it, and `retry` to two retries a tenth of it apart. Setting `settings.kafka.requestTimeout` or `settings.kafka.retry` replaces that default, and kafkajs fills the fields you leave out of `retry`. When a send still fails, the event fails with a `transport` error, marked `retryable` unless no retry can fix it (such as `MESSAGE_TOO_LARGE` or a refused login), and goes to the dead-letter queue ([when delivery fails](/docs/destinations#when-delivery-fails)). A topic that does not exist fails every event ([below](#runtime-error-when-the-topic-is-missing)). On server shutdown, `destroy()` calls `producer.disconnect()` to close the connections. It runs inside the collector's 8 second shutdown deadline; one that does not close in time is reported by name ([`walker shutdown`](/docs/collector/commands#shutdown)).
 
 ## Message format
 
 Events are serialized as JSON and produced with the following structure:
 
 - **topic**, from `settings.kafka.topic` (or `mapping.settings.topic` override)
-- **key**, resolved from `settings.kafka.key` (or `mapping.settings.key` override) mapping path; defaults to the event name with spaces replaced by `_` (e.g. `page_view`, `order_complete`) for partition-based ordering. A key path whose value is not a non-empty string (a number, for example) falls back to that default
-- **value**, the mapped `data` when a `data` mapping resolves to an object with at least one field, otherwise the full walkerOS event, `JSON.stringify()`-ed
+- **key**, resolved from `settings.kafka.key` (or `mapping.settings.key` override) mapping path; defaults to the event name with spaces replaced by `_` (e.g. `page_view`, `order_complete`) for partition-based ordering. A number goes out as its text. A key path that finds no value falls back to that default with one WARN line, and a value of another type, such as an object or a boolean, fails the event with the code `missing-input`
+- **value**, the mapped `data` whenever a `data` mapping is set, otherwise the full walkerOS event less the rule's `remove` paths, `JSON.stringify()`-ed. A data mapping that resolves to nothing produces no message, and the destination writes one DEBUG line.
 - **headers**, `content-type: application/json` plus any static `settings.kafka.headers`
-- **timestamp**, event timestamp as string (ms since epoch)
+- **timestamp**, the event timestamp as a string (ms since epoch). An event time that is no number, or lies ahead of the server's clock, gets the receipt time, because a topic refuses a record time far ahead of the broker's clock.
 
 Use `mapping.settings.topic` to route specific events to dedicated topics (e.g. orders to `orders-stream`, identities to `identity-stream`). Use `mapping.settings.key` to set a key path per rule (e.g. `data.order_id` for order events).
+
+With `settings.kafka.acks` set to `0`, the broker sends no answer, so every push counts as delivered whether or not the broker wrote it, and the destination writes one WARN line at start. A failed connect or a missing topic still fails the push.
 
 `settings.kafka.compression` defaults to `gzip`, which kafkajs ships. `snappy`, `lz4` and `zstd` need a codec registered in kafkajs's `CompressionCodecs` in the same process. The destination registers none, so register the codec in your own code before the first send (integrated mode). Without one, every send fails with a `transport` error.
 
@@ -79,7 +81,8 @@ declared and the actual value, and never auto-mutates the broker.
 - `true`: the command fails with an error that names the required fields.
   There are no safe defaults for partition count or replication factor.
 - `{ numPartitions, replicationFactor, ... }`: object form is the only valid
-  form. See the `Setup` interface in the package for full options.
+  form. See the `Setup` interface in the package for full options. Setup refuses
+  a key it does not know and names it; `walkeros validate` checks the value types.
 
 ### Required fields
 
@@ -140,7 +143,10 @@ declared and the actual value, and never auto-mutates the broker.
 />
 
 The schema is registered via the Confluent Schema Registry REST API. The
-optional `compatibility` level is set on the subject after registration.
+optional `compatibility` level is set on the subject before the schema is
+registered, so the registry checks the schema against it. A 409 answer means the
+registry refuses the schema as incompatible, and setup fails. Put credentials in
+`auth`: a `url` that carries them is refused. Setup does not follow redirects.
 
 ### Runtime error when the topic is missing
 

@@ -4,8 +4,15 @@ import type {
   StandardEventName,
   WalkerOS,
 } from '@walkeros/core';
-import type { PartialConfig } from '../types';
-import { createEvent, createIngest, getEvent, StepError } from '@walkeros/core';
+import type { PartialConfig, Settings } from '../types';
+import {
+  createEvent,
+  createIngest,
+  getEvent,
+  isObject,
+  Logger,
+  StepError,
+} from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
 import { destinationPiwikPro } from '..';
 
@@ -15,25 +22,47 @@ const SOURCE = { type: 'collector', url: 'https://www.example.com/docs/' };
 describe('push', () => {
   const sendServer = jest.fn<Promise<SendResponse>, unknown[]>();
   let collector: Collector.Instance;
+  let warns: Array<[string, unknown]>;
 
   beforeEach(() => {
     sendServer.mockReset();
     sendServer.mockResolvedValue({ data: '' });
   });
 
-  async function setup(config: PartialConfig = {}) {
+  async function setup(
+    config: PartialConfig = {},
+    settings: Partial<Settings> = {},
+  ) {
+    warns = [];
     ({ collector } = await startFlow({
+      logger: {
+        level: 'WARN',
+        handler: (level, message, context) => {
+          if (level === Logger.Level.WARN) warns.push([message, context]);
+        },
+      },
       destinations: {
         piwik: {
           code: { ...destinationPiwikPro, env: { sendServer } },
           config: {
             ...config,
-            settings: { url: 'https://acc.piwik.pro', appId: 'site-1' },
+            settings: {
+              url: 'https://acc.piwik.pro',
+              appId: 'site-1',
+              ...settings,
+            },
           },
         },
       },
     }));
     return collector;
+  }
+
+  /** The WARN lines of one cause code. */
+  function warned(code: string) {
+    return warns.filter(
+      ([, context]) => isObject(context) && context.code === code,
+    );
   }
 
   function event(
@@ -97,18 +126,21 @@ describe('push', () => {
   });
 
   it('sends one request per batch, with goal hits and per-entry ingest, and fails the unmapped one', async () => {
-    await setup({
-      batch: { size: 3, wait: 60000 },
-      mapping: {
-        promotion: {
-          visible: {
-            name: 'trackEvent',
-            settings: { goalId: 'g1' },
-            data: { set: ['entity', 'action'] },
+    await setup(
+      {
+        batch: { size: 3, wait: 60000 },
+        mapping: {
+          promotion: {
+            visible: {
+              name: 'trackEvent',
+              settings: { goalId: 'g1' },
+              data: { set: ['entity', 'action'] },
+            },
           },
         },
       },
-    });
+      { ip: 'ingest.ip' },
+    );
 
     const ingest = (ip: string) => ({ ...createIngest('test'), ip });
     await collector.push(event('page view'), { ingest: ingest('203.0.113.1') });
@@ -213,5 +245,87 @@ describe('push', () => {
       retryable: false,
     });
     expect(sendServer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['push', undefined],
+    ['pushBatch', { size: 1, wait: 60000 }],
+  ])(
+    'sends values outside their type as mapped with one WARN (%s)',
+    async (_, batch) => {
+      await setup({
+        batch,
+        mapping: {
+          promotion: {
+            visible: {
+              name: 'trackEvent',
+              settings: { goalId: 'g1', goalValue: 'data.name' },
+              data: { set: ['entity', 'action', 'data.name', 'data.name'] },
+            },
+          },
+        },
+      });
+      await collector.push(event('promotion visible'));
+      await settle();
+
+      const [main, goal] = requests()[0].map(
+        (request) => new URLSearchParams(request),
+      );
+      expect(main.get('e_v')).toBe('Setting up tracking easily');
+      expect(goal.get('revenue')).toBe('Setting up tracking easily');
+      expect(warned('mapping')).toEqual([
+        [
+          expect.stringContaining(
+            'Piwik PRO got mapped values outside its documented type',
+          ),
+          {
+            step: 'destination.piwik',
+            code: 'mapping',
+            // the rule's name renamed the event
+            event: 'trackEvent',
+            error:
+              'trackEvent: value not numeric, trackGoal: value not numeric',
+          },
+        ],
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      'warns for a hit outside the 24-hour backdating window and sends it',
+      1699913600000,
+      1,
+    ],
+    ['sends a hit within 24 hours without a WARN', 1700000000000, 0],
+  ])('%s', async (_, timestamp, lines) => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1700003600000);
+    try {
+      await setup();
+      const result = await collector.push(event('page view', { timestamp }));
+
+      expect(result.ok).toBe(true);
+      expect(new URLSearchParams(requests()[0][0]).get('cdt')).toBe(
+        String(timestamp / 1000),
+      );
+      expect(warned('outside-window')).toEqual(
+        lines
+          ? [
+              [
+                expect.stringMatching(
+                  /^Piwik PRO drops hits backdated more than 24 hours/,
+                ),
+                {
+                  step: 'destination.piwik',
+                  code: 'outside-window',
+                  event: 'page view',
+                },
+              ],
+            ]
+          : [],
+      );
+    } finally {
+      now.mockRestore();
+    }
   });
 });

@@ -61,7 +61,8 @@ export interface Settings {
   email?: string;
 
   /**
-   * walkerOS mapping value path to resolve HubSpot objectId from events.
+   * walkerOS mapping value path to resolve HubSpot's record ID (hs_object_id)
+   * from events, never the site's user id.
    * Default: undefined (use email for association)
    */
   objectId?: string;
@@ -111,8 +112,8 @@ export interface Mapping {
   identify?: WalkerOSMapping.Value;
 
   /**
-   * Additional event properties mapping. Resolved values are merged
-   * with defaultProperties and sent as the event's properties field.
+   * Additional event properties mapping. Resolved values win over the mapped
+   * data and defaultProperties in the event's properties field.
    */
   properties?: WalkerOSMapping.Value;
 }

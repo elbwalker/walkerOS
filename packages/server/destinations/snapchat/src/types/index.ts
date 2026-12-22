@@ -4,14 +4,14 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   accessToken: string;
   pixelId: string;
   url?: string;
   action_source?: ActionSource;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   testMode?: boolean;
   /**
    * Client IP, sent as user_data.client_ip_address. Resolves against { ingest, event }.
@@ -26,6 +26,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of Snapchat user_data parameters to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
@@ -71,35 +74,47 @@ export interface SnapchatEvent {
   action_source: ActionSource;
   event_source_url?: string;
   event_id?: string;
+  /** App events only; Snap refuses a MOBILE_APP event without it. */
+  app_data?: AppData;
+  /** The partner the event comes through. */
+  integration?: string;
+  /** Data processing options, such as ['LMU']. */
+  data_processing_options?: string[];
   user_data: UserData;
   custom_data?: CustomData;
 }
 
-// User identity fields. Hashed as mapped, without normalizing: em, ph, fn, ln,
-// db, ge, ct, st, zp, country, external_id. Sent as mapped: sc_cookie1,
-// client_ip_address, client_user_agent, sc_click_id, idfv, madid.
+export interface AppData {
+  app_id?: string;
+  /** 0 or 1; required for MOBILE_APP */
+  advertiser_tracking_enabled?: number;
+  extinfo?: string[];
+}
+
+// User identity fields: the keys of src/hash.ts are normalized as Snapchat
+// documents and SHA-256 hashed; the clear keys are sent as mapped.
 export interface UserData {
-  /** Email(s), SHA-256 hashed as mapped; Snapchat expects lowercase, trimmed */
+  /** Email(s), trimmed and lowercased */
   em?: string | string[];
-  /** Phone number(s), SHA-256 hashed as mapped; Snapchat expects E.164 digits */
+  /** Phone number(s), digits with the country code */
   ph?: string | string[];
-  /** First name(s), SHA-256 hashed as mapped; Snapchat expects lowercase */
+  /** First name(s), lowercase without punctuation */
   fn?: string | string[];
-  /** Last name(s), SHA-256 hashed as mapped; Snapchat expects lowercase */
+  /** Last name(s), lowercase without punctuation */
   ln?: string | string[];
-  /** Date(s) of birth, SHA-256 hashed as mapped; Snapchat expects YYYYMMDD */
+  /** Date(s) of birth, hashed as mapped; Snapchat expects YYYYMMDD */
   db?: string | string[];
-  /** Gender(s), SHA-256 hashed as mapped; Snapchat expects m or f */
+  /** Gender(s), hashed as mapped; Snapchat expects m or f */
   ge?: string | string[];
-  /** City or cities, SHA-256 hashed as mapped; Snapchat expects lowercase */
+  /** City or cities, lowercase without punctuation or spaces */
   ct?: string | string[];
-  /** State(s), SHA-256 hashed as mapped; Snapchat expects lowercase */
+  /** State(s), lowercase without punctuation or spaces */
   st?: string | string[];
-  /** Zip/postal code(s), SHA-256 hashed as mapped */
+  /** Zip/postal code(s), lowercase without spaces or '-', a ZIP+4 cut to five digits */
   zp?: string | string[];
-  /** Country code(s) ISO 3166-1 alpha-2, SHA-256 hashed as mapped */
+  /** Country code(s) ISO 3166-1 alpha-2, lowercase */
   country?: string | string[];
-  /** External/customer ID, SHA-256 hashed as mapped; Snapchat takes one value */
+  /** External/customer ID, hashed as mapped; Snapchat takes one value */
   external_id?: string;
   /** Snap cookie. Do NOT hash. */
   sc_cookie1?: string;
@@ -113,21 +128,27 @@ export interface UserData {
   idfv?: string;
   /** Mobile advertiser ID (IDFA/AAID). Do NOT hash. */
   madid?: string;
+  subscription_id?: string;
+  lead_id?: string;
+  anon_id?: string;
+  download_id?: string;
+  partner_id?: string;
 }
 
 export interface CustomData {
   value?: number;
   currency?: string;
   contents?: ContentItem[];
-  item_ids?: string[];
-  number_items?: number;
+  content_ids?: string[];
+  num_items?: number;
   price?: number;
   cart_total?: number;
   search_string?: string;
-  item_category?: string;
-  brands?: string[];
+  content_category?: string;
+  brand?: string[];
   description?: string;
-  transaction_id?: string;
+  /** Pairs with the Pixel's transaction_id to deduplicate a PURCHASE. */
+  order_id?: string;
   payment_info_available?: number;
   delivery_category?: string;
   sign_up_method?: string;

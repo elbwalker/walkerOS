@@ -11,11 +11,11 @@ export interface Settings {
   email?: string;
   /** walkerOS mapping value path to resolve phone number (E.164) from each event. */
   phoneNumber?: string;
-  /** walkerOS mapping value path to resolve external ID from each event. */
+  /** walkerOS mapping value path to resolve external ID from each event. No default. */
   externalId?: string;
   /** Destination-level identify mapping. Resolves to profile attributes for upsert. */
   identify?: WalkerOSMapping.Value;
-  /** Default currency for revenue events (ISO 4217, e.g. 'USD', 'EUR'). */
+  /** Currency of revenue events whose rule resolves none (ISO 4217, e.g. 'USD', 'EUR'). */
   currency?: string;
   /**
    * Destination-level dedup key mapping, defaults to the walkerOS event id.
@@ -29,12 +29,8 @@ export interface Settings {
 }
 
 export interface RuntimeState {
-  lastIdentity?: {
-    email?: string;
-    externalId?: string;
-    phoneNumber?: string;
-    traitsHash?: string;
-  };
+  /** The attributes last upserted per profile, by its identifiers. */
+  identities?: Map<string, string>;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -47,6 +43,8 @@ export interface Mapping {
   identify?: WalkerOSMapping.Value;
   /** Revenue value mapping. Resolves to the event's numeric `value` attribute. */
   value?: WalkerOSMapping.Value;
+  /** Currency mapping of the value (ISO 4217). Falls back to `settings.currency`. */
+  currency?: WalkerOSMapping.Value;
   /**
    * Dedup key mapping. Resolves to Klaviyo's `uniqueId` (`unique_id` on the
    * wire): repeats of the same value for one profile and metric keep only the

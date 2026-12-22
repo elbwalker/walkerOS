@@ -34,6 +34,10 @@ npm install @walkeros/server-destination-slack
           "config": {
             "settings": {
               "webhookUrl": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
+            },
+            "mapping": {
+              "order": { "complete": {} },
+              "*": { "*": { "ignore": true } }
             }
           }
         }
@@ -42,6 +46,9 @@ npm install @walkeros/server-destination-slack
   }
 }
 ```
+
+This config posts `order complete` only, because Slack takes about one message a
+second per channel. Add a rule to post more events. It sets no consent gate.
 
 ## Documentation
 

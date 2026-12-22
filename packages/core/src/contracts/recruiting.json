@@ -1,0 +1,578 @@
+{
+  "recruiting": {
+    "description": "Events of a careers site, from the job board to the sent application. The application reference they carry joins them with the stages of the hiring contract.",
+    "extend": "default",
+    "schema": {
+      "description": "What recruiting events say about the page.",
+      "type": "object",
+      "properties": {
+        "globals": {
+          "type": "object",
+          "properties": {
+            "pagegroup": {
+              "type": "string",
+              "description": "The touchpoint of the page: careers for the career site, jobboard for the job board, jobad for a job ad, application for the application form.",
+              "examples": ["jobad"]
+            }
+          }
+        }
+      }
+    },
+    "events": {
+      "job": {
+        "view": {
+          "title": "Job view",
+          "description": "The ad of one job was shown. Every careers site needs it.",
+          "examples": [
+            {
+              "name": "job view",
+              "data": {
+                "id": "J-1001",
+                "title": "Data Analyst",
+                "company": "Example Digital",
+                "category": "Data & Analytics",
+                "level": "professional",
+                "location": "Hamburg",
+                "type": "full-time",
+                "contract": "permanent"
+              },
+              "globals": {
+                "pagegroup": "jobad"
+              },
+              "trigger": "load"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The job.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["J-1001"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The title of the job, as the ad shows it.",
+                  "examples": ["Data Analyst"]
+                },
+                "company": {
+                  "type": "string",
+                  "description": "The company that hires, such as a subsidiary of the group.",
+                  "examples": ["Example Digital"]
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The field of work, such as IT or logistics.",
+                  "examples": ["Data & Analytics"]
+                },
+                "level": {
+                  "type": "string",
+                  "description": "The career level, such as apprenticeship, student, graduate, professional or leadership.",
+                  "examples": ["professional"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where the job is, such as the city. For several places, the main one.",
+                  "examples": ["Hamburg"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "The kind of employment, such as full-time or part-time.",
+                  "examples": ["full-time"]
+                },
+                "contract": {
+                  "type": "string",
+                  "description": "How long the contract runs: permanent or temporary.",
+                  "examples": ["permanent"]
+                }
+              }
+            }
+          }
+        },
+        "visible": {
+          "title": "Job visible",
+          "description": "A job came into view in a list, such as the job board or search results. One event per job. Recommended for careers sites with job lists.",
+          "examples": [
+            {
+              "name": "job visible",
+              "data": {
+                "id": "J-1001",
+                "title": "Data Analyst",
+                "company": "Example Digital",
+                "category": "Data & Analytics",
+                "level": "professional",
+                "location": "Hamburg",
+                "type": "full-time",
+                "contract": "permanent",
+                "position": 1,
+                "list": "Job board"
+              },
+              "globals": {
+                "pagegroup": "jobboard"
+              },
+              "trigger": "impression"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The job in the list.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["J-1001"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The title of the job, as the ad shows it.",
+                  "examples": ["Data Analyst"]
+                },
+                "company": {
+                  "type": "string",
+                  "description": "The company that hires, such as a subsidiary of the group.",
+                  "examples": ["Example Digital"]
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The field of work, such as IT or logistics.",
+                  "examples": ["Data & Analytics"]
+                },
+                "level": {
+                  "type": "string",
+                  "description": "The career level, such as apprenticeship, student, graduate, professional or leadership.",
+                  "examples": ["professional"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where the job is, such as the city. For several places, the main one.",
+                  "examples": ["Hamburg"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "The kind of employment, such as full-time or part-time.",
+                  "examples": ["full-time"]
+                },
+                "contract": {
+                  "type": "string",
+                  "description": "How long the contract runs: permanent or temporary.",
+                  "examples": ["permanent"]
+                },
+                "position": {
+                  "type": "number",
+                  "description": "The place of the job in its list, counted from 1.",
+                  "examples": [1]
+                },
+                "list": {
+                  "type": "string",
+                  "description": "The list the job was shown in, such as the job board or search results.",
+                  "examples": ["Job board"]
+                }
+              }
+            }
+          }
+        },
+        "click": {
+          "title": "Job click",
+          "description": "A visitor clicked a job in a list. Recommended for careers sites with job lists.",
+          "examples": [
+            {
+              "name": "job click",
+              "data": {
+                "id": "J-1001",
+                "title": "Data Analyst",
+                "company": "Example Digital",
+                "category": "Data & Analytics",
+                "level": "professional",
+                "location": "Hamburg",
+                "type": "full-time",
+                "contract": "permanent",
+                "position": 1,
+                "list": "Job board"
+              },
+              "globals": {
+                "pagegroup": "jobboard"
+              },
+              "trigger": "click"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The job in the list.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["J-1001"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The title of the job, as the ad shows it.",
+                  "examples": ["Data Analyst"]
+                },
+                "company": {
+                  "type": "string",
+                  "description": "The company that hires, such as a subsidiary of the group.",
+                  "examples": ["Example Digital"]
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The field of work, such as IT or logistics.",
+                  "examples": ["Data & Analytics"]
+                },
+                "level": {
+                  "type": "string",
+                  "description": "The career level, such as apprenticeship, student, graduate, professional or leadership.",
+                  "examples": ["professional"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where the job is, such as the city. For several places, the main one.",
+                  "examples": ["Hamburg"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "The kind of employment, such as full-time or part-time.",
+                  "examples": ["full-time"]
+                },
+                "contract": {
+                  "type": "string",
+                  "description": "How long the contract runs: permanent or temporary.",
+                  "examples": ["permanent"]
+                },
+                "position": {
+                  "type": "number",
+                  "description": "The place of the job in its list, counted from 1.",
+                  "examples": [1]
+                },
+                "list": {
+                  "type": "string",
+                  "description": "The list the job was shown in, such as the job board or search results.",
+                  "examples": ["Job board"]
+                }
+              }
+            }
+          }
+        },
+        "share": {
+          "title": "Job share",
+          "description": "A visitor shared a job ad. Recommended for careers sites.",
+          "examples": [
+            {
+              "name": "job share",
+              "data": {
+                "id": "J-1001"
+              },
+              "globals": {
+                "pagegroup": "jobad"
+              },
+              "trigger": "click"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The shared job.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["J-1001"]
+                },
+                "method": {
+                  "type": "string",
+                  "description": "How the job ad was shared."
+                }
+              }
+            }
+          }
+        },
+        "apply": {
+          "title": "Job apply",
+          "description": "A visitor clicked to apply for a job. Every careers site needs it. The page hands the application reference over as a nested application; when the form is hosted elsewhere, such as by the applicant tracking system, this is the only web event that carries it.",
+          "examples": [
+            {
+              "name": "job apply",
+              "data": {
+                "id": "J-1001",
+                "title": "Data Analyst",
+                "company": "Example Digital",
+                "category": "Data & Analytics",
+                "level": "professional",
+                "location": "Hamburg",
+                "type": "full-time",
+                "contract": "permanent"
+              },
+              "nested": [
+                {
+                  "entity": "application",
+                  "data": {
+                    "id": "ap_7k2m9x4q",
+                    "method": "form"
+                  }
+                }
+              ],
+              "globals": {
+                "pagegroup": "jobad"
+              },
+              "trigger": "click"
+            }
+          ],
+          "required": ["data"],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The job.",
+              "required": ["id"],
+              "properties": {
+                "id": {
+                  "type": ["string", "number"],
+                  "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                  "examples": ["J-1001"]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The title of the job, as the ad shows it.",
+                  "examples": ["Data Analyst"]
+                },
+                "company": {
+                  "type": "string",
+                  "description": "The company that hires, such as a subsidiary of the group.",
+                  "examples": ["Example Digital"]
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The field of work, such as IT or logistics.",
+                  "examples": ["Data & Analytics"]
+                },
+                "level": {
+                  "type": "string",
+                  "description": "The career level, such as apprenticeship, student, graduate, professional or leadership.",
+                  "examples": ["professional"]
+                },
+                "location": {
+                  "type": "string",
+                  "description": "Where the job is, such as the city. For several places, the main one.",
+                  "examples": ["Hamburg"]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "The kind of employment, such as full-time or part-time.",
+                  "examples": ["full-time"]
+                },
+                "contract": {
+                  "type": "string",
+                  "description": "How long the contract runs: permanent or temporary.",
+                  "examples": ["permanent"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The application the click starts, as an application entity, when the page hands its reference over.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "An application.",
+                    "examples": ["application"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The application.",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                        "examples": ["ap_7k2m9x4q"]
+                      },
+                      "method": {
+                        "type": "string",
+                        "description": "How the candidate applies: form for the site's own form, ats for a form the applicant tracking system hosts, email or profile.",
+                        "examples": ["form"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "application": {
+        "start": {
+          "title": "Application start",
+          "description": "An application form opened. Recommended for careers sites with their own form.",
+          "examples": [
+            {
+              "name": "application start",
+              "data": {
+                "id": "ap_7k2m9x4q",
+                "method": "form"
+              },
+              "nested": [
+                {
+                  "entity": "job",
+                  "data": {
+                    "id": "J-1001",
+                    "title": "Data Analyst",
+                    "company": "Example Digital"
+                  }
+                }
+              ],
+              "globals": {
+                "pagegroup": "application"
+              },
+              "trigger": "load"
+            }
+          ],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The application.",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["ap_7k2m9x4q"]
+                },
+                "method": {
+                  "type": "string",
+                  "description": "How the candidate applies: form for the site's own form, ats for a form the applicant tracking system hosts, email or profile.",
+                  "examples": ["form"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The job applied for, as a job entity with the keys of job view. None for an unsolicited application.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "A job.",
+                    "examples": ["job"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The job.",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "number"],
+                        "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                        "examples": ["J-1001"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "The title of the job, as the ad shows it.",
+                        "examples": ["Data Analyst"]
+                      },
+                      "company": {
+                        "type": "string",
+                        "description": "The company that hires, such as a subsidiary of the group.",
+                        "examples": ["Example Digital"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "submit": {
+          "title": "Application submit",
+          "description": "A candidate sent an application. Every careers site with its own form needs it. The event names the application by its reference and holds none of the values typed into the form.",
+          "examples": [
+            {
+              "name": "application submit",
+              "data": {
+                "id": "ap_7k2m9x4q",
+                "method": "form"
+              },
+              "nested": [
+                {
+                  "entity": "job",
+                  "data": {
+                    "id": "J-1001",
+                    "title": "Data Analyst",
+                    "company": "Example Digital"
+                  }
+                }
+              ],
+              "globals": {
+                "pagegroup": "application"
+              },
+              "trigger": "submit"
+            }
+          ],
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "The application.",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The application reference the careers site and the applicant tracking system share: the system's own application id when the page knows it, else a random id the page created and handed over with the application. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["ap_7k2m9x4q"]
+                },
+                "method": {
+                  "type": "string",
+                  "description": "How the candidate applies: form for the site's own form, ats for a form the applicant tracking system hosts, email or profile.",
+                  "examples": ["form"]
+                }
+              }
+            },
+            "nested": {
+              "type": "array",
+              "description": "The job applied for, as a job entity with the keys of job view. None for an unsolicited application.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "description": "A job.",
+                    "examples": ["job"]
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "The job.",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "number"],
+                        "description": "The id of the job in your job database or applicant tracking system. Tagged, an id of digits arrives as a number and loses its leading zeros.",
+                        "examples": ["J-1001"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "The title of the job, as the ad shows it.",
+                        "examples": ["Data Analyst"]
+                      },
+                      "company": {
+                        "type": "string",
+                        "description": "The company that hires, such as a subsidiary of the group.",
+                        "examples": ["Example Digital"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -61,9 +61,18 @@ interface StepExample {
   trigger?: { type?: string; options?: unknown }; // How to invoke
   mapping?: unknown; // Destination mapping rule
   command?: 'config' | 'consent' | 'user' | 'run'; // Route to walker command
+  settings?: unknown; // Step settings this example runs with
+  config?: unknown; // Step config keys this example runs with
   // also: title, description, public (Metadata), outcome, respond (failures)
 }
 ```
+
+`settings` and `config` are merged over the run's own: each top-level key
+replaces the run's, wherever walkerOS runs an example. In a flow they go into
+the step's `config.settings` and `config`, and the example works there as
+published. A destination example without an `in` or a `command` is an **init
+example**: its `out` is the calls the step makes while it initializes with its
+own `settings` and `config`.
 
 `out` is **always an array of effect tuples**, even for a single effect. Each
 tuple is `[callable, ...args]`. The first element names the call, the remaining
@@ -340,12 +349,12 @@ other tools and failures are `public: false`; they still run as tests.
 - **`claims`.** `runExamples('destination', step, examples, { claims })` takes
   the standard events the destination maps. It fails when a claimed event has no
   public example, when that example does not start from `getEvent(name)`, or
-  when a public event example is not claimed. Init examples (config as `in`) are
-  not events and are ignored by `claims`.
+  when a public event example is not claimed. Init examples (no `in`) are not
+  events and are ignored by `claims`.
 - **Mappings run through the real destination config.** The runner looks the
   example up by event name and applies `example.mapping ?? config.mapping`. A
-  public example whose setup needs other settings runs in its own `runExamples`
-  call with those `settings`.
+  public example whose setup needs other settings carries them in its own
+  `settings` and `config`.
 - **Every example runs as published.** `runExamples` and `conformance` run every
   function in an example (in `in`, `mapping`, `trigger.options`, `respond.body`)
   the way `walkerOS.json` publishes it: as source text, revived outside the
@@ -394,8 +403,8 @@ the settings the settings schema requires, plus any that `init` refuses to start
 without. `composeQuickstart` (on `@walkeros/core/dev`) turns it into the install
 line, the integrated code and the `flow.json` that the package's docs page
 renders under `## Installation`, and the conformance kit starts the destination
-with exactly those settings and requires one public success example to be
-delivered.
+with exactly that setup, its consent gate granted, and requires one public
+success example to be delivered.
 
 ```typescript
 // src/examples/minimal.ts
@@ -404,6 +413,17 @@ import type { Flow } from '@walkeros/core';
 export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', pixelId: '1234567890' },
   secrets: { accessToken: 'META_ACCESS_TOKEN' },
+  config: {
+    consent: { marketing: true },
+    mapping: {
+      page: {
+        view: {
+          name: 'PageView',
+          data: { map: { user_data: { map: { external_id: 'user.id' } } } },
+        },
+      },
+    },
+  },
 };
 
 // src/examples/index.ts
@@ -414,14 +434,18 @@ export { minimal } from './minimal';
 
 - **`settings`**: required keys only, placeholder values. An optional key stays
   in the examples that need it; the kit rejects a top-level key the schema does
-  not require, unless `init` refuses to start without it.
+  not require, unless `init` refuses to start or the quick start delivers
+  nothing without it.
 - **`secrets`** (server only): a credential setting mapped to its secret name,
   `<VENDOR>_<SETTING>` in `A-Z`, `0-9` and `_`. Generated code reads
   `process.env.<NAME>` (integrated) and `$secret.<NAME>` (flow) and never shows
   the placeholder. `secrets` on a web destination throws.
-- **`config`**: only `{ loadScript: true }`, for a web destination that loads
-  its vendor script only when asked to. The kit fails a script-loaded web
-  destination whose minimal example lacks it.
+- **`config`**: `loadScript: true` for a web destination that loads its vendor
+  script only when asked to (the kit fails a script-loaded destination without
+  it); `consent` with the one walkerOS key the docs page names, none for a
+  destination that writes to the operator's own systems; `mapping` only where
+  the quick start delivers nothing without it: the conversion a vendor without
+  event names needs, or the identity its vendor requires.
 - **Several exports**: one minimal example per export, in the export's folder
   (`src/firehose/examples/minimal.ts`) and its `exportExamples` entry; the test
   passes `exportName` and `exportExamples`, the page
@@ -941,8 +965,9 @@ When adding step examples to a package or flow:
 - [ ] Destination: `src/examples/minimal.ts` with only the settings the schema
       requires or `init` refuses to start without (credentials as `secrets` on a
       server destination, `config.loadScript` for a script-loaded web
-      destination), exported as `examples.minimal` and passed to `conformance`
-      as `minimal`; or `withoutMinimal: '<reason>'`
+      destination, `config.consent`, and `config.mapping` where the quick start
+      needs it), exported as `examples.minimal` and passed to `conformance` as
+      `minimal`; or `withoutMinimal: '<reason>'`
 - [ ] Verify examples compile: `npm run build`
 - [ ] Run tests: `npm run verify:touched -- <pkg>` (L1)
 - [ ] Add `title` and `description` to every public example.

@@ -1,5 +1,6 @@
 import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * TikTok Events API step examples.
@@ -15,7 +16,8 @@ import { createEvent, getEvent } from '@walkeros/core';
  * Body fields are emitted in the order the destination constructs them
  * (insertion order matters for `JSON.stringify` string equality):
  *   event_source, event_source_id, partner_name, data[] with { event,
- *   event_time (seconds), event_id, user?, page?, properties }.
+ *   event_time (seconds), event_id, user?, page?, limited_data_use?, ad?,
+ *   properties }.
  *
  * User identity fields (`email`, `phone`, `external_id`) are normalized and
  * hashed with SHA-256; `phone_number` is sent as `phone`.
@@ -225,7 +227,7 @@ export const addToCart: Flow.StepExample = {
 export const pageView: Flow.StepExample = {
   title: 'Page view',
   description:
-    'A page view is forwarded to TikTok as a page view event with the source URL in the page context.',
+    'A page view is sent to TikTok as the custom event page_view, named by its rule, with the source URL in the page context.',
   in: getEvent('page view', {
     id: 'd1e2f3a4b5c60003',
     timestamp: 1700000902000,
@@ -235,7 +237,7 @@ export const pageView: Flow.StepExample = {
       url: 'https://example.com/docs/',
     },
   }),
-  mapping: undefined,
+  mapping: { name: 'page_view' },
   out: [
     [
       'sendServer',
@@ -246,7 +248,7 @@ export const pageView: Flow.StepExample = {
         partner_name: 'walkerOS',
         data: [
           {
-            event: 'page view',
+            event: 'page_view',
             event_time: 1700000902,
             event_id: 'd1e2f3a4b5c60003',
             page: {
@@ -323,6 +325,105 @@ export const lead: Flow.StepExample = {
   ],
 };
 
+export const serverPurchase: Flow.StepExample = {
+  title: 'Purchase from the server',
+  description:
+    'An order a backend sends has no page of its own: the mapping supplies the page URL TikTok requires for web events, and the order ID as event_id, which TikTok uses to drop the same purchase sent by the pixel.',
+  in: createEvent({
+    name: 'order complete',
+    id: 'd1e2f3a4b5c60008',
+    timestamp: 1700000908000,
+    data: {
+      id: 'ORD-301',
+      total: 99,
+      currency: 'EUR',
+      url: 'https://shop.example.com/checkout/complete',
+    },
+    source: { type: 'express', platform: 'server' },
+  }),
+  mapping: {
+    name: 'Purchase',
+    data: {
+      map: {
+        event_id: 'data.id',
+        page: { map: { url: 'data.url' } },
+        value: 'data.total',
+        currency: 'data.currency',
+        order_id: 'data.id',
+      },
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        event_source: 'web',
+        event_source_id: 'PIXEL_CODE',
+        partner_name: 'walkerOS',
+        data: [
+          {
+            event: 'Purchase',
+            event_time: 1700000908,
+            event_id: 'ORD-301',
+            page: { url: 'https://shop.example.com/checkout/complete' },
+            properties: { value: 99, currency: 'EUR', order_id: 'ORD-301' },
+          },
+        ],
+      }),
+      HEADERS,
+    ],
+  ],
+};
+
+export const limitedDataUse: Flow.StepExample = {
+  title: 'Limited data use',
+  description:
+    "A page view of a visitor who opted out carries limited_data_use, TikTok's flag for limited processing under US state privacy laws. TikTok needs the visitor's IP address in the event to apply it.",
+  in: getEvent('page view', {
+    id: 'd1e2f3a4b5c60009',
+    timestamp: 1700000909000,
+    globals: { ldu: true },
+    user: { ip: '203.0.113.7' },
+    source: {
+      type: 'browser',
+      platform: 'web',
+      url: 'https://shop.example.com/checkout',
+      referrer: 'https://shop.example.com/cart',
+    },
+  }),
+  mapping: {
+    name: 'page_view',
+    data: { map: { limited_data_use: 'globals.ldu' } },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        event_source: 'web',
+        event_source_id: 'PIXEL_CODE',
+        partner_name: 'walkerOS',
+        data: [
+          {
+            event: 'page_view',
+            event_time: 1700000909,
+            event_id: 'd1e2f3a4b5c60009',
+            user: { ip: '203.0.113.7' },
+            page: {
+              url: 'https://shop.example.com/checkout',
+              referrer: 'https://shop.example.com/cart',
+            },
+            limited_data_use: true,
+            properties: {},
+          },
+        ],
+      }),
+      HEADERS,
+    ],
+  ],
+};
+
 /** A silent rule sends nothing to TikTok. */
 export const silentRule: Flow.StepExample = {
   public: false,
@@ -362,4 +463,75 @@ export const busy: Flow.StepExample = {
   }),
   respond: { status: 200, body: { code: 50000, message: 'System error' } },
   outcome: { status: 'failed', code: 'transport', retryable: true },
+};
+
+/** TikTok throttles the call: its rate limit code under HTTP 401. */
+export const rateLimited: Flow.StepExample = {
+  public: false,
+  description:
+    'TikTok answers a throttled call with code 40100 under HTTP 401: the code decides, so the push fails with transport, retryable.',
+  in: getEvent('page view', {
+    id: 'd1e2f3a4b5c60010',
+    timestamp: 1700000910000,
+  }),
+  respond: {
+    status: 401,
+    body: { code: 40100, message: 'Too many requests' },
+  },
+  outcome: { status: 'failed', code: 'transport', retryable: true },
+};
+
+/** TikTok throttles the advertiser: a QPS code in the HTTP 200 body. */
+export const qpsLimited: Flow.StepExample = {
+  public: false,
+  description:
+    'TikTok answers HTTP 200 with a code for too many calls per second: the push fails with transport, retryable.',
+  in: getEvent('page view', {
+    id: 'd1e2f3a4b5c60011',
+    timestamp: 1700000911000,
+  }),
+  respond: { status: 200, body: { code: 40133, message: 'Throttled' } },
+  outcome: { status: 'failed', code: 'transport', retryable: true },
+};
+
+/** TikTok's answer while test_event_code is set: shown under Test Events. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    "With test_event_code set, the request carries it at the top level; TikTok answers code 0 as for any event and shows it under the pixel's Test Events. The push counts as done.",
+  settings: { test_event_code: 'TEST123' },
+  in: pageView.in,
+  mapping: pageView.mapping,
+  respond: {
+    status: 200,
+    body: {
+      message: 'OK',
+      code: 0,
+      request_id: '2023112309182401C0A8E0F1A2B3C4D5E6',
+      data: {},
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        event_source: 'web',
+        event_source_id: 'PIXEL_CODE',
+        partner_name: 'walkerOS',
+        data: [
+          {
+            event: 'page_view',
+            event_time: 1700000902,
+            event_id: 'd1e2f3a4b5c60003',
+            page: { url: 'https://example.com/docs/' },
+            properties: {},
+          },
+        ],
+        test_event_code: 'TEST123',
+      }),
+      HEADERS,
+    ],
+  ],
 };

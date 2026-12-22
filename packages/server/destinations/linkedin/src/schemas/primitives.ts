@@ -7,6 +7,7 @@ import { z } from '@walkeros/core/dev';
 export const UserIdTypeSchema = z.enum([
   'SHA256_EMAIL',
   'LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID',
+  'PLAINTEXT_IP_ADDRESS',
   'ACXIOM_ID',
   'ORACLE_MOAT_ID',
 ]);

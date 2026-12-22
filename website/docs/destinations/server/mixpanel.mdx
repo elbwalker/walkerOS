@@ -33,10 +33,28 @@ Server-side event delivery to Mixpanel for product analytics, people profiles, a
 
 ## Identity
 
-Without `settings.identify` the track calls carry no `distinct_id`, so the quickstart's events are tied to no user. Map `distinctId` in `settings.identify`, for example to `user.id` as the examples above do, or per rule. People operations run only when a `distinctId` resolves.
+Without `identify`, in the settings or the rule, every track and import call carries the event's `user.device` as `$device_id` and its `user.id` as `$user_id`, and Mixpanel's Simplified ID Merge derives the `distinct_id` from them. An empty value is left out, a number is sent as text, and a property your mapping sets under the same name wins. An event with neither value, and an event whose `identify` resolves nothing, carries `distinct_id: ''`, which Mixpanel files under no user. A project on Mixpanel's original ID merge needs `distinctId` mapped in `settings.identify`, for example to `user.id` as the examples above do, or per rule; once `identify` is set, the two ids are not sent. People operations run only when a `distinctId` resolves.
+
+A `distinctId`, alias, or group key or id of another type than string is sent as resolved, with one WARN (code `mapping`).
+
+## Track, import and deduplication
+
+Every track call carries `$insert_id` (the event's `id`) and `time` (the event's `timestamp`). An import call carries `$insert_id`, and its time is the event's timestamp. Mixpanel drops a resent or replayed event with the same `$insert_id` and `time`. People and group calls carry none.
+
+`useImport` needs `settings.secret`. Without it every event fails with `config` and is not retried. `secret` is the basic-auth credential of `/import`: the project token or the Project Secret, which Mixpanel retires on 2027-03-03. Once it is set, it goes with every request.
+
+`host` must match the project's data residency: an EU project needs `api-eu.mixpanel.com` and an India project `api-in.mixpanel.com`. Mixpanel ingests nothing that such a project receives on another host.
+
+`verbose` defaults to `true`: a request Mixpanel refuses fails the push and is not retried, while a network error is retried. With `verbose` off, Mixpanel answers 1 to a wrong token or region and the push counts as done.
+
+`group` is a settings key applied to every event. A rule's `group` replaces it. To add event data to the mapped properties, use `include` on `config` or on the rule.
+
+## People and group profiles
+
+In `people` and `groupProfile`, `remove` takes string or number values. `union` takes those or non-empty lists of them. Any other value fails the event with `missing-input` (for example "Mixpanel cannot send people.remove.tags") before anything is sent.
 
 ## Consent and delivery
 
-The quickstart sets no `config.consent`, so Mixpanel receives every event. Add `config.consent` to send only with consent ([consent management](/docs/guides/consent)).
+Add `config.consent` to choose which consent the destination waits for ([consent management](/docs/guides/consent)).
 
-Each event is sent at once. This destination has no `pushBatch`, so `config.batch` has no effect and the collector logs one ERROR line saying so ([batch scheduling](/docs/mapping/rule#batch-scheduling)). A request that fails or that Mixpanel rejects fails the event with the code `transport`.
+Each event is sent at once. This destination has no `pushBatch`, so `config.batch` has no effect and the collector logs one ERROR line saying so ([batch scheduling](/docs/mapping/rule#batch-scheduling)). A request that fails fails the event with the code `transport`. A request that Mixpanel refuses is not retried.

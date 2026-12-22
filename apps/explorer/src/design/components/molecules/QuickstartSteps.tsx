@@ -4,7 +4,7 @@ import { cx } from '../cx';
 
 export interface QuickstartStep {
   title: string;
-  text: string;
+  text: ReactNode;
 }
 
 export interface QuickstartStepsProps extends HTMLAttributes<HTMLDivElement> {

@@ -12,7 +12,7 @@ export interface Settings {
   sdkKey: string;
   /** walkerOS mapping value to resolve userId for experiment bucketing. Required. */
   userId: WalkerOSMapping.Value;
-  /** User attributes for audience targeting, applied when the user context is created (first event, or a userId that differs from the previous event's). */
+  /** User attributes for audience targeting, passed when the user context is created (first event, or a userId that differs from the previous event's); a changed value is set on the existing context, one that stops resolving starts a new context without it. */
   attributes?: WalkerOSMapping.Value;
   /** Polling interval for datafile updates in ms. Default: 60000. */
   updateInterval?: number;
@@ -22,6 +22,8 @@ export interface Settings {
   batchSize?: number;
   /** Batch event processor: flush interval in ms. Default: 1000. */
   flushInterval?: number;
+  /** Where the SDK keeps events until they are sent: 'localStorage' (the SDK default, resent on later page loads) or 'memory' (gone with the page). */
+  eventStore?: 'localStorage' | 'memory';
   /** Runtime state -- not user-facing. Mutated by init/push. */
   _state?: RuntimeState;
 }
@@ -29,10 +31,12 @@ export interface Settings {
 export interface RuntimeState {
   /** The Optimizely client instance (typed as OptimizelyClient). */
   client?: OptimizelyClient;
-  /** Cached user context. Recreated when userId changes. */
+  /** Cached user context. Recreated when userId changes or an attribute stops resolving. */
   userContext?: OptimizelyUserContext;
   /** Last resolved userId to detect identity changes. */
   lastUserId?: string;
+  /** The destination-level attributes the user context last received. */
+  lastAttributes?: Record<string, unknown>;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -41,7 +45,7 @@ export type InitSettings = Partial<Settings>;
  * Per-rule mapping settings.
  */
 export interface Mapping {
-  /** Has no effect: the event key sent is the rule's name, or event.name. */
+  /** The Optimizely event key; wins over the rule's name and event.name. */
   eventKey?: string;
   /** Revenue mapping. Resolves to integer (cents). Passed as eventTags.revenue. */
   revenue?: WalkerOSMapping.Value;
@@ -74,16 +78,66 @@ export interface OptimizelyUserContext {
   setAttribute: (key: string, value: unknown) => void;
 }
 
+/** Sends one batch of events; resolves with the answer's status code. */
+export interface OptimizelyEventDispatcher {
+  dispatchEvent: (request: unknown) => Promise<{ statusCode?: number }>;
+}
+
+/** A synchronous key-value store the batch processor keeps events in. */
+export interface OptimizelyEventStore {
+  operation: 'sync';
+  set: (key: string, value: string) => void;
+  get: (key: string) => string | undefined;
+  remove: (key: string) => void;
+  getKeys: () => string[];
+}
+
+export interface OptimizelyBatchOptions {
+  batchSize: number;
+  flushInterval: number;
+  eventDispatcher: OptimizelyEventDispatcher;
+  /** Sends what is queued when the page unloads. */
+  closingEventDispatcher: OptimizelyEventDispatcher;
+  eventStore?: OptimizelyEventStore;
+}
+
+/** Receives the SDK's log lines: level 0 debug, 1 info, 2 warn, 3 error. */
+export interface OptimizelyLogHandler {
+  log: (level: number, message: string) => void;
+}
+
+export interface OptimizelyErrorHandler {
+  handleError: (error: Error) => void;
+}
+
+export interface OptimizelyInstanceConfig {
+  projectConfigManager: unknown;
+  eventProcessor: unknown;
+  logger: unknown;
+  errorNotifier: unknown;
+}
+
 /**
  * OptimizelySDK -- factory functions the destination imports from the SDK.
  * Tests provide this via env.optimizely to avoid importing the real SDK.
  */
 export interface OptimizelySDK {
-  createInstance: (config: Record<string, unknown>) => OptimizelyClient;
+  createInstance: (config: OptimizelyInstanceConfig) => OptimizelyClient;
   createPollingProjectConfigManager: (
     config: Record<string, unknown>,
   ) => unknown;
-  createBatchEventProcessor: (config: Record<string, unknown>) => unknown;
+  createBatchEventProcessor: (options: OptimizelyBatchOptions) => unknown;
+  /** The SDK's default dispatcher (fetch). */
+  eventDispatcher: OptimizelyEventDispatcher;
+  /** The sendBeacon dispatcher, where the browser has sendBeacon. */
+  getSendBeaconEventDispatcher: () => OptimizelyEventDispatcher | undefined;
+  createLogger: (config: {
+    level: unknown;
+    logHandler: OptimizelyLogHandler;
+  }) => unknown;
+  createErrorNotifier: (handler: OptimizelyErrorHandler) => unknown;
+  /** The level preset for warnings and errors. */
+  WARN: unknown;
 }
 
 /**

@@ -27,14 +27,58 @@ npm install @walkeros/server-destination-bing
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "bing": {
           "package": "@walkeros/server-destination-bing",
           "config": {
+            "consent": {
+              "marketing": true
+            },
+            "mapping": {
+              "page": {
+                "view": {
+                  "settings": {
+                    "eventType": "pageLoad"
+                  },
+                  "data": {
+                    "map": {
+                      "userData": {
+                        "map": {
+                          "anonymousId": "user.device"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "order": {
+                "complete": {
+                  "name": "purchase",
+                  "data": {
+                    "map": {
+                      "customData": {
+                        "map": {
+                          "value": "data.value",
+                          "currency": "data.currency",
+                          "transactionId": "data.id"
+                        }
+                      },
+                      "userData": {
+                        "map": {
+                          "anonymousId": "user.device"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "accessToken": "$secret.BING_ACCESS_TOKEN",
-              "tagId": "YOUR_UET_TAG_ID"
+              "tagId": "UET-12345"
             }
           }
         }
@@ -43,6 +87,16 @@ npm install @walkeros/server-destination-bing
   }
 }
 ```
+
+It sends page views as `pageLoad` and orders as `purchase`, with the walkerOS
+`user.device` as `anonymousId`: Microsoft needs one of seven identifiers, and
+the IP is none of them.
+
+The `consent` gate sends an event only once `marketing` consent is granted.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
 ## Documentation
 

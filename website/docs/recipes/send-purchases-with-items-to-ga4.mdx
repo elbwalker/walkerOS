@@ -1,0 +1,79 @@
+---
+id: send-purchases-with-items-to-ga4
+title: "How do I send each order to GA4 as a purchase with its items, from my server?"
+sidebar_label: GA4 purchases with items
+description: "On your server, one rule on the GA4 destination sends each finished order to GA4 as a purchase with its id, value, currency and one item per product."
+---
+
+One rule does it. It sends each finished order to GA4 as a `purchase`: the order's id, value and currency go into `transaction_id`, `value` and `currency`, and each product in the order becomes one entry in `items`.
+
+The rule sits in the GA4 destination of a flow, the one JSON file that sets up [walkerOS](/docs/), an open-source event data collection platform you run as code. A [flow](/docs/getting-started/flow) says where your events come from and which tools they go to, and the destination is the step that sends them to GA4 from your server. Below are the order the rule reads, the rule, and the request GA4 receives for an order with two products.
+
+## Before you start {#before}
+
+You need a flow on your server. If you have none, the [Docker quickstart](/docs/getting-started/quickstart/docker) builds one and sends it a first event. You also need Google's tag on your site: Google treats a server event as valid only when its client id is one the tag already used. The rule does not set the client id, so before you go live, [send the client id your tag uses](/docs/destinations/server/ga4#joining-the-visitors-session).
+
+If you run server-side GTM, its GA4 tag also sends purchases with items. In a flow the same order can also be checked against your tracking plan before GA4 gets it, as [keep broken events away from vendors](/docs/recipes/keep-broken-events-from-vendors) shows, and [walkerOS vs. Google Tag Manager](/docs/comparisons/gtm#where-the-two-differ) compares the two, mostly for the web container.
+
+<RecipeFacts id="send-purchases-with-items-to-ga4" />
+
+## The order you start from {#event}
+
+walkerOS [names an event by an entity and an action](/docs/getting-started/event-model#entity-action-approach), so a finished order is the entity `order` with the action `complete`, written `order complete`. The order's own fields sit in its `data`: `id`, `value` and `currency`. Its products sit in `nested`, the event's [list of the things inside it](/docs/getting-started/event-model#event-structure), each a `product` with its own `data`: `id`, `name`, `price` and `quantity`. So `data.id` is the order's id on the order, and a product's id on each product. The first row under [What GA4 receives](#proof) shows one such order with two products.
+
+Your orders reach the flow, for example, in one of these ways:
+
+- Your backend posts each order as JSON to the flow, the way the Docker quickstart [sends its first event](/docs/getting-started/quickstart/docker#4-send-an-event).
+- If walkerOS also runs on your site, its [API destination](/docs/destinations/api/web#forward-to-a-walkeros-server) forwards each order to this flow.
+
+A [server source](/docs/sources/server), the step that receives events over HTTP, takes the order in. Then the [collector](/docs/collector), the step every event passes through on its way to the destinations, completes it and hands it to the GA4 destination, where the rule runs.
+
+If your orders name a field differently, say `total` instead of `value`, change that path in the rule. The rule reads the names you give it and renames nothing.
+
+## The rule {#rule}
+
+A destination turns each event into what its tool expects through [mapping](/docs/mapping): rules that say which event becomes which tool event and which field goes where. They sit in the destination's `mapping`, under the event's entity and then its action. The code below starts at the flow's own level, inside `flows` in the file, so this rule sits under `order`, then `complete`, on the GA4 destination.
+
+<FlowSlice recipe="send-purchases-with-items-to-ga4" part="purchase-rule" />
+
+Read it from the top:
+
+- `"name": "purchase"` sends the event to GA4 as a `purchase`.
+- `data` builds what the rule hands the GA4 destination, and `params` inside it becomes the GA4 event's parameters. `transaction_id` reads `data.id`, the order's id. `value` and `currency` read the order's fields of the same name.
+- `items` is a [loop](/docs/mapping/value#loop). It runs once for each entry in `nested` and builds one GA4 item from it. Inside the loop every path reads from that one product, so `data.id` there is the product's id. The [condition](/docs/mapping/value#condition) skips any entry that is not a `product`. It is a one-line JavaScript function, which a flow file marks with [`$code:`](/docs/getting-started/flow#code---inline-javascript).
+- In `quantity`, `"key": "data.quantity"` reads the product's quantity, and `"value": 1` is the [fallback](/docs/mapping/value#options) when a product has none.
+
+## What GA4 receives {#proof}
+
+Each row is one order sent through the flow. The first row's GA4 cell is open and shows the request. Its `sendServer(...)` line is the POST to Google's Measurement Protocol address, with your measurement id and API secret in the address, and its JSON body below.
+
+- `client_id`: the destination builds it from the event's `user.device` by a fixed conversion, so the same device id always gives the same Google id. For a real visitor, [send the client id Google's tag uses](/docs/destinations/server/ga4#joining-the-visitors-session) instead.
+- `events`: one `purchase`, whose parameters carry the order's `transaction_id`, `value` and `currency`, `items` with one entry for each of the two products, and a `session_id` converted from `user.session`.
+- `consent`: the ad signals depend on `marketing`, which this event does not grant, so they go out as denied. The GA4 page explains [how the destination reads an event's consent](/docs/destinations/server/ga4#consent).
+
+<RecipeProof id="send-purchases-with-items-to-ga4" />
+
+To check your own flow, run `walkeros validate --strict flow.json` with the [walkerOS command line tool](/docs/apps/cli), or ask an assistant connected to the [walkerOS MCP server](/docs/apps/mcp) to call `flow_validate` with `strict: true`. Our test suite checks this flow and its output on every change.
+
+## The whole flow {#flow}
+
+The canvas shows the flow as a map: events pass through the collector, and on to the GA4 destination. The destination is marked "already in your flow" because you bring it, and the rule above is the only thing this recipe adds to it. The Code tab holds the complete flow file to copy from.
+
+<RecipeFlow id="send-purchases-with-items-to-ga4" />
+
+## What to watch {#watch}
+
+- The rule leaves `client_id` at the destination's default, converted from `user.device`, so [send the client id your tag uses](/docs/destinations/server/ga4#joining-the-visitors-session).
+- GA4 answers a request with 2xx even when it does not process the data. While you set up, turn on `validateOnly`, which sends each event to Google's validation server and reports what it refuses. Google records nothing while it is on, so turn it off to go live ([Validate before going live](/docs/destinations/server/ga4#testing)).
+- Nothing in this flow checks an order against your tracking plan. The rule reads the field names your plan uses, but not the plan, so the two stay equal only while you keep them equal.
+
+## Next steps {#next}
+
+- [The GA4 Measurement Protocol destination](/docs/destinations/server/ga4): its settings, the identity and the validation endpoint
+- [The Data Manager destination](/docs/destinations/server/datamanager): Google's newer route for sending data from a server
+- [How mapping rules read and build values](/docs/mapping), including [looping over a list](/docs/mapping/value#loop)
+- [Writing your tracking plan as a contract](/docs/getting-started/flow/contract)
+
+More in the docs: [Flow](/docs/getting-started/flow), [Mapping](/docs/mapping), [Destinations](/docs/destinations) and [What is walkerOS](/docs/) for everything else.
+
+Questions about this recipe: [GitHub Discussions](https://github.com/elbwalker/walkerOS/discussions).

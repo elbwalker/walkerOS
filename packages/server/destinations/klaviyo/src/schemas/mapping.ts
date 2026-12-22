@@ -10,7 +10,13 @@ export const MappingSchema = z.object({
   value: z
     .unknown()
     .describe(
-      'Revenue value mapping. Resolves to a numeric value for Klaviyo revenue tracking. Sets the event value attribute (value on the wire), plus valueCurrency when settings.currency is set.',
+      'Revenue value mapping. Resolves to a numeric value for Klaviyo revenue tracking. Sets the event value attribute (value on the wire), sent as mapped.',
+    )
+    .optional(),
+  currency: z
+    .unknown()
+    .describe(
+      'Currency mapping of the value. Resolves to an ISO 4217 code (like data.currency) for valueCurrency. Falls back to settings.currency.',
     )
     .optional(),
   uniqueId: z

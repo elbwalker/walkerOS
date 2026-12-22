@@ -34,7 +34,8 @@ npm install @walkeros/server-destination-matomo
             "settings": {
               "url": "https://matomo.example.com/",
               "siteId": "1"
-            }
+            },
+            "consent": { "analytics": true }
           }
         }
       }
@@ -42,6 +43,11 @@ npm install @walkeros/server-destination-matomo
   }
 }
 ```
+
+This config waits for `analytics` consent. A hit without a visitor ID,
+`user.device` or both the visitor's IP and user agent counts as a visitor of its
+own in Matomo; see
+[Visitors](https://www.walkeros.io/docs/destinations/server/matomo#visitors).
 
 ## Documentation
 

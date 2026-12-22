@@ -79,7 +79,7 @@ export interface KafkaClientConfig {
   sasl?: SASLConfig;
   connectionTimeout?: number;
   requestTimeout?: number;
-  retry?: RetryConfig;
+  retry?: RetryConfig & { factor?: number; multiplier?: number };
 }
 
 export interface ProducerConfig {

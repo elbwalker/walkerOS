@@ -1,5 +1,6 @@
 import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * Meta Conversions API step examples.
@@ -24,9 +25,11 @@ import { createEvent, getEvent } from '@walkeros/core';
  *   2. event_id
  *   3. event_time (unix seconds; `Math.round(event.timestamp / 1000)`)
  *   4. action_source
- *   5. ...mapped event data (custom_data, user_data)
+ *   5. mapped server event parameters (custom_data, opt_out and the others
+ *      Meta defines; any other mapped key is left out)
  *   6. user_data (hashed per Meta's PII requirements)
- *   7. event_source_url (appended after hash when action_source === 'website')
+ *   7. event_source_url (appended after hash when action_source === 'website'
+ *      and none is mapped)
  *
  * Functions in mappings are published as source code, so they must not use
  * imported helpers.
@@ -164,7 +167,20 @@ export const addToCart: Flow.StepExample = {
         custom_data: {
           map: {
             currency: { key: 'data.currency', value: 'EUR' },
-            value: 'data.price',
+            // Price times quantity, 1 when the event carries none.
+            value: {
+              fn: (event: unknown): number | undefined => {
+                if (typeof event !== 'object' || event === null) return;
+                if (!('data' in event)) return;
+                const { data } = event;
+                if (typeof data !== 'object' || data === null) return;
+                if (!('price' in data) || data.price === '') return;
+                if (data.price === null || data.price === undefined) return;
+                const quantity = 'quantity' in data ? data.quantity : 1;
+                const total = Number(data.price) * Number(quantity ?? 1);
+                return Number.isFinite(total) ? total : undefined;
+              },
+            },
             content_type: { value: 'product' },
             contents: {
               set: [
@@ -199,6 +215,50 @@ export const addToCart: Flow.StepExample = {
               value: 420,
               content_type: 'product',
               contents: [{ id: 'ers', quantity: 1, item_price: 420 }],
+            },
+            user_data: USER_DATA,
+            event_source_url: 'https://www.example.com/',
+          },
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
+};
+
+/** Two units added: the value is the price times the quantity. */
+export const addToCartQuantity: Flow.StepExample = {
+  public: false,
+  title: 'Add to cart, two units',
+  description:
+    'Two units of a product are added: AddToCart carries the price times the quantity as its value.',
+  in: getEvent('product add', {
+    ...RELAYED,
+    data: {
+      id: 'ers',
+      name: 'Everyday Ruck Snack',
+      price: 420,
+      currency: 'EUR',
+      quantity: 2,
+    },
+  }),
+  mapping: addToCart.mapping,
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        data: [
+          {
+            event_name: 'AddToCart',
+            event_id: '83e860384d50953f',
+            event_time: 1700000000,
+            action_source: 'website',
+            custom_data: {
+              currency: 'EUR',
+              value: 840,
+              content_type: 'product',
+              contents: [{ id: 'ers', quantity: 2, item_price: 420 }],
             },
             user_data: USER_DATA,
             event_source_url: 'https://www.example.com/',
@@ -394,4 +454,39 @@ export const silentRule: Flow.StepExample = {
   in: getEvent('page view'),
   mapping: { silent: true },
   out: [],
+};
+
+/** Meta's answer while test_event_code is set: recorded, shown under Test Events. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With test_event_code set, the request carries it at the top level; Meta answers as for any event, records it and shows it under Test Events. The push counts as done.',
+  settings: { test_event_code: 'TEST123' },
+  in: pageView.in,
+  mapping: pageView.mapping,
+  respond: {
+    status: 200,
+    body: { events_received: 1, messages: [], fbtrace_id: 'A1b2C3d4E5f6' },
+  },
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        data: [
+          {
+            event_name: 'PageView',
+            event_id: 'f0cc5f6fec3d8eeb',
+            event_time: 1700000000,
+            action_source: 'website',
+            user_data: USER_DATA,
+            event_source_url: 'https://www.example.com/',
+          },
+        ],
+        test_event_code: 'TEST123',
+      }),
+      OPTIONS,
+    ],
+  ],
 };

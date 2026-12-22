@@ -220,9 +220,16 @@ The collector re-checks a destination's queue whenever a new event or a state
 command (such as `walker consent`, `walker user`, or `walker globals`) reaches
 the destinations. Before the check, each queued event is updated:
 
-- `consent` is replaced with the current collector state. Once the event
-  passes, it carries only the granted keys. A held event keeps the consent it
-  was pushed with (see [Revoke consent](#revoke-consent)).
+- `consent` is replaced with the current collector state, unless the event was
+  pushed with a consent of its own (a server event from a request, for
+  example): it is judged by the state it was admitted with, its own consent
+  over the collector state at its push, so a collector-wide `walker consent`
+  never releases another person's event. A server event pushed without any
+  consent follows the collector's state; server flows built with
+  `walkeros bundle` skip such an event while it is denied
+  (`consentDenied: 'skip'`) instead of queueing it. Once the event passes, it
+  carries only the granted keys. A held event keeps the consent it was pushed
+  with (see [Revoke consent](#revoke-consent)).
 - `user` is merged with the collector's user data. Values already on the event
   take precedence. This holds for the consent queue. Events a destination
   receives when its `require` is met, or when it is added with
@@ -252,14 +259,21 @@ To stop sending events to a destination, set its required keys to `false`:
 Once none of a destination's required keys is granted, new events are queued
 for it instead of delivered (skipped in a server flow built by the CLI). If
 consent is granted again during the same run, those queued events are
-delivered. Events that were already sent are not affected. An event that is
-held for the destination when consent is revoked (while a consent delivery to
-it runs, or within the window after one failed, see
+delivered. Events that were already sent are not affected. Events waiting in a
+destination's batch (`batch`) when consent is revoked are checked again when
+the batch is sent: an event that carried no consent of its own and that the
+revocation denies is skipped and counted, never sent.
+
+An event that is held for the destination when consent is revoked (while a
+consent delivery to it runs, or within the window after one failed, see
 [Gate a destination](#gate-a-destination-with-consent)) is still sent when the
-hold ends, after the revocation, with the consent it was pushed with. So is an
-event that a `collector.next` chain split into several (a `many` route, or a
-transformer returning more than one event) when the revocation lands while a
-destination waits for that event's async rule `condition`.
+hold ends, after the revocation, with the consent it was pushed with, also
+from a batch: each event is processed under the consent current when it
+happened. So is an event that a `collector.next` chain split into several (a
+`many` route, or a transformer returning more than one event) when the
+revocation lands while a destination waits for that event's async rule
+`condition`. A vendor the revocation paused may hold or drop it; the Meta pixel
+destination reports such a fire.
 
 ## Opt-out
 
@@ -318,8 +332,9 @@ this event, and the event's values win:
   language="javascript"
 />
 
-If the event is still waiting for consent, the next check replaces its `consent` with the
-collector state, as described above.
+If the event is still waiting for consent, it is judged by the state it was
+admitted with, as described above: a later `walker consent` does not release
+it.
 
 To send a single field only with consent, use
 [consent in a mapping value](/docs/mapping/value#consent).

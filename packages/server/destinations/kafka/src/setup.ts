@@ -16,7 +16,7 @@ import type {
   Setup,
   Types,
 } from './types';
-import { isKafkaEnv } from './config';
+import { brokerNames, isKafkaEnv } from './config';
 import { registerSchema } from './schemaRegistry';
 
 type WideConfig = DestinationServer.Config<Types>;
@@ -29,6 +29,16 @@ export interface SetupResult {
 const TOPIC_ALREADY_EXISTS_CODE = 36;
 const TOPIC_ALREADY_EXISTS_TYPE = 'TopicAlreadyExistsError';
 const CONFIG_RESOURCE_TYPE_TOPIC = 2;
+
+/** The keys of `SetupSchema` (a test pins them), checked without zod at runtime. */
+export const SETUP_KEYS = [
+  'topic',
+  'numPartitions',
+  'replicationFactor',
+  'configEntries',
+  'schemaRegistry',
+  'validateOnly',
+];
 
 /**
  * Provision a Kafka topic idempotently.
@@ -58,6 +68,14 @@ export async function setup(
     return { topicCreated: false, schemaRegistered: false };
   }
 
+  const unknown = Object.keys(config.setup).filter(
+    (key) => !SETUP_KEYS.includes(key),
+  );
+  if (unknown.length > 0)
+    throw new Error(
+      `kafka setup: unknown keys in config.setup: ${unknown.join(', ')}`,
+    );
+
   const options: Setup = config.setup;
 
   // Required field validation, with actionable messages.
@@ -68,7 +86,8 @@ export async function setup(
     );
   }
   if (typeof options.replicationFactor !== 'number') {
-    const brokerList = config.settings?.kafka?.brokers?.join(',') ?? 'unknown';
+    const brokerList =
+      brokerNames(config.settings?.kafka?.brokers ?? []) || 'unknown';
     throw new Error(
       'kafka setup: `replicationFactor` is required. No safe default. ' +
         'Must be <= broker count for cluster <' +

@@ -1,0 +1,155 @@
+// ServerPathViz (@walkeros/explorer/design/components): an event's way to the
+// vendors today and with walkerOS.
+@layer components {
+  .elb-viz-path {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px;
+  }
+
+  .elb-viz-path__part {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+
+    + .elb-viz-path__part {
+      padding-top: 18px;
+      border-top: 1px solid var(--viz-border);
+    }
+  }
+
+  .elb-viz-path__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .elb-viz-path__row--walkeros {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  }
+
+  .elb-viz-path__arrow {
+    flex: none;
+    color: var(--viz-line-number);
+  }
+
+  .elb-viz-path__row--walkeros > .elb-viz-path__arrow {
+    color: var(--primary);
+  }
+
+  .elb-viz-path__stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .elb-viz-path__node {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 6px 10px;
+    background: var(--viz-code-bg);
+    border: 1px solid var(--viz-border);
+    border-radius: var(--radius-md);
+  }
+
+  .elb-viz-path__node--old,
+  .elb-viz-path__node--problem {
+    border-style: dashed;
+  }
+
+  .elb-viz-path__node--old {
+    color: var(--viz-fg-2);
+  }
+
+  .elb-viz-path__node--problem {
+    border-color: var(--danger);
+  }
+
+  .elb-viz-path__node--core {
+    border-color: var(--primary);
+  }
+
+  .elb-viz-path__name {
+    font-size: var(--type-viz-chip-size);
+    font-weight: 600;
+  }
+
+  .elb-viz-path__note {
+    color: var(--viz-fg-2);
+    font-size: var(--type-viz-legend-size);
+    line-height: 1.5;
+  }
+
+  .elb-viz-path__cloud {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: 10px;
+    border: 1px dashed var(--primary);
+    border-radius: var(--radius-lg);
+  }
+
+  .elb-viz-path__cloud-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 6px;
+  }
+
+  .elb-viz-path__cloud-name {
+    color: var(--link);
+    font-size: var(--type-viz-legend-size);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .elb-viz-path__points {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0;
+    padding: 0;
+    color: var(--danger);
+    font-size: var(--type-viz-code-size);
+    line-height: 1.5;
+    list-style: none;
+
+    > li {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+    }
+  }
+
+  .elb-viz-path__points--good {
+    color: var(--success);
+  }
+
+  @container (max-width: 519px) {
+    .elb-viz-path {
+      padding: 14px;
+    }
+
+    .elb-viz-path__row--walkeros {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+
+      > .elb-viz-path__arrow {
+        rotate: 90deg;
+        margin: 6px 0;
+      }
+
+      > :not(.elb-viz-path__arrow) {
+        width: 100%;
+      }
+    }
+  }
+}

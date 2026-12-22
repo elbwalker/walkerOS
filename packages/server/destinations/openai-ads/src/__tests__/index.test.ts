@@ -1,5 +1,5 @@
 import type { WalkerOS } from '@walkeros/core';
-import type { Env, RequestBody, Rule, Settings } from '../types';
+import type { Env, RequestBody, Rule, Rules, Settings } from '../types';
 import { startFlow } from '@walkeros/collector';
 import { createEvent, createIngest, Logger } from '@walkeros/core';
 import { destinationOpenAIAds } from '..';
@@ -14,20 +14,24 @@ interface Run {
   settings?: Partial<Settings>;
   ingest?: Record<string, unknown>;
   consent?: WalkerOS.Consent;
+  /** The config's mapping, in place of the rule mapped for the event. */
+  mapping?: Rules;
 }
 
 /**
  * One event through a real collector into the destination, its rule mapped
- * for the event: the push result, the requests made and the ERROR lines.
+ * for the event: the push result, the requests made, the ERROR lines and the
+ * WARN lines.
  */
 async function send(
   event: WalkerOS.DeepPartialEvent,
   rule: Rule,
-  { settings, ingest, consent }: Run = {},
+  { settings, ingest, consent, mapping }: Run = {},
 ) {
   const urls: string[] = [];
   const bodies: RequestBody[] = [];
   const errors: unknown[] = [];
+  const warns: unknown[] = [];
   const env: Env = {
     sendServer: async (url, body) => {
       urls.push(url);
@@ -39,8 +43,10 @@ async function send(
   const { collector } = await startFlow({
     consent,
     logger: {
+      level: Logger.Level.WARN,
       handler: (level, message, context) => {
         if (level === Logger.Level.ERROR) errors.push([message, context]);
+        if (level === Logger.Level.WARN) warns.push([level, message, context]);
       },
     },
     destinations: {
@@ -48,7 +54,7 @@ async function send(
         code: destinationOpenAIAds,
         config: {
           settings: { apiKey: 's3cr3t', pixelId: 'px_abc123', ...settings },
-          mapping: { [entity]: { [action]: rule } },
+          mapping: mapping ?? { [entity]: { [action]: rule } },
         },
         env,
       },
@@ -67,11 +73,25 @@ async function send(
     body: bodies[0],
     conversion: bodies[0]?.events[0],
     errors,
+    warns,
   };
 }
 
 const order = (data: WalkerOS.Properties = {}) =>
   createEvent({ name: 'order complete', data, source: SOURCE });
+
+describe('OpenAI Ads events no rule names', () => {
+  it('skips them under a mapping of its own', async () => {
+    const { result, body, errors } = await send(
+      createEvent({ name: 'session start', source: SOURCE }),
+      { name: 'page_viewed' },
+      { mapping: { page: { view: { name: 'page_viewed' } } } },
+    );
+    expect(result.ok).toBe(true);
+    expect(body).toBeUndefined();
+    expect(errors).toEqual([]);
+  });
+});
 
 describe('OpenAI Ads request', () => {
   it.each<[string, Partial<Settings>, Omit<RequestBody, 'events'>]>([
@@ -145,19 +165,6 @@ describe('OpenAI Ads unsendable events', () => {
       { name: 'lead_created', data: { map: { action_source: 'data.source' } } },
       { source: 'store' },
     ],
-    [
-      'a negative amount',
-      {
-        name: 'order_created',
-        data: { map: { amount: 'data.total', currency: 'data.currency' } },
-      },
-      { total: -1, currency: 'EUR' },
-    ],
-    [
-      'a content amount without any currency',
-      { name: 'order_created', data: { map: { contents: 'data.items' } } },
-      { items: [{ id: 'sku', amount: 5 }] },
-    ],
   ])('%s fails with missing-input and sends nothing', async (_, rule, data) => {
     const { result, body } = await send(order(data), rule);
     expect(result.failed?.openai?.reason).toMatchObject({
@@ -166,6 +173,101 @@ describe('OpenAI Ads unsendable events', () => {
     });
     expect(body).toBeUndefined();
   });
+});
+
+describe('OpenAI Ads amounts it cannot convert', () => {
+  const purchase: Rule = {
+    name: 'order_created',
+    data: {
+      map: {
+        amount: 'data.total',
+        currency: 'data.currency',
+        contents: 'data.items',
+      },
+    },
+  };
+
+  it.each<[WalkerOS.Properties, Record<string, unknown>, string]>([
+    [
+      { total: '12,50', currency: 'EUR' },
+      { amount: '12,50', currency: 'EUR' },
+      'amount (not a number)',
+    ],
+    [
+      { total: -1, currency: 'EUR' },
+      { amount: -100, currency: 'EUR' },
+      'amount (less than 0)',
+    ],
+    [{ total: 10 }, { amount: 10 }, 'amount (no ISO 4217 currency)'],
+    [
+      { total: 10, currency: 'EURO' },
+      { amount: 10, currency: 'EURO' },
+      'currency (not an ISO 4217 code), amount (no ISO 4217 currency)',
+    ],
+    [
+      { items: [{ id: 'sku', amount: 5 }] },
+      { contents: [{ id: 'sku', amount: 5 }] },
+      'contents amount (no ISO 4217 currency)',
+    ],
+  ])('%j is sent as mapped with one WARN line', async (data, sent, reasons) => {
+    // Now, so the event is inside OpenAI's time window.
+    const event = { ...order(data), timestamp: Date.now() };
+    const { result, conversion, errors, warns } = await send(event, purchase, {
+      settings: { ip: false, userAgent: false },
+    });
+    expect(result.ok).toBe(true);
+    expect(conversion.data).toEqual({ type: 'contents', ...sent });
+    expect(warns).toEqual([
+      [
+        Logger.Level.WARN,
+        expect.stringContaining(`OpenAI Ads sent as mapped: ${reasons}`),
+        {
+          step: 'destination.openai',
+          code: 'mapping',
+          event: 'order_created',
+        },
+      ],
+    ]);
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('OpenAI Ads time window', () => {
+  const NOW = 1700000000000;
+  const MINUTE = 60 * 1000;
+  const DAY = 24 * 60 * MINUTE;
+  const WINDOW = [
+    Logger.Level.WARN,
+    expect.stringMatching(
+      /^OpenAI Ads takes events from the last 7 days up to 10 minutes ahead/,
+    ),
+    {
+      step: 'destination.openai',
+      code: 'outside-window',
+      event: 'order_created',
+    },
+  ];
+
+  it.each<[string, number, unknown[]]>([
+    ['8 days back', NOW - 8 * DAY, [WINDOW]],
+    ['11 minutes ahead', NOW + 11 * MINUTE, [WINDOW]],
+    ['inside the window', NOW - 7 * DAY + MINUTE, []],
+  ])(
+    'sends an event from %s, warning outside it',
+    async (_, timestamp, lines) => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      try {
+        const { conversion, warns } = await send(
+          { ...order(), timestamp },
+          { name: 'order_created' },
+        );
+        expect(conversion.timestamp_ms).toBe(timestamp);
+        expect(warns).toEqual(lines);
+      } finally {
+        now.mockRestore();
+      }
+    },
+  );
 });
 
 describe('OpenAI Ads values it leaves out', () => {
@@ -193,13 +295,6 @@ describe('OpenAI Ads values it leaves out', () => {
         { email: 'a@b.c' },
         { data: { type: 'customer_action' } },
         'the rule data (not an object)',
-      ],
-      [
-        'a phone that is not 8 to 15 digits',
-        lead({ phone: 'data.phone' }),
-        { phone: '0170/1234567' },
-        { data: { type: 'customer_action' } },
-        'phone (not 8 to 15 digits)',
       ],
       [
         'a fourth value of a list',
@@ -255,7 +350,7 @@ describe('OpenAI Ads values it leaves out', () => {
       expect(errors).toEqual([
         [
           expect.stringContaining(`OpenAI Ads left out ${reason}`),
-          { step: 'destination.openai', code: 'mapping', event: rule.name },
+          { step: 'destination.openai', code: 'not-sent', event: rule.name },
         ],
       ]);
     },

@@ -6,7 +6,8 @@ import { getEvent } from '@walkeros/core';
  *
  * At push time, the destination calls `env.sendWeb(url, body, options)` where
  * `url` is the configured endpoint, `body` is the JSON-stringified event data
- * (or mapped data), and `options` carries headers/method/transport.
+ * (or mapped data), and `options` carries headers/method/transport, with
+ * credentials/referrerPolicy for fetch.
  *
  * Each `out` tuple is `['sendWeb', url, body, options]` mirroring the real
  * call signature. The test fixture pins the settings.url used below.
@@ -45,6 +46,8 @@ export const entityAction: Flow.StepExample = {
         headers: { traceparent: traceparent(entityActionEvent) },
         method: undefined,
         transport: 'fetch',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       },
     ],
   ],
@@ -76,6 +79,8 @@ export const pageView: Flow.StepExample = {
         headers: { traceparent: traceparent(pageViewEvent) },
         method: undefined,
         transport: 'fetch',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       },
     ],
   ],
@@ -120,6 +125,8 @@ export const customTransform: Flow.StepExample = {
         headers: { traceparent: traceparent(orderCompleteEvent) },
         method: undefined,
         transport: 'fetch',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       },
     ],
   ],
@@ -131,5 +138,49 @@ export const silentRule: Flow.StepExample = {
   description: 'A rule with silent: true sends no request.',
   in: getEvent('page view', { timestamp: 1700000502000 }),
   mapping: { silent: true },
+  out: [],
+};
+
+/** A data mapping that resolves to nothing sends no request, never the whole event. */
+export const consentGatedDataDenied: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that resolves to nothing writes nothing: its only value waits for marketing consent.',
+  in: getEvent('product view', {
+    consent: { functional: true },
+    user: { email: 'person@example.com' },
+  }),
+  mapping: {
+    data: {
+      map: { email: { key: 'user.email', consent: { marketing: true } } },
+    },
+  },
+  out: [],
+};
+
+/**
+ * The data rule of entityAction on an event without data: it resolves to
+ * nothing, so no request is sent. A declared skip: an unmet mapping, not a
+ * failure.
+ */
+export const entityActionWithoutData: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that finds no data sends nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: { name: 'entity action', entity: 'entity', action: 'action' },
+  mapping: entityAction.mapping,
+  out: [],
+};
+
+/**
+ * The data rule of pageView on an event without data: it resolves to nothing,
+ * so no request is sent. A declared skip: an unmet mapping, not a failure.
+ */
+export const pageViewWithoutData: Flow.StepExample = {
+  public: false,
+  description:
+    'A data mapping that finds no data sends nothing, never the whole event: an unmet mapping, not a failure, so the push returns normally.',
+  in: { name: 'page view', entity: 'page', action: 'view' },
+  mapping: pageView.mapping,
   out: [],
 };

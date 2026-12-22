@@ -14,6 +14,7 @@ import type {
   WriteConnection,
   RowWriter,
   ConnectionListener,
+  TableFields,
 } from '../writer';
 
 /** Table metadata fields the setup drift check reads. */
@@ -77,6 +78,8 @@ export interface Settings {
   connection?: WriteConnection;
   // The `{ off }` disposable for the connection-error listener. Runtime-only.
   connectionErrorListener?: ConnectionListener;
+  // The table's columns, which a mapped row is checked against. Runtime-only.
+  fields?: TableFields;
   /**
    * Set by the connection's `'error'` handler when the long-lived stream
    * errored out-of-band. The next push self-heals (one re-open attempt) before
@@ -114,6 +117,7 @@ export interface InitSettings {
   writer?: RowWriter;
   connection?: WriteConnection;
   connectionErrorListener?: ConnectionListener;
+  fields?: TableFields;
   writerBroken?: boolean;
   lastStreamError?: Error;
   reopenWriter?: () => Promise<WriterHandles>;

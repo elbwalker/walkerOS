@@ -4,13 +4,13 @@ export const MappingSchema = z.object({
   channel: z
     .string()
     .describe(
-      'Override the destination channel for this rule. Web API mode only -- ignored in webhook mode.',
+      'Override the destination channel for this rule. Web API mode only: a webhook posts to its own channel, so webhook mode fails the start with it.',
     )
     .optional(),
   text: z
     .string()
     .describe(
-      'Override the text template for this rule. Supports `${data.field}` interpolation.',
+      'Override the text template for this rule. Supports `${data.field}` interpolation; each value is escaped, so its &, < and > show as written.',
     )
     .optional(),
   blocks: z
@@ -29,18 +29,20 @@ export const MappingSchema = z.object({
     .optional(),
   ephemeral: z
     .boolean()
-    .describe('Send via chat.postEphemeral. Requires `user`.')
+    .describe(
+      'Send via chat.postEphemeral. Requires `user`. Web API mode only.',
+    )
     .optional(),
   user: z
     .string()
     .describe(
-      'Slack user ID for ephemeral or DM delivery. A fixed value, sent as written (not read from the event).',
+      'Slack user ID for ephemeral or DM delivery. A fixed value, sent as written (not read from the event). Web API mode only.',
     )
     .optional(),
   dm: z
     .boolean()
     .describe(
-      'Send as DM via conversations.open + chat.postMessage. Requires `user`.',
+      'Send as DM via conversations.open + chat.postMessage. Requires `user`. Web API mode only.',
     )
     .optional(),
 });

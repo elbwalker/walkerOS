@@ -8,6 +8,7 @@
   "license": "MIT",
   "files": [
     "dist/**",
+    "recipes/**",
     "CHANGELOG.md"
   ],
   "exports": {

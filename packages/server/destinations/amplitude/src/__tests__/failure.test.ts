@@ -1,16 +1,17 @@
 jest.mock('@amplitude/analytics-node', () => ({ __esModule: true }));
 
 import { startFlow } from '@walkeros/collector';
-import { clone, createEvent, getEvent } from '@walkeros/core';
+import type { WalkerOS } from '@walkeros/core';
+import { clone, createEvent, getEvent, Level } from '@walkeros/core';
 import { destinationAmplitude } from '..';
 import { examples } from '../dev';
-import type { Env } from '../types';
+import type { Env, EventOptions } from '../types';
 
 /**
  * The examples env, whose track answers the way the SDK does: it resolves
  * with the HTTP code, 503 for the events `fails` picks.
  */
-function envFailing(fails: (options?: { user_id?: string }) => boolean): Env {
+function envFailing(fails: (options?: EventOptions) => boolean): Env {
   const env: Env = clone(examples.env.push);
   const amplitude = env.amplitude;
   if (!amplitude) throw new Error('examples env has no amplitude');
@@ -79,6 +80,63 @@ describe('amplitude send failures', () => {
 
     await collector.command('shutdown');
   });
+
+  it.each<['user_id' | 'device_id', string, WalkerOS.Properties, unknown]>([
+    ['user_id', 'data.uid', { uid: 12345 }, 12345],
+    ['device_id', 'data.did', { did: { id: 1 } }, { id: 1 }],
+  ])(
+    'sends a mapped %s outside its documented type as mapped, with one WARN',
+    async (field, path, data, sent) => {
+      const options: EventOptions[] = [];
+      const warns: Array<[string, unknown]> = [];
+      const env = envFailing(() => false);
+      const amplitude = env.amplitude;
+      if (!amplitude) throw new Error('examples env has no amplitude');
+      const track = amplitude.track;
+      amplitude.track = (type, properties, eventOptions) => {
+        if (eventOptions) options.push(eventOptions);
+        return track(type, properties, eventOptions);
+      };
+      const { collector } = await startFlow({
+        logger: {
+          level: 'WARN',
+          handler: (level, message, context) => {
+            if (level === Level.WARN) warns.push([message, context]);
+          },
+        },
+        destinations: {
+          amplitude: {
+            code: destinationAmplitude,
+            config: {
+              settings: {
+                apiKey: 'test',
+                identify: { map: { [field]: path } },
+              },
+              batch: undefined,
+            },
+            env,
+          },
+        },
+      });
+
+      const result = await collector.push(
+        createEvent({ name: 'page view', data }),
+      );
+
+      expect(result.ok).toBe(true);
+      expect(options.map((sentOptions) => sentOptions[field])).toEqual([sent]);
+      expect(warns).toEqual([
+        [
+          expect.stringContaining(
+            'Amplitude got mapped values outside its documented type',
+          ),
+          expect.objectContaining({ event: 'page view', error: field }),
+        ],
+      ]);
+
+      await collector.command('shutdown');
+    },
+  );
 
   it('says at DEBUG which mapping a declared skip found nothing for', async () => {
     const lines: Array<[string, unknown]> = [];

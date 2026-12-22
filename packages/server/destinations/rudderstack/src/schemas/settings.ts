@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 
 export const SettingsSchema = z
   .object({
@@ -8,12 +8,9 @@ export const SettingsSchema = z
       .describe(
         'RudderStack source write key. Find it in the RudderStack dashboard under Sources > Setup.',
       ),
-    dataPlaneUrl: z
-      .string()
-      .url()
-      .describe(
-        'RudderStack data plane URL. Required. Example: https://your-data-plane.rudderstack.com',
-      ),
+    dataPlaneUrl: schemas.SecureUrlSchema.describe(
+      "Your workspace's own RudderStack data plane URL. Required. Find it at the top of the Connections page in your RudderStack dashboard.",
+    ),
     userId: z
       .string()
       .describe(
@@ -21,9 +18,9 @@ export const SettingsSchema = z
       )
       .optional(),
     anonymousId: z
-      .string()
+      .union([z.string(), z.array(z.string())])
       .describe(
-        'walkerOS mapping value path to resolve anonymousId from each event (like user.session).',
+        'walkerOS mapping value path to resolve anonymousId from each event, or a list of paths, the first that resolves. Default: ["user.device", "user.session"].',
       )
       .optional(),
     path: z.string().describe('API path route (like /v1/batch).').optional(),
@@ -56,9 +53,9 @@ export const SettingsSchema = z
       .describe('Maximum in-memory queue length. Default: 20000.')
       .optional(),
     logLevel: z
-      .string()
+      .enum(['log', 'debug', 'info', 'warn', 'error', 'none'])
       .describe(
-        "SDK log level: 'info', 'debug', 'error', or 'silly'. Default: 'info'.",
+        "The SDK's own console log level: 'log', 'debug', 'info', 'warn', 'error' or 'none'. Default: 'none'. The SDK writes to the console, outside the flow's logger, and at info it prints a whole event over 32 KB, personal data included.",
       )
       .optional(),
     retryCount: z
@@ -88,19 +85,25 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'Destination-level identity mapping. Resolves to { userId?, traits? }. identify() fires when the userId or traits differ from the previous identify call this destination sent; the anonymousId is not compared.',
+        'Destination-level identity mapping. Resolves to { userId?, traits? }. identify() fires when the visitor (userId or anonymousId) or the traits differ from the previous identify call this destination sent.',
       )
       .optional(),
     group: z
       .unknown()
       .describe(
-        'Destination-level group mapping. Resolves to { groupId, traits? }. group() fires when the groupId or traits differ from the previous group call this destination sent; the user is not compared.',
+        'Destination-level group mapping. Resolves to { groupId, traits? }. group() fires when the groupId, the visitor (userId or anonymousId) or the traits differ from the previous group call this destination sent.',
       )
       .optional(),
     integrations: z
       .record(z.string(), z.unknown())
       .describe(
-        'Has no effect: the destination does not add integrations to its calls.',
+        'Which RudderStack destinations receive the calls, sent on every call. Example: { "All": false, "Mixpanel": true }.',
+      )
+      .optional(),
+    context: z
+      .unknown()
+      .describe(
+        'Mapping for every call\'s context, resolved against { ingest, event }. Example: { "map": { "ip": ["ingest.ip", "event.user.ip"] } }. Nothing is filled unless mapped; a rule\'s context is merged over it.',
       )
       .optional(),
   })

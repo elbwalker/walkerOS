@@ -33,12 +33,22 @@ Server-side event delivery to PostHog for product analytics, identity resolution
 
 ## Identity
 
-Without `settings.identify` the `distinctId` is the event's `user.id`, then `user.hash`, then `user.session`. An event without any of them is sent with the `distinctId` `anonymous`, so all such events share one distinct id.
+A mapping that names `distinctId` decides it alone: a consent-gated `distinctId` that resolves nothing leaves the event anonymous. Otherwise the `distinctId` is the event's `user.id`, then `user.hash`, then `user.session`, a number as its text. An event without an id is anonymous: its `distinctId` is the UUID derived from its event id (the same value as its `uuid`) and it is sent with `$process_person_profile: false`, so PostHog creates no person and no identify runs.
+
+A numeric `distinctId` or group type is sent as resolved, with one WARN (code `mapping`).
 
 ## Batching and delivery
 
 This destination batches by default: `config.batch` sends a batch at 20 events, 10 seconds after the last event, or 30 seconds after the first, whichever comes first, and each event keeps its own outcome. Set `config.batch: { size: 1 }` to send each event at once. How batching, retries, deduplication and acknowledgement work for the server SDK destinations is described in [Server SDK destinations](/docs/destinations#server-sdk-destinations).
 
+## Delivery
+
+Each `capture` call carries the event's `timestamp`. A refusal reports its HTTP status: a 4xx is not retryable, a 429 and a 5xx are. The SDK retries every refusal except 413 within `config.timeout`. A call the client refuses fails with `missing-input`.
+
+When PostHog does not answer, the push fails with `timeout` (or `transport`) and is retryable. The SDK keeps the batch and sends it with its next flush, and a replay from the dead-letter queue merges in PostHog because it carries the same `uuid` and `timestamp`.
+
+A wrong project key, or a project in the other region, can get a 200 answer while PostHog stores nothing. The EU host is `https://eu.i.posthog.com`; set it in `settings.host`.
+
 ## Consent
 
-The quickstart sets no `config.consent`, so PostHog receives every event and a `walker consent` command changes nothing. Add `consent: { analytics: true }` to `config`, next to `settings`, to send only with analytics consent ([consent management](/docs/guides/consent)): a revocation then calls `client.disable()` and a grant `client.enable()`. Events still waiting in the batch at a revocation are dropped by the disabled client and still count as delivered, with no ERROR line and no failed count.
+A revocation stops walkerOS sending to PostHog. Events waiting in a batch without their own consent are skipped; events that came with their own consent are sent. For how consent decides what a destination receives, see [consent management](/docs/guides/consent).

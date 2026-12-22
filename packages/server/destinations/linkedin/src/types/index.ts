@@ -4,19 +4,23 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   accessToken: string;
   conversionRuleId: string;
   apiVersion?: string;
   url?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
 }
+
+/** Mapping of LinkedIn user data to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
 export interface Mapping {
+  /** Resolves to `{ id?, value?, currency? }`, `id` a conversion rule ID. */
   conversion?: WalkerOSMapping.Value;
 }
 
@@ -49,6 +53,7 @@ export type Rules = WalkerOSMapping.Rules<Rule>;
 export type UserIdType =
   | 'SHA256_EMAIL'
   | 'LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID'
+  | 'PLAINTEXT_IP_ADDRESS'
   | 'ACXIOM_ID'
   | 'ORACLE_MOAT_ID';
 
@@ -71,7 +76,7 @@ export interface ConversionUser {
 }
 
 export interface ConversionValue {
-  currencyCode: string;
+  currencyCode?: string;
   amount: string;
 }
 

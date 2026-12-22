@@ -30,10 +30,9 @@ describe('schemas', () => {
     expect(attributes).not.toMatch(/first event of each userId/);
   });
 
-  it('eventKey text says it has no effect and names the rule name', () => {
+  it('eventKey text says it wins over the rule name', () => {
     const eventKey = description('eventKey', mapping);
-    expect(eventKey).toMatch(/no effect/);
-    expect(eventKey).toMatch(/rule's name/);
-    expect(eventKey).not.toMatch(/^Override/);
+    expect(eventKey).toMatch(/Wins over the rule's name/);
+    expect(eventKey).not.toMatch(/no effect/);
   });
 });

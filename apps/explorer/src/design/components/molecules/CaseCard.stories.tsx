@@ -25,3 +25,11 @@ const meta: Meta<typeof CaseCard> = {
 export default meta;
 
 export const Default: StoryObj<typeof CaseCard> = {};
+
+export const WithTags: StoryObj<typeof CaseCard> = {
+  args: {
+    label: undefined,
+    stats: undefined,
+    tags: [{ label: 'Client-side' }, { label: 'Next to GTM', highlight: true }],
+  },
+};

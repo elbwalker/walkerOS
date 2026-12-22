@@ -2,7 +2,11 @@ import type { DestinationServer } from '@walkeros/server-core';
 import type { Env, Setup, Types } from './types';
 import type { LifecycleContext, Logger } from '@walkeros/core';
 import { resolveSetup } from '@walkeros/core';
-import { parseCredentials, resolveCredentials } from './config';
+import {
+  buildClientOptions,
+  parseCredentials,
+  resolveCredentials,
+} from './config';
 import {
   PubSub,
   type PubSub as PubSubClient,
@@ -30,6 +34,14 @@ export const DEFAULT_SETUP: Required<Pick<Setup, 'messageStoragePolicy'>> &
     allowedPersistenceRegions: ['europe-west1', 'europe-west3', 'europe-west4'],
   },
 };
+
+/** The keys of `SetupSchema` (a test pins them), checked without zod at runtime. */
+export const SETUP_KEYS = [
+  'messageStoragePolicy',
+  'messageRetentionDuration',
+  'kmsKeyName',
+  'labels',
+];
 
 export interface SetupResult {
   topicCreated: boolean;
@@ -65,6 +77,13 @@ export async function setup(
     logger.debug('setup: skipped (config.setup is false or unset)');
     return;
   }
+  const unknown = Object.keys(merged).filter(
+    (key) => !SETUP_KEYS.includes(key),
+  );
+  if (unknown.length > 0) {
+    logger.throw(`setup: unknown keys in config.setup: ${unknown.join(', ')}`);
+    return;
+  }
 
   const settings = config.settings;
   if (!settings) {
@@ -96,15 +115,13 @@ export async function setup(
     );
   }
   if (!client) {
-    const credentials = parseCredentials(resolveCredentials(config, logger));
-    const clientOptions = {
-      projectId,
-      ...(credentials !== undefined && typeof credentials !== 'string'
-        ? { credentials }
-        : {}),
-      ...(settings.apiEndpoint ? { apiEndpoint: settings.apiEndpoint } : {}),
-    };
-    client = new PubSub(clientOptions);
+    client = new PubSub(
+      buildClientOptions({
+        projectId,
+        credentials: parseCredentials(resolveCredentials(config, logger)),
+        apiEndpoint: settings.apiEndpoint,
+      }),
+    );
     createdClient = true;
   }
 

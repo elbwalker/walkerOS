@@ -4,9 +4,12 @@ import {
   getGrantedConsent,
   getMappingValue,
   isObject,
+  mappedData,
   isString,
+  reportCause,
   StepError,
   stepCall,
+  stepId,
 } from '@walkeros/core';
 import type { Collector, Logger, Mapping, WalkerOS } from '@walkeros/core';
 import type {
@@ -122,9 +125,22 @@ export const destinationPinterest: Destination = {
       throw new StepError('Pinterest needs settings.apiKey', {
         code: 'config',
       });
-    const { apiKey } = settings;
+    const { apiKey, loadOptions, ldp } = settings;
+    if (
+      ldp !== undefined &&
+      !(
+        isObject(ldp) &&
+        [ldp.st, ldp.country].every(
+          (part) => part === undefined || isString(part),
+        )
+      )
+    )
+      throw new StepError(
+        'Pinterest ldp is not an object of strings st and country',
+        { code: 'config' },
+      );
 
-    // The page runs one Pinterest tag; load hands it no other option
+    // The page runs one Pinterest tag
     claimVendorAccount('pinterest', apiKey, getEnv(env).document);
 
     const pageview = settings.pageview !== false;
@@ -135,10 +151,20 @@ export const destinationPinterest: Destination = {
     const pintrk = getPintrk(env);
 
     await stepCall(
-      () => pintrk('load', apiKey),
+      () =>
+        loadOptions
+          ? pintrk('load', apiKey, loadOptions)
+          : pintrk('load', apiKey),
       'vendor-not-ready',
       'Pinterest load call failed',
     );
+    // Pinterest reads the flag before all event code
+    if (ldp)
+      await stepCall(
+        () => pintrk('set', { opt_out_type: 'LDP', ...ldp }),
+        'vendor-not-ready',
+        'Pinterest set call failed',
+      );
     if (pageview)
       await stepCall(
         () => pintrk('page'),
@@ -156,7 +182,8 @@ export const destinationPinterest: Destination = {
     };
   },
 
-  async push(event, { config, rule, data, env, collector, logger }) {
+  async push(event, context) {
+    const { config, rule, env, collector, logger, id } = context;
     vendor(config, env).check();
 
     const settings: Partial<Settings> = config.settings || {};
@@ -182,6 +209,23 @@ export const destinationPinterest: Destination = {
         );
         state.lastIdentify = identify;
       }
+      // A field that settings.identify resolves no more (a withdrawn consent,
+      // a logout) stays in the tag, which only merges what `set` gives it
+      if (identifyMapping && identifyMapping === settings.identify) {
+        const fields = Object.keys(identify ?? {});
+        const kept = (state.identified ?? []).filter(
+          (field) => !fields.includes(field),
+        );
+        state.identified = fields;
+        if (kept.length)
+          reportCause(
+            collector,
+            logger,
+            { step: stepId('destination', id), code: 'identity-kept' },
+            'Pinterest keeps the identity set earlier: the tag has no call that removes it',
+            { event: event.name, mappingKey: kept.join(', ') },
+          );
+      }
 
       // 2. Silent - process identity (above) but suppress the default track.
       if (rule?.silent !== true) {
@@ -190,7 +234,8 @@ export const destinationPinterest: Destination = {
 
         // context.data contains both include-flattened and mapping.data-resolved
         // properties. Include is the bottom layer, mapping.data wins on conflict.
-        const contextData: Record<string, unknown> = isObject(data) ? data : {};
+        const contextData: Record<string, unknown> =
+          mappedData(context, { object: true }).data ?? {};
 
         const eventData: EventData = {
           ...(event.id ? { event_id: event.id } : {}),

@@ -1,5 +1,13 @@
-import type { Destination, Logger } from '@walkeros/core';
-import { clockOffsetNote, isObject, StepError } from '@walkeros/core';
+import type { Destination } from '@walkeros/core';
+import {
+  clockOffsetNote,
+  isObject,
+  mappedData,
+  reportCause,
+  StepError,
+  stepId,
+  withoutRemoved,
+} from '@walkeros/core';
 import {
   AnswerError,
   adviceFor,
@@ -11,7 +19,7 @@ import { resolveSettings } from './config';
 import { eventToRow } from './eventToRow';
 import type { InsertEntry } from './insert';
 import { insertRows } from './insert';
-import type { Mapping, PartialConfig } from './types';
+import type { Mapping, Types } from './types';
 
 /**
  * One event on its way to the table, with whatever a mapping produced for it.
@@ -23,20 +31,28 @@ type Entry = Destination.BatchEntry<Mapping>;
 /**
  * The row one entry contributes, and the event id that identifies it.
  *
- * A flow that mapped the event hands the row it wants in `data`, and that
- * object travels verbatim: it replaces the canonical shape wholesale, so a
- * partner whose table is not the reference DDL configures its columns in the
- * flow. Anything that is not an object means no mapping produced a row, and
- * the event is converted.
+ * A flow with a data mapping hands the row it wants in `data`, and that object
+ * travels verbatim: it replaces the canonical shape wholesale, so a partner
+ * whose table is not the reference DDL configures its columns in the flow.
+ * Without a data mapping the event, less the rule's `remove` paths, is
+ * converted. A data mapping that resolved to nothing, or to no object,
+ * contributes no row.
  *
  * The id comes from the event either way. A mapped row need not carry one, and
  * the deduplication token cannot be read from a value that may be absent.
  */
-function toInsertEntry({ event, data }: Entry): InsertEntry {
-  return {
-    row: isObject(data) ? data : eventToRow(event),
-    id: event.id,
-  };
+function toInsertEntry(
+  { event, rule, data }: Entry,
+  context: Destination.Context<Types>,
+): InsertEntry[] {
+  const mapped = mappedData({ ...context, rule, data }, { object: true });
+  if (!mapped.set)
+    return [{ row: eventToRow(withoutRemoved(event, rule)), id: event.id }];
+  if (mapped.data) return [{ row: mapped.data, id: event.id }];
+  context.logger.debug('Data mapping resolved to nothing, nothing written', {
+    event: event.name,
+  });
+  return [];
 }
 
 /**
@@ -57,25 +73,53 @@ function toInsertEntry({ event, data }: Entry): InsertEntry {
  */
 export async function deliver(
   entries: readonly Entry[],
-  config: PartialConfig,
-  logger: Logger.Instance,
+  context: Destination.Context<Types>,
 ): Promise<void> {
+  const { config, logger } = context;
   const settings = resolveSettings(config);
 
+  // No row left, no insert (see pushBatch).
+  const rows = entries.flatMap((entry) => toInsertEntry(entry, context));
+  if (!rows.length) return;
+  reportMissing(entries, context);
+
   try {
-    await insertRows(
-      entries.map(toInsertEntry),
-      settings,
-      logger,
-      config.timeout,
-    );
+    await insertRows(rows, settings, logger, config.timeout);
   } catch (error) {
     throw insertError(error);
   }
 
   // A landed delivery stays at debug. Every event that arrives produces one of
   // these, so anything louder buries the line that matters.
-  logger.debug('ClickHouse insert ok', { rows: entries.length });
+  logger.debug('ClickHouse insert ok', { rows: rows.length });
+}
+
+/**
+ * One WARN naming the mapped keys that got no value: the row goes out without
+ * them, and ClickHouse fills the columns with their defaults, unseen.
+ */
+function reportMissing(
+  entries: readonly Entry[],
+  { config, collector, logger, id }: Destination.Context<Types>,
+): void {
+  const missing = new Set<string>();
+  for (const { rule, data } of entries) {
+    if (!isObject(data) || !Object.keys(data).length) continue;
+    for (const mapping of [config.data, rule?.data])
+      if (isObject(mapping) && isObject(mapping.map))
+        for (const key of Object.keys(mapping.map))
+          if (data[key] === undefined && !rule?.remove?.includes(key))
+            missing.add(key);
+  }
+  if (!missing.size) return;
+  reportCause(
+    collector,
+    logger,
+    { step: stepId('destination', id), code: 'not-sent' },
+    `Mapped keys without a value are left out of the row, so ClickHouse fills their columns with the default: ${[...missing].join(', ')}`,
+    {},
+    'warn',
+  );
 }
 
 /** The longest answer line a failure message quotes. */
@@ -111,8 +155,9 @@ function proxyLine(error: unknown): string | undefined {
  * code, or the Node errno of a rejection that never reached the server
  * (`ECONNRESET` is the commonest retryable failure there is), plus the advice
  * for the terminal codes that need one, or else the walkerOS data proxy's
- * reason. Never the server's own text: it can quote the rows it could not
- * parse. The original error stays the cause.
+ * reason, or else the status of a signed insert's answer. Never the server's
+ * own text: it can quote the rows it could not parse. The original error
+ * stays the cause.
  *
  * A signed insert the data server refused (403) is code `auth`, terminal,
  * and names the clock offset when it is more than 5 s either way, since a
@@ -127,11 +172,19 @@ function insertError(error: unknown): StepError {
       { code: 'auth', status: 403, retryable: false, cause: error },
     );
   const code = errorCode(error);
+  const status = error instanceof AnswerError ? error.status : undefined;
   const reason = code ? `code ${code}` : errnoOf(error);
   const line = reason ? undefined : proxyLine(error);
-  const detail = reason ? ` (${reason})` : line ? `: ${line}` : '';
+  const detail = reason
+    ? ` (${reason})`
+    : line
+      ? `: ${line}`
+      : status
+        ? ` (status ${status})`
+        : '';
   return new StepError(adviceFor(code) ?? `ClickHouse insert failed${detail}`, {
     code: 'transport',
+    status,
     retryable: classify(error) === 'retryable',
     cause: error,
   });

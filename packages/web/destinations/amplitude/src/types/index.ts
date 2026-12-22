@@ -46,6 +46,8 @@ export interface RuntimeState {
     device?: string;
     session?: number;
   };
+  /** settings.identify set the user: once it resolves none, it is released. */
+  identified?: boolean;
   /** This destination's own Amplitude client, started by init. */
   client?: AmplitudeSDK<Identify, Revenue>;
 }

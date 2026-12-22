@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 
 export const SettingsSchema = z
   .object({
@@ -27,7 +27,7 @@ export const SettingsSchema = z
       .int()
       .positive()
       .describe(
-        'Events the SDK sends in one request. Each push and each config.batch batch flushes the SDK and waits until Amplitude answered its calls. Default: 200.',
+        'Events the SDK sends in one request, up to 2,000 per request, 10 on the Free plan: set 10 there. Each push and each config.batch batch flushes the SDK and waits until Amplitude answered its calls. Default: 200.',
       )
       .optional(),
     flushMaxRetries: z
@@ -50,17 +50,9 @@ export const SettingsSchema = z
       .positive()
       .describe('Minimum length for user_id and device_id fields.')
       .optional(),
-    serverUrl: z
-      .string()
-      .url()
-      .describe('Custom server URL for proxies or self-hosted endpoints.')
-      .optional(),
-    optOut: z
-      .boolean()
-      .describe(
-        'Initial opt-out state. When true, no events are sent, and each event the destination receives fails with a transport error. Default: false.',
-      )
-      .optional(),
+    serverUrl: schemas.SecureUrlSchema.describe(
+      'Custom server URL for proxies or self-hosted endpoints.',
+    ).optional(),
     enableRequestBodyCompression: z
       .boolean()
       .describe('Enable gzip compression for request payloads. Default: false.')
@@ -68,19 +60,13 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to per-event identity. Keys: user_id, device_id, session_id, set, setOnce, add, append, prepend, preInsert, postInsert, remove, unset, clearAll.',
+        "walkerOS mapping value resolving to per-event identity. Keys: user_id, device_id, session_id, set, setOnce, add, append, prepend, preInsert, postInsert, remove, unset, clearAll. Default: { map: { user_id: 'user.id', device_id: 'user.device' } }.",
       )
       .optional(),
     eventOptions: z
       .unknown()
       .describe(
         'walkerOS mapping value resolving to per-event EventOptions. Keys: time, insert_id, ip, city, country, region, language, platform, os_name, os_version, device_brand, device_model, app_version, user_agent.',
-      )
-      .optional(),
-    include: z
-      .array(z.string())
-      .describe(
-        "walkerOS event sections to include as event_properties (like ['data', 'globals']).",
       )
       .optional(),
   })

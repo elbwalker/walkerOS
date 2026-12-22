@@ -5,7 +5,8 @@ import { composeQuickstart } from '@walkeros/core/dev';
   flow.json, composed by composeQuickstart from the package's minimal example,
   the settings its conformance test runs. Render it under the page's own
   `## Installation` heading. A package without a minimal example fails the
-  build, naming the package.
+  build, naming the package. The sentence under it says which consent the
+  minimal example waits for, so no page words that by hand.
 
   Props:
     data:   the package's walkerOS.json (required).
@@ -20,6 +21,14 @@ export const quickstartOf = (data, exportName) =>
       ? data?.exportExamples?.[exportName]?.minimal
       : data?.examples?.minimal,
     exportName,
+  );
+
+export const gateOf = (data, exportName) =>
+  Object.keys(
+    (exportName
+      ? data?.exportExamples?.[exportName]?.minimal
+      : data?.examples?.minimal
+    )?.config?.consent ?? {},
   );
 
 <CodeSnippet code={quickstartOf(props.data, props.export).install} language="bash" />
@@ -43,3 +52,43 @@ A complete `flow.json` with this destination:
 
   </TabItem>
 </Tabs>
+
+{(() => {
+  const keys = gateOf(props.data, props.export);
+  const guide = (
+    <a href="/docs/guides/consent#gate-a-destination-with-consent">gate a destination</a>
+  );
+  if (!keys.length)
+    return (
+      <p>
+        This setup sends every event, whatever the visitor consented to. To send
+        only with consent, add <code>consent</code> to the destination's{' '}
+        <code>config</code>: see {guide}.
+      </p>
+    );
+  const name = <code>{keys.join(' or ')}</code>;
+  const state = `{ ${keys.map((key) => `${key}: true`).join(', ')} }`;
+  const server = [props.data?.$meta?.platform].flat().includes('server');
+  return (
+    <p>
+      This setup sends{' '}
+      {server ? (
+        <>only events that carry {name} consent</>
+      ) : (
+        <>events only after the visitor consents to {name}</>
+      )}
+      . The key is an example: use the one your own consent banner sets (see{' '}
+      {guide}). To test it,{' '}
+      {server ? (
+        <>
+          add <code>consent: {state}</code> to your test event
+        </>
+      ) : (
+        <>
+          run <code>elb('walker consent', {state})</code> first
+        </>
+      )}
+      .
+    </p>
+  );
+})()}

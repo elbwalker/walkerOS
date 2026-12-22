@@ -74,6 +74,13 @@ filtering pattern; they belong in an interactive, authorized session.
    question.
 5. **Return the distilled answer.** Hand the model one line, not the full dump.
 
+To build a flow for a common task, check the recipes
+(https://www.walkeros.io/docs/recipes/) before composing by hand, and read a
+recipe as its Markdown twin (`https://www.walkeros.io/docs/recipes/<id>.md`),
+which carries the complete flow, its parts and its proof: each need is a role,
+so match it to the user's step by kind and meaning (names differ), merge each
+part where its chain placement says, and validate strictly.
+
 ```ts
 // Pseudo-code in a code-execution host. `mcp` is the bound walkerOS client:
 // call the raw tools and read `structuredContent` yourself.

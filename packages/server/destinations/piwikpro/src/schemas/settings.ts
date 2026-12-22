@@ -21,7 +21,7 @@ export const SettingsSchema = z
       .string()
       .min(1)
       .describe(
-        'Piwik PRO site or app id, sent as idsite (like XXX-XXX-XXX-XXX-XXX)',
+        'Piwik PRO site or app id, sent as idsite (like XXX-XXX-XXX-XXX-XXX). A wrong id is answered 202 like a right one, and every hit is lost',
       ),
     timeout: z
       .number()
@@ -41,10 +41,10 @@ export const SettingsSchema = z
       'Custom dimensions sent as dimension{id} on every hit, keyed by bare dimension id. Values are mapping values resolved against the event (like { "1": "data.size" }). Rule-level customDimensions win per key.',
     ).optional(),
     ip: InputSchema.describe(
-      'Visitor IP, sent as cip. Resolves against { ingest, event }. Default: ["ingest.ip", "event.user.ip"]. false switches it off. Kept on anonymous hits for country-level geolocation.',
+      'Visitor IP, sent as cip. Resolves against { ingest, event } (like "ingest.ip"). Default: none, so no IP is sent; a hit without cip carries sh=0, which keeps Piwik PRO\'s session hash from joining every visitor behind the server\'s address. Kept on anonymous hits for country-level geolocation.',
     ).optional(),
     userAgent: InputSchema.describe(
-      'User agent, sent as ua. Resolves against { ingest, event }. Default: ["ingest.userAgent", "event.user.userAgent"]. false switches it off.',
+      'User agent, sent as ua. Resolves against { ingest, event } (like "ingest.userAgent"). Default: none, so no user agent is sent.',
     ).optional(),
     language: InputSchema.describe(
       'Accept-Language value, sent as lang. Resolves against { ingest, event }. Default: ["ingest.language", "event.user.language"]. false switches it off.',
@@ -56,7 +56,7 @@ export const SettingsSchema = z
       'Referrer URL, sent as urlref. Resolves against { ingest, event }. Default: "event.source.referrer". false switches it off.',
     ).optional(),
     visitorId: InputSchema.describe(
-      'Visitor id, sent as _id on identified hits. A 16-character hex value passes through, anything else is hashed to 16 hex (sha256). Resolves against { ingest, event }. Default: "event.user.device". false switches it off.',
+      'Visitor id, sent as _id on identified hits. A 16-character hex value passes through, anything else is hashed to 16 hex (sha256). Resolves against { ingest, event }. Default: ["event.user.device", "event.user.session"]. false switches it off.',
     ).optional(),
     userId: InputSchema.describe(
       'User id, sent as uid on identified hits. Resolves against { ingest, event }. Default: "event.user.id". false switches it off.',

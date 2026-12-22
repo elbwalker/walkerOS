@@ -1,10 +1,16 @@
 import type {
   Mapping as WalkerOSMapping,
   Destination as CoreDestination,
+  WalkerOS,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 // Import SDK types directly — never duplicate. Verified against posthog-js@1.367.0.
-import type { PostHogConfig, Properties } from 'posthog-js';
+import type { CaptureOptions, PostHogConfig, Properties } from 'posthog-js';
+
+/** posthog-js init options, with `loaded` getting the destination's SDK surface. */
+export type InitOptions = Omit<Partial<PostHogConfig>, 'loaded'> & {
+  loaded?: (posthog: PostHogSDK) => void;
+};
 
 /**
  * Destination-level settings.
@@ -23,11 +29,16 @@ import type { PostHogConfig, Properties } from 'posthog-js';
  * advanced_disable_flags, disable_surveys, capture_heatmaps, capture_exceptions,
  * bootstrap, cookieless_mode, ...) are passthrough via PostHogConfig.
  */
-export interface Settings extends Partial<PostHogConfig> {
+export interface Settings extends InitOptions {
   /** PostHog project API key (e.g. "phc_XXX"). First arg to posthog.init(). */
   apiKey: string;
   /** Named posthog-js instance this destination runs on; unset, the primary one. */
   instanceName?: string;
+  /**
+   * The walkerOS consent an ungated destination carries to PostHog's opt-in
+   * and opt-out, as cookieless_mode 'on_reject' needs. config.consent wins.
+   */
+  optIn?: WalkerOS.Consent;
   /** Destination-level identity mapping, resolved on first push. */
   identify?: WalkerOSMapping.Value;
   /** Destination-level group association, resolved on first push. */
@@ -41,6 +52,8 @@ export interface RuntimeState {
   lastIdentity?: {
     distinctId?: string;
   };
+  /** settings.identify set the id: once it resolves none, the id is released. */
+  identified?: boolean;
   lastGroup?: {
     type?: string;
     key?: string;
@@ -75,12 +88,15 @@ export interface Mapping {
 export interface PostHogSDK {
   init: (
     token: string,
-    config?: Partial<PostHogConfig> & {
-      loaded?: (posthog: PostHogSDK) => void;
-    },
+    config?: InitOptions,
     name?: string,
   ) => PostHogSDK | undefined;
-  capture: (eventName: string, properties?: Properties) => void;
+  /** Answers undefined for an event posthog-js drops. */
+  capture: (
+    eventName: string,
+    properties?: Properties,
+    options?: CaptureOptions,
+  ) => unknown;
   identify: (
     distinctId?: string,
     userPropertiesToSet?: Properties,
@@ -96,6 +112,9 @@ export interface PostHogSDK {
     groupPropertiesToSet?: Properties,
   ) => void;
   reset: (resetDeviceId?: boolean) => void;
+  has_opted_in_capturing: () => boolean;
+  /** The visitor's stored choice, 'pending' without one. */
+  get_explicit_consent_status: () => 'granted' | 'denied' | 'pending';
   opt_in_capturing: (options?: {
     captureEventName?: string | null | false;
     captureProperties?: Properties;

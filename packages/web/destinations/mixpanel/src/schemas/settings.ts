@@ -15,6 +15,12 @@ export const SettingsSchema = z
         'Name of the mixpanel-browser instance this destination runs on. Unset, it runs on the main instance. A page runs one setup per instance, so a second Mixpanel project needs its own instanceName (like project2).',
       )
       .optional(),
+    deleteOnRevoke: z
+      .boolean()
+      .describe(
+        "Delete the identified person's Mixpanel profile when consent is revoked. Default: false: a revocation only stops sending.",
+      )
+      .optional(),
     api_host: z
       .string()
       .describe(
@@ -98,7 +104,7 @@ export const SettingsSchema = z
     identify: z
       .unknown()
       .describe(
-        'walkerOS mapping value resolving to an identity object. Keys: distinctId.',
+        'walkerOS mapping value resolving to an identity object. Keys: distinctId. Once it stops resolving, mixpanel.reset() releases the id set earlier.',
       )
       .optional(),
     group: z

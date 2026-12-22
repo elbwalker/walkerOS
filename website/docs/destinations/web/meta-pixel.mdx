@@ -41,13 +41,6 @@ optional. An event without a rule goes out with
 
 <Quickstart data={data} />
 
-The quickstart above sets no consent, so the Meta Pixel loads and receives
-every event without `marketing` consent, and a revocation changes nothing. Add
-`consent: { marketing: true }` to `config`, next to `settings`, before you go
-live: the Pixel then loads once `marketing` is granted, and events pushed
-before the grant wait in the queue and are sent then (see
-[consent](/docs/guides/consent#gate-a-destination-with-consent)).
-
 <Configuration type="destination" data={data} />
 
 ## Custom events
@@ -56,12 +49,29 @@ Set `trackCustom` in a rule's `settings` to send an event that is not one of Met
 
 <StepExample example={data.examples.step.customEventWithTrackCustom} />
 
-A destination with `config.consent` calls `fbq('consent', 'revoke')` when the
-required consent is revoked and `fbq('consent', 'grant')` when it is granted. A
+With `config.consent`, the Pixel loads once the consent is granted, and events
+pushed before the grant wait in the queue and are sent then (see
+[consent](/docs/guides/consent#gate-a-destination-with-consent)). The
+destination calls `fbq('consent', 'revoke')` when the required consent is
+revoked and `fbq('consent', 'grant')` when it is granted. An event that carries
+its own consent can still reach the destination after a revocation; it goes to
+the paused pixel, and the destination writes one line with the code `not-sent`
+because Meta holds or drops that fire. A
 blocked `fbevents.js` fails later events visibly, and a missing `pixelId` is a
 `config` error. A rule with `silent: true` sends no event. A rule whose `data`
 resolves to something other than an object is sent with empty parameters, and
 its push answers `done`.
+
+Give a rule `track` or `trackCustom`, not both.
+
+## Data processing options
+
+Set `dataProcessingOptions` in `settings` to
+`{ options: ['LDU'], country: 1, state: 1000 }` for Meta's Limited Data Use (an
+empty `options` list turns it off; `country` and `state` are optional numbers).
+The destination calls `fbq('dataProcessingOptions', ...)` before
+`fbq('init', pixelId)`, as Meta requires. A value of another shape fails `init`
+with the code `config`.
 
 ## Automatic configuration
 

@@ -157,7 +157,11 @@ longer one, the collector stops waiting at 10 s, dead-letters the batch and
 counts it lost, then the request lands anyway a few seconds later. Those events
 are both counted lost and actually written. Derive the client's per-attempt
 timeout from `config.timeout` minus what the retry delays can take, split across
-the attempts, so the last attempt finishes before the race does.
+the attempts, so the last attempt finishes before the race does. `retryBudget`
+from `@walkeros/server-core` computes that split (`{ attempt, retries, wait }`);
+the Kafka, Redis, Pub/Sub, Slack and Klaviyo destinations set their client's
+retry from it. Where the settings take the SDK's own retry options, the
+operator's value wins.
 
 An HTTP destination passes `timeout: config.timeout` to `sendServer` or
 `sendWeb`; the conformance kit (profile `http`) fails a request that stays open
@@ -183,9 +187,10 @@ destination whose `init` could not start or returned `false`), `breaker-open`,
 `blocked` (held past one retry window), `queue-full`, `mapping` (a rule
 `condition` threw), `transformer`. Codes a destination throws: `config`,
 `missing-input`, `vendor-not-loaded`, `vendor-not-ready`, `vendor-timeout`,
-`transport`. `retryable` decides whether a server source asks the producer to
-resend (`acknowledge(result)` from `@walkeros/core`: `ack`, `retry` or
-`reject`); it never reads message text.
+`transport`, `consent-not-applied`, and `mapping` for a protection field
+(`opt_out`) of the wrong type. `retryable` decides whether a server source asks
+the producer to resend (`acknowledge(result)` from `@walkeros/core`: `ack`,
+`retry` or `reject`); it never reads message text.
 
 **Unmet consent is never a failure.** A destination waiting for consent answers
 `queued` with the reason `consent`; a server flow built by the CLI skips a
@@ -212,9 +217,10 @@ the package's `examples.minimal` published from `src/examples/minimal.ts` (a
 package with several exports passes `exportName` and `exportExamples`, one
 `src/<export>/examples/minimal.ts` each), or `withoutMinimal: '<reason>'` when
 the package publishes none. The kit composes the minimal example into the
-quickstart the docs page shows and requires it delivered. A test with neither
-option fails, and so does one whose option disagrees with the published file.
-See [create-destination](../walkeros-create-destination/SKILL.md).
+quickstart the docs page shows, grants its consent gate and requires it
+delivered. A test with neither option fails, and so does one whose option
+disagrees with the published file. See
+[create-destination](../walkeros-create-destination/SKILL.md).
 
 ## Batch scheduling
 
@@ -244,6 +250,11 @@ A mapping rule's own `batch` splits that entity-action into its own buffer and
 overrides `config.batch` per field (`rule ?? config ?? default`). To batch only
 specific events, omit `config.batch` and set `batch` on those rules. Pending
 batches flush on shutdown.
+
+At a flush the collector checks each entry's consent again. An event that came
+with its own consent goes out as it was admitted. Any other follows the
+collector's current consent: one whose consent was revoked meanwhile is not sent
+and counts in `status.destinations[id].skipped`.
 
 ### Per-event metadata
 
@@ -288,8 +299,9 @@ already accepted duplicates data. Counters (`count`, `out`) are bumped only
 after a successful flush.
 
 **Three rules every destination follows.** First, no retry loops, backoff or DLQ
-code of its own: each request is sent once through the vendor SDK, whose
-built-in retry stays at its defaults, because a standard retry belongs in the
+code of its own: each request is sent once through the vendor SDK, whose own
+retry is set through `retryBudget` (`@walkeros/server-core`) so it ends inside
+`config.timeout`, never beyond it, because a standard retry belongs in the
 collector, not in each package. Second, a server destination's `init` is
 offline: it validates the config and builds clients, but makes no network call,
 loads no credentials and creates no remote resources; connections (Kafka,

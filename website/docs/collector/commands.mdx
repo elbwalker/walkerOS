@@ -74,9 +74,10 @@ consent is granted. A command only updates the keys it contains.
 />
 
 When none of the keys in a destination's `config.consent` is granted, the
-destination stops receiving events. Its events wait in a queue instead, and
-once consent is granted during the same run, the queued events are delivered
-in order. Server flows built by the CLI skip these events instead of queueing
+destination stops receiving events. Events pushed without their own consent
+wait in a queue instead, and once consent is granted during the same run, they
+are delivered in order. An event that arrived with its own consent is judged by
+that consent, so this command does not release it. Server flows built by the CLI skip these events instead of queueing
 them (`consentDenied: 'skip'`, see
 [Consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 

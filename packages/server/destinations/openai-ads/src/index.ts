@@ -11,8 +11,15 @@ export const destinationOpenAIAds: Destination = {
 
   config: { mapping: rules },
 
-  async init({ config: partialConfig }) {
-    return getConfig(partialConfig);
+  async init({ config: partialConfig, logger }) {
+    const config = getConfig(partialConfig);
+    // testMode of openai-ads/vendor.server.json: "Validates events without
+    // saving them"
+    if (config.settings.validate_only === true)
+      logger.warn(
+        'OpenAI Ads validate_only is on: OpenAI validates these events and saves none',
+      );
+    return config;
   },
 
   async push(event, context) {

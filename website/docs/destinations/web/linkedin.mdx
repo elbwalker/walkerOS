@@ -25,7 +25,7 @@ forwards browser conversions to LinkedIn Campaign Manager for ad optimization,
 retargeting, and demographic insights. This destination wraps the standard
 Insight Tag snippet (loaded from `snap.licdn.com/li.lms-analytics/insight.min.js`);
 there is no npm SDK for the browser tag. Mapped events become
-`window.lintrk('track', { conversion_id, conversion_value?, currency?, event_id? })`
+`window.lintrk('track', { conversion_id, conversion_value?, conversion_currency?, event_id })`
 calls.
 
 <WhereThisFits
@@ -38,11 +38,6 @@ calls.
 ## Installation
 
 <Quickstart data={data} />
-
-The quickstart above sets no consent, so the Insight Tag loads and sets its
-cookies without `marketing` consent, every conversion you map is sent without it
-too, and a revocation changes nothing. Add `consent: { marketing: true }` to
-`config`, next to `settings`, before you go live (see [Consent](#consent)).
 
 <Configuration type="destination" data={data} />
 
@@ -68,13 +63,15 @@ and map the events you want, see [ignore vs silent](/docs/mapping/rule#ignore-vs
 
 The destination protects against misconfigured mappings:
 
-- If `id` resolves to nothing, `0` or a non-numeric string, no `lintrk` call
-  is made and the push fails with `missing-input`: the push result lists the
-  destination under `failed` and the collector writes an ERROR line. A numeric
-  string such as `"67890"` is sent as a number.
-- `value` (a number or numeric string), `currency` and `eventId` (non-empty
-  strings) are left out of the call when they resolve to anything else. A
-  `value` of `0` is sent.
+- If `id` resolves to nothing, no `lintrk` call is made and the push fails with
+  `missing-input`: the push result lists the destination under `failed` and the
+  collector writes an ERROR line.
+- `value`, `currency` and `eventId` that resolve to nothing are left out of the
+  call; a `value` of `0` is sent. `event_id` defaults to the walkerOS event's
+  `id`.
+- Every value goes out as mapped. A value outside LinkedIn's type (`id` and
+  `value` are numbers, `currency` and `eventId` strings) writes one WARN that
+  names the key; a numeric string such as `"67890"` stays a string.
 
 ## Consent
 
@@ -92,7 +89,10 @@ LinkedIn is an advertising platform. The walkerOS consent key is **`marketing`**
 
 With this `config.consent`, until `marketing` is granted, the collector holds
 the destination's events in a queue and sends them once consent is granted, see
-[consent management](/docs/guides/consent). The Insight Tag itself has no
+[consent management](/docs/guides/consent). The Insight Tag loads at the first
+push, so a first `page view` can set `_linkedin_event_id` to its event ID before
+the tag reads it, which lets LinkedIn match the page-load conversion with the
+Conversions API. The Insight Tag itself has no
 vendor opt-out API: after a revocation, walkerOS holds new events again, but
 the loaded tag stays in the page.
 
@@ -126,9 +126,8 @@ and can forward `li_fat_id`. To
 [deduplicate](https://learn.microsoft.com/en-us/linkedin/marketing/conversions/deduplication)
 conversions sent from both, LinkedIn needs a separate conversion rule for each
 data source: the Insight Tag rule's ID goes in `conversion.id` here, the
-Conversions API rule's ID in the server destination's `conversionRuleId`. Map
-`eventId: 'id'` here, as the Ecommerce conversion example above does, so both
-send the same event ID.
+Conversions API rule's ID in the server destination's `conversionRuleId`. Both
+send the same event ID, because `event_id` defaults to the event's `id` here.
 LinkedIn then counts a conversion it receives from both once, under the Insight
 Tag rule.
 

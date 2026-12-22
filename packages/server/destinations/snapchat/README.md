@@ -29,11 +29,58 @@ npm install @walkeros/server-destination-snapchat
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "snapchat": {
           "package": "@walkeros/server-destination-snapchat",
           "config": {
+            "consent": {
+              "marketing": true
+            },
+            "mapping": {
+              "*": {
+                "*": {
+                  "ignore": true
+                }
+              },
+              "page": {
+                "view": {
+                  "name": "PAGE_VIEW",
+                  "data": {
+                    "map": {
+                      "user_data": {
+                        "map": {
+                          "external_id": "user.id"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "order": {
+                "complete": {
+                  "name": "PURCHASE",
+                  "data": {
+                    "map": {
+                      "custom_data": {
+                        "map": {
+                          "value": "data.value",
+                          "currency": "data.currency",
+                          "order_id": "data.id"
+                        }
+                      },
+                      "user_data": {
+                        "map": {
+                          "external_id": "user.id"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "accessToken": "$secret.SNAPCHAT_ACCESS_TOKEN",
               "pixelId": "YOUR_PIXEL_ID"
@@ -46,8 +93,15 @@ npm install @walkeros/server-destination-snapchat
 }
 ```
 
-This quick start sets no consent: add `consent: { marketing: true }` to `config`
-before you go live, see the docs.
+It sends page views as `PAGE_VIEW` and orders as `PURCHASE`, with the walkerOS
+`user.id` as the hashed `external_id`, and skips every other event, as Snapchat
+refuses event names it does not define.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
+
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 ## Documentation
 

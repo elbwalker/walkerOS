@@ -1,4 +1,4 @@
-import { z } from '@walkeros/core/dev';
+import { schemas, z } from '@walkeros/core/dev';
 import { CallTypeSchema } from './primitives';
 
 export const SettingsSchema = z
@@ -10,11 +10,9 @@ export const SettingsSchema = z
     type: CallTypeSchema.describe(
       'Call made when the rule sets no type: conversion or payment. Default: conversion',
     ).optional(),
-    url: z
-      .string()
-      .url()
-      .describe('Reditus API base URL (like https://api.getreditus.com/api)')
-      .optional(),
+    url: schemas.SecureUrlSchema.describe(
+      'Reditus API base URL (like https://api.getreditus.com/api)',
+    ).optional(),
   })
   .strict();
 

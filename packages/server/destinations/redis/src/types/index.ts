@@ -26,17 +26,19 @@ export interface RedisClientMock {
   quit: () => Promise<string>;
   /** Closes at once, without waiting for queued commands (ioredis). */
   disconnect?: () => void;
+  /** Connects a client in `wait` (ioredis `lazyConnect`); ends at `ready`. */
+  connect?: () => Promise<void>;
   /** The connection state (ioredis): `ready` once it can send. */
   status?: string;
   on?: (event: string, listener: (...args: unknown[]) => void) => unknown;
 }
 
 /**
- * Constructor signature for the Redis client. Accepts either a URL
- * string or an options object, matching ioredis's dual signature.
+ * Constructor signature for the Redis client. Accepts a URL string with
+ * options, or an options object, matching ioredis's signatures.
  */
 export interface RedisClientConstructor {
-  new (url: string): RedisClientMock;
+  new (url: string, options: RedisClientOptions): RedisClientMock;
   new (options: RedisClientOptions): RedisClientMock;
 }
 
@@ -63,7 +65,7 @@ export interface RedisSettings {
   streamKey: string;
   /** Redis connection URL (e.g. 'redis://localhost:6379' or 'rediss://...'). */
   url?: string;
-  /** ioredis connection options (used if no url provided). */
+  /** ioredis options; next to a url, the url's own values win. */
   options?: RedisClientOptions;
   /**
    * Maximum stream length. Enables MAXLEN trimming on every XADD.
@@ -83,6 +85,11 @@ export interface RedisSettings {
    * - 'flat': Top-level event fields as separate stream fields
    */
   serialization?: SerializationMode;
+  /**
+   * Redis 8.6+: XADD carries IDMP with the event id, so a resent event is
+   * added once; older servers refuse it.
+   */
+  producerId?: string;
 
   // Runtime -- set during init, not user-facing
   _client?: RedisClientMock;

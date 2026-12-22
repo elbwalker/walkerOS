@@ -78,8 +78,6 @@ describe('rudderstack server destination -- step examples', () => {
     } = {
       writeKey: 'test-write-key',
       dataPlaneUrl: 'https://test.rudderstack.com',
-      userId: 'user.id',
-      anonymousId: 'user.session',
     };
 
     const event = example.in as WalkerOS.Event;

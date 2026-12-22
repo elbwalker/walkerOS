@@ -17,6 +17,13 @@ export const SettingsSchema = z
         'The domain of your site as registered in Plausible (like example.com); for several dashboards, their domains separated by commas (like example.com,example.org). Required when loadScript is true',
       )
       .optional(),
+    api: z
+      .string()
+      .url()
+      .describe(
+        "The event endpoint the script sends to instead of plausible.io/api/event, like a proxy on your own domain (https://example.com/stats/event). Set as the script tag's data-api, so it needs loadScript",
+      )
+      .optional(),
   })
   .strict();
 

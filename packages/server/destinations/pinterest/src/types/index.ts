@@ -4,7 +4,7 @@ import type {
   HashSettings,
 } from '@walkeros/core';
 import type { DestinationServer, sendServer } from '@walkeros/server-core';
-import type { HashKey } from '../hash';
+import type { HashKey, UserDataKey } from '../hash';
 
 export interface Settings extends HashSettings<HashKey> {
   accessToken: string;
@@ -12,7 +12,7 @@ export interface Settings extends HashSettings<HashKey> {
   action_source?: ActionSource;
   test?: boolean;
   url?: string;
-  user_data?: WalkerOSMapping.Map;
+  user_data?: UserDataMap;
   partner_name?: string;
   /**
    * Client IP, sent as user_data.client_ip_address. Resolves against { ingest, event }.
@@ -27,6 +27,9 @@ export interface Settings extends HashSettings<HashKey> {
    */
   userAgent?: WalkerOSMapping.Value | false;
 }
+
+/** Mapping of Pinterest user_data parameters to event values */
+export type UserDataMap = Partial<Record<UserDataKey, WalkerOSMapping.Value>>;
 
 export type InitSettings = Partial<Settings>;
 
@@ -57,7 +60,7 @@ export type Rule = WalkerOSMapping.Rule<Mapping>;
 export type Rules = WalkerOSMapping.Rules<Rule>;
 
 // Pinterest Conversions API types
-// https://developers.pinterest.com/docs/conversions/conversions/
+// https://raw.githubusercontent.com/pinterest/api-description/main/v5/openapi.yaml
 
 export type ActionSource = 'app_android' | 'app_ios' | 'web' | 'offline';
 
@@ -97,6 +100,7 @@ export interface ConversionEvent {
   // Optional
   event_source_url?: string;
   opt_out?: boolean;
+  advertiser_tracking_enabled?: boolean;
   partner_name?: string;
   app_id?: string;
   app_name?: string;
@@ -108,6 +112,8 @@ export interface ConversionEvent {
   os_version?: string;
   language?: string;
   wifi?: boolean;
+  device_info?: Record<string, unknown>;
+  app_info?: Record<string, unknown>;
   custom_data?: CustomData;
 }
 
@@ -131,6 +137,7 @@ export interface UserData {
   client_user_agent?: string;
   click_id?: string;
   partner_id?: string;
+  customer_type?: string;
 }
 
 export interface CustomData {

@@ -19,11 +19,11 @@ export const init: Flow.StepExample<Partial<Settings>, Partial<Config>> = {
   },
   out: [
     [
-      '_paq.push',
+      'window._paq.push',
       ['setTrackerUrl', 'https://analytics.example.com/matomo.php'],
     ],
-    ['_paq.push', ['setSiteId', '1']],
-    ['_paq.push', ['enableLinkTracking']],
+    ['window._paq.push', ['setSiteId', '1']],
+    ['window._paq.push', ['enableLinkTracking']],
   ],
 };
 
@@ -39,7 +39,32 @@ export const pageView: Flow.StepExample<Partial<Settings>> = {
   mapping: {
     data: 'data.title',
   },
-  out: [['_paq.push', ['trackPageView', 'walkerOS documentation']]],
+  out: [
+    ['window._paq.push', ['setReferrerUrl', 'https://www.walkeros.io/']],
+    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+  ],
+};
+
+/**
+ * A single-page app's route change: matomo.js reads the URL once, at load,
+ * so the page view sets its referrer and its URL before trackPageView.
+ */
+export const pageViewRouteChange: Flow.StepExample<Partial<Settings>> = {
+  title: 'Route change',
+  description:
+    "A page view of a single-page app sets Matomo's referrer from data.referrer and its URL from the event's source.url before trackPageView, as matomo.js reads the page URL only once, at load.",
+  in: getEvent('page view', {
+    timestamp: 1700000409000,
+    source: { type: 'browser', url: 'https://www.example.com/docs/route' },
+  }),
+  out: [
+    ['window._paq.push', ['setReferrerUrl', 'https://www.walkeros.io/']],
+    [
+      'window._paq.push',
+      ['setCustomUrl', 'https://www.example.com/docs/route'],
+    ],
+    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+  ],
 };
 
 /**
@@ -57,8 +82,9 @@ export const pageViewWithGoal: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['_paq.push', ['trackPageView', 'walkerOS documentation']],
-    ['_paq.push', ['trackGoal', '1', undefined]],
+    ['window._paq.push', ['setReferrerUrl', 'https://www.walkeros.io/']],
+    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+    ['window._paq.push', ['trackGoal', '1', undefined]],
   ],
 };
 
@@ -81,8 +107,8 @@ export const customEvent: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['_paq.push', ['trackEvent', 'Setting up tracking easily', 'hero']],
-    ['_paq.push', ['trackGoal', '1', undefined]],
+    ['window._paq.push', ['trackEvent', 'Setting up tracking easily', 'hero']],
+    ['window._paq.push', ['trackGoal', '1', undefined]],
   ],
 };
 
@@ -134,7 +160,7 @@ export const ecommerceOrder: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      '_paq.push',
+      'window._paq.push',
       [
         'trackEcommerceOrder',
         [
@@ -204,7 +230,7 @@ export const ecommerceCartUpdate: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      '_paq.push',
+      'window._paq.push',
       [
         'trackEcommerceCartUpdate',
         [
@@ -254,7 +280,7 @@ export const productDetailView: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      '_paq.push',
+      'window._paq.push',
       [
         'ecommerceProductDetailView',
         [
@@ -291,7 +317,7 @@ export const siteSearch: Flow.StepExample<Partial<Settings>> = {
       set: ['data.term', 'data.category', 'data.results'],
     },
   },
-  out: [['_paq.push', ['trackSiteSearch', 'shoes', 'products', 42]]],
+  out: [['window._paq.push', ['trackSiteSearch', 'shoes', 'products', 42]]],
 };
 
 /**
@@ -317,8 +343,8 @@ export const goalTracking: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['_paq.push', ['trackEvent', 'Setting up tracking easily']],
-    ['_paq.push', ['trackGoal', '1', 50]],
+    ['window._paq.push', ['trackEvent', 'Setting up tracking easily']],
+    ['window._paq.push', ['trackGoal', '1', 50]],
   ],
 };
 
@@ -342,11 +368,12 @@ export const customDimensions: Flow.StepExample<Partial<Settings>> = {
     },
   },
   out: [
-    ['_paq.push', ['setCustomDimension', 1, 'docs']],
-    ['_paq.push', ['setCustomDimension', 2, '/docs/']],
-    ['_paq.push', ['trackPageView', 'walkerOS documentation']],
-    ['_paq.push', ['deleteCustomDimension', 2]],
-    ['_paq.push', ['setCustomDimension', 1, 'docs']],
+    ['window._paq.push', ['setCustomDimension', 1, 'docs']],
+    ['window._paq.push', ['setCustomDimension', 2, '/docs/']],
+    ['window._paq.push', ['setReferrerUrl', 'https://www.walkeros.io/']],
+    ['window._paq.push', ['trackPageView', 'walkerOS documentation']],
+    ['window._paq.push', ['deleteCustomDimension', 2]],
+    ['window._paq.push', ['setCustomDimension', 1, 'docs']],
   ],
 };
 

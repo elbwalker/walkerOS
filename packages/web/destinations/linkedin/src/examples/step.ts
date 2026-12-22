@@ -21,13 +21,17 @@ export const unmappedEventIgnored: Flow.StepExample<Partial<Settings>> = {
  *
  * Form submission → LinkedIn Lead conversion. The mapping resolves `id` as a
  * literal value (no walker event field needed). The destination translates
- * `{ id }` → `lintrk('track', { conversion_id })`.
+ * `{ id }` → `lintrk('track', { conversion_id, event_id })`, the event id by
+ * default.
  */
 export const simpleConversionId: Flow.StepExample<Partial<Settings>> = {
   title: 'Simple conversion',
   description:
-    'A form submit fires a LinkedIn lintrk track with only a conversion_id from Campaign Manager.',
-  in: getEvent('form submit', { timestamp: 1700000101000 }),
+    'A form submit fires a LinkedIn lintrk track with a conversion_id from Campaign Manager and the event id as event_id for deduplication.',
+  in: getEvent('form submit', {
+    timestamp: 1700000101000,
+    id: '1700000101abcdef',
+  }),
   mapping: {
     settings: {
       conversion: {
@@ -37,7 +41,13 @@ export const simpleConversionId: Flow.StepExample<Partial<Settings>> = {
       },
     },
   },
-  out: [['lintrk', 'track', { conversion_id: 12345 }]],
+  out: [
+    [
+      'window.lintrk',
+      'track',
+      { conversion_id: 12345, event_id: '1700000101abcdef' },
+    ],
+  ],
 };
 
 /**
@@ -45,7 +55,7 @@ export const simpleConversionId: Flow.StepExample<Partial<Settings>> = {
  *
  * mapping config uses short walkerOS keys (`id`, `value`, `currency`, `eventId`);
  * the destination translates them to the vendor parameter names
- * (`conversion_id`, `conversion_value`, `currency`, `event_id`).
+ * (`conversion_id`, `conversion_value`, `conversion_currency`, `event_id`).
  *
  * Currency uses the walkerOS fallback syntax: `{ key, value }` - pull from
  * `data.currency` first, fall back to `"EUR"` if absent. The default
@@ -59,7 +69,7 @@ export const orderCompleteFullConversion: Flow.StepExample<Partial<Settings>> =
   {
     title: 'Ecommerce conversion',
     description:
-      'A completed order fires a LinkedIn lintrk track with conversion_id, value, currency, and event_id for deduplication.',
+      'A completed order fires a LinkedIn lintrk track with conversion_id, conversion_value, conversion_currency, and event_id for deduplication.',
     in: getEvent('order complete', {
       timestamp: 1700000102000,
       id: '1700000102abcdef',
@@ -78,12 +88,12 @@ export const orderCompleteFullConversion: Flow.StepExample<Partial<Settings>> =
     },
     out: [
       [
-        'lintrk',
+        'window.lintrk',
         'track',
         {
           conversion_id: 67890,
           conversion_value: 462,
-          currency: 'EUR',
+          conversion_currency: 'EUR',
           event_id: '1700000102abcdef',
         },
       ],
@@ -120,7 +130,7 @@ export const pageViewConversion: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'lintrk',
+      'window.lintrk',
       'track',
       {
         conversion_id: 11111,
@@ -159,7 +169,7 @@ export const leadSubmitDemo: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'lintrk',
+      'window.lintrk',
       'track',
       {
         conversion_id: 44444,
@@ -226,7 +236,8 @@ export const missingConversionIdIgnored: Flow.StepExample<Partial<Settings>> = {
  *
  * The rule asks for `value: 'data.missingTotal'` (undefined), `currency`
  * (undefined), and `eventId: 'id'` (present). Only `conversion_id` and
- * `event_id` appear in the final call - no `conversion_value`, no `currency`.
+ * `event_id` appear in the final call - no `conversion_value`, no
+ * `conversion_currency`.
  */
 export const partialFieldsOmitted: Flow.StepExample<Partial<Settings>> = {
   public: false,
@@ -247,7 +258,7 @@ export const partialFieldsOmitted: Flow.StepExample<Partial<Settings>> = {
   },
   out: [
     [
-      'lintrk',
+      'window.lintrk',
       'track',
       {
         conversion_id: 67890,

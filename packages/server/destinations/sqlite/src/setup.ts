@@ -4,6 +4,7 @@ import type { DestinationServer } from '@walkeros/server-core';
 import type { Env, Setup, SetupColumn, SqliteClient, Types } from './types';
 import { isSqliteEnv } from './config';
 import { createClientFromSettings } from './drivers';
+import { CANONICAL_SCHEMA, columnSql } from './serialize';
 
 // Setup is wired to the destination's `setup` slot which uses the broader
 // `DestinationServer.Config<Types>` (settings is optional). We runtime-narrow
@@ -11,27 +12,8 @@ import { createClientFromSettings } from './drivers';
 // type-checks without contravariance issues.
 type WideConfig = DestinationServer.Config<Types>;
 
-/**
- * Default 15-column walkerOS Event v4 canonical schema.
- * Mirrors BigQuery (Plan 2). Only `name` is REQUIRED.
- */
-export const DEFAULT_SCHEMA: SetupColumn[] = [
-  { name: 'name', type: 'TEXT', notNull: true },
-  { name: 'data', type: 'TEXT' },
-  { name: 'context', type: 'TEXT' },
-  { name: 'globals', type: 'TEXT' },
-  { name: 'custom', type: 'TEXT' },
-  { name: 'user', type: 'TEXT' },
-  { name: 'nested', type: 'TEXT' },
-  { name: 'consent', type: 'TEXT' },
-  { name: 'id', type: 'TEXT' },
-  { name: 'trigger', type: 'TEXT' },
-  { name: 'entity', type: 'TEXT' },
-  { name: 'action', type: 'TEXT' },
-  { name: 'timestamp', type: 'TEXT' },
-  { name: 'timing', type: 'INTEGER' },
-  { name: 'source', type: 'TEXT' },
-];
+/** The default table: the columns each push inserts. */
+export const DEFAULT_SCHEMA: SetupColumn[] = CANONICAL_SCHEMA;
 
 export const DEFAULT_PRAGMAS: Record<string, string> = {
   journal_mode: 'WAL',
@@ -78,12 +60,7 @@ function isSqliteMasterRow(value: unknown): value is SqliteMasterRow {
 }
 
 function buildCreateTableSql(table: string, columns: SetupColumn[]): string {
-  const lines = columns.map((c) => {
-    const parts: string[] = [c.name, c.type];
-    if (c.primaryKey) parts.push('PRIMARY KEY');
-    if (c.notNull) parts.push('NOT NULL');
-    return parts.join(' ');
-  });
+  const lines = columns.map(columnSql);
   return `CREATE TABLE IF NOT EXISTS ${table} (\n  ${lines.join(',\n  ')}\n)`;
 }
 
@@ -99,6 +76,25 @@ async function tableExists(
     if (isSqliteMasterRow(row) && row.name === table) return true;
   }
   return false;
+}
+
+/**
+ * Whether `event_id` alone is unique, by a constraint or an index. A partial
+ * index or one over more columns or expressions is no conflict target.
+ */
+async function hasUniqueEventId(
+  client: SqliteClient,
+  table: string,
+): Promise<boolean> {
+  const rows = await client.query(
+    `SELECT list.name FROM pragma_index_list(?) AS list
+WHERE list."unique" = 1 AND list.partial = 0 AND (
+  SELECT count(*) = 1 AND max(lower(info.name)) = 'event_id'
+  FROM pragma_index_info(list.name) AS info
+)`,
+    [table],
+  );
+  return rows.length > 0;
 }
 
 async function detectDrift(
@@ -156,13 +152,20 @@ export const setup = async (
     return;
   }
   const table = sqlite.table ?? 'events';
+  const injected = isSqliteEnv(env) && env.client;
+  if (sqlite.url === ':memory:' && !injected) {
+    logger.throw(
+      'setup: an in-memory database ends with setup\'s own connection; use settings.sqlite.schema "auto" or inject env.client',
+    );
+    return;
+  }
 
   // Open transient client (or reuse env-injected one). We do NOT touch
   // sqlite._client / sqlite._ready here, setup is a separate lifecycle.
   let client: SqliteClient;
   let owned = true;
-  if (isSqliteEnv(env) && env.client) {
-    client = env.client;
+  if (injected) {
+    client = injected;
     owned = false;
   } else if (isSqliteEnv(env) && env.SqliteDriver) {
     client = await env.SqliteDriver(sqlite.url, sqlite.authToken);
@@ -218,4 +221,4 @@ export const setup = async (
   }
 };
 
-export { tableExists };
+export { hasUniqueEventId, tableExists };

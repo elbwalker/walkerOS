@@ -30,12 +30,15 @@ export function getConfig(
   if (settings.geolocate !== undefined)
     initOptions.geolocate = settings.geolocate;
   if (settings.debug !== undefined) initOptions.debug = settings.debug;
-  if (settings.verbose !== undefined) initOptions.verbose = settings.verbose;
+  // Verbose answers carry Mixpanel's status, so a refusal fails the push.
+  initOptions.verbose = settings.verbose ?? true;
   if (settings.test !== undefined) initOptions.test = settings.test;
 
   // Warn if useImport without secret
   if (settings.useImport && !settings.secret) {
-    logger.warn('useImport requires secret for /import authentication');
+    logger.warn(
+      'Mixpanel useImport needs settings.secret for /import: the project token or the Project Secret',
+    );
   }
 
   // Use Mixpanel from env if available, otherwise use real Mixpanel

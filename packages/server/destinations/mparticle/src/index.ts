@@ -10,8 +10,14 @@ export const destinationMParticle: Destination = {
 
   config: {},
 
-  async init({ config: partialConfig }) {
+  async init({ config: partialConfig, logger }) {
     const config = getConfig(partialConfig);
+    // testMode of mparticle/vendor.server.json: development data is kept,
+    // with "a PROD or DEV icon next to the MPID"
+    if (config.settings.environment === 'development')
+      logger.warn(
+        'mParticle environment is development: mParticle records these events as development data',
+      );
     return config;
   },
 

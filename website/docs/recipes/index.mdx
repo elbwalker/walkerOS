@@ -1,0 +1,18 @@
+---
+title: Recipes
+description: Each recipe answers one question about your tracking with a working walkerOS flow, the event it handles and what your tool receives, all checked by our test suite on every change.
+---
+
+# Recipes
+
+Each recipe answers one question about your tracking with a working setup in [walkerOS](/docs/), an open-source event data collection platform you run as code: the piece of configuration that does the job, the event it handles and what your tool receives. A setup is one JSON file, a [flow](/docs/getting-started/flow), that says where your events come from and which tools they go to. Our test suite checks every flow and result on these pages on every change. If walkerOS is new to you, read [What is walkerOS](/docs/) and run the [Quickstart](/docs/getting-started/quickstart/) first.
+
+- **[How do I send each order to GA4 as a purchase with its items, from my server?](/docs/recipes/send-purchases-with-items-to-ga4)** One rule on your server sends each finished order to GA4 with its id, value, currency and one item per product.
+- **[How do I keep broken events away from GA4 and other vendors without losing them?](/docs/recipes/keep-broken-events-from-vendors)** One check on your server marks each event as valid or broken, each vendor skips the broken ones, and your warehouse keeps every event with its mark.
+- **[How do I write my tracking plan down once, as rules walkerOS can check?](/docs/recipes/write-your-tracking-plan-as-a-contract)** Your tracking plan, the list of events and fields you agreed to track, becomes a block in your flow file that a check reads. The first two recipes build on it.
+
+Working with an AI assistant? It can read the Markdown version of every recipe.
+
+More in the docs: [Flow](/docs/getting-started/flow), [Transformers](/docs/transformers), [Destinations](/docs/destinations) and [What is walkerOS](/docs/) for everything else.
+
+Questions about a recipe: [GitHub Discussions](https://github.com/elbwalker/walkerOS/discussions).

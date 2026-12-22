@@ -97,14 +97,14 @@ describe('resolveUserData', () => {
       expect(result).toEqual({ email: 'buyer@shop.com' });
     });
 
-    it('should return undefined when no mapped fields resolve', async () => {
+    it('should return an empty object when no mapped fields resolve', async () => {
       const event = getEvent('order complete', {
         data: { id: '0rd3r1d', value: 555 },
       });
 
       const result = await resolveUserData(event, settings, mockCollector);
 
-      expect(result).toBeUndefined();
+      expect(result).toEqual({});
     });
   });
 

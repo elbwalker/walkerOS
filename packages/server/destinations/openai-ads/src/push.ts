@@ -11,6 +11,7 @@ import type {
   UserData,
 } from './types';
 import type { HashKey } from './hash';
+import type { HashedUserData } from '@walkeros/server-core';
 import type {
   Collector,
   Mapping as WalkerOSMapping,
@@ -27,8 +28,13 @@ import {
   stepId,
   StepError,
 } from '@walkeros/core';
-import { hashUserData, sendServer } from '@walkeros/server-core';
-import { getNormalizers, hashedFields, hashKeys } from './hash';
+import {
+  hashUserData,
+  leftOutMessage,
+  mapsKey,
+  sendServer,
+} from '@walkeros/server-core';
+import { hashedFields, hashKeys, normalizers } from './hash';
 
 const ENDPOINT = 'https://bzr.openai.com/v1/events';
 
@@ -70,6 +76,10 @@ const CUSTOM_NAME = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
 // OpenAI refuses a user list with more than three values.
 const MAX_VALUES = 3;
 
+// OpenAI takes events from the last 7 days up to 10 minutes ahead.
+const WINDOW_BACK = 7 * 24 * 60 * 60 * 1000;
+const WINDOW_AHEAD = 10 * 60 * 1000;
+
 // Raw user fields that take a list, by mapped key.
 const LIST_FIELDS = {
   country: 'countries',
@@ -109,6 +119,10 @@ const CONTENT_KEYS: readonly string[] = [
 
 /** Mapped values a request leaves out, each with its reason. */
 type LeftOut = string[];
+/** Mapped values sent as mapped outside OpenAI's documented form, with the reason. */
+type Warned = string[];
+/** User data keys hashUserData left out, for the shared leftOutMessage. */
+type UserLeftOut = Pick<HashedUserData, 'unknown' | 'dropped'>;
 
 const isEmpty = (value: unknown): boolean =>
   value === undefined || value === null || value === '';
@@ -168,31 +182,40 @@ function eventType(
   return { type: 'custom', custom_event_name: name };
 }
 
-/** An ISO 4217 code, uppercased; any other mapped value fails the event. */
-function currencyOf(value: unknown, key: string): string | undefined {
+/** An ISO 4217 code, uppercased; any other mapped value as mapped, warned. */
+function currencyOf(value: unknown, key: string, warned: Warned): unknown {
   if (isEmpty(value)) return undefined;
   const currency = text(value)?.toUpperCase();
-  if (currency === undefined || getCurrencyMinorUnits(currency) === undefined)
-    throw unsendable(`OpenAI Ads ${key} is not an ISO 4217 currency code`);
-  return currency;
+  if (currency !== undefined && getCurrencyMinorUnits(currency) !== undefined)
+    return currency;
+  warned.push(`${key} (not an ISO 4217 code)`);
+  return value;
 }
 
 /**
- * An amount in the integer minor unit of its currency (ISO 4217); an amount
- * that cannot be converted fails the event.
+ * An amount in the integer minor unit of its currency (ISO 4217); one that
+ * cannot be converted goes as mapped, warned, and so does a negative one.
  */
 function amountOf(
   value: unknown,
-  currency: string | undefined,
+  currency: unknown,
   key: string,
-): number | undefined {
+  warned: Warned,
+): unknown {
   if (isEmpty(value)) return undefined;
   const amount = isString(value) ? Number(value) : value;
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0)
-    throw unsendable(`OpenAI Ads ${key} is not a number of at least 0`);
-  const minorUnits = currency ? getCurrencyMinorUnits(currency) : undefined;
-  if (minorUnits === undefined)
-    throw unsendable(`OpenAI Ads ${key} needs a currency`);
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) {
+    warned.push(`${key} (not a number)`);
+    return value;
+  }
+  const minorUnits = isString(currency)
+    ? getCurrencyMinorUnits(currency)
+    : undefined;
+  if (minorUnits === undefined) {
+    warned.push(`${key} (no ISO 4217 currency)`);
+    return value;
+  }
+  if (amount < 0) warned.push(`${key} (less than 0)`);
   return Math.round(amount * 10 ** minorUnits);
 }
 
@@ -246,16 +269,15 @@ async function buildUser(
   doNotHash: HashKey[] | undefined,
   client: { ip?: string; userAgent?: string },
   leftOut: LeftOut,
+  userLeftOut: UserLeftOut,
 ): Promise<UserData | undefined> {
-  let invalidPhone = false;
-  const { userData } = await hashUserData(
+  const { userData, unknown, dropped } = await hashUserData(
     Object.fromEntries(hashKeys.map((key) => [key, data[key]])),
-    getNormalizers(() => {
-      invalidPhone = true;
-    }),
+    normalizers,
     doNotHash,
   );
-  if (invalidPhone) leftOut.push('phone (not 8 to 15 digits)');
+  userLeftOut.unknown.push(...unknown);
+  userLeftOut.dropped.push(...dropped);
 
   const user: UserData = {};
   for (const key of hashKeys) {
@@ -329,8 +351,9 @@ function variantsOf(
 
 function buildContent(
   item: Record<string, unknown>,
-  currency: string | undefined,
+  currency: unknown,
   leftOut: LeftOut,
+  warned: Warned,
 ): ContentItem {
   for (const key of unknownKeys(item, CONTENT_KEYS))
     leftOut.push(`contents ${key} (not an OpenAI key)`);
@@ -343,11 +366,12 @@ function buildContent(
     'contents content_type',
     leftOut,
   );
-  const itemCurrency = currencyOf(item.currency, 'contents currency');
+  const itemCurrency = currencyOf(item.currency, 'contents currency', warned);
   const amount = amountOf(
     item.amount,
     itemCurrency ?? currency,
     'contents amount',
+    warned,
   );
 
   const quantity = quantityOf(item.quantity, leftOut);
@@ -367,8 +391,9 @@ function buildContent(
 
 function buildContents(
   value: unknown,
-  currency: string | undefined,
+  currency: unknown,
   leftOut: LeftOut,
+  warned: Warned,
 ): ContentItem[] | undefined {
   if (isEmpty(value)) return undefined;
   if (!isArray(value)) {
@@ -380,7 +405,7 @@ function buildContents(
     leftOut.push('contents (an item is not an object)');
   // An item none of whose fields resolved has nothing to send.
   const contents = items
-    .map((item) => buildContent(item, currency, leftOut))
+    .map((item) => buildContent(item, currency, leftOut, warned))
     .filter((content) => Object.keys(content).length);
   return contents.length ? contents : undefined;
 }
@@ -389,13 +414,14 @@ function buildData(
   dataType: DataType,
   data: Record<string, unknown>,
   leftOut: LeftOut,
+  warned: Warned,
 ): EventData {
-  const currency = currencyOf(data.currency, 'currency');
-  const amount = amountOf(data.amount, currency, 'amount');
+  const currency = currencyOf(data.currency, 'currency', warned);
+  const amount = amountOf(data.amount, currency, 'amount', warned);
 
   const takesContents = dataType !== 'customer_action';
   const contents = takesContents
-    ? buildContents(data.contents, currency, leftOut)
+    ? buildContents(data.contents, currency, leftOut, warned)
     : undefined;
   if (!takesContents && !isEmpty(data.contents))
     leftOut.push(`contents (not on ${dataType} events)`);
@@ -422,6 +448,8 @@ async function buildEvent(
   doNotHash: HashKey[] | undefined,
   client: { ip?: string; userAgent?: string },
   leftOut: LeftOut,
+  userLeftOut: UserLeftOut,
+  warned: Warned,
 ): Promise<ConversionEvent> {
   for (const key of unknownKeys(data, KEYS))
     leftOut.push(`${key} (not an OpenAI key)`);
@@ -454,8 +482,9 @@ async function buildEvent(
     type === 'custom' ? 'custom' : DATA_TYPES[type],
     data,
     leftOut,
+    warned,
   );
-  const user = await buildUser(data, doNotHash, client, leftOut);
+  const user = await buildUser(data, doNotHash, client, leftOut, userLeftOut);
 
   return {
     id: id ?? String(event.id),
@@ -493,17 +522,38 @@ const send: PushFn = async function (
     ip,
     userAgent,
   } = settings;
+  // A mapping in the config replaces the package's own rules, their ignore
+  // of every other event included.
+  if (!rule) {
+    logger.debug('OpenAI Ads skipped an event no rule maps', {
+      event: event.name,
+    });
+    return;
+  }
 
   const leftOut: LeftOut = [];
+  const userLeftOut: UserLeftOut = { unknown: [], dropped: [] };
+  const warned: Warned = [];
   if (!isEmpty(data) && !isObject(data))
     leftOut.push('the rule data (not an object)');
 
   const root = createMappingRoot(ingest, event);
+  // A key a mapping names gets no default, so a consent gate or condition there
+  // that drops the value stays in force.
+  const named = (key: string) => mapsKey([config.data, rule.data], [key]);
+  // The rule's `remove` holds over the settings and defaults too.
+  const removed = (key: string) => rule.remove?.includes(key);
   const client = {
-    ip: await resolveClient(ip, DEFAULT_IP, root, collector, event),
+    ip: await resolveClient(
+      removed('ip_address') ? false : ip,
+      named('ip_address') ? undefined : DEFAULT_IP,
+      root,
+      collector,
+      event,
+    ),
     userAgent: await resolveClient(
-      userAgent,
-      DEFAULT_USER_AGENT,
+      removed('user_agent') ? false : userAgent,
+      named('user_agent') ? undefined : DEFAULT_USER_AGENT,
       root,
       collector,
       event,
@@ -518,15 +568,45 @@ const send: PushFn = async function (
     doNotHash,
     client,
     leftOut,
+    userLeftOut,
+    warned,
   );
+  const step = stepId('destination', id);
 
-  if (leftOut.length)
+  // One line per push: the cause log keeps one line per step and code.
+  const message = [
+    leftOut.length
+      ? `OpenAI Ads left out ${[...new Set(leftOut)].join(', ')}`
+      : undefined,
+    leftOutMessage('OpenAI Ads', userLeftOut),
+  ]
+    .filter(isString)
+    .join('; ');
+  if (message)
+    reportCause(collector, logger, { step, code: 'not-sent' }, message, {
+      event: event.name,
+    });
+  if (warned.length)
     reportCause(
       collector,
       logger,
-      { step: stepId('destination', id), code: 'mapping' },
-      `OpenAI Ads left out ${[...new Set(leftOut)].join(', ')}`,
+      { step, code: 'mapping' },
+      `OpenAI Ads sent as mapped: ${[...new Set(warned)].join(', ')}`,
       { event: event.name },
+      'warn',
+    );
+  const now = Date.now();
+  if (
+    conversion.timestamp_ms < now - WINDOW_BACK ||
+    conversion.timestamp_ms > now + WINDOW_AHEAD
+  )
+    reportCause(
+      collector,
+      logger,
+      { step, code: 'outside-window' },
+      'OpenAI Ads takes events from the last 7 days up to 10 minutes ahead: this one is sent as it is',
+      { event: event.name },
+      'warn',
     );
 
   const body: RequestBody = {
@@ -560,10 +640,13 @@ const DEFAULT_USER_AGENT: WalkerOSMapping.Value = [
   'event.user.userAgent',
 ];
 
-/** A client IP or user agent setting resolved to a non-empty string. */
+/**
+ * A client IP or user agent setting resolved to a non-empty string. Without a
+ * setting the fallback applies; without a fallback nothing is filled.
+ */
 async function resolveClient(
   setting: WalkerOSMapping.Value | false | undefined,
-  fallback: WalkerOSMapping.Value,
+  fallback: WalkerOSMapping.Value | undefined,
   root: WalkerOSMapping.Root,
   collector: Collector.Instance,
   event: WalkerOS.Event,

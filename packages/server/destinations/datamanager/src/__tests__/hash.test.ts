@@ -4,7 +4,6 @@ import {
   normalizeEmail,
   normalizeFamilyName,
   normalizeGivenName,
-  normalizePhone,
   normalizePostalCode,
   normalizeRegionCode,
   normalizers,
@@ -14,8 +13,8 @@ import {
 // send-events)" that page's formatting table; "node-util 0.4.1" the output
 // of Google's UserDataFormatter; "ours" a walkerOS rule. Google's AddressInfo
 // reference says names carry "no punctuation", while its worked example and
-// its Node utility keep it; we follow the example and the utility. The
-// guide's phone example (800)555-0100 is left out: it presumes the country.
+// its Node utility keep it; we follow the example and the utility. The phone
+// rule is @walkeros/server-core's normalizePhone, tested there.
 type Row = [input: string, expected: string | undefined, source: string];
 
 describe('hash', () => {
@@ -38,32 +37,6 @@ describe('hash', () => {
     ['   ', undefined, 'node-util 0.4.1 (blank)'],
   ])('normalizeEmail(%j) is %j: %s', (input, expected) => {
     expect(normalizeEmail(input)).toBe(expected);
-  });
-
-  it.each<Row>([
-    ['+1 (800) 555-0100', '+18005550100', 'node-util 0.4.1'],
-    [
-      '+49 170 1234567',
-      '+491701234567',
-      'guide ("All characters after the plus sign must be digits")',
-    ],
-    ['0049 30 1234567', '+49301234567', 'ours (ITU 00 prefix)'],
-    [
-      '+49 (0)30 1234567',
-      '+49301234567',
-      'ours (a parenthesized (0) after + or 00 is the optional trunk prefix)',
-    ],
-    ['(800) 555-0100', undefined, 'ours (no country code)'],
-    ['030 1234567', undefined, 'ours'],
-    ['491701234567', undefined, 'ours (no + or 00)'],
-    [
-      '+0301234567',
-      undefined,
-      'ours (E.164 country codes do not start with 0)',
-    ],
-    ['+1234567890123456', undefined, 'guide (E.164: at most 15 digits)'],
-  ])('normalizePhone(%j) is %j: %s', (input, expected) => {
-    expect(normalizePhone(input)).toBe(expected);
   });
 
   it.each<Row>([
@@ -126,7 +99,8 @@ describe('hash', () => {
       digest,
       '7f07e9291b01206f4020417d0b1de74b62cc670b09618b7a55ebf0ca8fe260e2',
     ],
-    ['phone', '(800) 555-0100', ''],
+    // a single leading 0: a national number, left out
+    ['phone', '030 1234567', ''],
     ['firstName', 'Mr.', ''],
     ['lastName', 'Jr.', ''],
   ])('%s %j is sent as %j', async (key, value, expected) => {

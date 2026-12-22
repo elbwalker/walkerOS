@@ -49,6 +49,13 @@ export function getConfig(partialConfig: PartialConfig = {}): Config {
   return { ...partialConfig, settings };
 }
 
+/** The brokers as a message names them, without a `user:password@` in one. */
+export function brokerNames(brokers: string[]): string {
+  return brokers
+    .map((broker) => broker.slice(broker.lastIndexOf('@') + 1))
+    .join(',');
+}
+
 export function getCompressionType(
   compression: CompressionType | undefined,
   env: Env | undefined,

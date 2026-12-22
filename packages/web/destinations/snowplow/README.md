@@ -34,6 +34,7 @@ npm install @walkeros/web-destination-snowplow
           "package": "@walkeros/web-destination-snowplow",
           "config": {
             "loadScript": true,
+            "consent": { "analytics": true },
             "settings": {
               "collectorUrl": "https://collector.example.com",
               "pageViewEvent": "page view"
@@ -49,15 +50,12 @@ npm install @walkeros/web-destination-snowplow
 This sends page views. Every other event needs a rule with a `name` (the action
 type) or a `struct`; an event without one fails with `missing-input`.
 
-This quick start sets no consent, so sp.js loads and sends its events without
-consent, and a revocation changes nothing: add `consent: { analytics: true }` to
-`config` before you go live, see the docs.
-
 ## Plugins
 
-URL plugins in `settings.plugins` load with sp.js. With `settings.tracker` (your
-own browser tracker), init fails with a `config` error if any are set: load them
-on your own tracker, or drop `settings.tracker` so walkerOS loads them.
+URL plugins in `settings.plugins` load with sp.js, which takes URL plugins only.
+With `settings.tracker` (your own browser tracker), init fails with a `config`
+error if any are set: load them on your own tracker, or drop `settings.tracker`
+so walkerOS loads them. Code and BrowserPlugin plugins need `settings.tracker`.
 
 ## Consent
 

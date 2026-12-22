@@ -1,5 +1,6 @@
 jest.mock('@google-cloud/pubsub');
 
+import { inspect } from 'node:util';
 import { getConfig } from '../config';
 import type { PartialConfig, ServiceAccountCredentials } from '../types';
 import { createMockLogger } from '@walkeros/core';
@@ -52,6 +53,26 @@ describe('Pub/Sub config.credentials precedence', () => {
 
     expect(config.settings.credentials).toEqual(serviceAccount);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  // The JSON parser's message quotes what it could not read.
+  test('quotes no part of credentials that are no JSON', () => {
+    let error: unknown;
+    try {
+      getConfig(
+        baseConfig({ credentials: 's3cr3t-key' }),
+        undefined,
+        createMockLogger(),
+      );
+    } catch (thrown) {
+      error = thrown;
+    }
+
+    expect(error).toMatchObject({
+      code: 'config',
+      message: 'Invalid credentials JSON',
+    });
+    expect(inspect(error, { depth: null })).not.toContain('s3cr3t');
   });
 
   test('settings.credentials still works and warns once', () => {

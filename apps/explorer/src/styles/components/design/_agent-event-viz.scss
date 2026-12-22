@@ -1,0 +1,170 @@
+// AgentEventViz (@walkeros/explorer/design/components): the agent's chat beside
+// one event and where it goes.
+@layer components {
+  .elb-viz-agent {
+    display: grid;
+    grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .elb-viz-agent__chat,
+  .elb-viz-agent__card {
+    min-width: 0;
+    background: var(--viz-code-bg);
+    border: 1px solid var(--viz-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .elb-viz-agent__bar {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 12px 16px;
+    color: var(--viz-fg-2);
+    border-bottom: 1px solid var(--viz-border);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+  }
+
+  .elb-viz-agent__name {
+    color: var(--viz-fg);
+  }
+
+  .elb-viz-agent__talk {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: 16px;
+    font-size: var(--type-product-body-size);
+    line-height: var(--type-product-body-line-height);
+  }
+
+  .elb-viz-agent__ask {
+    align-self: flex-end;
+    max-width: 90%;
+    padding: 10px 14px;
+    background: var(--viz-surface);
+    border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs)
+      var(--radius-lg);
+  }
+
+  .elb-viz-agent__answer {
+    color: var(--viz-punct);
+  }
+
+  .elb-viz-agent__check {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    color: var(--viz-fg-2);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+
+    > .elb-icon {
+      flex: none;
+      align-self: center;
+    }
+  }
+
+  .elb-viz-agent__event {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .elb-viz-agent__card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+    padding: 12px 14px;
+  }
+
+  .elb-viz-agent__card--event {
+    flex-direction: column;
+    align-items: stretch;
+    border-color: var(--primary);
+  }
+
+  .elb-viz-agent__event-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px var(--space-3);
+  }
+
+  .elb-viz-agent__event-name {
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-product-title-size);
+  }
+
+  .elb-viz-agent__entity {
+    color: var(--event-entity);
+  }
+
+  .elb-viz-agent__action {
+    color: var(--event-action);
+  }
+
+  .elb-viz-agent__note {
+    color: var(--viz-fg-2);
+    font-size: var(--type-viz-code-size);
+    line-height: 1.5;
+  }
+
+  .elb-viz-agent__fields,
+  .elb-viz-agent__sent {
+    min-width: 0;
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .elb-viz-agent__deliveries {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .elb-viz-agent__tool {
+    display: flex;
+    flex: 0 0 120px;
+    flex-direction: column;
+  }
+
+  .elb-viz-agent__tool-name {
+    font-weight: 600;
+  }
+
+  .elb-viz-agent__sent {
+    flex: 1 1 200px;
+  }
+
+  .elb-viz-agent__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--success);
+    font-size: var(--type-viz-code-size);
+  }
+
+  @container (max-width: 859px) {
+    .elb-viz-agent {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 14px;
+    }
+  }
+}

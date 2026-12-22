@@ -36,7 +36,8 @@ npm install @walkeros/server-destination-rudderstack
             "settings": {
               "writeKey": "YOUR_WRITE_KEY",
               "dataPlaneUrl": "https://your-dataplane.example.com"
-            }
+            },
+            "consent": { "analytics": true }
           }
         }
       }
@@ -44,6 +45,9 @@ npm install @walkeros/server-destination-rudderstack
   }
 }
 ```
+
+This config waits for `analytics` consent. Replace `dataPlaneUrl` with the URL
+at the top of the Connections page in your RudderStack dashboard.
 
 ## Documentation
 

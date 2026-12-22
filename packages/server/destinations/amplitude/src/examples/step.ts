@@ -1,6 +1,9 @@
-import type { Flow, WalkerOS } from '@walkeros/core';
+import type { Flow, Mapping } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
 import type { Config, Settings } from '../types';
+
+/** A visitor whose ids meet Amplitude's minimum id length of 5. */
+const user = { id: 'us3r-1d', device: 'c00k13', session: 's3ss10n' };
 
 /**
  * Default event forwarding -- every walkerOS event becomes
@@ -10,12 +13,25 @@ import type { Config, Settings } from '../types';
 export const defaultEventForwarding: Flow.StepExample<Partial<Settings>> = {
   title: 'Default event',
   description:
-    'A walkerOS event forwarded as an Amplitude track call with the event name and empty properties.',
+    "A walkerOS event forwarded as an Amplitude track call with the event name, empty properties, the event's id and time, and user.id and user.device as user_id and device_id (the default identify).",
   in: getEvent('product view', {
     id: 'ev1700000100',
     timestamp: 1700000100000,
+    user,
   }),
-  out: [['amplitude.track', 'product view', {}, { insert_id: 'ev1700000100' }]],
+  out: [
+    [
+      'amplitude.track',
+      'product view',
+      {},
+      {
+        insert_id: 'ev1700000100',
+        time: 1700000100000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
+    ],
+  ],
 };
 
 /**
@@ -30,7 +46,7 @@ export const wildcardIgnored: Flow.StepExample<Partial<Settings>> = {
 };
 
 /**
- * Destination-level settings.include flattens the walkerOS `data` section
+ * The destination's config.include flattens the walkerOS `data` section
  * into prefixed event_properties on every push.
  */
 export const destinationLevelInclude: Flow.StepExample<
@@ -43,6 +59,7 @@ export const destinationLevelInclude: Flow.StepExample<
   in: getEvent('product view', {
     id: 'ev1700000102',
     timestamp: 1700000102000,
+    user,
   }),
   config: { include: ['data'] },
   out: [
@@ -57,7 +74,12 @@ export const destinationLevelInclude: Flow.StepExample<
         data_price: 420,
         data_currency: 'EUR',
       },
-      { insert_id: 'ev1700000102' },
+      {
+        insert_id: 'ev1700000102',
+        time: 1700000102000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
     ],
   ],
 };
@@ -75,7 +97,11 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
   title: 'Identify per event',
   description:
     "With settings.identify mapping user_id, device_id, and session_id to 'user.id', 'user.device', and 'user.session', every call carries them in its Amplitude EventOptions. A non-numeric session string is hashed to a stable number.",
-  in: getEvent('page view', { id: 'ev1700000104', timestamp: 1700000104000 }),
+  in: getEvent('page view', {
+    id: 'ev1700000104',
+    timestamp: 1700000104000,
+    user,
+  }),
   settings: {
     identify: {
       map: {
@@ -92,7 +118,8 @@ export const destinationLevelIdentify: Flow.StepExample<Partial<Settings>> = {
       {},
       {
         insert_id: 'ev1700000104',
-        user_id: 'us3r',
+        time: 1700000104000,
+        user_id: 'us3r-1d',
         device_id: 'c00k13',
         session_id: 394324160,
       },
@@ -117,7 +144,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     id: 'ev1700000105',
     timestamp: 1700000105000,
     data: { plan: 'premium', company: 'Acme' },
-    user: { id: 'new-user-123', email: 'user@acme.com' },
+    user: { id: 'new-user-123' },
   }),
   mapping: {
     silent: true,
@@ -129,7 +156,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'user.email',
             },
           },
           setOnce: {
@@ -153,7 +179,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
         set: {
           plan: 'premium',
           company: 'Acme',
-          email: 'user@acme.com',
         },
         setOnce: {
           first_login: 1700000105000,
@@ -164,6 +189,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
       },
       {
         insert_id: 'ev1700000105-identify',
+        time: 1700000105000,
         user_id: 'new-user-123',
       },
     ],
@@ -188,6 +214,7 @@ export const subscriptionRenewRevenue: Flow.StepExample<Partial<Settings>> = {
     timestamp: 1700000107000,
     data: { id: 'sub_9f21', value: 9.99 },
     nested: [{ entity: 'plan', data: { id: 'plan-pro' } }],
+    user,
   }),
   mapping: {
     silent: true,
@@ -211,10 +238,71 @@ export const subscriptionRenewRevenue: Flow.StepExample<Partial<Settings>> = {
         revenueType: 'renewal',
         currency: 'EUR',
       },
-      { insert_id: 'ev1700000107-revenue-0' },
+      {
+        insert_id: 'ev1700000107-revenue-0',
+        time: 1700000107000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
     ],
   ],
 };
+
+/** One revenue item per nested product (an entry with a price). */
+const productRevenue: Mapping.Value = {
+  loop: [
+    'nested',
+    {
+      condition: (value: unknown) => {
+        const v = value as { data?: { price?: unknown } };
+        return typeof v?.data?.price === 'number';
+      },
+      map: {
+        productId: 'data.id',
+        price: 'data.price',
+        quantity: { key: 'data.quantity', value: 1 },
+        revenueType: { value: 'purchase' },
+        currency: { key: 'data.currency', value: 'EUR' },
+      },
+    },
+  ],
+};
+
+/** The revenue calls of the default order's two products. */
+const productRevenueCalls: Flow.StepOut = [
+  [
+    'amplitude.revenue',
+    {
+      productId: 'ers',
+      price: 420,
+      quantity: 1,
+      revenueType: 'purchase',
+      currency: 'EUR',
+    },
+    {
+      insert_id: 'ev1700000108-revenue-0',
+      time: 1700000108000,
+      user_id: 'us3r-1d',
+      device_id: 'c00k13',
+    },
+  ],
+  [
+    'amplitude.revenue',
+    {
+      productId: 'cc',
+      price: 42,
+      quantity: 1,
+      revenueType: 'purchase',
+      currency: 'EUR',
+    },
+    {
+      insert_id: 'ev1700000108-revenue-1',
+      time: 1700000108000,
+      user_id: 'us3r-1d',
+      device_id: 'c00k13',
+    },
+  ],
+];
 
 /**
  * Multi-product order -- the canonical Amplitude ecommerce pattern.
@@ -235,53 +323,16 @@ export const orderCompleteMultiProduct: Flow.StepExample<Partial<Settings>> = {
   in: getEvent('order complete', {
     id: 'ev1700000108',
     timestamp: 1700000108000,
+    user,
   }),
   mapping: {
     include: ['data', 'globals'],
     settings: {
-      revenue: {
-        loop: [
-          'nested',
-          {
-            condition: (value: unknown) => {
-              const v = value as { data?: { price?: unknown } };
-              return typeof v?.data?.price === 'number';
-            },
-            map: {
-              productId: 'data.id',
-              price: 'data.price',
-              quantity: { key: 'data.quantity', value: 1 },
-              revenueType: { value: 'purchase' },
-              currency: { key: 'data.currency', value: 'EUR' },
-            },
-          },
-        ],
-      },
+      revenue: productRevenue,
     },
   },
   out: [
-    [
-      'amplitude.revenue',
-      {
-        productId: 'ers',
-        price: 420,
-        quantity: 1,
-        revenueType: 'purchase',
-        currency: 'EUR',
-      },
-      { insert_id: 'ev1700000108-revenue-0' },
-    ],
-    [
-      'amplitude.revenue',
-      {
-        productId: 'cc',
-        price: 42,
-        quantity: 1,
-        revenueType: 'purchase',
-        currency: 'EUR',
-      },
-      { insert_id: 'ev1700000108-revenue-1' },
-    ],
+    ...productRevenueCalls,
     [
       'amplitude.track',
       'order complete',
@@ -294,7 +345,53 @@ export const orderCompleteMultiProduct: Flow.StepExample<Partial<Settings>> = {
         data_total: 467.22,
         globals_pagegroup: 'shop',
       },
-      { insert_id: 'ev1700000108' },
+      {
+        insert_id: 'ev1700000108',
+        time: 1700000108000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
+    ],
+  ],
+};
+
+/**
+ * The multi-product order with a mapped insert_id: the order id dedupes the
+ * order's track call, while each revenue call keeps its own id, so Amplitude
+ * keeps every product.
+ */
+export const mappedInsertIdOnTrack: Flow.StepExample<Partial<Settings>> = {
+  title: 'Mapped insert_id',
+  description:
+    "With eventOptions mapping insert_id to 'data.id', the order's track call carries the order id as its insert_id, and each revenue call keeps the event id with its own suffix.",
+  in: orderCompleteMultiProduct.in,
+  mapping: {
+    include: ['data', 'globals'],
+    settings: {
+      revenue: productRevenue,
+      eventOptions: { map: { insert_id: 'data.id' } },
+    },
+  },
+  out: [
+    ...productRevenueCalls,
+    [
+      'amplitude.track',
+      'order complete',
+      {
+        data_id: '0rd3r1d',
+        data_currency: 'EUR',
+        data_value: 462,
+        data_tax: 73.76,
+        data_shipping: 5.22,
+        data_total: 467.22,
+        globals_pagegroup: 'shop',
+      },
+      {
+        insert_id: '0rd3r1d',
+        time: 1700000108000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
     ],
   ],
 };
@@ -319,6 +416,7 @@ export const groupAssignmentWithProperties: Flow.StepExample<
       employee_count: 50,
       founded_year: 2020,
     },
+    user,
   }),
   mapping: {
     silent: true,
@@ -353,7 +451,12 @@ export const groupAssignmentWithProperties: Flow.StepExample<
       'amplitude.setGroup',
       'company',
       'Acme',
-      { insert_id: 'ev1700000109-group' },
+      {
+        insert_id: 'ev1700000109-group',
+        time: 1700000109000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
     ],
     [
       'amplitude.groupIdentify',
@@ -368,29 +471,34 @@ export const groupAssignmentWithProperties: Flow.StepExample<
           founded: 2020,
         },
       },
-      { insert_id: 'ev1700000109-groupIdentify' },
+      {
+        insert_id: 'ev1700000109-groupIdentify',
+        time: 1700000109000,
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
+      },
     ],
   ],
 };
 
 /**
- * EventOptions mapping -- `settings.eventOptions` maps walkerOS fields
- * to Amplitude per-event metadata. Here `time` maps from the event
- * timestamp and `insert_id` maps from the event id for deduplication.
+ * EventOptions mapping -- `settings.eventOptions` maps walkerOS fields to
+ * Amplitude per-event metadata, here a fixed platform. Every call carries the
+ * event's own time and id besides it.
  */
-export const eventOptionsTimeInsertId: Flow.StepExample<Partial<Settings>> = {
+export const eventOptionsMapped: Flow.StepExample<Partial<Settings>> = {
   title: 'Event options',
   description:
-    "With settings.eventOptions mapping time to 'timestamp' and insert_id to 'id', each call carries the event time and that insert_id in its Amplitude EventOptions.",
+    "With settings.eventOptions mapping platform to the value 'Web', each call carries it in its Amplitude EventOptions, next to the event's time and id.",
   in: getEvent('page view', {
     timestamp: 1700000110000,
     id: '1700000110abcdef',
+    user,
   }),
   settings: {
     eventOptions: {
       map: {
-        time: 'timestamp',
-        insert_id: 'id',
+        platform: { value: 'Web' },
       },
     },
   },
@@ -400,53 +508,32 @@ export const eventOptionsTimeInsertId: Flow.StepExample<Partial<Settings>> = {
       'page view',
       {},
       {
-        time: 1700000110000,
         insert_id: '1700000110abcdef',
+        time: 1700000110000,
+        platform: 'Web',
+        user_id: 'us3r-1d',
+        device_id: 'c00k13',
       },
     ],
   ],
 };
 
-const analyticsDenied: WalkerOS.Consent = { analytics: false };
-const analyticsGranted: WalkerOS.Consent = { analytics: true };
-
 /**
- * Consent revoked -> amplitude.setOptOut(true). After analytics consent is
- * granted (the destination loads), revoking it toggles optOut via the
- * on('consent') handler. The destination is never loaded under denied consent,
- * so the opt-out is a real revocation of an already-granted destination.
- *
- * Uses the canonical StepExample.command='consent' pattern: the test
- * runner dispatches via elb('walker consent', in) instead of pushing
- * an event.
+ * Consent revoked -> no Amplitude call. walkerOS decides consent: after a
+ * revocation it hands this destination no event without analytics consent,
+ * so the SDK needs no opt-out of its own.
  */
-export const consentRevokeOptOut: Flow.StepExample<
+export const consentRevokeCallsNothing: Flow.StepExample<
   Partial<Settings>,
   Partial<Config>
 > = {
   title: 'Consent revoked',
   description:
-    'With consent: { analytics: true } in the destination config, revoking analytics consent after a grant opts out of Amplitude tracking via setOptOut(true).',
+    'With consent: { analytics: true } in the destination config, revoking analytics consent calls nothing at Amplitude: walkerOS stops sending events without analytics consent to the destination, so the SDK needs no opt-out.',
   command: 'consent',
-  in: analyticsDenied,
+  in: { analytics: false },
   config: { consent: { analytics: true } },
-  out: [['amplitude.setOptOut', true]],
-};
-
-/**
- * Consent granted -> amplitude.setOptOut(false).
- */
-export const consentGrantOptIn: Flow.StepExample<
-  Partial<Settings>,
-  Partial<Config>
-> = {
-  title: 'Consent granted',
-  description:
-    'With consent: { analytics: true } in the destination config, a walker consent command that grants analytics opts into Amplitude tracking via setOptOut(false).',
-  command: 'consent',
-  in: analyticsGranted,
-  config: { consent: { analytics: true } },
-  out: [['amplitude.setOptOut', false]],
+  out: [],
 };
 
 /** A silent rule without identify, group or revenue mappings calls nothing. */

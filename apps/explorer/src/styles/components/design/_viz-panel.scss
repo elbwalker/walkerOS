@@ -1,0 +1,57 @@
+// Parts the panel demos share (@walkeros/explorer/design/components, internal):
+// the small caps label, the shell prompt and a flow file's change.
+@layer components {
+  .elb-viz-kicker {
+    color: var(--viz-fg-2);
+    font-family: var(--type-viz-legend-family);
+    font-size: var(--type-viz-legend-size);
+    line-height: var(--type-viz-legend-line-height);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .elb-viz-kicker--primary {
+    color: var(--link);
+  }
+
+  .elb-viz-prompt {
+    color: var(--viz-fg-2);
+  }
+
+  .elb-viz-diff {
+    overflow: hidden;
+    background: var(--viz-code-bg);
+    border: 1px solid var(--viz-border);
+    border-radius: var(--radius-md);
+    font-family: var(--type-viz-code-family);
+    font-size: var(--type-viz-code-size);
+    line-height: var(--type-viz-code-line-height);
+  }
+
+  .elb-viz-diff__title {
+    padding: 8px 12px 0;
+    color: var(--viz-fg-2);
+  }
+
+  .elb-viz-diff__code {
+    padding: 8px 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--viz-border) transparent;
+  }
+
+  .elb-viz-diff__line {
+    width: max-content;
+    min-width: 100%;
+    padding: 0 12px;
+    white-space: pre;
+  }
+
+  .elb-viz-diff__line--added {
+    background: var(--code-inserted-bg);
+
+    > .elb-viz-diff__sign {
+      color: var(--viz-string);
+    }
+  }
+}

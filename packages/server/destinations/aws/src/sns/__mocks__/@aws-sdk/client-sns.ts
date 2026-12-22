@@ -1,6 +1,8 @@
 // Test-only stateful harness emulating the subset of @aws-sdk/client-sns the
 // destination uses: SNSClient with `send`, plus the command classes
-// CreateTopicCommand, PublishCommand, GetTopicAttributesCommand, SubscribeCommand.
+// CreateTopicCommand, PublishCommand, GetTopicAttributesCommand,
+// SetTopicAttributesCommand, TagResourceCommand, SubscribeCommand,
+// SetSubscriptionAttributesCommand.
 //
 // Exposed harness helpers (typed) let tests program topic state and inspect
 // recorded calls without `as any` / `as unknown` casts in test files.
@@ -81,7 +83,10 @@ class CommandBase {
 export class CreateTopicCommand extends CommandBase {}
 export class PublishCommand extends CommandBase {}
 export class GetTopicAttributesCommand extends CommandBase {}
+export class SetTopicAttributesCommand extends CommandBase {}
+export class TagResourceCommand extends CommandBase {}
 export class SubscribeCommand extends CommandBase {}
+export class SetSubscriptionAttributesCommand extends CommandBase {}
 
 interface CreateTopicInput {
   Name?: string;
@@ -206,6 +211,21 @@ function dispatch(method: string, input: unknown): unknown {
         (s) => s.Protocol === parsed.Protocol && s.Endpoint === parsed.Endpoint,
       );
       if (existing) {
+        const { Attributes = {} } = existing;
+        if (
+          Object.entries(parsed.Attributes ?? {}).some(
+            ([key, value]) => Attributes[key] !== value,
+          )
+        )
+          throw Object.assign(
+            new Error(
+              'Invalid parameter: Attributes Reason: Subscription already exists with different attributes',
+            ),
+            {
+              name: 'InvalidParameterException',
+              $metadata: { httpStatusCode: 400 },
+            },
+          );
         return { SubscriptionArn: existing.SubscriptionArn };
       }
       const subArn = `${arn}:sub-${list.length + 1}`;

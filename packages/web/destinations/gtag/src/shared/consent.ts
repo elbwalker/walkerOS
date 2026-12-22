@@ -20,10 +20,24 @@ export function resolveConsentMapping(
   return como === true ? DEFAULT_CONSENT_MAPPING : como;
 }
 
+/** Google's Consent Mode parameters, in the default mapping's order. */
+const GOOGLE_PARAMETERS = consentModeParameters(DEFAULT_CONSENT_MAPPING);
+
 /**
- * Build the `consent default` object (all params denied), or undefined when
- * consent mode is disabled or the mapping yields no params. Adds
- * `wait_for_update` when `como_advanced` is truthy.
+ * Google's parameters a custom `como` maps from no consent group: they stay
+ * denied, since no consent command ever grants them.
+ */
+export function unmappedParameters(settings: Partial<Settings>): string[] {
+  const mapping = resolveConsentMapping(settings);
+  if (!mapping) return [];
+  const mapped = consentModeParameters(mapping);
+  return GOOGLE_PARAMETERS.filter((p) => !mapped.includes(p));
+}
+
+/**
+ * Build the `consent default` object, or undefined when consent mode is
+ * disabled: Google's four parameters denied whatever `como` maps, then the
+ * mapping's others. Adds `wait_for_update` when `como_advanced` is truthy.
  */
 export function buildDefaultConsent(
   settings: Partial<Settings>,
@@ -31,8 +45,10 @@ export function buildDefaultConsent(
   const mapping = resolveConsentMapping(settings);
   if (!mapping) return undefined;
 
-  const params = consentModeParameters(mapping);
-  if (!params.length) return undefined;
+  const params = new Set([
+    ...GOOGLE_PARAMETERS,
+    ...consentModeParameters(mapping),
+  ]);
 
   const result: Record<string, 'denied' | number> = {};
   params.forEach((p) => (result[p] = 'denied'));

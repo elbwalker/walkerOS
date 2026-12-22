@@ -1,6 +1,6 @@
 {
   "leadgen": {
-    "description": "Events of a B2B lead generation site, from the lead form to the won deal and the company account.",
+    "description": "Events of a B2B lead generation site, from the lead form to the company account. The lead id they carry joins them with the won deal of the sales contract.",
     "extend": "default",
     "schema": {
       "description": "What every lead generation event adds.",
@@ -53,8 +53,9 @@
               },
               "properties": {
                 "id": {
-                  "type": ["string", "number"],
-                  "description": "The id of the lead in your own system."
+                  "type": "string",
+                  "description": "The id of the lead the site and the CRM share: the CRM's own lead id when the page knows it, else a random id the page created and handed over with the form. It is pseudonymous, never derived from personal data such as an email address, and always a string, so both systems compare the same value.",
+                  "examples": ["lead_4711"]
                 },
                 "type": {
                   "type": "string",
@@ -134,48 +135,6 @@
               }
             }
           ]
-        },
-        "convert": {
-          "title": "Lead convert",
-          "description": "A lead became a customer, and the deal is won. Recommended for lead generation sites.",
-          "examples": [
-            {
-              "name": "lead convert",
-              "data": {
-                "id": "lead_4711",
-                "value": 2500,
-                "currency": "EUR"
-              }
-            }
-          ],
-          "required": ["data"],
-          "properties": {
-            "data": {
-              "type": "object",
-              "description": "The won lead.",
-              "required": ["id"],
-              "dependentRequired": {
-                "value": ["currency"]
-              },
-              "properties": {
-                "id": {
-                  "type": ["string", "number"],
-                  "description": "The id of the lead in your own system.",
-                  "examples": ["lead_4711"]
-                },
-                "value": {
-                  "type": "number",
-                  "description": "The value of the won deal.",
-                  "examples": [2500]
-                },
-                "currency": {
-                  "type": "string",
-                  "description": "The currency of value, as a three-letter code.",
-                  "examples": ["EUR"]
-                }
-              }
-            }
-          }
         }
       },
       "account": {
@@ -206,8 +165,8 @@
               "required": ["id"],
               "properties": {
                 "id": {
-                  "type": ["string", "number"],
-                  "description": "The id of the company account.",
+                  "type": "string",
+                  "description": "The id of the company account the site and the CRM share: the same value user.account carries on the events of its users, and always a string, so both systems compare the same value.",
                   "examples": ["0e8c78ea9d97a7b8185e8632"]
                 },
                 "name": {

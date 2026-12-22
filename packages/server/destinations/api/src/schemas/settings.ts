@@ -8,7 +8,7 @@ export const SettingsSchema = z
       .describe('Custom HTTP headers to include with requests')
       .optional(),
     method: z
-      .string()
+      .enum(['POST', 'PUT', 'PATCH', 'DELETE'])
       .describe('HTTP method to use (default: POST)')
       .optional(),
     transform: z

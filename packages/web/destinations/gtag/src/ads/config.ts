@@ -21,9 +21,6 @@ export function initAds(
       code: 'config',
     });
 
-  // Default currency value
-  if (!settings.currency) settings.currency = 'EUR';
-
   if (loadScript) loadGtag(conversionId, undefined, timeout, env);
 
   // Initialize gtag infrastructure

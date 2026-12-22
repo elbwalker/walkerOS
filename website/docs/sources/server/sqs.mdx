@@ -108,14 +108,14 @@ In a flow file the step names the export with `"import"`, because the package ha
 `walkeros setup source.sqs` stops with `Package @walkeros/server-source-aws has no export "sourceSqs"` (or `has no default export` without `"import"`) and creates nothing. Create the queue with your AWS tooling. The rest of this section describes the source's own setup function.
 :::
 
-Setup builds its client from `setup.region` (default `eu-central-1`), not from `settings.region`: outside `eu-central-1`, set both, or the queue is created in `eu-central-1` while the source polls the other region.
+Setup builds its client from `setup.region`. When `setup.region` is unset it uses `settings.region`, so the queue is created in the region the source polls. With neither set, both use `eu-central-1`.
 
 Idempotent: re-running on a queue whose attributes match is a no-op. If they differ, setup stops with an error and changes nothing; delete or rename the queue, then run it again. Tags and policy statements added outside setup are not touched.
 
 `config.setup`:
 
 - omitted or `false` (default): no provisioning.
-- `true`: provisions with safe defaults (`eu-central-1`, standard queue, 30-second visibility timeout).
+- `true`: provisions with safe defaults (the region of `settings.region`, `eu-central-1` when unset, a standard queue, a 30-second visibility timeout).
 - Object form: explicit overrides: `region`, `fifoQueue`, `visibilityTimeoutSeconds` (30), `messageRetentionSeconds` (345600, 4 days), `maximumMessageSize` (262144), `kmsMasterKeyId`, `tags`, and the two helpers below.
 
 Optional one-shot helpers:
@@ -123,7 +123,7 @@ Optional one-shot helpers:
 - `setup.deadLetterQueue`: `{ create: true }` creates a sibling `<queueName>-dlq` (for a FIFO queue `<base>-dlq.fifo`, where `<base>` is the queue name without its `.fifo` suffix), `{ arn }` uses an existing one; `maxReceiveCount` defaults to 5.
 - `setup.subscribeToSnsTopic`: `{ topicArn, rawMessageDelivery?, filterPolicy? }` subscribes the queue to an SNS topic and applies the queue policy granting `sns:SendMessage` from that topic. Set `rawMessageDelivery: true`: without it each message body is the SNS envelope, which carries no event name, and every message is rejected and deleted.
 
-Setup ignores keys it does not know, and `walkeros validate` does not flag them: a misspelled helper creates the queue without it and logs only that the queue was created.
+Setup refuses a key in `config.setup` it does not know and names it, so a misspelled helper creates no queue. `walkeros validate` checks the value types.
 
 The provisioning identity needs `sqs:CreateQueue`, `sqs:GetQueueAttributes`, `sqs:GetQueueUrl`, `sqs:TagQueue`, and `sns:Subscribe` (only when subscribing to an SNS topic).
 

@@ -3,27 +3,53 @@ import { getEvent } from '@walkeros/core';
 
 /**
  * Destination bootstrap.
- * Given the canonical settings, init loads the Plausible script tag
- * with the configured domain and installs the global `plausible` queue.
+ * Given the canonical settings, init loads Plausible's manual build with
+ * revenue for the configured domain and installs the global `plausible`
+ * queue.
  */
 export const init: Flow.StepExample = {
   title: 'Initialization',
   description:
-    'Destination bootstrap loads the Plausible script for the configured domain and installs the queue.',
+    "Destination bootstrap loads Plausible's manual script with revenue (script.manual.revenue.js) for the configured domain and installs the queue. The queue gets no call at start.",
   settings: {
     domain: 'example.com',
   },
   config: {
     loadScript: true,
   },
+  out: [],
+};
+
+/**
+ * A page view counts as Plausible's pageview at the URL the event was
+ * captured on, so a call the queue or the consent gate held keeps its page.
+ */
+export const pageView: Flow.StepExample = {
+  title: 'Page view',
+  description:
+    "A page view counts as a Plausible pageview, sent with the event's source.url as the page URL.",
+  in: getEvent('page view', {
+    timestamp: 1700000202000,
+    source: { type: 'browser', url: 'https://example.com/docs/' },
+  }),
+  mapping: { name: 'pageview' },
+  out: [['window.plausible', 'pageview', { url: 'https://example.com/docs/' }]],
+};
+
+/** A url the rule maps wins over the event's source.url. */
+export const mappedUrlWins: Flow.StepExample = {
+  public: false,
+  description: "A url the rule maps is sent instead of the event's source.url.",
+  in: getEvent('page view', {
+    timestamp: 1700000203000,
+    source: { type: 'browser', url: 'https://example.com/docs/' },
+  }),
+  mapping: {
+    name: 'pageview',
+    data: { map: { url: { value: 'https://example.com/virtual/' } } },
+  },
   out: [
-    [
-      'script.appendChild',
-      {
-        src: 'https://plausible.io/js/script.manual.js',
-        domain: 'example.com',
-      },
-    ],
+    ['window.plausible', 'pageview', { url: 'https://example.com/virtual/' }],
   ],
 };
 

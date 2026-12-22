@@ -1,4 +1,4 @@
-import type { StandardEventName } from '@walkeros/core';
+import type { Flow, StandardEventName } from '@walkeros/core';
 import path from 'path';
 import { startFlow } from '@walkeros/collector';
 import { conformance, runExamples } from '@walkeros/collector/dev';
@@ -19,7 +19,7 @@ const CLAIMS: StandardEventName[] = [
 const settings = { pixelId: '1234567890' };
 const env = { push: examples.env.push, simulation: examples.env.simulation };
 
-const { init, ...events } = examples.step;
+const { init, initPrivacyOptions, ...events } = examples.step;
 
 describe('meta conformance', () => {
   beforeEach(() => {
@@ -48,10 +48,23 @@ describe('meta conformance', () => {
     });
   });
 
-  // The runner keeps init calls out of every out, so the init example runs here.
-  it('runs the init example', async () => {
-    const config: Config = { loadScript: true, settings };
-    const own = applyExample(init);
+  // The runner keeps init calls out of every out, so the init examples run here.
+  it.each<[string, Flow.StepExample, Config]>([
+    ['init', init, { loadScript: true, settings }],
+    [
+      'initPrivacyOptions',
+      initPrivacyOptions,
+      {
+        loadScript: true,
+        settings: {
+          ...settings,
+          dataProcessingOptions: { options: ['LDU'], country: 1, state: 1000 },
+          autoConfig: false,
+        },
+      },
+    ],
+  ])('runs the init example %s', async (_, example, config) => {
+    const own = applyExample(example);
     expect({ ...own.config, settings: own.settings }).toEqual(config);
 
     const recorded = recordEnv(
@@ -68,7 +81,7 @@ describe('meta conformance', () => {
     });
 
     expect(recorded.calls.map(({ fn, args }) => [fn, ...args])).toEqual(
-      init.out,
+      example.out,
     );
   });
 

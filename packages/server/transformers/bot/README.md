@@ -55,10 +55,10 @@ await startFlow({
       code: transformerBot,
       config: {
         settings: {
-          // Pinning the context unlocks the context-dependent checks. A
-          // literal pins every request; any Mapping.Value resolves per
-          // request. See "Request context".
-          context: 'beacon',
+          // Pinning the context unlocks the context-dependent checks. 'fetch'
+          // matches the web API destination's default; pin 'beacon' only when
+          // it sends with transport: 'beacon'. See "Request context".
+          context: 'fetch',
           // Declaring a name asserts the signal is wired, which unlocks the
           // absence-based checks for its family. See "Declared signals".
           input: {
@@ -111,18 +111,18 @@ should point `settings.output.botReasons` at an event path instead.
 
 ## Categories
 
-| Value            | Assigned when                                                                                                                                    | Score  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| `human`          | no evidence, or graded sum below the cut                                                                                                         | 0-24   |
-| `suspicious`     | graded sum at or above the cut, nothing decisive                                                                                                 | 25-60  |
-| `automation`     | isbot match, missing UA, or a value impossible for the pinned context                                                                            | 70-80  |
-| `search-crawler` | search engine crawler (Googlebot, bingbot, Applebot, YandexBot, Baiduspider, PetalBot, …)                                                        | 90     |
-| `seo-tool`       | commercial SEO crawler (AhrefsBot, SemrushBot, DotBot, MJ12bot, Screaming Frog)                                                                  | 90     |
-| `monitor`        | uptime and synthetic monitoring, usually your own infrastructure (UptimeRobot, Pingdom, Uptrends, Site24x7, Datadog Synthetics, ...)             | 90     |
-| `link-preview`   | link unfurler, meaning a person just shared this URL (facebookexternalhit, Twitterbot, LinkedInBot, Slackbot, Discordbot, TelegramBot, WhatsApp) | 90     |
-| `ai-agent`       | AI agent acting for a person (ChatGPT-User, Claude-User, Perplexity-User, Google-Agent)                                                          | 90     |
-| `ai-crawler`     | AI training or search-index crawler (GPTBot, ClaudeBot, CCBot, OAI-SearchBot)                                                                    | 90     |
-| `unknown`        | nothing resolvable at all                                                                                                                        | `null` |
+| Value            | Assigned when                                                                                                                                                                          | Score  |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `human`          | no evidence, or graded sum below the cut                                                                                                                                               | 0-24   |
+| `suspicious`     | graded sum at or above the cut, nothing decisive                                                                                                                                       | 25-60  |
+| `automation`     | isbot match, missing UA, or a value impossible for the pinned context                                                                                                                  | 70-80  |
+| `search-crawler` | search engine crawler (Googlebot, bingbot, Applebot, YandexBot, Baiduspider, PetalBot, …)                                                                                              | 90     |
+| `seo-tool`       | commercial SEO crawler (AhrefsBot, SemrushBot, DotBot, MJ12bot, Screaming Frog)                                                                                                        | 90     |
+| `monitor`        | uptime and synthetic monitoring, usually your own infrastructure (UptimeRobot, Pingdom, Uptrends, Site24x7, Datadog Synthetics, ...)                                                   | 90     |
+| `link-preview`   | link unfurler, meaning a person just shared this URL (facebookexternalhit, Twitterbot, LinkedInBot, Slackbot, Discordbot, TelegramBot, WhatsApp, MicrosoftPreview, Google Web Preview) | 90     |
+| `ai-agent`       | AI agent acting for a person (ChatGPT-User, Claude-User, Claude-Agent, Perplexity-User, Google-Agent, Amzn-User)                                                                       | 90     |
+| `ai-crawler`     | AI training or search-index crawler (GPTBot, ClaudeBot, CCBot, OAI-SearchBot, MistralAI-Index, Meta-WebIndexer, Amzn-SearchBot)                                                        | 90     |
+| `unknown`        | nothing resolvable at all                                                                                                                                                              | `null` |
 
 Every UA-map match scores 90 regardless of kind: ranking them in the number
 would assert a confidence difference that does not exist. The category carries
@@ -212,24 +212,28 @@ request was made.
   string such as `'ingest.transport'`, or a `{ key }` / `{ value }` / `{ fn }`
   object.
 - **A fallback array**, tried in order, e.g.
-  `[{ key: 'ingest.transport' }, { value: 'beacon' }]`.
+  `[{ key: 'ingest.transport' }, { value: 'fetch' }]`.
 
 A bare string is always read as a lookup path, so a string that is not one of
 the six literals must contain a dot. `walkeros validate` reports `'beacn'` as a
 warning (an error under `--strict`); at runtime it is read as a lookup that
 resolves to nothing, so the context falls back to `auto` and the reasons carry
 `context_undetermined`. The guard holds inside the array too, so a literal there
-is written `{ value: 'beacon' }` and never the bare `'beacon'`.
+is written `{ value: 'fetch' }` and never the bare `'fetch'`.
 
 The lookup form is what lets a single instance serve a deployment that receives
 beacons, pixels and fetches on the same endpoint. The sender annotates its URL
-(`?transport=beacon` on the collect URL, `?transport=pixel` on the pixel embed),
-the source lifts it with `transport: { key: 'query.transport' }`, and the
-transformer resolves it per request. A query parameter is a claim by whoever
-controls the sender: right for telling your own transports apart, worthless
-against a client that wants to be scored as a beacon. For server truth, give
-pixels their own route and derive the context from `ingest.path` instead. The
-end-to-end recipe is on
+(`?transport=pixel` on the pixel embed, `?transport=beacon` on the collect URL
+when the web destination sends with `transport: 'beacon'`), the source lifts it
+with `transport: { key: 'query.transport' }`, and the transformer resolves it
+per request. Let an unannotated request fall back to `fetch`: the walkerOS web
+API destination posts with `fetch` and `Content-Type: application/json` by
+default, and the beacon profile reads any `Content-Type` but `text/plain` as
+impossible, so a fetch sender pinned to `beacon` scores every person 75. A query
+parameter is a claim by whoever controls the sender: right for telling your own
+transports apart, worthless against a client that wants to be scored as a
+beacon. For server truth, give pixels their own route and derive the context
+from `ingest.path` instead. The end-to-end recipe is on
 [the website page](https://www.walkeros.io/docs/transformers/bot).
 
 Pinning is the strong mode: you know your own routes, and pinning unlocks the
@@ -261,14 +265,15 @@ Which categories can appear at all depends on how events reach the pipeline,
 because most named bots do not execute JavaScript. An empty category is usually
 expected, not broken.
 
-| Category                 | JS tag (beacon / fetch)                  | Image pixel    | Server-side / navigation |
-| ------------------------ | ---------------------------------------- | -------------- | ------------------------ |
-| `automation`             | yes                                      | yes            | yes                      |
-| `search-crawler`         | **yes**, Googlebot renders with Chromium | yes            | yes                      |
-| `monitor`                | some, those that drive a real browser    | yes            | yes                      |
-| `seo-tool`               | rarely, a few render JS optionally       | yes            | yes                      |
-| `ai-agent`, `ai-crawler` | no                                       | maybe          | yes                      |
-| `link-preview`           | **no**                                   | essentially no | **yes**                  |
+| Category         | JS tag (beacon / fetch)                   | Image pixel    | Server-side / navigation |
+| ---------------- | ----------------------------------------- | -------------- | ------------------------ |
+| `automation`     | yes                                       | yes            | yes                      |
+| `search-crawler` | **yes**, Googlebot renders with Chromium  | yes            | yes                      |
+| `monitor`        | some, those that drive a real browser     | yes            | yes                      |
+| `seo-tool`       | rarely, a few render JS optionally        | yes            | yes                      |
+| `ai-agent`       | hosted browser agents only (Claude-Agent) | maybe          | yes                      |
+| `ai-crawler`     | no                                        | maybe          | yes                      |
+| `link-preview`   | **no**                                    | essentially no | **yes**                  |
 
 Link unfurlers fetch the URL server-side, parse `<head>` for Open Graph tags and
 stop. They do not run JavaScript and do not fetch body images, so `link-preview`

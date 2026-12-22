@@ -1,6 +1,7 @@
-import type { Mapping, WalkerOS, Collector } from './types';
+import type { Mapping, WalkerOS, Collector, Logger } from './types';
 import { deleteByPath, setByPath } from './byPath';
 import { isArray, isDefined, isObject, isThenable } from './is';
+import { isMappingRoot } from './cache';
 import { assign } from './assign';
 import { flattenIncludeSections } from './include';
 import { resolveMappingValue } from './mappingValue';
@@ -8,6 +9,7 @@ import type { ValueTrace } from './mappingValue';
 import { FatalError } from './fatalError';
 import { StepError } from './stepError';
 import { getErrorMessage } from './getErrorMessage';
+import { reportCause } from './causeLog';
 
 /**
  * Async form of `matchMappingRule`.
@@ -171,14 +173,21 @@ async function valueAt(
 
   // The type requires context and collector. The optional chaining lets an
   // untyped caller without them reach the guard in resolveMappingValue.
-  // Resolve consent in priority order: value.consent > context.consent > collector.consent
+  // A mapping root stands for its event, so its gates read that event's own
+  // consent, never the collector state another user's grant changed.
+  const rootEvent =
+    isMappingRoot(value) && isObject(value.event) ? value.event : undefined;
+
+  // Resolve consent in priority order: value.consent > context.consent > root event consent > collector.consent
   const consent =
     ((isObject(value) && value.consent) as WalkerOS.Consent) ||
     context?.consent ||
+    rootEvent?.consent ||
     context?.collector?.consent;
 
-  // Resolve event: explicit context.event wins; else infer from value when it is an event-shaped object.
+  // Resolve event: explicit context.event wins; else the root's event; else infer from value when it is an event-shaped object.
   const event = (context?.event ??
+    rootEvent ??
     (isObject(value) ? value : {})) as WalkerOS.DeepPartialEvent;
 
   return resolveMappingValue(
@@ -187,6 +196,76 @@ async function valueAt(
     { ...context, consent, event },
     trace,
   );
+}
+
+/**
+ * Whether a data mapping is set: config `data`, the rule's `data`, or a
+ * non-empty `include`, the rule's over the config's.
+ */
+function hasDataMapping(config: Mapping.Config, rule?: Mapping.Rule): boolean {
+  const include = rule?.include ?? config.include;
+  return Boolean(config.data || rule?.data || (include && include.length > 0));
+}
+
+/** A destination's push context, or a batch entry merged with it. */
+export interface MappedDataContext {
+  config: Mapping.Config;
+  rule?: Mapping.Rule;
+  data?: unknown;
+  collector?: Collector.Instance;
+  logger: Logger.Instance;
+  id: string;
+}
+
+/**
+ * What an event writer writes: the event when no data mapping is set (`set`
+ * false), else the data the collector produced for it. A set mapping that
+ * resolved to nothing (`undefined`, `null`, an object without keys) returns
+ * no `data`, so nothing is written, never the whole event. With `object`, a
+ * value that is not an object is reported (`not-sent`) and returned as no
+ * `data` too.
+ */
+export function mappedData(
+  context: MappedDataContext,
+  options: { object: true },
+): { set: boolean; data?: WalkerOS.AnyObject<WalkerOS.Property> };
+export function mappedData(context: MappedDataContext): {
+  set: boolean;
+  data?: WalkerOS.Property;
+};
+export function mappedData(
+  { config, rule, data, collector, logger, id }: MappedDataContext,
+  options?: { object: true },
+): { set: boolean; data?: unknown } {
+  if (!hasDataMapping(config, rule)) return { set: false };
+  if (data === undefined || data === null) return { set: true };
+  if (isObject(data))
+    return Object.keys(data).length ? { set: true, data } : { set: true };
+  if (options?.object) {
+    reportCause(
+      collector,
+      logger,
+      { step: `destination.${id}`, code: 'not-sent' },
+      'Mapped data is not an object and is not sent',
+      { type: isArray(data) ? 'array' : typeof data },
+    );
+    return { set: true };
+  }
+  return { set: true, data };
+}
+
+/**
+ * The event an event writer writes when no data mapping is set (`mappedData`
+ * gave `set` false): a copy without the rule's `remove` paths, since `remove`
+ * strips the written payload and always wins. The event itself stays as is.
+ */
+export function withoutRemoved(
+  event: WalkerOS.Event,
+  rule?: Mapping.Rule,
+): WalkerOS.Event {
+  let written = event;
+  for (const path of rule?.remove ?? []) written = deleteByPath(written, path);
+  return written;
 }
 
 /**
@@ -262,10 +341,13 @@ export async function processEventMapping<
     );
   }
 
-  // Step 3: Transform global data
+  // Step 3: Transform global data. Data is produced only when a data mapping
+  // is set, the predicate `mappedData` reads, so the two never disagree.
+  const withData = hasDataMapping(config, eventMapping);
   let data =
-    config.data &&
-    (await valueAt(event, config.data, { collector, event }, trace));
+    withData && config.data
+      ? await valueAt(event, config.data, { collector, event }, trace)
+      : undefined;
 
   const silent = Boolean(eventMapping?.silent);
 
@@ -284,39 +366,52 @@ export async function processEventMapping<
 
     // Override event name if specified
     if (eventMapping.name) event.name = eventMapping.name;
+  }
 
+  if (withData) {
     // Transform event-specific data
-    if (eventMapping.data) {
-      const dataEvent =
-        eventMapping.data &&
-        (await valueAt(event, eventMapping.data, { collector, event }, trace));
-      data =
-        isObject(data) && isObject(dataEvent) // Only merge objects
-          ? assign(data, dataEvent)
-          : dataEvent;
+    if (eventMapping?.data) {
+      const dataEvent = await valueAt(
+        event,
+        eventMapping.data,
+        { collector, event },
+        trace,
+      );
+      if (isObject(data) && isObject(dataEvent)) {
+        // Only merge objects; an object at the same key merges one level
+        // deep, the rule's keys winning, so config data keys are not lost
+        const merged = assign(data, dataEvent);
+        for (const [key, value] of Object.entries(dataEvent)) {
+          if (isObject(data[key]) && isObject(value))
+            merged[key] = { ...data[key], ...value };
+        }
+        data = merged;
+      } else {
+        data = dataEvent;
+      }
     }
-  }
 
-  // Include: flatten event sections into data. Rule-level replaces config-level.
-  const effectiveInclude = eventMapping?.include ?? config.include;
-  if (effectiveInclude && effectiveInclude.length > 0) {
-    const includeData = flattenIncludeSections(event, effectiveInclude);
-    if (Object.keys(includeData).length > 0) {
-      // Include is the bottom layer - data wins on key conflict.
-      data = isObject(data)
-        ? (assign(
-            includeData,
-            data as Record<string, unknown>,
-          ) as unknown as WalkerOS.Property)
-        : (data ?? (includeData as unknown as WalkerOS.Property));
+    // Include: flatten event sections into data. Rule-level replaces config-level.
+    const effectiveInclude = eventMapping?.include ?? config.include;
+    if (effectiveInclude && effectiveInclude.length > 0) {
+      const includeData = flattenIncludeSections(event, effectiveInclude);
+      if (Object.keys(includeData).length > 0) {
+        // Include is the bottom layer - data wins on key conflict.
+        data = isObject(data)
+          ? (assign(
+              includeData,
+              data as Record<string, unknown>,
+            ) as unknown as WalkerOS.Property)
+          : (data ?? (includeData as unknown as WalkerOS.Property));
+      }
     }
-  }
 
-  // Output layer: strip removed paths from the produced data. Applied last,
-  // after include, so remove always wins. Rooted at the produced payload.
-  if (eventMapping?.remove && isObject(data)) {
-    for (const path of eventMapping.remove) {
-      data = deleteByPath(data, path);
+    // Output layer: strip removed paths from the produced data. Applied last,
+    // after include, so remove always wins. Rooted at the produced payload.
+    if (eventMapping?.remove && isObject(data)) {
+      for (const path of eventMapping.remove) {
+        data = deleteByPath(data, path);
+      }
     }
   }
 

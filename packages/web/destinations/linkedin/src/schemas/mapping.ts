@@ -12,7 +12,7 @@ export const MappingSchema = z.object({
   conversion: z
     .unknown()
     .describe(
-      'Resolves to a LinkedIn conversion object with short keys: { id (required number, the Campaign Manager conversion_id), value? (number), currency? (ISO code), eventId? (string, the same event id the server LinkedIn destination sends, for deduplication) }. A rule whose conversion resolves to no id makes no lintrk call and fails the push with missing-input.',
+      'Resolves to a LinkedIn conversion object with short keys: { id (required number, the Campaign Manager conversion_id), value? (number, sent as conversion_value), currency? (ISO code, sent as conversion_currency), eventId? (string, sent as event_id; default: the walkerOS event id, the one the server LinkedIn destination sends, for deduplication) }. Values are sent as mapped; one outside its documented type is reported at WARN. A rule whose conversion resolves to no id makes no lintrk call and fails the push with missing-input.',
     )
     .optional(),
 });

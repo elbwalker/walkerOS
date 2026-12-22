@@ -115,6 +115,16 @@ granted.
 
 gtag.js and a GTM container load through walkerOS, so a blocked script fails later events visibly. An empty GA4 parameter name, or two names that normalize to one, drops that parameter and still sends the event. The first such drop writes an ERROR line naming the mapping key; further drops on this destination within a minute write none. A rule with `silent: true` sends nothing. Settings with a key gtag does not read fail `walkeros validate`.
 
+Set `ads_data_redaction` or `url_passthrough` in `settings` to send Google's
+privacy options. The destination sets them with `gtag('set', ...)` before any
+`config`, as Google requires. A conversion goes out only for a rule that sets
+`ads.label`. A `ga4.scriptSrc` that fails to load writes one WARN, and gtag.js
+loads from `googletagmanager.com` instead.
+
+Each tool's `data` (`settings.ga4.data`, `settings.ads.data`, `settings.gtm.data`)
+lays over the data the destination maps (the destination's `data`, then the
+rule's), and the rule's `remove` paths hold over both.
+
 Several gtag destinations can run on one page: `send_to` sends each event only
 to its own destination's measurement or conversion ID, a `scriptSrc` they share
 loads once, and every GTM container on one data layer reads every push.

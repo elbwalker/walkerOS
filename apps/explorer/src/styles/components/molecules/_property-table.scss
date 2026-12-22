@@ -13,41 +13,8 @@
   margin: 0;
 }
 
-.elb-property-table {
-  width: 100%;
-  table-layout: auto;
-  border-collapse: collapse;
-  font-size: var(--type-product-small-size);
-  background: var(--surface);
-  display: table;
-}
-
-.elb-property-table thead {
-  background: var(--bg-2);
-}
-
-.elb-property-table th {
-  padding: 12px 16px;
-  text-align: left;
-  font-weight: 600;
-  color: var(--fg-2);
-  border-bottom: 2px solid var(--border);
-  font-size: var(--type-product-caption-size);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
-}
-
-.elb-property-table td {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-
-.elb-property-table tbody tr:last-child td {
-  border-bottom: none;
-  padding-bottom: 12px;
-}
+// The table, its header band and rows: `utilities/_helpers.scss`, one look
+// shared with `.elb-explorer-table`.
 
 .elb-property-table__property-name {
   font-weight: 600;

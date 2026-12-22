@@ -104,8 +104,9 @@ function errnoUnder(error: unknown): string | undefined {
  * the body is built and gzipped once per insert, which the insert path
  * sends as one parameter object on every attempt. It sends no
  * `Authorization` and follows no redirect, since a signature names one
- * target. A failed answer throws `AnswerError` for `classify`; a refused
- * signature throws a terminal `StepError` naming the signer's reason.
+ * target. A failed answer throws `AnswerError` for `classify`, a 2xx with an
+ * exception code included, as the client reads it; a refused signature throws
+ * a terminal `StepError` naming the signer's reason.
  */
 export function createSignedClient(
   options: ClickHouseClientConfigOptions,
@@ -150,6 +151,21 @@ export function createSignedClient(
         );
       }
 
+      const request = {
+        method: 'POST',
+        headers: { ...signature, 'Content-Encoding': 'gzip' },
+      };
+      // What fetch would refuse. Its error quotes the url or the header, which
+      // can hold a credential, so it is dropped, not kept as a cause.
+      try {
+        new Request(url, request);
+      } catch {
+        throw new StepError('ClickHouse insert has an invalid url or header', {
+          code: 'config',
+          retryable: false,
+        });
+      }
+
       const controller = new AbortController();
       open.add(controller);
       const timer =
@@ -161,8 +177,7 @@ export function createSignedClient(
         let response: Response;
         try {
           response = await fetch(url, {
-            method: 'POST',
-            headers: { ...signature, 'Content-Encoding': 'gzip' },
+            ...request,
             body: insert.body,
             redirect: 'error',
             signal: controller.signal,
@@ -172,11 +187,11 @@ export function createSignedClient(
         }
 
         const text = await response.text().catch(() => '');
-        if (response.ok)
-          return { executed: true, query_id: queryId, response_headers: {} };
-
         const { status, headers } = response;
         const code = headers.get('X-ClickHouse-Exception-Code') ?? undefined;
+        if (response.ok && code === undefined)
+          return { executed: true, query_id: queryId, response_headers: {} };
+
         throw new AnswerError(
           text.slice(0, ANSWER_BODY_MAX) || `responded ${status}`,
           {

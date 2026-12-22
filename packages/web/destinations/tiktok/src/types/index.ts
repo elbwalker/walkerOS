@@ -1,6 +1,7 @@
 import type {
   Mapping as WalkerOSMapping,
   Destination as CoreDestination,
+  WalkerOS,
 } from '@walkeros/core';
 import type { DestinationWeb } from '@walkeros/web-core';
 
@@ -33,8 +34,8 @@ export type StandardEventNames =
  * to ttq.instance(apiKey).identify() unhashed, and TikTok states that its
  * Pixel hashes email and phone number. Event sections to flatten into
  * prefixed TikTok event parameters go in `config.include` (or a rule's
- * `include`), not here. All other TikTok-native snake_case options (e.g.,
- * `auto_config`, `limited_data_use`) are passed through to
+ * `include`), not here. All other TikTok-native options (e.g.,
+ * `limited_data_use`, `historyObserver`) are passed through to
  * `ttq.load(apiKey, options)`.
  */
 export interface Settings {
@@ -46,11 +47,13 @@ export interface Settings {
    * re-fired only on change (runtime state in _state.lastIdentity).
    */
   identify?: WalkerOSMapping.Value;
-  // No `pageview` setting: the destination calls no ttq.page().
-  /** Enable auto-detection of form fields for Advanced Matching. Forwarded to ttq.load(); when unset, the TikTok default applies. */
-  auto_config?: boolean;
   /** Restrict data use under U.S. state privacy laws. Forwarded to ttq.load(); when unset, the TikTok default applies. */
   limited_data_use?: boolean;
+  /**
+   * A consent revocation calls ttq.revokeConsent(), which also deletes the
+   * person's earlier website data at TikTok, instead of ttq.holdConsent().
+   */
+  deleteOnRevoke?: boolean;
   /**
    * Runtime state, populated by init() and mutated by push(). Not
    * user-facing. Stores last-resolved identity so subsequent pushes with
@@ -65,11 +68,8 @@ export interface Settings {
 }
 
 export interface RuntimeState {
-  lastIdentity?: {
-    email?: string;
-    phone_number?: string;
-    external_id?: string;
-  };
+  /** The Advanced Matching values the Pixel holds: it merges each identify. */
+  lastIdentity?: IdentifyParams;
 }
 
 export type InitSettings = Partial<Settings>;
@@ -86,32 +86,37 @@ export interface Mapping {
 }
 
 /**
- * Advanced Matching parameter shape: what settings.identify must resolve to.
- * All fields are optional; if the resolved object has no non-empty values,
- * the destination skips the identify() call entirely.
+ * Advanced Matching parameter shape: what settings.identify resolves to,
+ * sent as mapped (TikTok documents strings). If the resolved object has no
+ * non-empty values, the destination skips the identify() call entirely.
  */
 export interface IdentifyParams {
-  email?: string;
-  phone_number?: string;
-  external_id?: string;
+  email?: WalkerOS.Property;
+  phone_number?: WalkerOS.Property;
+  external_id?: WalkerOS.Property;
 }
 
 /**
- * Minimal surface of TikTok's window.ttq this destination uses. Tests mock
- * this by attaching a plain object to env.window.ttq; production uses the
- * real SDK created by the snippet setup() call.
+ * Minimal surface of TikTok's window.ttq this destination uses: the queue of
+ * TikTok's base code (or the one `setup()` installs), replaced by the Pixel
+ * once its script runs. Tests attach a mock to env.window.ttq.
  */
 export interface TTQ {
-  (...args: unknown[]): void;
   load: (pixelId: string, config?: Record<string, unknown>) => void;
   page: () => void;
   instance: (pixelId: string) => TTQInstance;
-  enableCookie: () => void;
-  disableCookie: () => void;
+  /** TikTok's consent mode; a base code has them only where the site added them. */
+  holdConsent?: () => void;
+  revokeConsent?: () => void;
+  grantConsent?: () => void;
   /** Queue-based pattern: the snippet sets this; the destination does not read it. */
   methods?: string[];
   /** Internal queue populated before the CDN SDK loads. */
   _i?: Record<string, unknown>;
+  /** When each pixel was loaded, by pixel ID (base code). */
+  _t?: Record<string, number>;
+  /** The options each pixel was loaded with, by pixel ID (base code). */
+  _o?: Record<string, Record<string, unknown>>;
   /** Flag the snippet sets after the real SDK loads. */
   loaded?: boolean;
 }
@@ -123,6 +128,8 @@ export interface TTQInstance {
     params?: Record<string, unknown>,
     options?: { event_id?: string },
   ) => void;
+  /** TikTok's Pageview, with optional event parameters. */
+  page: (params?: Record<string, unknown>) => void;
   identify: (params: IdentifyParams) => void;
 }
 
@@ -138,19 +145,24 @@ export interface Env extends DestinationWeb.Env {
 }
 
 /**
- * The queue `setup()` installs until the Pixel script replaces it: each
- * call is kept in `_i.all`.
+ * TikTok's base-code queue, as `setup()` installs it until the Pixel script
+ * replays it: an array of the calls made on `ttq`, each pixel's own calls in
+ * `_i[pixelId]` (`_u` is the script `load` registered it with).
  */
-export type TTQStub = ((...args: unknown[]) => void) & {
+export type TTQStub = unknown[] & {
   methods: string[];
-  _i: Record<string, unknown[]>;
-  loaded: boolean;
+  _i: Record<string, unknown[] & { _u?: string }>;
+  _t: Record<string, number>;
+  _o: Record<string, Record<string, unknown>>;
+  load: (pixelId: string, options?: Record<string, unknown>) => void;
   instance: (pixelId: string) => Record<string, (...args: unknown[]) => void>;
 };
 
 declare global {
   interface Window {
     ttq?: TTQ | TTQStub;
+    /** The name of TikTok's queue on window, set by its base code. */
+    TiktokAnalyticsObject?: string;
   }
 }
 

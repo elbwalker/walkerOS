@@ -14,7 +14,7 @@ import { getEvent } from '@walkeros/core';
  *   https://api.linkedin.com/rest/conversionEvents
  *
  * Each conversion event is emitted with keys in the destination's build order:
- *   1. conversion (`urn:lla:llaPartnerConversion:<ruleId>`)
+ *   1. conversion (`urn:lla:llaPartnerConversion:<id>`)
  *   2. conversionHappenedAt (raw `event.timestamp` in ms)
  *   3. user
  *   4. eventId
@@ -96,7 +96,7 @@ export const lead: Flow.StepExample = {
     user: { email: 'user@example.com' },
     source: { type: 'express', platform: 'server' },
   }),
-  mapping: undefined,
+  mapping: {},
   out: [
     [
       'sendServer',
@@ -201,18 +201,55 @@ export const silentRule: Flow.StepExample = {
   out: [],
 };
 
+/** LinkedIn takes no event name, so an event no rule maps is not sent. */
+export const unmappedEvent: Flow.StepExample = {
+  public: false,
+  description:
+    'An event no mapping rule matches is not sent, since LinkedIn would count it as the default conversion.',
+  in: getEvent('page view', {
+    timestamp: 1700000993000,
+    user: { email: 'user@example.com' },
+  }),
+  out: [],
+};
+
+/** LinkedIn's documented answer to a conversion older than 90 days. */
+export const refusedEvent: Flow.StepExample = {
+  public: false,
+  title: 'Refused with 400',
+  description:
+    "LinkedIn answers 400 to a conversion older than 90 days: the push fails with transport, is not retried, and LinkedIn's answer stays on the error.",
+  in: purchase.in,
+  mapping: purchase.mapping,
+  respond: {
+    status: 400,
+    body: {
+      status: 400,
+      message:
+        'Validation failed because [{field=Invalid Conversion time, batchIndex=0, type=INVALID_CONVERSION_TIME_FIELD_VALUE, message=Conversion time should be within 90 days.}]',
+    },
+  },
+  out: purchase.out,
+  outcome: { status: 'failed', code: 'transport', retryable: false },
+};
+
 /**
  * No user identifier -- LinkedIn cannot match the event to a person, so the push
  * fails with missing-input instead of counting as delivered. One per event
  * name above, so every example's event without identifiers has its declared
  * outcome.
  */
-function withoutIdentifier(name: string, timestamp: number): Flow.StepExample {
+function withoutIdentifier(
+  name: string,
+  timestamp: number,
+  mapping: Flow.StepExample['mapping'],
+): Flow.StepExample {
   const [entity, action] = name.split(' ');
   return {
     public: false,
     description: `A ${name} event without a user identifier cannot be sent to LinkedIn: the push fails with missing-input instead of counting as delivered.`,
     in: { name, entity, action, timestamp },
+    mapping,
     out: [],
     outcome: { status: 'failed', code: 'missing-input', retryable: false },
   };
@@ -221,5 +258,10 @@ function withoutIdentifier(name: string, timestamp: number): Flow.StepExample {
 export const noIdentifierOrder = withoutIdentifier(
   'order complete',
   1700000991000,
+  purchase.mapping,
 );
-export const noIdentifierForm = withoutIdentifier('form submit', 1700000992000);
+export const noIdentifierForm = withoutIdentifier(
+  'form submit',
+  1700000992000,
+  lead.mapping,
+);

@@ -31,12 +31,6 @@ export const MappingSchema = z.object({
       'Per-rule EventOptions override. Resolves to { time?, insert_id?, ip?, ... }. Overrides destination-level eventOptions for this rule.',
     )
     .optional(),
-  include: z
-    .array(z.string())
-    .describe(
-      'Per-rule include override. Replaces destination-level include for this rule.',
-    )
-    .optional(),
 });
 
 export type Mapping = z.infer<typeof MappingSchema>;

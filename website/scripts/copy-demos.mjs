@@ -17,7 +17,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEBSITE_DIR = join(__dirname, '..');
-const DEMO_PAGES = ['shop', 'media'];
+const DEMO_PAGES = ['shop', 'media', 'careers', 'leadgen', 'saas', 'travel'];
 
 const target = resolve(process.argv[2] ?? join(WEBSITE_DIR, 'build'));
 const source = resolve(

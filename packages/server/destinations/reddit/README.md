@@ -28,14 +28,55 @@ npm install @walkeros/server-destination-reddit
   "version": 4,
   "flows": {
     "default": {
-      "config": { "platform": "server" },
+      "config": {
+        "platform": "server"
+      },
       "destinations": {
         "reddit": {
           "package": "@walkeros/server-destination-reddit",
           "config": {
+            "consent": {
+              "marketing": true
+            },
+            "mapping": {
+              "page": {
+                "view": {
+                  "name": "PageVisit",
+                  "data": {
+                    "map": {
+                      "user": {
+                        "map": {
+                          "external_id": "user.id"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "order": {
+                "complete": {
+                  "name": "Purchase",
+                  "data": {
+                    "map": {
+                      "event_metadata": {
+                        "map": {
+                          "value_decimal": "data.value",
+                          "currency": "data.currency"
+                        }
+                      },
+                      "user": {
+                        "map": {
+                          "external_id": "user.id"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "settings": {
               "accessToken": "$secret.REDDIT_ACCESS_TOKEN",
-              "pixelId": "YOUR_PIXEL_ID"
+              "pixelId": "a2_abcdef123456"
             }
           }
         }
@@ -45,8 +86,15 @@ npm install @walkeros/server-destination-reddit
 }
 ```
 
-This quick start sets no consent: add `consent: { marketing: true }` to `config`
-before you go live, see the docs.
+It sends page views as `PageVisit` and orders as `Purchase` with their value and
+currency, both with the walkerOS `user.id` as the hashed `external_id`; every
+other event goes out as `Custom` under its walkerOS name.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
+
+The `consent` gate sends an event only once `marketing` consent is granted.
 
 ## Documentation
 

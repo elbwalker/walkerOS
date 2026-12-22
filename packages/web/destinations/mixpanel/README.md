@@ -33,6 +33,7 @@ npm install @walkeros/web-destination-mixpanel
         "mixpanel": {
           "package": "@walkeros/web-destination-mixpanel",
           "config": {
+            "consent": { "analytics": true },
             "settings": {
               "apiKey": "YOUR_PROJECT_TOKEN"
             }
@@ -44,9 +45,8 @@ npm install @walkeros/web-destination-mixpanel
 }
 ```
 
-This quick start sets no consent, so Mixpanel receives every event without
-consent, and a revocation changes nothing: add `consent: { analytics: true }` to
-`config` before you go live, see the docs.
+This quick start waits for `analytics` consent: the destination sends nothing
+until it is granted.
 
 ## Documentation
 

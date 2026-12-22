@@ -18,6 +18,18 @@ export const SettingsSchema = z
         'Advanced consent mode (non-EU): emit denied default at page load with wait_for_update (true=500ms, or a number of ms)',
       )
       .optional(),
+    ads_data_redaction: z
+      .boolean()
+      .describe(
+        "Sent as gtag('set', 'ads_data_redaction', value) before any config: with ad_storage denied, Google Ads and Floodlight tags redact ad click identifiers in their requests (like true)",
+      )
+      .optional(),
+    url_passthrough: z
+      .boolean()
+      .describe(
+        "Sent as gtag('set', 'url_passthrough', value) before any config: with storage denied, ad click information passes in URL parameters to the site's next pages (like true)",
+      )
+      .optional(),
     ga4: GA4SettingsSchema.describe(
       'GA4-specific configuration settings (like { measurementId: G-XXXXXXXXXX })',
     ).optional(),

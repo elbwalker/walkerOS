@@ -19,6 +19,15 @@ describe('Settings schema', () => {
     });
   });
 
+  test('offers only methods that carry a body', () => {
+    const result = SettingsSchema.safeParse({
+      url: 'https://api.example.com/',
+      method: 'GET',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
   test('accepts a transform function', () => {
     const result = SettingsSchema.safeParse({
       url: 'https://api.example.com/',

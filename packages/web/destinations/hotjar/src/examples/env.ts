@@ -4,8 +4,8 @@ import type { Env } from '../types';
  * Example environment configurations for Hotjar destination.
  *
  * Tests clone `push` and replace individual methods with jest spies.
- * Production leaves `env.hotjar` undefined -- the destination falls back
- * to the real `@hotjar/browser` default export.
+ * Production leaves `env.hotjar` undefined: the destination then calls
+ * Hotjar's own `hj` on the page.
  */
 
 const noop = (() => true) as (...args: unknown[]) => boolean;

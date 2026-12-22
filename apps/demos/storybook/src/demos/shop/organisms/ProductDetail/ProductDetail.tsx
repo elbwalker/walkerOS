@@ -10,8 +10,11 @@ import { useText } from '../../../../shared/language';
 import { Breadcrumb } from '../../molecules/Breadcrumb';
 import { StatusMessage } from '../../../../shared/molecules/StatusMessage';
 import { productDetail, type ProductDetailContent } from '../../data';
-import { propertyProps } from '../../tagging';
-import { createTrackingProps, type DataElb } from '../../../../shared/tagger';
+import {
+  createTrackingProps,
+  propertyProps,
+  type DataElb,
+} from '../../../../shared/tagger';
 
 export interface ProductDetailProps {
   product?: ProductDetailContent;

@@ -51,6 +51,53 @@ describe('getConfig', () => {
       'settings.url is the Matomo base URL, an http(s) URL like https://matomo.example.com/',
     ],
     [
+      'a static url over http to another host with credentials.token',
+      {
+        settings: { ...BASE, url: 'http://m.example.com/' },
+        credentials: { token: 'T' },
+      },
+      'settings.url receives credentials.token: https, or http to a loopback host, like https://matomo.example.com/',
+    ],
+    [
+      'a url mapping value without urls',
+      { settings: { ...BASE, url: { key: 'ingest.matomo' } } },
+      'settings.url as a mapping value resolves to a key of settings.urls: set settings.urls',
+    ],
+    [
+      'a urls value that is not http(s)',
+      {
+        settings: {
+          ...BASE,
+          url: { key: 'ingest.matomo' },
+          urls: { a: 'https://a.example/', b: 'ftp://b.example/' },
+        },
+      },
+      'settings.urls.b is the Matomo base URL, an http(s) URL like https://matomo.example.com/',
+    ],
+    [
+      'a urls value over http to another host with credentials.token',
+      {
+        settings: {
+          ...BASE,
+          url: { key: 'ingest.matomo' },
+          urls: { a: 'https://a.example/', b: 'http://b.example/' },
+        },
+        credentials: { token: 'T' },
+      },
+      'settings.urls.b receives credentials.token: https, or http to a loopback host, like https://matomo.example.com/',
+    ],
+    [
+      'a urls value ending in matomo.php',
+      {
+        settings: {
+          ...BASE,
+          url: { key: 'ingest.matomo' },
+          urls: { a: 'https://a.example/matomo.php' },
+        },
+      },
+      'settings.urls.a is the Matomo base URL, like https://matomo.example.com/, without matomo.php',
+    ],
+    [
       'ip without credentials.token',
       { settings: { ...BASE, ip: 'ingest.ip' } },
       'Matomo records the visitor IP (cip) only with token_auth: set credentials.token, or remove settings.ip',
@@ -71,11 +118,26 @@ describe('getConfig', () => {
     expect(config.credentials).toEqual({ token: 'T' });
   });
 
-  it('accepts a value config for siteId and url', () => {
+  it('accepts plain http to another host without credentials.token', () => {
+    for (const settings of [
+      { ...BASE, url: 'http://matomo.internal/' },
+      {
+        ...BASE,
+        url: { key: 'ingest.matomo' },
+        urls: { a: 'http://matomo.internal/' },
+      },
+    ])
+      expect(getConfig({ settings }).settings).toEqual(settings);
+  });
+
+  it('accepts a value config for siteId and a url key of urls', () => {
     const settings = {
-      url: { key: 'ingest.matomoUrl' },
+      url: { key: 'ingest.matomo' },
+      urls: { a: 'https://a.example/', local: 'http://localhost:8080/' },
       siteId: { key: 'ingest.siteId' },
     };
-    expect(getConfig({ settings }).settings).toEqual(settings);
+    expect(
+      getConfig({ settings, credentials: { token: 'T' } }).settings,
+    ).toEqual(settings);
   });
 });

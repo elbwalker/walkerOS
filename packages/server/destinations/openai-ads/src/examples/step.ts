@@ -1,5 +1,6 @@
 import type { Flow } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 import {
   orderComplete,
   pageView as pageViewRule,
@@ -53,6 +54,13 @@ const FIRST_NAME_SHA256 =
   'f08f448a5e7a9dc3619bb7c129f6a7d5fc6af002cea17ad71dfdc1c68f4d4e0e';
 const LAST_NAME_SHA256 =
   '7a0fbfdf40cbeb97429bdb88f512cecd27f0d44b7e57986ab578423bb61936ac';
+// sha256('us3r'), the user id of the generated events, which the
+// destination's own rules send as external id.
+const USER = {
+  external_ids_sha256: [
+    '273f9a3cb7d30a28b5e1a1040f4f0becae0bb574fab1f05e5653e78e93d2eb69',
+  ],
+};
 
 const request = (event: Record<string, unknown>): Flow.StepEffect => [
   'sendServer',
@@ -73,6 +81,7 @@ export const pageView: Flow.StepExample = {
       timestamp_ms: 1700000000000,
       source_url: 'https://www.example.com/docs/',
       action_source: 'web',
+      user: USER,
       data: { type: 'contents' },
     }),
   ],
@@ -91,6 +100,7 @@ export const productViewed: Flow.StepExample = {
       timestamp_ms: 1700000000000,
       source_url: 'https://shop.example.com/ers',
       action_source: 'web',
+      user: USER,
       data: {
         type: 'contents',
         contents: [
@@ -119,6 +129,7 @@ export const productAdded: Flow.StepExample = {
       timestamp_ms: 1700000000000,
       source_url: 'https://shop.example.com/ers',
       action_source: 'web',
+      user: USER,
       data: {
         type: 'contents',
         contents: [
@@ -138,16 +149,17 @@ export const productAdded: Flow.StepExample = {
 export const purchase: Flow.StepExample = {
   title: 'Purchase',
   description:
-    'An order complete is sent as order_created with the total in minor units and one content per product.',
+    'An order complete is sent as order_created with the order id, the total in minor units and one content per product.',
   in: getEvent('order complete', relayed('https://shop.example.com/thanks')),
   mapping: orderComplete,
   out: [
     request({
-      id: '235d0d7bd7a213f2',
+      id: '0rd3r1d',
       type: 'order_created',
       timestamp_ms: 1700000000000,
       source_url: 'https://shop.example.com/thanks',
       action_source: 'web',
+      user: USER,
       data: {
         type: 'contents',
         amount: 46722,
@@ -490,23 +502,43 @@ export const invalidCustomName: Flow.StepExample = {
   outcome: { status: 'failed', code: 'missing-input', retryable: false },
 };
 
+// Product prices as mapped: without a currency they stay as they are.
+const CONTENTS_AS_MAPPED = [
+  { id: 'ers', name: 'Everyday Ruck Snack', amount: 420 },
+  { id: 'cc', name: 'Cool Cap', amount: 42 },
+];
+
 export const unknownCurrency: Flow.StepExample = {
   public: false,
   description:
-    'An amount whose currency is not an ISO 4217 code cannot be sent in minor units: the push fails with missing-input and nothing is sent.',
+    'An amount whose currency is not an ISO 4217 code cannot be converted to minor units: the event is sent with amount, currency and prices as mapped, and one WARN line (mapping) names them.',
   in: getEvent('order complete', {
     data: { value: 25.99, currency: 'EURO' },
     ...relayed('https://shop.example.com/thanks'),
   }),
   mapping: orderComplete,
-  out: [],
-  outcome: { status: 'failed', code: 'missing-input', retryable: false },
+  out: [
+    request({
+      id: '235d0d7bd7a213f2',
+      type: 'order_created',
+      timestamp_ms: 1700000000000,
+      source_url: 'https://shop.example.com/thanks',
+      action_source: 'web',
+      user: USER,
+      data: {
+        type: 'contents',
+        amount: 25.99,
+        currency: 'EURO',
+        contents: CONTENTS_AS_MAPPED,
+      },
+    }),
+  ],
 };
 
 export const amountWithoutCurrency: Flow.StepExample = {
   public: false,
   description:
-    'Prices without a currency cannot be sent in minor units: an order without a currency fails with missing-input and nothing is sent.',
+    'Prices without a currency cannot be converted to minor units: an order without a currency is sent with its prices as mapped, and one WARN line (mapping) names them.',
   in: {
     ...getEvent('order complete', relayed('https://shop.example.com/thanks')),
     data: {},
@@ -515,8 +547,16 @@ export const amountWithoutCurrency: Flow.StepExample = {
     context: {},
   },
   mapping: orderComplete,
-  out: [],
-  outcome: { status: 'failed', code: 'missing-input', retryable: false },
+  out: [
+    request({
+      id: '235d0d7bd7a213f2',
+      type: 'order_created',
+      timestamp_ms: 1700000000000,
+      source_url: 'https://shop.example.com/thanks',
+      action_source: 'web',
+      data: { type: 'contents', contents: CONTENTS_AS_MAPPED },
+    }),
+  ],
 };
 
 export const appEventFromWeb: Flow.StepExample = {
@@ -542,4 +582,37 @@ export const badRequest: Flow.StepExample = {
   mapping: pageViewRule,
   respond: { status: 400 },
   outcome: { status: 'failed', code: 'transport', retryable: false },
+};
+
+/** A request while validate_only is on: validated, not saved. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With validate_only on, the request carries validate_only: true; OpenAI validates it and saves no event. OpenAI documents no answer body for it, and the push counts the 2xx as done.',
+  settings: { validate_only: true },
+  in: pageView.in,
+  mapping: pageView.mapping,
+  out: [
+    [
+      'sendServer',
+      ENDPOINT,
+      JSON.stringify({
+        validate_only: true,
+        integration_source: 'walkeros',
+        events: [
+          {
+            id: 'f0cc5f6fec3d8eeb',
+            type: 'page_viewed',
+            timestamp_ms: 1700000000000,
+            source_url: 'https://www.example.com/docs/',
+            action_source: 'web',
+            user: USER,
+            data: { type: 'contents' },
+          },
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
 };

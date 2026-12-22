@@ -14,14 +14,15 @@ jest.mock('@amplitude/analytics-node', () => {
   }
   return {
     __esModule: true,
-    init: () => ({ promise: Promise.resolve() }),
-    track: sent,
-    identify: sent,
-    revenue: sent,
-    setGroup: sent,
-    groupIdentify: sent,
-    setOptOut: () => undefined,
-    flush: () => ({ promise: Promise.resolve() }),
+    createInstance: () => ({
+      init: () => ({ promise: Promise.resolve() }),
+      track: sent,
+      identify: sent,
+      revenue: sent,
+      setGroup: sent,
+      groupIdentify: sent,
+      flush: () => ({ promise: Promise.resolve() }),
+    }),
     Identify: Chain,
     Revenue: Chain,
   };
@@ -41,12 +42,6 @@ describe('amplitude conformance', () => {
       env: { push: examples.env.push, simulation: examples.env.simulation },
       minimal: examples.minimal,
       root: path.join(__dirname, '..', '..'),
-      pending: [
-        { item: 1, example: 'groupAssignmentWithProperties' },
-        { item: 1, example: 'orderCompleteMultiProduct' },
-        { item: 1, example: 'subscriptionRenewRevenue' },
-        { item: 1, example: 'userLoginIdentify' },
-      ],
     });
   });
 });

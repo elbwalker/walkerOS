@@ -1,0 +1,20 @@
+{
+  "name": "chrome-fetch",
+  "class": "human",
+  "context": "fetch",
+  "provenance": "Captured 2026-12-18 from headed Chromium 159.0.8154.6 posting the way the walkerOS web API destination does at its defaults (fetch, mode cors, keepalive, credentials omit, referrerPolicy no-referrer, Content-Type application/json; charset=utf-8), cross-site to a local header-echo server. Verbatim apart from the dropped Host, Connection, Origin and Content-Length headers. No Referer, because the destination sends none by default.",
+  "signals": {
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+    "acceptLanguage": "en-US,en;q=0.9",
+    "acceptEncoding": "gzip, deflate, br, zstd",
+    "secFetchSite": "cross-site",
+    "secFetchMode": "cors",
+    "secFetchDest": "empty",
+    "secChUa": "\"Chromium\";v=\"159\", \"Not/A)Brand\";v=\"8\"",
+    "secChUaMobile": "?0",
+    "secChUaPlatform": "\"Linux\"",
+    "accept": "*/*",
+    "contentType": "application/json; charset=utf-8",
+    "method": "POST"
+  }
+}

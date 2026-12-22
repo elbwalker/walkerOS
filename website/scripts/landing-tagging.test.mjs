@@ -21,6 +21,11 @@ const { FeatureItem, PlanCard, Section } = await import(
   `${ROOT}/apps/explorer/src/design/components/index.ts`
 );
 
+/** Every file of the landing pages, relative to landing/. */
+const sources = readdirSync(LANDING, { recursive: true }).filter((file) =>
+  /\.[^/]+$/.test(file),
+);
+
 const h = React.createElement;
 const PREFIX = 'data-alst';
 
@@ -127,12 +132,13 @@ test('walkerOS reads a feature docs click as the feature event', () => {
 // reads. Every tag now comes from the tagger, so no file writes one by hand.
 test('no landing, theme or tracking file writes a data-alst attribute by hand', () => {
   const files = [
-    ...readdirSync(LANDING).map((file) => join(LANDING, file)),
+    ...sources.map((file) => join(LANDING, file)),
     ...readdirSync(join(WEBSITE, 'src/theme'), { recursive: true })
       .filter((file) => /\.(js|tsx?)$/.test(file))
       .map((file) => join(WEBSITE, 'src/theme', file)),
     join(WEBSITE, 'src/components/walkerjs.tsx'),
     join(WEBSITE, 'src/pages/index.tsx'),
+    join(WEBSITE, 'src/pages/tagging.tsx'),
   ];
   for (const file of files)
     assert.doesNotMatch(
@@ -142,38 +148,63 @@ test('no landing, theme or tracking file writes a data-alst attribute by hand', 
     );
 });
 
-const SECTION_ENTITY = {
-  Hero: 'hero',
-  Why: 'why',
-  Tagging: 'tagging',
-  Vendor: 'vendor',
-  Proof: 'proof',
-  MoreFeatures: 'features',
-  GettingStarted: 'quickstart',
-  Beyond: 'beyond',
-  Plans: 'plans',
-  Faq: 'faq',
+/** Each page's sections in order, with the entity each one is tagged as. */
+const PAGES = {
+  index: {
+    Hero: 'hero',
+    Why: 'why',
+    Flow: 'flow',
+    Server: 'server',
+    Agent: 'agent',
+    Proof: 'proof',
+    Migrate: 'migrate',
+    Start: 'start',
+    Faq: 'faq',
+    Services: 'plans',
+    App: 'app',
+  },
+  tagging: {
+    Hero: 'hero',
+    Why: 'why',
+    Component: 'tagging',
+    Vendor: 'vendor',
+    Proof: 'proof',
+    Features: 'features',
+    Quickstart: 'quickstart',
+    Faq: 'faq',
+  },
 };
 
 const landing = (file) => readFileSync(join(LANDING, file), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-test('every landing section tags its root with its own entity', () => {
-  for (const [file, entity] of Object.entries(SECTION_ENTITY))
-    assert.match(
-      landing(`${file}.tsx`),
-      new RegExp(`\\{\\.\\.\\.sectionTags\\('${entity}'\\)\\}`),
-      `${file}.tsx does not tag its root as ${entity}`,
+for (const [page, sections] of Object.entries(PAGES)) {
+  const folder = page === 'index' ? '' : `${page}/`;
+
+  test(`every section of the ${page} page tags its root with its own entity`, () => {
+    for (const [file, entity] of Object.entries(sections))
+      assert.match(
+        landing(`${folder}${file}.tsx`),
+        new RegExp(`\\{\\.\\.\\.sectionTags\\('${entity}'\\)\\}`),
+        `${folder}${file}.tsx does not tag its root as ${entity}`,
+      );
+  });
+
+  test(`the ${page} page renders its sections in order`, () => {
+    const source = readFileSync(join(WEBSITE, `src/pages/${page}.tsx`), 'utf8');
+    assert.deepEqual(
+      [...source.matchAll(/<(\w+)Section \/>/g)].map((match) => match[1]),
+      Object.keys(sections),
     );
-});
+  });
+}
 
 test('the landing only places copy: no CSS, className or style', () => {
-  const files = readdirSync(LANDING);
   assert.deepEqual(
-    files.filter((file) => !/\.tsx?$/.test(file)),
+    sources.filter((file) => !/\.tsx?$/.test(file)),
     [],
   );
-  for (const file of files)
+  for (const file of sources)
     assert.doesNotMatch(
       landing(file),
       /className|style=|\.s?css['"]/,
@@ -181,27 +212,18 @@ test('the landing only places copy: no CSS, className or style', () => {
     );
 });
 
-test('the home page renders the sections in the artifact order', () => {
-  const page = readFileSync(join(WEBSITE, 'src/pages/index.tsx'), 'utf8');
-  assert.deepEqual(
-    [...page.matchAll(/<(\w+)Section \/>/g)].map((match) => match[1]),
-    Object.keys(SECTION_ENTITY),
-  );
-});
-
-// The founder's rule for Ayla's copy: only technically false statements are
-// corrected (and reported to her). These two were false.
-test('the page ships the two corrected sentences, not the false originals', () => {
+// Only technically false statements of the design's copy are corrected.
+test('the pages ship the corrected statements, not the false originals', () => {
   assert.match(
-    flat(landing('Vendor.tsx')),
+    flat(landing('tagging/Vendor.tsx')),
     /A destination config translates it for GA4, Meta, TikTok, Amplitude or 30\+ others\./,
   );
   assert.match(
-    flat(landing('MoreFeatures.tsx')),
+    flat(landing('tagging/Features.tsx')),
     /Set the consent each destination needs\. Until a visitor grants it, that destination's events wait in a queue and nothing is sent to it\./,
   );
   assert.doesNotMatch(
-    landing('Vendor.tsx') + landing('MoreFeatures.tsx'),
+    sources.map(landing).join('\n'),
     /50\+ others|CMP choice resolves|carry their own consent requirement/,
   );
 });

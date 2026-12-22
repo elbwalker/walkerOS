@@ -140,14 +140,14 @@ describe('Shared Utilities', () => {
     it('should merge data with proper priority', async () => {
       const mockEvent = { name: 'test', data: {} } as WalkerOS.Event;
       const baseData = { id: 'product-1' };
-      const config = {};
+      const rule = {};
       const toolSettings = undefined;
       const mockCollector = {} as Collector.Instance;
 
       const result = await getData(
         mockEvent,
         baseData,
-        config,
+        rule,
         toolSettings,
         mockCollector,
       );

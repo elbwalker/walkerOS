@@ -16,6 +16,8 @@ export { TextLink } from './TextLink';
 export type { TextLinkProps } from './TextLink';
 export { Card } from './Card';
 export type { CardProps } from './Card';
+export { CopyButton } from './CopyButton';
+export type { CopyButtonProps } from './CopyButton';
 export { InstallCommand } from './InstallCommand';
 export type { InstallCommandProps } from './InstallCommand';
 export { PhotoPlaceholder } from './PhotoPlaceholder';

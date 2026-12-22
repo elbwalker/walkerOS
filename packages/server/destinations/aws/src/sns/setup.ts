@@ -4,9 +4,12 @@ import type { LifecycleContext } from '@walkeros/core';
 import {
   CreateTopicCommand,
   GetTopicAttributesCommand,
+  SetSubscriptionAttributesCommand,
+  SetTopicAttributesCommand,
   SubscribeCommand,
+  TagResourceCommand,
 } from '@aws-sdk/client-sns';
-import { resolveSetup } from '@walkeros/core';
+import { isObject, resolveSetup } from '@walkeros/core';
 import {
   DEFAULT_REGION,
   firstString,
@@ -31,10 +34,22 @@ export const DEFAULT_SETUP: Required<Pick<Setup, 'fifoTopic'>> & Setup = {
   fifoTopic: false,
 };
 
+/** The keys of `SetupSchema` (a test pins them), checked without zod at runtime. */
+export const SETUP_KEYS = [
+  'region',
+  'displayName',
+  'fifoTopic',
+  'kmsMasterKeyId',
+  'tags',
+  'subscriptions',
+];
+
 export interface SetupResult {
   topicArn: string;
   /** True when the GetTopicAttributes probe returned 404 (topic absent before this run). */
   topicCreated: boolean;
+  /** Topic attributes that changed, plus the subscription attributes set. */
+  attributesApplied: number;
   tagsApplied: number;
   subscriptionsCreated: number;
 }
@@ -47,10 +62,6 @@ const identityCache: Map<string, CallerIdentity> = new Map();
 /** Test-only: clear the caller-identity cache between test cases. */
 export function __resetAccountIdCache(): void {
   identityCache.clear();
-}
-
-interface CreateTopicResponse {
-  TopicArn?: string;
 }
 
 interface AwsErrorMeta {
@@ -104,19 +115,16 @@ async function getIdentity(
   }
 }
 
-function isCreateTopicResponse(v: unknown): v is CreateTopicResponse {
-  return typeof v === 'object' && v !== null;
-}
-
-function extractTopicArn(res: unknown): string {
-  if (isCreateTopicResponse(res) && typeof res.TopicArn === 'string')
-    return res.TopicArn;
-  throw new Error('SNS CreateTopic returned no TopicArn');
+/** The ARN an answer carries under `key`. */
+function arnOf(res: unknown, key: 'TopicArn' | 'SubscriptionArn'): string {
+  const arn = isObject(res) ? res[key] : undefined;
+  if (typeof arn === 'string') return arn;
+  throw new Error(`SNS answered without a ${key}`);
 }
 
 function buildSubscribeAttributes(
   sub: SetupSubscription,
-): Record<string, string> | undefined {
+): Record<string, string> {
   const attrs: Record<string, string> = {};
   if (sub.rawMessageDelivery !== undefined) {
     attrs.RawMessageDelivery = String(sub.rawMessageDelivery);
@@ -129,34 +137,64 @@ function buildSubscribeAttributes(
       deadLetterTargetArn: sub.deadLetterTargetArn,
     });
   }
-  return Object.keys(attrs).length > 0 ? attrs : undefined;
+  return attrs;
 }
 
+/** What SNS answers for an endpoint that is subscribed with other attributes. */
+function subscribedOtherwise(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /already exists with different attributes/i.test(error.message)
+  );
+}
+
+/**
+ * Subscribes each declared endpoint and answers how many attributes it wrote.
+ * They go with the `Subscribe` call, so a new endpoint never receives an event
+ * its filter would hold back. SNS refuses them for an endpoint that is
+ * subscribed with others: there each is set on the subscription instead.
+ */
 async function applyDeclaredSubscriptions(
   client: SendClient,
   env: Env | undefined,
   topicArn: string,
   declared: SetupSubscription[],
 ): Promise<number> {
-  let count = 0;
+  const Subscribe = env?.AWS?.SubscribeCommand ?? SubscribeCommand;
+  const SetAttributes =
+    env?.AWS?.SetSubscriptionAttributesCommand ??
+    SetSubscriptionAttributesCommand;
+  let applied = 0;
   for (const sub of declared) {
-    const input: {
-      TopicArn: string;
-      Protocol: string;
-      Endpoint: string;
-      Attributes?: Record<string, string>;
-    } = {
+    const attributes = buildSubscribeAttributes(sub);
+    const entries = Object.entries(attributes);
+    const input = {
       TopicArn: topicArn,
       Protocol: sub.protocol,
       Endpoint: sub.endpoint,
     };
-    const attrs = buildSubscribeAttributes(sub);
-    if (attrs) input.Attributes = attrs;
-    const Command = env?.AWS?.SubscribeCommand ?? SubscribeCommand;
-    await client.send(new Command(input));
-    count += 1;
+    try {
+      await client.send(
+        new Subscribe(
+          entries.length ? { ...input, Attributes: attributes } : input,
+        ),
+      );
+    } catch (error) {
+      if (!subscribedOtherwise(error)) throw error;
+      const SubscriptionArn = arnOf(
+        await client.send(
+          new Subscribe({ ...input, ReturnSubscriptionArn: true }),
+        ),
+        'SubscriptionArn',
+      );
+      for (const [AttributeName, AttributeValue] of entries)
+        await client.send(
+          new SetAttributes({ SubscriptionArn, AttributeName, AttributeValue }),
+        );
+    }
+    applied += entries.length;
   }
-  return count;
+  return applied;
 }
 
 export async function setup(
@@ -166,6 +204,13 @@ export async function setup(
   const merged = resolveSetup(config.setup, DEFAULT_SETUP);
   if (!merged) {
     logger.debug('setup: skipped (config.setup is false or unset)');
+    return;
+  }
+  const unknown = Object.keys(merged).filter(
+    (key) => !SETUP_KEYS.includes(key),
+  );
+  if (unknown.length > 0) {
+    logger.throw(`setup: unknown keys in config.setup: ${unknown.join(', ')}`);
     return;
   }
 
@@ -222,10 +267,13 @@ export async function setup(
     const candidateArn = `arn:${partition}:sns:${region}:${accountId}:${finalName}`;
 
     let topicCreated = false;
+    let current: Record<string, unknown> = {};
     try {
       const Command =
         env?.AWS?.GetTopicAttributesCommand ?? GetTopicAttributesCommand;
-      await client.send(new Command({ TopicArn: candidateArn }));
+      const probe = await client.send(new Command({ TopicArn: candidateArn }));
+      if (isObject(probe) && isObject(probe.Attributes))
+        current = probe.Attributes;
     } catch (err) {
       if (isNotFound(err)) {
         topicCreated = true;
@@ -234,8 +282,6 @@ export async function setup(
       }
     }
 
-    // Authoritative-apply: full declared state in one CreateTopic call.
-    // SNS:CreateTopic is idempotent on identical Name+Attributes+Tags inputs.
     const attributes: Record<string, string> = {};
     if (fifo) {
       attributes.FifoTopic = 'true';
@@ -246,43 +292,66 @@ export async function setup(
     if (merged.kmsMasterKeyId !== undefined)
       attributes.KmsMasterKeyId = merged.kmsMasterKeyId;
 
-    const tagEntries = merged.tags
-      ? Object.entries(merged.tags).map(([Key, Value]) => ({ Key, Value }))
-      : undefined;
+    const Tags = Object.entries(merged.tags ?? {}).map(([Key, Value]) => ({
+      Key,
+      Value,
+    }));
 
-    const createInput: {
-      Name: string;
-      Attributes?: Record<string, string>;
-      Tags?: Array<{ Key: string; Value: string }>;
-    } = { Name: finalName };
-    if (Object.keys(attributes).length > 0) createInput.Attributes = attributes;
-    if (tagEntries && tagEntries.length > 0) createInput.Tags = tagEntries;
-
-    const CreateCommand = env?.AWS?.CreateTopicCommand ?? CreateTopicCommand;
-    const createRes = await client.send(new CreateCommand(createInput));
-    const topicArn = extractTopicArn(createRes);
-
+    // A new topic takes the declared state in its CreateTopic call. For a
+    // topic that exists, CreateTopic answers the ARN and writes none of it, so
+    // each changed attribute and the tags go in calls of their own.
+    let topicArn = candidateArn;
+    const changed = Object.entries(attributes).filter(
+      ([name, value]) => current[name] !== value,
+    );
     if (topicCreated) {
+      const Command = env?.AWS?.CreateTopicCommand ?? CreateTopicCommand;
+      topicArn = arnOf(
+        await client.send(
+          new Command({
+            Name: finalName,
+            ...(changed.length ? { Attributes: attributes } : {}),
+            ...(Tags.length ? { Tags } : {}),
+          }),
+        ),
+        'TopicArn',
+      );
       logger.info('setup: topic created', { topicArn, region });
     } else {
-      logger.debug('setup: topic exists; declared state re-applied', {
+      const SetAttributes =
+        env?.AWS?.SetTopicAttributesCommand ?? SetTopicAttributesCommand;
+      for (const [AttributeName, AttributeValue] of changed)
+        await client.send(
+          new SetAttributes({
+            TopicArn: topicArn,
+            AttributeName,
+            AttributeValue,
+          }),
+        );
+      if (Tags.length) {
+        const Command = env?.AWS?.TagResourceCommand ?? TagResourceCommand;
+        await client.send(new Command({ ResourceArn: topicArn, Tags }));
+      }
+      logger.debug('setup: topic exists; declared state applied', {
         topicArn,
         region,
       });
     }
 
-    const subscriptionsCreated = await applyDeclaredSubscriptions(
+    const subscriptions = merged.subscriptions ?? [];
+    const subscriptionAttributes = await applyDeclaredSubscriptions(
       client,
       env,
       topicArn,
-      merged.subscriptions ?? [],
+      subscriptions,
     );
 
     return {
       topicArn,
       topicCreated,
-      tagsApplied: merged.tags ? Object.keys(merged.tags).length : 0,
-      subscriptionsCreated,
+      attributesApplied: changed.length + subscriptionAttributes,
+      tagsApplied: Tags.length,
+      subscriptionsCreated: subscriptions.length,
     };
   } finally {
     if (closesClient) client.destroy?.();

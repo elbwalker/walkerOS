@@ -33,11 +33,22 @@ npm install @walkeros/server-destination-datamanager
         "datamanager": {
           "package": "@walkeros/server-destination-datamanager",
           "config": {
+            "consent": {
+              "marketing": true
+            },
             "mapping": {
-              "*": { "*": { "ignore": true } },
+              "*": {
+                "*": {
+                  "ignore": true
+                }
+              },
               "order": {
                 "complete": {
-                  "data": { "map": { "transactionId": "data.id" } }
+                  "data": {
+                    "map": {
+                      "transactionId": "data.id"
+                    }
+                  }
                 }
               }
             },
@@ -48,7 +59,7 @@ npm install @walkeros/server-destination-datamanager
                     "accountId": "1234567890",
                     "accountType": "GOOGLE_ADS"
                   },
-                  "productDestinationId": "YOUR_CONVERSION_ACTION_ID"
+                  "productDestinationId": "987654321"
                 }
               ]
             }
@@ -64,6 +75,10 @@ A Google Ads destination needs a `transactionId`: this quick start maps the
 order ID (`data.id`) and ignores every other event. For an order that the Google
 tag also reports, map the order ID the tag sends, so Google can deduplicate the
 two.
+
+Behind Express, the visitor's IP and user agent arrive only through the source's
+`ingest`, see
+[ingest metadata](https://www.walkeros.io/docs/sources/server/express#ingest-metadata).
 
 ## Google Analytics events
 

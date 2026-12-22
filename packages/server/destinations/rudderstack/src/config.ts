@@ -20,7 +20,7 @@ export function getConfig(partialConfig: PartialConfig = {}): Config {
     writeKey,
     dataPlaneUrl,
     userId: settings.userId ?? 'user.id',
-    anonymousId: settings.anonymousId ?? 'user.session',
+    anonymousId: settings.anonymousId ?? ['user.device', 'user.session'],
   };
 
   return { ...partialConfig, settings: settingsConfig };

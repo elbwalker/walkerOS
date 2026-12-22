@@ -15,7 +15,7 @@ async function send(email: WalkerOS.Property, doNotHash?: HashKey[]) {
   const env: Env = {
     sendServer: async (_url, body) => {
       bodies.push(String(body));
-      return { data: 'OK' };
+      return { data: { errors: [], warnings: [] } };
     },
   };
   const settings: Settings = {
@@ -82,9 +82,9 @@ describe('Criteo email hashing', () => {
     expect(errors).toEqual([
       [
         expect.stringContaining(
-          'Criteo user_data email left out: Criteo takes one value, not a list',
+          'Criteo user data values left out: email (a list under a key that takes one value)',
         ),
-        { step: 'destination.criteo', code: 'mapping', event: 'page view' },
+        { step: 'destination.criteo', code: 'not-sent', event: 'page view' },
       ],
     ]);
   });

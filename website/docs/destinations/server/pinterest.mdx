@@ -29,6 +29,35 @@ Server-side event delivery to Pinterest's Conversions API for enhanced conversio
 
 <Quickstart data={data} />
 
+The quickstart sends page views as `page_visit` and orders as `checkout` with the order ID, both with the walkerOS `user.id` as `external_id`, hashed. Its `"*": { "*": { "ignore": true } }` rule skips every other event, since Pinterest refuses an event name it does not define: add a rule with a Pinterest `name` for each event you want to send. Pinterest takes `value` as a string, which a JSON mapping cannot make of a number, so add value and currency to the `checkout` rule's `custom_data` with a function:
+
+<CodeSnippet
+  code={`"mapping": {
+  "order": {
+    "complete": {
+      "name": "checkout",
+      "data": {
+        "map": {
+          "custom_data": {
+            "map": {
+              "order_id": "data.id",
+              "value": { "fn": "$code:(event) => String(event.data.value)" },
+              "currency": "data.currency"
+            }
+          },
+          "user_data": { "map": { "external_id": { "set": ["user.id"] } } }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+Behind Express, the visitor's IP and user agent arrive only through the source's `ingest`:
+
+<FlowSlice feature="source-ingest" />
+
 <Configuration type="destination" data={data} />
 
 ## Failures
@@ -37,17 +66,23 @@ Pinterest can answer HTTP 200 and report an event as `failed` in the body. That 
 
 ## Client IP and user agent
 
-The destination sends the client IP as `user_data.client_ip_address` and the user agent as `user_data.client_user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A value your mapping sets for `user_data.client_ip_address` or `user_data.client_user_agent` wins. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
+The destination sends the client IP as `user_data.client_ip_address` and the user agent as `user_data.client_user_agent` by default. The `ip` and `userAgent` settings resolve against `{ ingest, event }` and default to `["ingest.ip", "event.user.ip"]` and `["ingest.userAgent", "event.user.userAgent"]`, so they fill in whenever the source provides them (see the `config.ingest` recipe on the [Express source](/docs/sources/server/express#ingest-metadata)). A key that `settings.user_data`, `config.data` or the rule's `data` names under `user_data` (`client_ip_address` or `client_user_agent`) gets no default, also when that mapping resolves to nothing, such as behind a denied consent gate. Write the keys in a `map`: a function or a path to a whole object names no key, so the default stays. To gate the default itself, set `config.consent`, or give the setting a consent value such as `{ "key": "ingest.ip", "consent": { "marketing": true } }`, which follows each visitor's own consent. A value that resolves to nothing is not sent. Set either setting to `false` to turn it off, or to another mapping value to read it elsewhere.
 
 ## Consent
 
-The quickstart sets no `config.consent`, so Pinterest receives every event, whatever consent the event carries. To send only events with consent, add `consent: { marketing: true }` to `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default: a later event that carries consent does not release it, and only a `walker consent` command does, which then sends the waiting events of every user at once. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
+The quickstart waits for `marketing` consent. To change the key, set `consent` in `config`, next to `settings` (with several keys listed, one granted key is enough). An event without that consent is skipped or queued, depending on the collector's `consentDenied`. Server flows built by the CLI skip it and count it in `skipped`. With `startFlow` it waits in the destination's queue by default, and a `walker consent` command that grants the consent sends the waiting events of every user at once. An event that came with its own consent, such as one built from a request, is judged by the state it was admitted with: a later `walker consent` command never releases it. Pass `consentDenied: 'skip'` to `startFlow` to skip such events instead (see [Gate a destination with consent](/docs/guides/consent#gate-a-destination-with-consent) and [consent-denied events on a server](/docs/collector#consent-denied-events-on-a-server)).
 
 ## Hashing
 
-The destination SHA-256 hashes these `user_data` keys before sending: `em`, `ph`, `fn`, `ln`, `db`, `ge`, `ct`, `st`, `zp`, `country`, `external_id` and `hashed_maids`. A list is hashed item by item, and an empty value is left out. Map personal data only to these keys, in `settings.user_data`, or under `user_data` in a rule's `data` or the destination's `config.data`.
+The destination SHA-256 hashes these `user_data` keys before sending: `em`, `ph`, `fn`, `ln`, `db`, `ge`, `ct`, `st`, `zp`, `country`, `external_id` and `hashed_maids`. Pinterest takes each hashed key as a list, so map them with `set`, as the quickstart does for `external_id`: `{ "set": ["user.email"] }`. A hashed value that is not a list is sent as mapped, with one WARN line naming the key. Map personal data only to these keys, in `settings.user_data`, or under `user_data` in a rule's `data` or the destination's `config.data`. When the same key is mapped in more than one place, `settings.user_data` is replaced by `config.data`, and that by the rule's `data`.
 
-- **Every other key is sent in clear text.** `client_ip_address` and `client_user_agent` are sent as mapped, and so is any other key: nothing checks the names under `user_data`, so `email` or `phone` instead of `em` and `ph` reaches Pinterest unhashed. Keys mapped outside `user_data` and `custom_data` are sent at the top level of the event, unhashed.
-- **Values are hashed exactly as mapped**, without normalization. Normalize them upstream in the format Pinterest expects, for example the email trimmed and lowercased.
+- **The keys are a closed table.** Besides the hashed keys, `client_ip_address`, `client_user_agent`, `click_id`, `partner_id` and `customer_type` are sent as mapped. Any other key under `user_data`, such as `email` or `phone` instead of `em` and `ph`, is left out, and one ERROR line (code `not-sent`, which moves no failure counter) names it.
+- **The event fields are a closed table too.** A key mapped outside `user_data` and `custom_data` is sent only when it is one of Pinterest's event fields: `event_name`, `event_time`, `event_id`, `action_source`, `event_source_url`, `opt_out`, `advertiser_tracking_enabled`, `partner_name`, `language`, `wifi`, `os_version`, `app_info`, `device_info` and the `app_` and `device_` fields (`app_id`, `app_name`, `app_version`, `device_brand`, `device_carrier`, `device_model`, `device_type`). Any other key, such as an `email` or `value` beside the two objects, is left out and named in the same ERROR line.
+- **`opt_out` tells Pinterest that the user opted out of tracking.** It must be `true` or `false`: another value fails the event with the code `mapping` before anything is sent.
+- **`event_source_url` is the page URL** of a web event. Map it to send another one, such as the URL without its query.
+- **Values are normalized as Pinterest documents, then hashed.** `em`, `fn`, `ln`, `st` and `country` are trimmed and lowercased. `ge` is the lowercased first letter. `ct` is lowercased without punctuation or spaces. `db` and `zp` keep only their digits. `external_id` and `hashed_maids` are hashed as mapped.
+- **A phone is brought to digits with the country code.** A phone after `+` or `00` is international. Digits that start with 1 to 9 are taken to include the country code, so map them with it (`4915123456789`). A number that starts with a single `0` (national, such as `0151 23456789`) is left out. A `(0)` right after the country code is dropped, and `00` followed by `1` counts as +1 only for a ten-digit North American number. walkerOS never adds or guesses a country code. A phone stored as a number is read as its digits.
+- **Some values are left out of the request.** A value that is empty after normalizing and a phone that cannot be brought to E.164 are left out. The same ERROR line names each key with its reason.
+- **Business data has types too.** `value`, `predicted_ltv` and each `contents[].item_price` are strings in Pinterest's API. A value of another type is sent as mapped with one WARN line naming the field.
 
 If a value is already hashed, add its key to `doNotHash`: the destination sends it as mapped, so it must already be a SHA-256 digest.

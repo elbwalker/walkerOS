@@ -66,6 +66,8 @@ An event joins the visitor's session only with a `session_id` and within 24 hour
   language="json"
 />
 
+To send each order's products as GA4 items too, see [send purchases with items to GA4](/docs/recipes/send-purchases-with-items-to-ga4).
+
 ## Event name
 
 Without a rule `name`, the destination sends the walkerOS name in snake case and lower case (`order complete` becomes `order_complete`); a rule `name`, such as `purchase`, `sign_up` or `generate_lead`, is sent as written. Google takes event names of at most 40 characters that start with a letter and hold only letters, digits and underscores, and reserves names for its own events, such as `session_start`, `first_visit` and `user_engagement`; `ad_impression`, `in_app_purchase` and `screen_view` are for app streams only ([sending events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events?client_type=gtag), [reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)).
@@ -100,6 +102,8 @@ The collection endpoint answers 2xx once it receives a request, also for data it
 }`}
   language="json"
 />
+
+To keep events that break your own rules away from GA4 and still store them, see [keep broken events from vendors](/docs/recipes/keep-broken-events-from-vendors).
 
 `region` picks the endpoint: `eu`, the default, sends to the endpoint Google offers for data collected in the EU, and `global` to its global one ([reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag)).
 

@@ -388,9 +388,10 @@ What validate guarantees:
   or a cycle is an error), routes, the root `contract`, the bundle preflight,
   cross-step example compatibility, the examples of
   `@walkeros/transformer-validate` steps against their linked contract, and each
-  step's settings against its package schema (an unknown key is an error where
-  the package closes its schema, other findings are warnings; `--offline` skips
-  the fetch).
+  step's settings, its mapping rules' `settings` and an object `config.setup`
+  against the package's settings, mapping and setup schemas (an unknown key is
+  an error where the package closes the schema, other findings are warnings;
+  `--offline` skips the fetch).
 - **Narrowing is explicit:** `--flow <name>` narrows per-flow checks (file-level
   checks still run); `--path <section.key>` checks one entry in every flow that
   has it, or only in `--flow`.

@@ -30,6 +30,7 @@ export const destinationRudderStack: Destination = {
           identify: _i,
           group: _g,
           integrations: _int,
+          context: _ctx,
           _analytics: _existing,
           _state: _existingState,
           ...sdkOptions
@@ -52,6 +53,9 @@ export const destinationRudderStack: Destination = {
             shouldResetTimeout: true,
           },
           ...sdkOptions,
+          // The SDK prints whole events to the console (one over 32 KB at
+          // info), outside the flow's logger: silent unless set.
+          logLevel: settings.logLevel ?? 'none',
           errorHandler: () => undefined,
         });
       } catch (err) {

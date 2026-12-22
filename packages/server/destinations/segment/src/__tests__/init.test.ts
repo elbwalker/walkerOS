@@ -2,7 +2,7 @@ import { destinationSegment } from '..';
 import type { Settings, SegmentAnalyticsMock } from '../types';
 
 describe('init', () => {
-  it('throws when writeKey is missing', () => {
+  it('throws when writeKey is missing', async () => {
     const logger = {
       log: jest.fn(),
       info: jest.fn(),
@@ -14,13 +14,13 @@ describe('init', () => {
       }),
     };
 
-    expect(() =>
+    await expect(
       destinationSegment.init!({
         config: { settings: {} },
         logger,
         id: 'test',
       } as never),
-    ).toThrow('writeKey');
+    ).rejects.toThrow('writeKey');
   });
 });
 

@@ -16,7 +16,7 @@ describe('Step Examples', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSendServer.mockResolvedValue({
-      data: { success: true },
+      data: { message: 'Successfully processed 1 conversion events.' },
     });
   });
 

@@ -1,5 +1,6 @@
 import type { Flow, WalkerOS } from '@walkeros/core';
 import { createEvent, getEvent } from '@walkeros/core';
+import type { Settings } from '../types';
 
 /**
  * Pinterest Conversions API step examples.
@@ -18,10 +19,11 @@ import { createEvent, getEvent } from '@walkeros/core';
  *   2. event_id
  *   3. event_time (unix seconds; `Math.round(event.timestamp / 1000)`)
  *   4. action_source (default 'web')
- *   5. ...restEventData (from mapping.data, excluding user_data/custom_data)
+ *   5. Pinterest's other event fields from mapping.data
  *   6. user_data (hashed per Pinterest's PII requirements)
  *   7. custom_data (only when mapping sets custom_data)
- *   8. event_source_url (appended when action_source === 'web')
+ *   8. event_source_url (the page URL, when action_source is 'web' and none is
+ *      mapped)
  *
  * The `options` argument carries the Authorization header.
  */
@@ -62,7 +64,18 @@ export const checkout: Flow.StepExample = {
       map: {
         custom_data: {
           map: {
-            value: 'data.value',
+            // Pinterest takes the value as a string.
+            value: {
+              fn: (event: unknown) =>
+                typeof event === 'object' &&
+                event !== null &&
+                'data' in event &&
+                typeof event.data === 'object' &&
+                event.data !== null &&
+                'value' in event.data
+                  ? String(event.data.value)
+                  : undefined,
+            },
             currency: { key: 'data.currency', value: 'EUR' },
             order_id: 'data.id',
             num_items: {
@@ -107,7 +120,7 @@ export const checkout: Flow.StepExample = {
             action_source: 'web',
             user_data: {},
             custom_data: {
-              value: 249.99,
+              value: '249.99',
               currency: 'EUR',
               order_id: 'ORD-300',
               num_items: 1,
@@ -387,4 +400,44 @@ export const rejectedEvent: Flow.StepExample = {
     },
   },
   outcome: { status: 'failed', code: 'transport', retryable: false },
+};
+
+/** Pinterest's answer while test is on: the live answer, nothing recorded. */
+export const testModeAnswer: Flow.StepExample<Partial<Settings>> = {
+  public: false,
+  title: 'Test mode',
+  description:
+    'With test on, the request goes to the events URL with ?test=true; Pinterest answers as it does live and records nothing. The push counts as done.',
+  settings: { test: true },
+  in: pageVisit.in,
+  mapping: pageVisit.mapping,
+  respond: {
+    status: 200,
+    body: {
+      num_events_received: 1,
+      num_events_processed: 1,
+      events: [
+        { status: 'processed', error_message: null, warning_message: null },
+      ],
+    },
+  },
+  out: [
+    [
+      'sendServer',
+      `${ENDPOINT}?test=true`,
+      JSON.stringify({
+        data: [
+          {
+            event_name: 'page_visit',
+            event_id: 'a1b2c3d4e5f60003',
+            event_time: 1700000902,
+            action_source: 'web',
+            user_data: {},
+            event_source_url: 'https://www.example.com/docs/',
+          },
+        ],
+      }),
+      OPTIONS,
+    ],
+  ],
 };

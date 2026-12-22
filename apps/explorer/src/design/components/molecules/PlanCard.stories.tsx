@@ -22,3 +22,7 @@ const meta: Meta<typeof PlanCard> = {
 export default meta;
 
 export const Default: StoryObj<typeof PlanCard> = {};
+
+export const WithPrice: StoryObj<typeof PlanCard> = {
+  args: { label: undefined, price: { amount: '10 EUR', period: '/month' } },
+};

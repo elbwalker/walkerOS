@@ -133,7 +133,7 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
     name: 'user login',
     timestamp: 1700000105000,
     data: { plan: 'premium', company: 'Acme' },
-    user: { id: 'new-user-123', email: 'user@acme.com' },
+    user: { id: 'new-user-123' },
   }),
   mapping: {
     silent: true,
@@ -145,7 +145,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
             map: {
               plan: 'data.plan',
               company: 'data.company',
-              email: 'user.email',
             },
           },
           setOnce: {
@@ -170,7 +169,6 @@ export const userLoginIdentify: Flow.StepExample<Partial<Settings>> = {
         set: {
           plan: 'premium',
           company: 'Acme',
-          email: 'user@acme.com',
         },
         setOnce: {
           first_login: 1700000105000,

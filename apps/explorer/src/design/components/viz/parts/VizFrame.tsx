@@ -2,7 +2,7 @@ import React, { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../../cx';
 
 export interface VizFrameProps extends HTMLAttributes<HTMLDivElement> {
-  variant: 'tagging' | 'teaser' | 'mapping';
+  variant: 'tagging' | 'teaser' | 'mapping' | 'panel';
   children: ReactNode;
 }
 
