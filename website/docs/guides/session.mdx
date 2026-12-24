@@ -82,7 +82,9 @@ extended with the following:
 The stored session is kept for twice the session `length` after its last
 update. A visitor who returns later starts with `isNew: true` and `count: 1`
 again, while `device` stays the same (see
-[isStart vs isNew](/docs/sources/web/session#session-start-event)).
+[isStart vs isNew](/docs/sources/web/session#session-start-event)). Every visit
+that may use storage renews the device ID, so it expires `deviceAge` days after
+the last one.
 
 ## sessionStart
 
@@ -196,7 +198,8 @@ Based on the [storage](#storage) option either the
 to detect a new session. If a [consent](#consent) state is set, the session
 detection gets scheduled via an [on-consent](/docs/collector/commands#on)
 command. Each mode (window, storage) detects once per page load, so a later
-consent change in the same mode starts no new session.
+consent change in the same mode starts no new session. Revoking the consent
+starts none either and [deletes the stored IDs](/docs/sources/web/session#consent-integration).
 
 ```mermaid
 ---
@@ -239,7 +242,7 @@ Additional config parameters for storage-based session detection:
 | -------------- | ------- | ----------------------------------------------------------------------------- | ------------ |
 | deviceKey      | string  | The key to store the device ID in the storage                                 | elbDeviceId  |
 | deviceStorage  | string  | The storage type for the device ID (`local`, `session`, `cookie`)             | local        |
-| deviceAge      | number  | The age in days to consider the device ID as expired                          | 30           |
+| deviceAge      | number  | Days the device ID lives after the last visit                                 | 30           |
 | sessionKey     | string  | The key to store the session ID in the storage                                | elbSessionId |
 | sessionStorage | string  | The storage type for the session ID (`local`, `session`, `cookie`)            | local        |
 | domain         | string  | Cookie domain, e.g. `example.com` to share IDs across subdomains (cookie only) |              |
@@ -286,6 +289,7 @@ flowchart LR
   sessionStorage(["<b>sessionStorage</b><br>(<i>config</i>)"])
   getDevice{{"get<br><b>device id</b>"}}
   createDevice["Create and save<br>new <b>device id</b>"]
+  renewDevice["Renew its<br><b>lifetime</b>"]
   getSession{{"check for<br><b>existing session</b>"}}
   isStart{{"session<br><b>isStart</b>"}}
   checkAge{{"check<br>session<b>age</b>"}}
@@ -296,8 +300,9 @@ flowchart LR
 
 sessionStorage --> getDevice
 getDevice -- not found --> createDevice
-getDevice -- exists --> getSession
+getDevice -- exists --> renewDevice
 createDevice --> getSession
+renewDevice --> getSession
 getSession -- not found --> isStart
 getSession -- exists --> checkAge
 isStart --> sessionWindow

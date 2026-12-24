@@ -15,6 +15,9 @@ jest.mock('@walkeros/web-core', () => {
     storageWrite: jest.fn((key: string, value: string) => {
       store.set(key, value);
     }),
+    storageDelete: jest.fn((key: string) => {
+      store.delete(key);
+    }),
     __store: store,
   };
 });
@@ -40,6 +43,7 @@ function sessionStartCount(events: WalkerOS.Event[]): number {
 async function startSessionFlow(options: {
   run: boolean;
   captured: WalkerOS.Event[];
+  settings?: Settings;
 }): Promise<Collector.Instance> {
   const { collector } = await startFlow({
     run: options.run,
@@ -55,6 +59,7 @@ async function startSessionFlow(options: {
             // backing store is empty, then persists it for idempotency.
             url: 'https://example.com/',
             referrer: 'https://example.com/',
+            ...options.settings,
           },
         },
       },
@@ -135,6 +140,99 @@ describe('Session Source: collector-enforced exactly-once (I12)', () => {
     // `session start`.
     await collector.command('consent', { marketing: true });
     expect(sessionStartCount(captured)).toBe(1);
+  });
+});
+
+describe('Session Source: consent withdrawal', () => {
+  beforeEach(() => {
+    webCore.__store.clear();
+
+    Object.defineProperty(window, 'performance', {
+      value: {
+        getEntriesByType: jest.fn().mockReturnValue([{ type: 'navigate' }]),
+      },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  test('removes the IDs from the next event and from storage', async () => {
+    const captured: WalkerOS.Event[] = [];
+    const collector = await startSessionFlow({
+      run: true,
+      captured,
+      // A landing that starts a session in both modes
+      settings: { referrer: 'https://search.example/' },
+    });
+
+    await collector.command('consent', { marketing: true });
+    await collector.push({ name: 'page view' });
+    collector.command('consent', { marketing: false }); // Not awaited, as on a page
+    await collector.push({ name: 'product view' });
+
+    const users = Object.fromEntries(captured.map((e) => [e.name, e.user]));
+    expect(users['page view']?.session).toEqual(expect.any(String));
+    expect(users['page view']?.device).toEqual(expect.any(String));
+    expect(users['product view']?.session).toBeUndefined();
+    expect(users['product view']?.device).toBeUndefined();
+    expect([...webCore.__store.keys()]).toEqual([]);
+    expect(sessionStartCount(captured)).toBe(1); // A withdrawal is no new visit
+  });
+
+  test('keeps the IDs while another accepted key is still granted', async () => {
+    const collector = await startSessionFlow({
+      run: true,
+      captured: [],
+      settings: { consent: ['analytics', 'marketing'] },
+    });
+
+    await collector.command('consent', { analytics: true, marketing: true });
+    const { device } = collector.user;
+    await collector.command('consent', { analytics: false });
+
+    expect(device).toEqual(expect.any(String));
+    expect(collector.user.device).toBe(device);
+    expect(webCore.__store.get('elbDeviceId')).toBe(device);
+  });
+
+  test('a default no before the stored yes keeps the device ID', async () => {
+    const first = await startSessionFlow({ run: true, captured: [] });
+    await first.command('consent', { marketing: true });
+
+    const next = await startSessionFlow({ run: true, captured: [] });
+    await next.command('consent', { marketing: false });
+    await next.command('consent', { marketing: true });
+
+    expect(first.user.device).toEqual(expect.any(String));
+    expect(next.user.device).toBe(first.user.device);
+  });
+
+  test('a new grant after a withdrawal starts a new device ID', async () => {
+    const collector = await startSessionFlow({ run: true, captured: [] });
+
+    await collector.command('consent', { marketing: true });
+    const { device } = collector.user;
+    await collector.command('consent', { marketing: false });
+    await collector.command('consent', { marketing: true });
+
+    expect(collector.user.device).toEqual(expect.any(String));
+    expect(collector.user.device).not.toBe(device);
+  });
+
+  test('cb: false deletes the stored IDs and leaves the user alone', async () => {
+    const collector = await startSessionFlow({
+      run: true,
+      captured: [],
+      settings: { cb: false },
+    });
+
+    await collector.command('consent', { marketing: true });
+    expect(webCore.__store.size).toBe(2);
+    await collector.command('user', { device: 'own' });
+    await collector.command('consent', { marketing: false });
+
+    expect(webCore.__store.size).toBe(0);
+    expect(collector.user.device).toBe('own');
   });
 });
 

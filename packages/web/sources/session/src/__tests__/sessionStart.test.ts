@@ -5,6 +5,7 @@ import { sessionStart, sessionStorage, sessionWindow } from '../lib';
 let consent: On.ConsentRule = {};
 
 jest.mock('../lib/sessionStorage', () => ({
+  clearSessionStorage: jest.fn(),
   sessionStorage: jest.fn().mockImplementation((config) => {
     return { ...config.data, mock: 'storage' };
   }),
@@ -81,7 +82,11 @@ describe('sessionStart', () => {
       { [consentName]: false },
       { collector, logger: createLogger() },
     );
-    expect(mockSessionWindow).toHaveBeenCalledWith(config);
+    // The grant has used the landing, so the denial starts no session
+    expect(mockSessionWindow).toHaveBeenCalledWith({
+      ...config,
+      isStart: false,
+    });
   });
 
   test('Callback without consent', () => {

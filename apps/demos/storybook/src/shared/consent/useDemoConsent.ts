@@ -79,10 +79,9 @@ async function sendAccept(
 }
 
 // Decline grants no group: the session source then keeps its session in the
-// window and writes nothing to storage. The ids go first: the consent command
-// runs the session source's window start at once, and window mode never
-// unsets the ids storage mode set, so that start and every later event would
-// still carry them.
+// window and writes nothing to storage. The ids go first: the demo sets
+// `user.device` itself, and the session source only removes the ids after a
+// grant on the same page.
 async function sendDeny(
   elb: PageElb,
   isCurrent: () => boolean,

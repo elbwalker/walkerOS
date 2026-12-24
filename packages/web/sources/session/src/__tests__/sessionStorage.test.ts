@@ -1,4 +1,4 @@
-import { sessionStorage } from '../lib';
+import { clearSessionStorage, sessionStorage } from '../lib';
 import { storageRead, storageWrite } from '@walkeros/web-core';
 
 // Automatically mock the storage module from web-core
@@ -229,7 +229,10 @@ describe('SessionStorage', () => {
       undefined,
       undefined,
     );
-    const obj = JSON.parse(mockStorageWrite.mock.calls[0][1]);
+    const write = mockStorageWrite.mock.calls.find(
+      ([key]) => key === 'elbSessionId',
+    );
+    const obj = JSON.parse(write?.[1]);
     expect(obj).toStrictEqual(
       expect.objectContaining({
         start: session.start, // Still the same
@@ -384,6 +387,44 @@ describe('SessionStorage', () => {
 
     expect(mockStorageWrite.mock.calls[0][2]).toBe(60480); // 42 days in minutes
     expect(mockStorageWrite.mock.calls[1][2]).toBe(120); // double the session length
+  });
+
+  test('Device ID lives deviceAge days after the last visit', () => {
+    const actual = jest.requireActual('@walkeros/web-core');
+    mockStorageRead.mockImplementation(actual.storageRead);
+    mockStorageWrite.mockImplementation(actual.storageWrite);
+    const day = 1000 * 60 * 60 * 24;
+    w.localStorage.clear();
+
+    const { device } = sessionStorage();
+    jest.advanceTimersByTime(29 * day);
+    expect(sessionStorage().device).toBe(device);
+
+    jest.advanceTimersByTime(29 * day); // 58 days old, last visit 29 days ago
+    expect(sessionStorage().device).toBe(device);
+
+    jest.advanceTimersByTime(31 * day);
+    expect(sessionStorage().device).not.toBe(device);
+  });
+
+  test('Clearing cookies reaches the domain and a host-only copy', () => {
+    const cookie = jest.spyOn(document, 'cookie', 'set');
+
+    clearSessionStorage({
+      deviceStorage: 'cookie',
+      sessionStorage: 'cookie',
+      domain: 'example.com',
+    });
+
+    const written = cookie.mock.calls.map(([value]) => value);
+    cookie.mockRestore();
+    ['elbDeviceId', 'elbSessionId'].forEach((key) => {
+      const cleared = written.filter((c) => c.startsWith(key + '=; max-age=0'));
+      expect(cleared.map((c) => c.includes('domain=example.com'))).toEqual([
+        true,
+        false,
+      ]);
+    });
   });
 
   test('Cookie storage with domain', () => {

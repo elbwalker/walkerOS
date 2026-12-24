@@ -60,7 +60,7 @@ export const SettingsSchema = z.object({
   deviceAge: z
     .number()
     .default(30)
-    .describe('Device ID age in days')
+    .describe('Days the device ID lives after the last visit')
     .optional(),
 
   domain: z

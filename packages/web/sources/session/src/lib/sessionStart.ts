@@ -1,6 +1,6 @@
 import type { Collector, WalkerOS, On, ClickIdEntry } from '@walkeros/core';
 import type { SessionStorageConfig } from './sessionStorage';
-import { sessionStorage } from './sessionStorage';
+import { clearSessionStorage, sessionStorage } from './sessionStorage';
 import { sessionWindow } from './sessionWindow';
 import { getGrantedConsent, isArray } from '@walkeros/core';
 
@@ -64,6 +64,7 @@ function onConsentFn(
   // consent changes in that mode pass isStart: false, while a first switch
   // from window to storage still detects with the landing's marketing data.
   const detected = { window: false, storage: false };
+  let active = false; // Storage mode ran and its consent still holds
 
   const func: On.ConsentFn = (consent, context) => {
     // The source's own collector interface (its pipeline) when it has one,
@@ -77,13 +78,28 @@ function onConsentFn(
         isArray(config.consent) ? config.consent : [config.consent]
       ).reduce<WalkerOS.Consent>((acc, key) => ({ ...acc, [key]: true }), {});
 
-      if (getGrantedConsent(consentKeys, consent))
+      // The rule gets only the changed keys, another one may still be granted
+      const state = { ...context.collector.consent, ...consent };
+      if (getGrantedConsent(consentKeys, state))
         // Use storage if consent is granted
         storage = true;
     }
 
+    // Withdrawn on this page. Without a grant before it, a denial can be a
+    // default that the visitor's stored choice replaces a moment later.
+    if (active && !storage) {
+      if (cb !== false)
+        collector.command('user', { session: undefined, device: undefined });
+      clearSessionStorage(config);
+    }
+    active = storage;
+
+    // Storage mode has used the landing for both modes
     const mode = storage ? 'storage' : 'window';
-    const modeConfig = detected[mode] ? { ...config, isStart: false } : config;
+    const modeConfig =
+      detected.storage || detected[mode]
+        ? { ...config, isStart: false }
+        : config;
     detected[mode] = true;
 
     const sessionFn: SessionFunction = storage ? sessionStorage : sessionWindow;

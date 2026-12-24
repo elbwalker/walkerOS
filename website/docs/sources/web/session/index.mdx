@@ -189,6 +189,7 @@ With `storage: true`, sessions persist across page loads:
 | `deviceKey` | `elbDeviceId` | Storage key for the device ID |
 | `sessionStorage` | `local` | Storage type for the session ID (`local`, `session`, `cookie`) |
 | `deviceStorage` | `local` | Storage type for the device ID (`local`, `session`, `cookie`) |
+| `deviceAge` | `30` | Days the device ID lives after the last visit |
 | `domain` | | Cookie domain, e.g. `example.com` to share IDs across subdomains (cookie storage only) |
 
 ## Session start event
@@ -234,7 +235,7 @@ When a new session is detected, the source pushes a `session start` event. It ca
 | `isStart: true` | A new session began on this page load |
 | `isNew: true` | No stored session was found for this device (storage mode only) |
 
-A returning visitor starting a new session while the previous one is still stored has `isStart: true` but `isNew: false`, and `count` goes up by one. The stored session is kept for twice the session `length` (60 minutes by default) after its last update; a visitor who returns later starts with `isNew: true` and `count: 1` again, while the device ID (kept for `deviceAge` days) stays the same. `isNew` only appears in storage mode since window-only mode has no device memory.
+A returning visitor starting a new session while the previous one is still stored has `isStart: true` but `isNew: false`, and `count` goes up by one. The stored session is kept for twice the session `length` (60 minutes by default) after its last update; a visitor who returns later starts with `isNew: true` and `count: 1` again, while the device ID (kept for `deviceAge` days after the last visit) stays the same. `isNew` only appears in storage mode since window-only mode has no device memory.
 
 The landing (navigation type, referrer, marketing parameters) is evaluated once per page load, so a route change in a single-page app that calls `walker run` does not start a new session, even when the new URL carries campaign parameters. Storage mode still counts each run in `runs` and starts a new session after inactivity.
 
@@ -253,7 +254,7 @@ With a `consent` setting, session detection follows the consent state:
 | No consent state yet | No detection until a `walker consent` that sets the configured key arrives |
 | Consent denied | Window-only detection (no storage) |
 | Consent granted | Storage-based with device ID |
-| Consent revoked | Later detections run in window mode; IDs already set are kept (see below) |
+| Consent revoked | The IDs are removed from events and storage (see below); later detections run in window mode |
 
 A grant switches to storage mode whether or not `storage` is set. Each mode
 detects once per page load. On a landing that starts a session (campaign
@@ -261,9 +262,18 @@ parameters, a referrer from another site, or no referrer), consent denied and la
 on the same page gives a window-mode and then a storage-mode `session start`; on
 other pages only storage mode can start one.
 
-Revoking consent does not remove `user.session` and `user.device` from the
-collector, nor the IDs from storage: events pushed later on the same page still
-carry them.
+When consent is revoked on a page where it was granted, the source removes
+`user.session` and `user.device` from the collector and deletes the stored IDs,
+so the next event carries neither. It learns of it from the `walker consent`
+command your consent tool sends, for example `{ analytics: false }`. If
+`consent` lists several keys, the IDs stay while one of them is still granted.
+Revoking starts no session, and a later grant starts one with a new device ID.
+
+A denial with no grant before it on the same page deletes nothing, because many
+sites send a default denial before the visitor's stored choice. If visitors can
+revoke consent on a page without the source, let your consent tool delete
+`elbDeviceId` and `elbSessionId` there. With `cb: false` the source deletes the
+stored IDs only: remove any IDs you set on the user yourself.
 
 <CodeSnippet
   code={`// Configure consent requirement

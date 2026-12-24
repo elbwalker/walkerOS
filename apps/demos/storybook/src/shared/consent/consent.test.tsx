@@ -394,8 +394,8 @@ describe('with the session source of the demo flow', () => {
     ]);
   });
 
-  // The ids of the storage session it just deleted must not ride along on
-  // the window session start or on any event after it.
+  // The ids of the storage session it just deleted must not ride along on any
+  // later event, and the Decline itself starts no session.
   test('a Decline after an Accept sends no device or session id', async () => {
     const events: WalkerOS.Event[] = [];
     await startWalkerOS(events);
@@ -404,25 +404,17 @@ describe('with the session source of the demo flow', () => {
     );
 
     await choose(container, 'Accept');
+    const accepted = events.length;
     await choose(container, 'Decline');
     await act(async () => {
       await currentElb(window)?.('demo check');
     });
 
-    const windowStart = events.find(
-      (event) => event.name === 'session start' && event.data.storage === false,
-    );
-    const next = events.find((event) => event.name === 'demo check');
     expect(
-      [windowStart, next].map((event) => [
-        event?.name,
-        event?.user.session,
-        event?.user.device,
-      ]),
-    ).toEqual([
-      ['session start', undefined, undefined],
-      ['demo check', undefined, undefined],
-    ]);
+      events
+        .slice(accepted)
+        .map((event) => [event.name, event.user.session, event.user.device]),
+    ).toEqual([['demo check', undefined, undefined]]);
   });
 
   test('a Decline starts a session in the window and writes nothing to storage', async () => {

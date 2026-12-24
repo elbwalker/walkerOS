@@ -3,7 +3,7 @@ import type { SessionWindowConfig } from './sessionWindow';
 import type { StorageType } from '@walkeros/core';
 import type { StorageEnv } from '@walkeros/web-core';
 import { getId, tryCatch } from '@walkeros/core';
-import { storageRead, storageWrite } from '@walkeros/web-core';
+import { storageDelete, storageRead, storageWrite } from '@walkeros/web-core';
 import { sessionWindow } from './sessionWindow';
 
 export interface SessionStorageConfig extends SessionWindowConfig {
@@ -17,35 +17,33 @@ export interface SessionStorageConfig extends SessionWindowConfig {
   pulse?: boolean;
 }
 
+const DEVICE_KEY = 'elbDeviceId';
+const SESSION_KEY = 'elbSessionId';
+
 export function sessionStorage(
   config: SessionStorageConfig = {},
 ): Collector.SessionData {
   const now = Date.now();
   const {
     length = 30, // Session length in minutes
-    deviceKey = 'elbDeviceId',
+    deviceKey = DEVICE_KEY,
     deviceStorage = 'local',
-    deviceAge = 30, // Device ID age in days
-    sessionKey = 'elbSessionId',
+    deviceAge = 30, // Days the device ID lives after the last visit
+    sessionKey = SESSION_KEY,
     sessionStorage = 'local',
     domain,
     pulse = false, // Handle the counting
   } = config;
-  const storageEnv: StorageEnv | undefined =
-    config.window || config.document
-      ? { window: config.window, document: config.document }
-      : undefined;
+  const storageEnv = getStorageEnv(config);
   const windowSession = sessionWindow(config); // Status based on window only
   let isStart = false;
 
   // Retrieve or create device ID
   const device = tryCatch((key: string, age: number, storage: StorageType) => {
-    let id = storageRead(key, storage, storageEnv);
-    if (!id) {
-      id = getId(16); // Create a new device ID
-      storageWrite(key, id, age * 1440, storage, domain, storageEnv); // Write device ID to storage
-    }
-    return String(id);
+    const id = String(storageRead(key, storage, storageEnv) || getId(16));
+    // Written on every run, so the ID expires that long after the last visit
+    storageWrite(key, id, age * 1440, storage, domain, storageEnv); // Write device ID to storage
+    return id;
   })(deviceKey, deviceAge, deviceStorage);
 
   // Retrieve or initialize session data
@@ -120,4 +118,28 @@ export function sessionStorage(
   );
 
   return session;
+}
+
+/** Deletes the stored device ID and session. */
+export function clearSessionStorage(config: SessionStorageConfig = {}): void {
+  const {
+    deviceKey = DEVICE_KEY,
+    deviceStorage = 'local',
+    sessionKey = SESSION_KEY,
+    sessionStorage = 'local',
+    domain,
+  } = config;
+  const storageEnv = getStorageEnv(config);
+
+  // A host-only cookie from before `domain` was set can exist next to it
+  (domain ? [domain, undefined] : [undefined]).forEach((cookieDomain) => {
+    storageDelete(deviceKey, deviceStorage, cookieDomain, storageEnv);
+    storageDelete(sessionKey, sessionStorage, cookieDomain, storageEnv);
+  });
+}
+
+function getStorageEnv(config: SessionStorageConfig): StorageEnv | undefined {
+  return config.window || config.document
+    ? { window: config.window, document: config.document }
+    : undefined;
 }
