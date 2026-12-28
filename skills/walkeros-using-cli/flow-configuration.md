@@ -152,13 +152,15 @@ declarations and `.json` leaves of `exports` do not trigger it.
 
 ### Collector observe
 
-`collector.observe` starts the Observe reporter. It takes `usage` and `preview`,
-each `{ url, token }` with `usage` also `interval` (10 to 300 seconds, default
-60). `url` is an absolute http or https URL, or a `$env.` or `$var.` reference;
-the token is sent as a Bearer header, so back it with `$secret.NAME`. Any other
-key fails validate at its path. The usage part may leave `token` out under a
-paired `runneros`, which signs each report with its credential's key; without
-either, the part logs one ERROR line naming `observe.usage.token`.
+`collector.observe` starts the Observe reporter. It takes `usage`, `preview` and
+`shape`, each `{ url, token }` with `usage` also `interval` (10 to 300 seconds,
+default 60). `url` is an absolute http or https URL, or a `$env.` or `$var.`
+reference; the token of `usage` and `preview` is sent as a Bearer header, so
+back it with `$secret.NAME`. The token of `shape` stands in the page and is
+public. Any other key fails validate at its path. The usage part may leave
+`token` out under a paired `runneros`, which signs each report with its
+credential's key; without either, the part logs one ERROR line naming
+`observe.usage.token`.
 
 ```json
 {
@@ -173,11 +175,33 @@ either, the part logs one ERROR line naming `observe.usage.token`.
 }
 ```
 
-A production web bundle carries no reporter and ignores the block (with its
-token in the bundle bytes), a preview build takes `observe.preview` from the
-wrap, and `push` and simulate send nothing. The complete example has no
-`collector.observe` section: its reporter needs an ingest endpoint and a token,
-and the example posts to none.
+`usage.shape: true` (default off) also sends event shapes beside the usage
+counters: names, key paths, value types and counts, never values. A value used
+as an event name or key is sent with them.
+
+`observe.shape` (`{ url, token, consent }`, default off) is for browsers: it
+counts events with that consent and sends their shapes as the page is left, the
+token public. Only a bundle that names it carries its code.
+
+```json
+{
+  "collector": {
+    "observe": {
+      "shape": {
+        "url": "https://ingest.example.com/shape",
+        "token": "public-shape-token",
+        "consent": { "analytics": true }
+      }
+    }
+  }
+}
+```
+
+A production web bundle carries no `usage` or `preview` reporter and ignores
+those blocks (with their tokens in the bundle bytes), a preview build takes
+`observe.preview` from the wrap, and `push` and simulate send nothing. The
+complete example has no `collector.observe` section: its reporter needs an
+ingest endpoint and a token, and the example posts to none.
 
 ### Overrides
 
@@ -300,7 +324,7 @@ fan-out), or `stop` (drop), never more than one:
 // All-match fan-out (many, allowed in every chain field):
 "next": {
   "many": [
-    { "match": { "key": "event.consent.analytics", "operator": "eq", "value": "true" }, "next": "ga4Pipeline" },
+    { "match": { "key": "event.consent.marketing", "operator": "eq", "value": "true" }, "next": "ga4Pipeline" },
     { "next": "auditLog" }
   ]
 }

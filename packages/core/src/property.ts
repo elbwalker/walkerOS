@@ -4,6 +4,7 @@ import {
   isArray,
   isBoolean,
   isDefined,
+  isFunction,
   isNumber,
   isObject,
   isString,
@@ -43,115 +44,164 @@ function isMappableValue(value: unknown): value is WalkerOS.PropertyType {
 }
 
 /**
- * Filters a value to only include valid property types. Strings, booleans,
- * numbers and `null` are kept, plain objects, arrays and `arguments` copied,
- * a `Date` becomes its timestamp (an invalid one is dropped). Everything else
- * is dropped: functions, `undefined`, symbols, host objects, a `__proto__`
- * key and a key whose getter throws. Never throws.
- *
- * A value JSON can serialize (no cycle) keeps the data JSON gives, shared
- * references included. In a value with a cycle, the back-reference is
- * dropped. Before that first cycle, an object reached again keeps its
- * finished copy; once a cycle has been seen, every later repeated reference
- * in the same call is dropped, so the output stays linear from there on
- * (React fibers).
- *
- * @param value The value to filter.
- * @returns The filtered value or undefined.
+ * Far below the depth at which writing a batch as JSON runs out of stack, which
+ * would cost every event in it.
  */
-export function filterValues(value: unknown): WalkerOS.Property | undefined {
-  try {
-    return walkValue(value, { seen: new Map(), cyclic: false });
-  } catch {
-    return undefined;
-  }
-}
-
-/** Marks an object whose walk has not finished yet. */
-const WALKING = Symbol('walking');
-
-type Copy = WalkerOS.PropertyType[] | { [key: string]: WalkerOS.Property };
-
-/** The state of one `filterValues` call. Each object is walked once. */
-interface Walk {
-  /** Every object met so far: `WALKING` while its walk runs, then its copy. */
-  seen: Map<object, Copy | typeof WALKING>;
-  /** A cycle was found: an object reached again is dropped from then on. */
-  cyclic: boolean;
-}
+const MAX_DEPTH = 100;
 
 /**
- * One value of `filterValues`. An object still being walked is a cycle and
- * dropped. One walked already returns its copy until the first cycle, so an
- * object shared by two keys is kept twice, as JSON keeps it.
+ * An object that took more values than this is remembered: one that others
+ * share is then not walked again. Smaller ones cost less than remembering them.
  */
-function walkValue(value: unknown, walk: Walk): WalkerOS.Property | undefined {
-  if (isString(value) || isBoolean(value) || isNumber(value) || value === null)
-    return value;
-  if (typeof value !== 'object') return undefined;
-  const seen = walk.seen.get(value);
-  if (seen === WALKING) {
-    walk.cyclic = true;
+const REMEMBER_FROM = 100;
+
+/**
+ * More values than 1 MB of JSON can hold. Each read of a lazy link can make a
+ * new object, so a walk may have no end.
+ */
+const MAX_VALUES = 1_000_000;
+
+/**
+ * Copies a value with only what an event can hold. Strings, booleans, finite
+ * numbers and `null` stay. Plain objects, lists, `arguments` and an element's
+ * `dataset` are copied, a `Date` becomes its timestamp, and any other object
+ * with a `toJSON` (a `URL`, a decimal) arrives as what that answers.
+ *
+ * Left out is everything else: functions, `undefined`, symbols, host objects,
+ * an invalid `Date`, a `__proto__` key, a key whose getter throws, what lies
+ * deeper than 100 levels, and each object or list that can reach itself, with
+ * all it holds. So is a value in it that holds more than 1,000,000 values. A
+ * list closes an empty place and keeps the place of what it loses as
+ * `undefined`. An object met twice stays twice. Never throws.
+ *
+ * @param value The value to filter.
+ * @param dense Lists also close the places of what they lose.
+ * @returns The filtered value or undefined.
+ */
+export function filterValues(
+  value: unknown,
+  dense = false,
+): WalkerOS.Property | undefined {
+  // The objects being walked, the outermost first.
+  const path: object[] = [];
+  // The place in `path` that what was just walked leads back to.
+  let back = Infinity;
+  // Each part of a cycle, left out wherever it is met, with the object further
+  // out it leads back to.
+  const leads = new Map<object, object | undefined>();
+  // What became of larger objects: one that others share is walked once, not
+  // once for each way to it, since the ways can double with every level. Its
+  // copy fits wherever its levels do. One that MAX_DEPTH cut takes Infinity of
+  // them and fits only at the level it was at.
+  const seen = new Map<
+    object,
+    { copy?: WalkerOS.Property; levels: number; at: number }[]
+  >();
+  // The deepest level of what was just walked, Infinity when MAX_DEPTH cut it.
+  let deepest = 0;
+  let walked = 0;
+
+  const walk = (value: unknown): WalkerOS.Property | undefined => {
+    // Each value of a field has the limit to itself and costs only itself.
+    if (path.length === 1) walked = 0;
+    if (++walked > MAX_VALUES) return undefined;
+    if (
+      isString(value) ||
+      isBoolean(value) ||
+      (isNumber(value) && Number.isFinite(value)) ||
+      value === null
+    )
+      return value;
+    if (typeof value !== 'object') return undefined;
+
+    let outer: object = value;
+    for (let next = leads.get(value); next; next = leads.get(next))
+      outer = next;
+    const place = path.indexOf(outer);
+    if (place >= 0) {
+      back = Math.min(back, place);
+      return undefined;
+    }
+    if (leads.has(value)) return undefined;
+    const level = path.length;
+    if (level === MAX_DEPTH) {
+      deepest = Infinity;
+      return undefined;
+    }
+    const known = seen.get(value) || [];
+    const kept = known.find(
+      ({ levels, at }) => level + levels <= MAX_DEPTH || level === at,
+    );
+    if (kept) {
+      deepest = Math.max(deepest, level + kept.levels);
+      return kept.copy;
+    }
+
+    const before = back;
+    const deeper = deepest;
+    const from = walked;
+    back = Infinity;
+    deepest = level + 1;
+    path.push(value);
+    let copy: WalkerOS.Property | undefined;
+    try {
+      copy = copyOf(value);
+    } catch {
+      // It costs only itself.
+    }
+    path.pop();
+    if (level && walked > MAX_VALUES) {
+      // It was not read to the end: links back can be missing, and nobody
+      // needs the copies of its parts.
+      copy = undefined;
+      leads.clear();
+      seen.clear();
+    } else if (back <= level) {
+      copy = undefined;
+      leads.set(value, path[back]);
+    } else if (walked - from > REMEMBER_FROM)
+      seen.set(value, [...known, { copy, levels: deepest - level, at: level }]);
+    deepest = Math.max(deeper, deepest);
+    back = Math.min(before, back);
+    return copy;
+  };
+
+  const copyOf = (value: object): WalkerOS.Property | undefined => {
+    const read = (key: string | number) => {
+      try {
+        return walk(Reflect.get(value, key));
+      } catch {
+        return undefined;
+      }
+    };
+
+    if (isArray<unknown>(value) || isArguments(value)) {
+      // Made at its size: a list that grows keeps room for more.
+      const list = new Array(value.length);
+      let size = 0;
+      for (let i = 0; i < list.length; i++)
+        if (i in value) list[size++] = read(i);
+      list.length = size;
+      return dense ? list.filter(isDefined) : list;
+    }
+    const type = Object.prototype.toString.call(value);
+    if (type === '[object Date]')
+      return walk(Date.prototype.getTime.call(value));
+    if (type === '[object Object]' || type === '[object DOMStringMap]') {
+      const record: { [key: string]: WalkerOS.Property } = {};
+      for (const key of Object.keys(value)) {
+        const item = key === '__proto__' ? undefined : read(key);
+        if (item !== undefined) record[key] = item;
+      }
+      return record;
+    }
+    // Asked last: an object with fields of its own arrives as these.
+    if ('toJSON' in value && isFunction(value.toJSON))
+      return walk(value.toJSON());
     return undefined;
-  }
-  if (seen !== undefined) return walk.cyclic ? undefined : seen;
-  if (isArray<unknown>(value)) return walkList(value, walk);
-  if (isObject(value)) return walkRecord(value, walk);
-  if (isArguments(value)) return walkList(value, walk);
-  if (Object.prototype.toString.call(value) === '[object Date]') {
-    const time = Date.prototype.getTime.call(value);
-    return Number.isNaN(time) ? undefined : time;
-  }
-  return undefined;
-}
+  };
 
-function walkList(
-  list: ArrayLike<unknown>,
-  walk: Walk,
-): WalkerOS.PropertyType[] {
-  const length = list.length;
-  const out: WalkerOS.PropertyType[] = [];
-  walk.seen.set(list, WALKING);
-  for (let i = 0; i < length; i++) {
-    let item: WalkerOS.Property | undefined;
-    try {
-      item = walkValue(list[i], walk);
-    } catch {
-      item = undefined; // A throwing getter drops the item.
-    }
-    if (isListItem(item)) out.push(item);
-  }
-  walk.seen.set(list, out);
-  return out;
-}
-
-function walkRecord(
-  record: WalkerOS.AnyObject,
-  walk: Walk,
-): { [key: string]: WalkerOS.Property } {
-  const keys = Object.keys(record);
-  const out: { [key: string]: WalkerOS.Property } = {};
-  walk.seen.set(record, WALKING);
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    if (key === '__proto__') continue;
-    let item: WalkerOS.Property | undefined;
-    try {
-      item = walkValue(record[key], walk);
-    } catch {
-      item = undefined; // A throwing getter drops the key.
-    }
-    if (item !== undefined) out[key] = item;
-  }
-  walk.seen.set(record, out);
-  return out;
-}
-
-// Property has no type for a list in a list; JSON has, and filterValues keeps it.
-function isListItem(
-  item: WalkerOS.Property | undefined,
-): item is WalkerOS.PropertyType {
-  return item !== undefined;
+  return walk(value);
 }
 
 /**

@@ -81,7 +81,7 @@ Add a `@walkeros/transformer-validate` step, point its `contract` setting at the
 | `mode?` | `'strict' \| 'pass'` | `strict` drops invalid events (stops the chain); `pass` (default) annotates and continues so a downstream route can act. |
 | `output?` | `{ isValid?, errors? }` | Split targets. `isValid` (default `source.valid`) writes the boolean verdict onto the event; `errors` (default `validation`) writes the issue list onto the ingest context. Empty string skips a write. |
 
-The verdict travels with the event as analytics-grade data (`event.source.valid`). The issue list (`{ path, message, level }` entries) stays off the event, on the observer-visible ingest context, so it survives even a strict-mode drop.
+The verdict travels with the event as analytics-grade data (`event.source.valid`). The issue list (`{ path, message, level }` entries) stays off the event, on the ingest context, where later steps of the chain can read it. It is not reported.
 
 ## Filter unwanted events
 

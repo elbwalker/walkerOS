@@ -165,8 +165,9 @@ describe('Google Ads Implementation', () => {
         userData,
       );
 
-      expect(mockGtag).toHaveBeenNthCalledWith(1, 'set', 'user_data', userData);
-      expect(mockGtag).toHaveBeenNthCalledWith(2, 'event', 'conversion', {
+      expect(mockGtag).toHaveBeenNthCalledWith(1, 'set', { user_data: null });
+      expect(mockGtag).toHaveBeenNthCalledWith(2, 'set', 'user_data', userData);
+      expect(mockGtag).toHaveBeenNthCalledWith(3, 'event', 'conversion', {
         send_to: 'AW-XXXXXXXXX/PURCHASE',
         transaction_id: 'ev-1',
         currency: 'EUR',
@@ -176,6 +177,7 @@ describe('Google Ads Implementation', () => {
     it('should not call gtag set user_data when userData is undefined', () => {
       pushAdsEvent(mockEvent, settings, 'PURCHASE', {}, mockEnv, report);
 
+      expect(mockGtag).not.toHaveBeenCalledWith('set', expect.anything());
       expect(mockGtag).not.toHaveBeenCalledWith(
         'set',
         'user_data',

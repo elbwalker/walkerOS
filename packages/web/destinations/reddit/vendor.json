@@ -1,0 +1,423 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "Reddit's script has no version in its address and is served with a cache time of one to five minutes, so a change reaches every site at once. The script of December 8, 2026 names itself rdt_ee540af4.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "v:\"rdt_ee540af4\""
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "script-address-with-id",
+      "claim": "With ?pixel_id=<id> Reddit writes the settings of that pixel into the script; for an id nobody owns the address answers 404, so a mistyped pixel id shows as a script that fails to load. Without the parameter the script loads for any id.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/reddit/reddit-gtm-template/master/template.tpl",
+        "read": "2026-12-27",
+        "quote": "https://www.redditstatic.com/ads/pixel.js?pixel_id=' + data.id"
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "settings-request",
+      "claim": "When the settings are not in the script, the first init asks https://pixel-config.reddit.com/pixels/<pixel id>/config for them, once per page. They carry automatic matching (aam), page metadata (esc) and the events of the event setup tool (pixelEventConfigs). Events do not wait for the answer.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": ".concat(\"https://pixel-config.reddit.com/pixels\",\"/\")"
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "no-second-script",
+      "claim": "The script loads no second script in normal use. Only with reddit_open_est=true in the page address, or when Reddit Ads opened the page, it loads the event setup tool from ads.reddit.com and www.redditstatic.com.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "reddit_open_est=true"
+      }
+    },
+    {
+      "id": "script-before-stub",
+      "claim": "The script throws when it runs before rdt exists and leaves nothing behind; a complete snippet later on the page works.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "Pixel was not initialized.Please ensure you have included the correct pixel script in your head tag"
+      }
+    },
+    {
+      "id": "commands",
+      "claim": "The commands are init, track, disableFirstPartyCookies and enableFirstPartyCookies. Any other command is ignored without a message, and no command returns a value.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "y=\"init\",m=\"enableFirstPartyCookies\",p=\"track\",h=\"disableFirstPartyCookies\""
+      }
+    },
+    {
+      "id": "second-snippet",
+      "claim": "A second snippet or a second copy of the script does no harm by itself, but each snippet's track('PageVisit') sends one more page visit.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/manual-conversion-events-with-the-reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "if(!w.rdt)"
+      }
+    },
+    {
+      "id": "init-options",
+      "claim": "init takes the pixel id and an object with email, phoneNumber, externalId, aaid, idfa, leadIds, dpm, dpcc, dprc, optOut, useDecimalCurrencyValues, disableFirstPartyCookies, debug, integration, partner and partner_version. Reddit's pages name the identity keys and dpm, dpcc and dprc; its tag template useDecimalCurrencyValues, integration, partner and partner_version; the others are in the script only.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "integration:(l=I.integration,l===s?s:d),partner:Sr(I.partner),partner_version:Sr(I.partner_version),opt_out:I.optOut?1:0"
+      }
+    },
+    {
+      "id": "init-again",
+      "claim": "A second init replaces every option of the first: what it does not name is gone, limited data use, opt-out and external id included. An email or phone comes back from its cookie. The page keeps only the first init's settings of automatic matching, metadata and setup tool.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "na.config={aaid:qr(I.aaid,\"aaid\")"
+      }
+    },
+    {
+      "id": "track-before-init",
+      "claim": "An event tracked before init is sent without a pixel id, with the amount as value instead of valueDecimal.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "new hu).addParams({id:na.pixelId,event:k})"
+      }
+    },
+    {
+      "id": "two-pixels",
+      "claim": "One page holds one pixel at a time: a second init with another id takes over, and every later event goes to that id alone. An event can only be given to a pixel by its init right before it.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "na.pixelId=String(e[1])"
+      }
+    },
+    {
+      "id": "custom-events",
+      "claim": "A custom event name is free text, case-sensitive, up to 64 characters. Only the twenty most recent custom events show in Events Manager and reporting, and campaigns cannot optimize for custom events. Custom without a name is an error.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/manual-conversion-events-with-the-reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "This free-form and case-sensitive value may use any UTF-8 character and can have up to 64 characters including spaces."
+      }
+    },
+    {
+      "id": "sales-goals",
+      "claim": "Sales goals can be Purchase, Lead, SignUp, AddToCart and PageVisit; campaigns with a catalog need ViewContent, AddToCart and Purchase.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/Conversion-Goals",
+        "read": "2026-12-27",
+        "quote": "Available sales goal events"
+      }
+    },
+    {
+      "id": "metadata-per-event",
+      "claim": "itemCount counts for AddToCart, AddToWishlist, Purchase and Custom, value and currency also for Lead and SignUp; conversion ID and products for all events.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/about-event-metadata",
+        "read": "2026-12-27",
+        "quote": "Total number of items for the conversion event."
+      }
+    },
+    {
+      "id": "value-smallest-unit",
+      "claim": "With the init option useDecimalCurrencyValues false the script sends the same number, unchanged, as value instead of valueDecimal; the Conversions API reads a field of that name in the smallest unit of the currency. The key with an undefined value counts as false.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "na.useDecimalCurrencyValues=!(\"useDecimalCurrencyValues\"in I)||!!I.useDecimalCurrencyValues"
+      }
+    },
+    {
+      "id": "currency-missing",
+      "claim": "Without a valid currency Reddit takes the currency of the ad account.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/about-event-metadata",
+        "read": "2026-12-27",
+        "quote": "Your account's currency will be assumed when the currency value is missing or malformed but left empty if your account's currency can't be determined."
+      }
+    },
+    {
+      "id": "products-null",
+      "claim": "A null in the products list makes the call throw and loses the event. In the queue it also stops the calls behind it: they stay in rdt.callQueue and are never sent.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "e.id&&(pr(e.id)"
+      }
+    },
+    {
+      "id": "conversion-id-hashed",
+      "claim": "The script hashes conversionId with SHA-256 exactly as given; a value that is a SHA-256 hash already stays. Reddit hashes a clear conversion ID of the Conversions API itself, so the clear id on both sides matches. A number counts like its text; a space at the edge makes another id. undefined, null and empty text are left out.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/about-event-metadata",
+        "read": "2026-12-27",
+        "quote": "If the conversion ID is unhashed, Reddit will use SHA-256 to hash it before storing it in our system."
+      }
+    },
+    {
+      "id": "dedup-window",
+      "claim": "Both copies have to reach Reddit within two days; deduplication runs every hour and can take up to 24 hours. Pixel events are only compared with Conversions API events of the source WEBSITE.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/event-deduplication",
+        "read": "2026-12-27",
+        "quote": "Events must be sent within two days for proper deduplication."
+      }
+    },
+    {
+      "id": "dedup-winner",
+      "claim": "The copy with fewer match keys and less metadata is marked as the duplicate, so a poor browser copy does not replace a rich server copy. Between equal copies the earlier one counts.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/event-deduplication",
+        "read": "2026-12-27",
+        "quote": "the event with the lower quality will be marked as a duplicate. If equal, the later event will be considered a duplicate."
+      }
+    },
+    {
+      "id": "dedup-same-source",
+      "claim": "The conversion ID also works within one source: the same order sent twice by the browser is counted once when both carry the same conversion ID. The script itself sends both. One id on too many events makes them all duplicates.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/Events-Manager",
+        "read": "2026-12-27",
+        "quote": "The percentage of events matched and deduplicated based on a shared conversion ID, across sources or within the same source."
+      }
+    },
+    {
+      "id": "dedup-session",
+      "claim": "Without a conversion ID Reddit compares sessions: it picks the pixel or the Conversions API per session of a visitor and drops the events of the other. This needs the Reddit UUID or an external ID on the events of both sides and removes nothing within one source.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/event-deduplication",
+        "read": "2026-12-27",
+        "quote": "To enable deduplication, include either a UUID or external ID on all Pixel and CAPI events."
+      }
+    },
+    {
+      "id": "one-event-with-all-data",
+      "claim": "A conversion is one event with all its data; a second event of the same kind for more data counts as a duplicate or twice.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/manual-conversion-events-with-the-reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "you should include all the metadata you need in one event."
+      }
+    },
+    {
+      "id": "identity-stays",
+      "claim": "Identity given in one event also goes with every later event of the page. Email and phone are kept in cookies and go with the events of later pages and visits too, also for the next person on the same browser. Each start of the pixel sets these cookies to 90 days again, so they last until 90 days after the last visit on which the pixel ran. Only cookies off followed by a new init removes them.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/advanced-matching-for-developers",
+        "read": "2026-12-27",
+        "quote": "Any user actions that occur after this additional request will still be shared using the new parameters."
+      }
+    },
+    {
+      "id": "automatic-matching",
+      "claim": "With automated advanced matching on in Events Manager the script searches the whole page, texts and form fields, for emails and phone numbers again and again, keeps up to five hashes of each in the cookies _rdt_em and _rdt_pn and adds them to every later event, beside a mapped email. In the cookie they stand behind a colon, after the mapped value. They are still sent and kept when automatic matching is off again, until somebody deletes the cookies. It is off by default and sends no event of its own.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/automated-advanced-matching",
+        "read": "2026-12-27",
+        "quote": "AAM automatically collects email addresses and phone numbers displayed on the webpage and those typed, pasted, autofilled, or otherwise entered by users."
+      }
+    },
+    {
+      "id": "automatic-page-metadata",
+      "claim": "Page metadata is on by default: with every event the script sends page title, description, keywords, Open Graph tags and structured data. It is turned off in Events Manager under Pixel Configuration, Settings.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "By default, this feature is enabled to improve ad relevance, campaign, measurement, and dynamic product ads (DPAs)"
+      }
+    },
+    {
+      "id": "automatic-setup-tool",
+      "claim": "Events made in Reddit's event setup tool are sent by the script without a call: on a click on the chosen element, or when the address matches, route changes included. The same conversion sent by a call as well arrives twice, without a conversion ID on the tool's copy.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/conversion-events-in-the-event-setup-tool",
+        "read": "2026-12-27",
+        "quote": "Send an event when a user clicks an element on your current page, like a link or button."
+      }
+    },
+    {
+      "id": "automatic-nothing-else",
+      "claim": "The script does not read window.dataLayer, sends no clicks, scrolls or page leaves, and asks for no Global Privacy Control or consent framework.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "for(na._getAAMConfig=function(){return na.aam},na.sendEvent=ia;na.callQueue.length;)"
+      }
+    },
+    {
+      "id": "automatic-off-from-page",
+      "claim": "A page can turn automatic matching, page metadata and setup tool events off itself: rdt._serverConfig with the pixel id and empty settings before init, and the script without ?pixel_id. No settings request is sent then. With ?pixel_id the script overwrites it. No page of Reddit names this.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "na._serverConfig&&na._serverConfig.pixelId===na.pixelId"
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "window-messages",
+      "claim": "The script posts every init and event to the page's own window with the hashed identity in it, for the Pixel Helper; any script on the page can read them.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "postMessage(r,\"*\")"
+      }
+    },
+    {
+      "id": "click-id",
+      "claim": "The script takes the click id rdt_cid from the page address or the referrer, keeps it in the cookie _rdt_cid and adds it to every event as click_id.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/v3/guides/programs/capi/click-id-persistence",
+        "read": "2026-12-27",
+        "quote": "By default, this match key is automatically shared when passing events with the Reddit Pixel."
+      }
+    },
+    {
+      "id": "cookies-written",
+      "claim": "The script writes four cookies on the site domain, for 90 days from the last start of the pixel, SameSite Strict, readable by the page and the site's server: _rdt_uuid (browser id, with init), _rdt_cid (click id), _rdt_em and _rdt_pn (hashed emails and phones). It keeps the metadata setting in sessionStorage as _rdt_cfg.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/cookies-and-the-reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "Stores a generated browser identifier to recognize the browser across visits to your website and support conversion attribution."
+      }
+    },
+    {
+      "id": "cookie-of-reddit",
+      "claim": "Reddit's own third-party cookie rbu on .reddit.com lives 390 days and is set by the answers to pixel requests, not in all jurisdictions. The requests also carry the Reddit cookies the browser allows.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/cookies-and-the-reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "Not available in all jurisdictions, or where prohibited by browser policies."
+      }
+    },
+    {
+      "id": "cookies-for-server",
+      "claim": "For the Conversions API the server can read _rdt_cid as click_id and _rdt_uuid as uuid. _rdt_uuid holds a time and the id, joined by a dot; the API reference takes the whole value or the id alone, the pixel sends the id alone.",
+      "source": {
+        "url": "https://ads-api.reddit.com/docs/assets/js/6cc7485b.js",
+        "read": "2026-12-27",
+        "quote": "You may use the full value or just the UUID portion."
+      }
+    },
+    {
+      "id": "page-address",
+      "claim": "With each event go the page address and the referrer, both without the fragment and with only rdt_cid and utm parameters left of the query; of a foreign referrer only the host. The path goes as it is.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "[\"rdt_cid\",\"utm_source\",\"utm_medium\",\"utm_campaign\",\"utm_term\",\"utm_content\",\"utm_name\"]"
+      }
+    },
+    {
+      "id": "consent-no-command",
+      "claim": "There is no consent command. Until init runs the script writes no cookie and sends no event; the Business Tool Terms ask for the visitor's consent first and forbid sharing data of people who did not give it or took it back.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/Reddit-Business-Tool-Terms",
+        "read": "2026-12-27",
+        "quote": "You will not share Business Tool Data with Reddit that includes any data related to users who have not provided consent or who have revoked consent to process their data"
+      }
+    },
+    {
+      "id": "opt-out",
+      "claim": "The init option optOut marks events with opt_out 1 and stops nothing: cookies, email, click id and automatic matches go as before. Only another init changes it. No help page names it.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "opt_out:I.optOut?1:0"
+      }
+    },
+    {
+      "id": "limited-data-use",
+      "claim": "Limited data use is set in init with dpm LDU, dpcc (country) and dprc (region) and goes with every event of the page. The script sends and stores the same data; it asks Reddit to use it less.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/Limited-Data-Use",
+        "read": "2026-12-27",
+        "quote": "When the Pixel is initialized with data processing mode, every conversion event fired from the page will automatically include these parameters."
+      }
+    },
+    {
+      "id": "sensitive-categories",
+      "claim": "Advertisers in certain sensitive categories may not use automated advanced matching or page metadata.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/automated-advanced-matching",
+        "read": "2026-12-27",
+        "quote": "Advertisers in certain sensitive categories may not enable this feature."
+      }
+    },
+    {
+      "id": "requests",
+      "claim": "An event is one POST to https://alb.reddit.com/rp with the data in the body and id, event and click_id also in the address. It survives leaving the page. When the request is blocked, refused or unanswered for eight seconds, the script sends the event again as an image to /rp.gif, and later events of the page only as images.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "i=\"https://alb.reddit.com/rp\""
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "long-carts",
+      "claim": "A cart of 600 items fits into the POST. The image has room for about 8,000 characters and drops products first.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "Eu(r)>8178"
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "Nothing reports back to the page: failures are swallowed, unless init got debug true, which prints them to the console. A blocked script leaves the calls waiting.",
+      "source": {
+        "url": "https://www.redditstatic.com/ads/pixel.js",
+        "read": "2026-12-27",
+        "quote": "Failed to send POST request: "
+      }
+    },
+    {
+      "id": "csp",
+      "claim": "Content Security Policy: script-src https://www.redditstatic.com; img-src https://alb.reddit.com; connect-src https://alb.reddit.com and https://pixel-config.reddit.com. Reddit also names ads.reddit.com, www.redditstatic.com and inline styles, which only the event setup tool needs.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "connect-src 'self' https://pixel-config.reddit.com https://ads.reddit.com https://www.redditstatic.com https://alb.reddit.com;"
+      }
+    },
+    {
+      "id": "checking",
+      "claim": "There is no test mode for the pixel. Event Testing in Events Manager shows the events of a page opened from there, if the browser allows third-party cookies; the Chrome extension Reddit Pixel Helper shows each event with errors and warnings.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/verify-events-in-the-events-manager",
+        "read": "2026-12-27",
+        "quote": "In Event Testing , provide the HTTP or HTTPS URL for a page where you’ve installed the Pixel and select Test"
+      }
+    },
+    {
+      "id": "counts-before-dedup",
+      "claim": "Events Manager counts events before deduplication, so with pixel and Conversions API both numbers show; the deduplication panel of an event shows how many were matched.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/Events-Manager",
+        "read": "2026-12-27",
+        "quote": "All event counts are pre-deduplicated."
+      }
+    },
+    {
+      "id": "server-together",
+      "claim": "Reddit recommends sending the same events through pixel and Conversions API, and requires deduplication then.",
+      "source": {
+        "url": "https://business.reddithelp.com/articles/Knowledge/reddit-pixel",
+        "read": "2026-12-27",
+        "quote": "We require event deduplication if you use the Reddit Pixel and Conversions API together."
+      }
+    }
+  ]
+}

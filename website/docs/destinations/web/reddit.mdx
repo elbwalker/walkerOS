@@ -1,0 +1,626 @@
+---
+title: Reddit Pixel
+description: Send page visits, leads, sign-ups and orders to Reddit Ads from the browser, only after the visitor agreed
+path: /docs/destinations/web/reddit
+sidebar_position: 17
+package: '@walkeros/web-destination-reddit'
+---
+
+import data from '@walkeros/web-destination-reddit/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# Reddit Pixel
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/reddit"
+  npm="@walkeros/web-destination-reddit"
+  status="beta"
+/>
+
+The Reddit Pixel, a script on your pages, tells Reddit what people do on your site
+after they saw or clicked an ad there. This destination runs the pixel for you: it
+sends your page visits, leads, sign-ups and orders, once the visitor agreed.
+
+<WhereThisFits
+  pre={<>Reddit is a <strong>web destination</strong> in the walkerOS flow:</>}
+  flowMap={{
+    destinations: { default: { label: 'Destination', text: 'Reddit', highlight: true } },
+  }}
+/>
+
+## Installation
+
+**The setup below sends the email of a submitted form.** Reddit's script hashes it,
+keeps the hash in a cookie until 90 days after the last visit with a yes and sends it with
+every later event, whoever sits at the browser then, so for a shared device take `data`
+out of the `form` rule.
+
+<Quickstart data={data} />
+
+`pixelId` is the Pixel ID in Reddit's Events Manager, with its beginning `a2_` or
+`t2_`. Each rule under `mapping` gives a walkerOS event the name Reddit has for it. A rule
+whose event your site does not send does nothing.
+
+Add the [browser source](/docs/sources/web/browser) to your
+[flow](/docs/getting-started/flow), beside `destinations`. It sends the page views, with
+`history: true` also each route of a single-page app, and gives your pages the function
+`elb`, which the next section uses:
+
+<CodeSnippet
+  code={`"sources": {
+  "browser": {
+    "package": "@walkeros/web-source-browser",
+    "config": { "settings": { "history": true } }
+  }
+}`}
+  language="json"
+/>
+
+**Take Reddit's old tag or snippet out in the same release,** wherever it stands: on the
+page, in a tag manager or in a shop app. Otherwise every page visit counts twice. Read
+[Moving from Google Tag Manager](#moving-from-google-tag-manager) first, or
+[If Reddit's snippet stays](#if-reddits-snippet-stays).
+
+## Tell walkerOS that the visitor agreed
+
+The flow sends nothing until it knows that the visitor agreed, and a consent
+banner that talks only to Google Tag Manager does not tell walkerOS. Add the
+[source for your consent banner](/docs/sources/web/cmps), or call
+`elb('walker consent', { marketing: true })` yourself: when the visitor agrees, and
+again on each page load while that yes stands. walkerOS does not carry the yes from
+one page to the next. Without the call, a later page sends nothing, and no message
+tells you so.
+
+**That is all for page visits.** See [Check that it works](#check-that-it-works). Each
+section below starts with who needs it.
+
+## What Reddit's script does by itself
+
+For everyone who wants to know what runs on the page after the yes. Titles, paths and
+`utm_` parameters leave as they are, so keep names and emails out of all three.
+
+- **Kept out by `loadScript: true`, whatever your Reddit account says:** automatic
+  matching, which searches the page and its forms for emails and phone numbers, and the
+  events of Reddit's event setup tool, which leave on clicks and addresses. Map the
+  [visitor](#visitor-data) and give each of these events a rule instead.
+- **Goes along unless your account has it off:** title, description and structured data
+  of the page. The switch is in Events Manager under Pixel Configuration, Settings.
+- **Always goes along:** the path of the page's address, and of its query `rdt_cid` and
+  the `utm_` parameters. Of the page before it the same, or only the host if it is another
+  site.
+
+## Leads and sign-ups
+
+For sites where a sent form or a new account is the goal.
+
+Tag the form, so that the browser source sends an event with its values:
+
+<CodeSnippet
+  code={`<form action="/contact" method="post" data-elb="form" data-elbaction="submit">
+  <input name="email" type="email" data-elb-form="email:#value" />
+  <input name="phone" type="tel" data-elb-form="phone:#value" />
+  <button>Send</button>
+</form>`}
+  language="html"
+/>
+
+`data-elb` and `data-elbaction` name the event, here `form submit`, and `data-elb-form`
+[adds the two values](/docs/sources/web/browser/tagging/html-attributes). Keep
+`method="post"`: without it the browser writes the email into the address of the next page.
+
+This rule takes the place of `form` in the quick start and adds the phone number. Ask for
+it [with its country code](#visitor-data), in the US too, or Reddit gets a wrong one:
+
+<CodeSnippet
+  code={`"form": {
+  "submit": {
+    "name": "Lead",
+    "data": {
+      "map": { "user": { "map": { "email": "data.email", "phone_number": "data.phone" } } }
+    }
+  }
+}`}
+  language="json"
+/>
+
+A lead needs no amount. If each one has a fixed worth, put it beside `user`, as
+`"event_metadata": { "map": { "value_decimal": { "value": 10 }, "currency": { "value": "EUR" } } }`.
+
+**If your site pushes the lead to the [dataLayer](/docs/sources/web/dataLayer),** as
+`dataLayer.push({ event: 'generate_lead', email: '...' })`, add the dataLayer source, as in
+the [flow for orders](#orders), and this rule. The last line keeps all other pushes from
+Reddit. Do not tag the form as well, or one lead counts twice:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "generate_lead": {
+    "name": "Lead",
+    "data": { "map": { "user": { "map": { "email": "data.email" } } } }
+  },
+  "*": { "ignore": true }
+}`}
+  language="json"
+/>
+
+If something on the page also calls `gtag(...)`, a lead needs the `filter` too, as a
+[purchase](#how-your-shop-reports-a-purchase) does.
+
+**If another tool shows the form,** call
+`elb({ name: 'form submit', data: { email: '...', phone: '...' } })` in the function the
+tool runs after a successful submit. A listener in Google Tag Manager goes with the old
+tags.
+
+**For a sign-up,** call `elb('walker user', { id: 'us3r' })` with your user id and then
+`elb({ name: 'user signup' })`, once the account exists. This rule takes the place of the one in
+the quick start and adds the id, which Reddit's script hashes:
+
+<CodeSnippet
+  code={`"user": {
+  "signup": {
+    "name": "SignUp",
+    "data": { "map": { "user": { "map": { "external_id": "user.id" } } } }
+  }
+}`}
+  language="json"
+/>
+
+**Write each key of the `mapping` once.** All dataLayer rules stand under one `dataLayer`.
+A second `dataLayer` or `form` replaces the first, and no message tells you so.
+
+## A page that stands for a conversion
+
+For sites where reaching a page is the conversion, such as the page after a form.
+
+This rule takes the place of the one for `page`:
+
+<CodeSnippet
+  code={`"page": {
+  "view": [
+    { "condition": "$code:(event) => event.source.url.includes('/thank-you')", "name": "Lead" },
+    { "name": "PageVisit" }
+  ]
+}`}
+  language="json"
+/>
+
+- The page then sends the lead and no page visit. If the form before it is
+  [tagged](#leads-and-sign-ups), take the `form` rule out, or one lead counts twice.
+- **Each reload counts again,** and in a single-page app each return, because every page
+  view has a new id. An order belongs in the [purchase rule](#orders), with its order id.
+
+## Orders
+
+For shops, and for everyone whose site already pushes its events to the dataLayer.
+
+This [flow](/docs/getting-started/flow) sends every page visit, the lead of the tagged
+form, and each purchase your shop pushes as
+`dataLayer.push({ event: 'purchase', ecommerce: {...} })`:
+
+<CodeSnippet
+  code={`{
+  "version": 4,
+  "flows": {
+    "default": {
+      "config": { "platform": "web" },
+      "sources": {
+        "browser": {
+          "package": "@walkeros/web-source-browser",
+          "config": { "settings": { "history": true } }
+        },
+        "dataLayer": { "package": "@walkeros/web-source-datalayer" }
+      },
+      "destinations": {
+        "reddit": {
+          "package": "@walkeros/web-destination-reddit",
+          "config": {
+            "loadScript": true,
+            "consent": { "marketing": true },
+            "settings": { "pixelId": "a2_abcdef123456" },
+            "mapping": {
+              "page": { "view": { "name": "PageVisit" } },
+              "form": {
+                "submit": {
+                  "name": "Lead",
+                  "data": {
+                    "map": {
+                      "user": {
+                        "map": {
+                          "email": "data.email",
+                          "phone_number": "data.phone"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "dataLayer": {
+                "purchase": {
+                  "name": "Purchase",
+                  "data": {
+                    "map": {
+                      "event_metadata": {
+                        "map": {
+                          "conversion_id": "data.ecommerce.transaction_id",
+                          "value_decimal": "data.ecommerce.value",
+                          "currency": "data.ecommerce.currency",
+                          "item_count": {
+                            "fn": "$code:(event) => event.data.ecommerce.items?.reduce((sum, item) => sum + Number(item?.quantity ?? 1), 0)"
+                          },
+                          "products": {
+                            "loop": [
+                              "data.ecommerce.items",
+                              {
+                                "map": {
+                                  "id": "item_id",
+                                  "name": "item_name",
+                                  "category": "item_category",
+                                  "quantity": "quantity",
+                                  "item_price": "price"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "*": { "ignore": true }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+- `conversion_id` is the order id. By it Reddit recognizes an order it gets twice, such as
+  after a reload of the thank-you page.
+- `value_decimal` is the amount in whole money, like `25.42`, never in cents.
+- `item_count` is the number of pieces. Reddit does not add them up from the items.
+
+### How your shop reports a purchase
+
+The flow expects the keys Google names for GA4: `transaction_id`, `value`,
+`currency` and `items`, and in each item `item_id`, `item_name`, `quantity` and
+`price`. If your shop uses other keys, change the paths in the rule. Otherwise the
+order leaves without its id and its items, and no message tells you so. If the event has
+another name than `purchase`, write that name in place of `purchase` under `dataLayer`.
+
+Then look for calls of Google's `gtag(...)`. They land in the same dataLayer, and
+walkerOS reads them as events too. To see them, place a test order and type
+`dataLayer` into the browser console: such a call is an entry that starts with
+`'event'`. Find your case:
+
+| Your page | What to do |
+| --- | --- |
+| Nothing calls `gtag`. | Use the flow as it is. |
+| Your shop pushes `ecommerce`, and something also calls `gtag`: a Google tag on the page, or a GA4 or Google Ads destination in this flow. | Set the `filter` below. Without it, one purchase becomes two or more events. |
+| Your shop reports the purchase only as `gtag('event', 'purchase', {...})`. | Do not set the filter. Take `ecommerce.` out of every path in the rule, also in the function of `item_count`: `data.transaction_id`, `event.data.items` and so on. |
+| Your shop pushes the older form, with the order under `ecommerce.purchase.actionField`. | Change the paths as in the second table. |
+
+The filter belongs to the dataLayer source and
+[skips](/docs/sources/web/dataLayer#custom-filtering) the `event` and `set` calls of gtag:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "package": "@walkeros/web-source-datalayer",
+  "config": {
+    "settings": {
+      "filter": "$code:(entry) => !!entry && (entry[0] === 'event' || entry[0] === 'set')"
+    }
+  }
+}`}
+  language="json"
+/>
+
+**A GA4 or Google Ads destination in this flow always needs the filter.** Without it, the
+purchase it sends comes back as a new one, without end, until the page stands still. So in
+the third case send the purchase with [`elb`](/docs/sources/web/browser/commands#elb). A GA4
+destination also needs the rule `"dataLayer": { "*": { "ignore": true } }` in its own
+`mapping`, or entries such as `gtm.dom` become GA4 events.
+
+For the older form, replace these parts of the purchase rule:
+
+| In the flow | Older form |
+| --- | --- |
+| `data.ecommerce.transaction_id` | `data.ecommerce.purchase.actionField.id` |
+| `data.ecommerce.value` | `data.ecommerce.purchase.actionField.revenue` |
+| `data.ecommerce.currency` | `data.ecommerce.currencyCode` |
+| `data.ecommerce.items`, twice | `data.ecommerce.purchase.products` |
+| `item_id`, `item_name`, `item_category` | `id`, `name`, `category` |
+
+## Events
+
+For everyone who wants to send more than page visits, leads and orders.
+
+Reddit knows eight events: `PageVisit`, `ViewContent`, `Search`, `AddToCart`,
+`AddToWishlist`, `Purchase`, `Lead` and `SignUp`. The `name` of a
+[mapping rule](/docs/mapping/rule) says which one an event is.
+
+**Every other event is sent as a custom event under its walkerOS name,** also without a
+rule. Campaigns cannot optimize for those, and Events Manager shows only the twenty newest
+names. So a tagged button needs no rule:
+`<a href="/brochure" data-elb="brochure" data-elbaction="click">` becomes the custom event
+`brochure click`. For a name of your own, such as the one your old tag sent, write it into a
+rule: `"brochure": { "click": { "name": "BrochureRead" } }`. Reddit's tag has `Custom` and a
+second field for the name. Here `"name": "Custom"` sends an event called Custom.
+
+**To send only what you mapped,** add this rule to the `mapping`. The button then needs a
+rule too:
+
+<CodeSnippet code={`"*": { "*": { "ignore": true } }`} language="json" />
+
+**Other dataLayer events** need a rule beside `purchase`. For the first two rows, take the
+purchase rule and keep only what the table says:
+
+| dataLayer event | `name` | Data |
+| --- | --- | --- |
+| `view_item` | `ViewContent` | `products` |
+| `add_to_cart`, `add_to_wishlist` | `AddToCart`, `AddToWishlist` | all but `conversion_id` |
+| `search` | `Search` | none |
+| `generate_lead`, `sign_up` | `Lead`, `SignUp` | the [visitor](#visitor-data) |
+
+Ads that show products from your catalog need `ViewContent`, `AddToCart` and `Purchase`.
+The `id` of an item has to be its id in the Reddit catalog, usually that of the variant.
+
+<Configuration type="destination" data={data} />
+
+## Visitor data
+
+For everyone who wants Reddit to match more leads and orders to its ads.
+
+walkerOS sends nothing about the visitor unless you map it under `user`. What an old tag
+left in the cookies is sent until you [remove it](#moving-from-google-tag-manager).
+
+| Field | Sent |
+| --- | --- |
+| `email` | hashed, trimmed and in lower case |
+| `phone_number` | hashed, with its country code |
+| `external_id` | hashed as it is |
+
+- **Write the phone number with its country code,** like `+15554441234`. One that starts
+  with a single 0 is left out, because a guessed country would match someone else. A US
+  number without its 1 is read as a foreign one, and no message tells you so.
+- If a value is hashed already, name its key in the setting `doNotHash`.
+- **If the visitor is logged in,** call `elb('walker user', { email: '...' })` on each page
+  load, before `walker consent`: after it, the email leaves only from the next event on. Add
+  `"data": { "map": { "user": { "map": { "email": "user.email" } } } }` to the `config`,
+  beside `mapping`.
+- **At logout on a shared device,** call `await elb('walker consent', { marketing: false })`
+  and then load a page, also in a single-page app. Otherwise the events of the next person
+  carry the email and phone of the last one. The no deletes the cookies, the page load
+  empties the pixel's memory, and the new page sends its yes as on every page load.
+- **An event that maps `opt_out` or `data_processing_options` is not sent,** because the
+  pixel takes them only for a whole page. Hold such a visitor back with `consent` instead.
+
+## Consent
+
+For everyone who writes the privacy notice, chooses the consent key or places the banner.
+
+Until the visitor agrees, walkerOS loads no Reddit script and holds the events. After the
+yes, the pixel keeps up to four cookies: `_rdt_uuid` (the browser), `_rdt_cid` (the ad
+click), `_rdt_em` and `_rdt_pn` (the hashed email and phone). They last until 90 days after
+the last visit with a yes, because each such visit starts the 90 days anew.
+
+**When the visitor withdraws,** nothing new is sent and the pixel deletes its cookies.
+Later events wait and go out once after a new yes.
+
+- Calls made while Reddit's script was still loading leave when it arrives, also after
+  the no.
+- After a new yes on the same page, an email or phone mapped before goes along again.
+- If the no comes before the pixel ran on this page, cookies of an earlier visit stay. Let
+  your consent banner delete them.
+
+**Ask on the landing page.** The ad click stands only in its address, as `rdt_cid`. When
+the visitor moves on before the yes, to another page or route, the click and the events
+that waited are lost. A route right after the yes, before the script has arrived, loses
+the click too. No message tells you so.
+
+**Use one consent key for all Reddit destinations of your site,** because they share the
+cookies. **Without `consent` in `config`** the script loads and events leave before the
+visitor decides.
+
+## If Reddit's snippet stays
+
+For pages where the snippet cannot go.
+
+Leave `loadScript` out. Remove the line `rdt('track', 'PageVisit')` from the snippet, and
+from your pages every `rdt('track', ...)` line for an event walkerOS sends too, such as a
+route or an order. Each of them counts twice otherwise.
+
+Run what is left when the visitor agrees, and tell walkerOS about the yes after it:
+
+<CodeSnippet
+  code={`loadRedditPixel(); // Reddit's snippet, without its line rdt('track', 'PageVisit')
+elb('walker consent', { marketing: true });`}
+  language="javascript"
+/>
+
+`loadRedditPixel` stands for a function of your page that holds the snippet. A visitor
+who agreed on an earlier page needs both lines again on each page load.
+
+- **Keep this order.** The other way round, the events that waited for the yes fail with
+  the code `vendor-not-ready` and are not sent later.
+- **Do not run the snippet before the yes.** It starts the pixel for everybody, also for a
+  visitor who says no.
+- **[What your account has switched on](#what-reddits-script-does-by-itself) runs here,**
+  also after a no. walkerOS keeps it out only with `loadScript: true`.
+- **A blocked script has no message here.**
+
+## Wrong values
+
+For everyone who writes rules. Reddit's script takes every value and answers nothing, so
+walkerOS writes an ERROR line when something is lost. It names the key, never the value,
+and comes once a minute for each kind, so correct one, then look again:
+
+| Text | What happened |
+| --- | --- |
+| `Reddit gets a custom event: the name of its own event is Purchase` | The rule says `purchase`, so the event was sent as a custom one. |
+| `Reddit does not get event_metadata.conversionId` | The pixel has no field of this name. The event was sent without it. |
+| `Reddit does not get value_decimal (map it under event_metadata)` | The field stands in the wrong place. |
+| `Reddit does not get event_metadata.value_decimal (no amount beside the currency)` | The path of the amount finds nothing, or a function made no number of it, such as `Number('25,42')`. If the shop itself pushes a currency without an amount, as for some carts, the rule is right. |
+| `Reddit Pixel does not take user.phone_number (no country code, or not E.164)` | The phone of this visitor was left out. The event counts. |
+
+`walkeros validate --strict` names a misspelled setting, a `pixelId` without its beginning,
+and `settings` in a rule, which this destination does not have. A `pixelId` with a typing
+error shows on the page, with the code `vendor-not-loaded`.
+
+An amount like `"25,42"`, one without a currency and a currency in lower case are sent as
+you mapped them, and a WARN line names the key. If your dataLayer has no currency, write it
+into the rule, as `"currency": { "value": "EUR" }`. By default, walkerOS prints only
+errors. To see WARN lines while you test, set the
+[log level](/docs/collector/logger#log-levels) in your flow file, beside `destinations`:
+`"collector": { "logger": { "level": "WARN" } }`.
+
+## Together with the server destination
+
+For flows that also run the [Reddit server destination](/docs/destinations/server/reddit),
+for visitors whose browser blocks the pixel.
+
+Reddit counts the two copies once when the pixel, the event name and the `conversion_id`
+are equal and both arrive within two days. It keeps the copy with more data. So:
+
+- **Copy the whole `mapping`** to the server destination, the `ignore` rules too, and what
+  stands in `data` beside it. The other way round, leave `click_id` and `uuid` out: the
+  pixel finds the click by itself.
+- **The same `conversion_id`.** Both sides send the walkerOS event id by default. That fits
+  when the browser sends the event on to your server. For an order, map the order id on
+  both sides.
+- **The ad click.** Your server does not see it. The two snippets below send it along.
+- **An email.** A browser that blocks the pixel gets no cookie, so an order on a later page
+  arrives without the click. Reddit can still match it by a mapped [email](#visitor-data).
+
+The first snippet goes into the `config` of the web flow's
+[API destination](/docs/destinations/api), which sends the events to your server. Its
+`consent` is the key of this destination, so the click stays in the browser after a no:
+
+<CodeSnippet
+  code={`"policy": {
+  "custom.rdt_cid": {
+    "consent": { "marketing": true },
+    "fn": "$code:() => new URLSearchParams(location.search).get('rdt_cid') || /_rdt_cid=([^;]*)/.exec(document.cookie)?.[1]"
+  },
+  "custom.rdt_uuid": {
+    "consent": { "marketing": true },
+    "fn": "$code:() => /_rdt_uuid=[0-9]+[.]([^;]*)/.exec(document.cookie)?.[1]"
+  }
+}`}
+  language="json"
+/>
+
+The second one goes into the `config` of the Reddit destination in your server flow,
+beside its `mapping`. `email` belongs to a [visitor who is logged in](#visitor-data): take
+it out if your web flow does not map it. **Write `data` only once.** Of two, the last one
+counts, and no message tells you so:
+
+<CodeSnippet
+  code={`"data": {
+  "map": {
+    "click_id": "custom.rdt_cid",
+    "user": { "map": { "uuid": "custom.rdt_uuid", "email": "user.email" } }
+  }
+}`}
+  language="json"
+/>
+
+Only the server takes `opt_out` and `data_processing_options` for one event, and an email
+with letters like `ö`.
+
+## Moving from Google Tag Manager
+
+For everyone who had Reddit's tag there, or its snippet on the page.
+
+1. **List the events your campaigns use,** in Events Manager. Each needs a rule here.
+   Reddit's tag also took amount, currency, items and their number, email and phone from
+   the dataLayer by itself: map each one. A `transactionId` becomes `conversion_id`.
+2. **Matches and conversions your account made by itself stop,** see
+   [above](#what-reddits-script-does-by-itself).
+3. **Switch off the old tags in the same release,** and everything else that sends to the
+   same pixel: a server container, Reddit's app for your shop, your shop's server or a
+   customer data tool. If one has to stay, give both sides the same `conversion_id` for
+   each event, page visits and leads too. walkerOS always sends an id, and with two
+   different ids Reddit counts twice.
+4. **If Reddit set up the tag for you,** it sent every dataLayer event under its GA4 name,
+   and Reddit counts `page_view`, `purchase` and [those in this table](#events) as its own.
+   Give each one your campaigns use a rule, only `page_view` comes from the browser source.
+   Taking the `ignore` rule out is no replacement: it sends custom events such as
+   `dataLayer add_to_cart`.
+5. **If the page visit ran only on some pages,** use this rule in place of the one for
+   `page`. Keep its last part: without it, all other pages count as well:
+
+<CodeSnippet
+  code={`"page": {
+  "view": [
+    { "condition": "$code:(event) => event.source.url.includes('/landing')", "name": "PageVisit" },
+    { "ignore": true }
+  ]
+}`}
+  language="json"
+/>
+
+6. **For several pixels,** add one destination for each, with its own rules. If the pixel
+   depends on the host, write the choice into `settings`:
+
+<CodeSnippet
+  code={`"pixelId": "$code:location.hostname === 'www.shop.example' ? 'a2_abcdef123456' : 'a2_fedcba654321'"`}
+  language="json"
+/>
+
+7. **If automatic matching was on,** the old tag has stored emails and phone numbers it
+   found on your pages, also those of other people, in `_rdt_em` and `_rdt_pn`. The pixel
+   sends them with every event and keeps them alive. Put these lines on every page before
+   walkerOS, with your own domain, and take them out after 90 days. They act once for each
+   visitor, and an email you map now stays:
+
+<CodeSnippet
+  code={`for (const name of ['_rdt_em', '_rdt_pn'])
+  if (new RegExp(name + '=[^;]*:[^;]').test(document.cookie))
+    document.cookie = name + '=; max-age=0; path=/; domain=shop.example';`}
+  language="javascript"
+/>
+
+You may see fewer page visits than before: a tag that ran before consent also counted
+visitors who never agreed.
+
+## Check that it works
+
+For everyone, after the release and after each new rule.
+
+A push result with `done` means that walkerOS handed the event to the pixel. Nothing on
+the page learns whether Reddit counted it. Look in one of these places:
+
+- **In the network view of your browser's developer tools.** Agree in the banner and filter
+  for `rp`. Each event is one request to `alb.reddit.com`, with its name in `event`. For an
+  order, look for `m.valueDecimal`, `m.currency` and `m.itemCount`. If one is missing, its
+  path in the rule [does not fit your dataLayer](#how-your-shop-reports-a-purchase).
+- **In Reddit's Events Manager,** under Event Testing. It opens your page and lists its
+  events. The list stays empty until you agree in the banner of that page and your browser
+  allows third-party cookies.
+- **With the Reddit Pixel Helper,** Reddit's extension for Chrome.
+
+Test events count like all others. With the server destination, Events Manager shows about
+twice the number, because it counts before it takes the copies out.
+
+When something fails, the code in the ERROR line says why:
+
+| Code | It means |
+| --- | --- |
+| `config` | `pixelId` is missing, or another tag of Reddit runs on the page: remove it. With another pixel id, walkerOS sends nothing. With the same id, its events count twice. A tag that starts after walkerOS is not always seen. |
+| `vendor-not-loaded` | Reddit's script was blocked, or Reddit does not know the `pixelId`. |
+| `vendor-timeout` | Reddit's script has not answered within 10 seconds. The events wait for it. |
+| `vendor-not-ready` | `loadScript` is not set, and Reddit's snippet has not run on the page. |
+| `mapping` | With `mapping fn failed`, a function in a rule found no data, such as `item_count` in a purchase without `ecommerce`, and the event was sent without that field. Otherwise the event maps `opt_out` or `data_processing_options` and [was not sent](#visitor-data). |
+| `consent-not-applied` | The pixel did not take the visitor's no or new yes, so its cookies are not switched. |
+| `not-sent`, `field-warning`, `unconfirmed` | See [Wrong values](#wrong-values). |
+
+If your site sets a Content Security Policy, allow `https://www.redditstatic.com` in
+`script-src`, and `https://alb.reddit.com` in `connect-src` and `img-src`. Reddit's own
+snippet also needs `https://pixel-config.reddit.com` in `connect-src`.

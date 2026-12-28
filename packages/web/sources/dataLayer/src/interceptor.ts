@@ -125,8 +125,11 @@ function processEvent(
     }
 
     // Only event values are copied: DOM elements, functions and cycles are
-    // left out, a date becomes its timestamp.
-    const transformedEvent = transformDataLayerEvent(filterValues(rawEvent));
+    // left out, a date becomes its timestamp. A list closes the gap: as `null`
+    // on a server it would cost a mapping there the whole list.
+    const transformedEvent = transformDataLayerEvent(
+      filterValues(rawEvent, true),
+    );
     if (!transformedEvent) {
       return; // Skip invalid events
     }

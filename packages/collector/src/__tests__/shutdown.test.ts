@@ -17,7 +17,7 @@ import { startFlow } from '..';
 // the test, so we can drive the fast-resolve and hang paths deterministically.
 // `pending` events wait in it, as events a flush would deliver.
 function makeBatches(
-  flush: () => Promise<void>,
+  flush: () => Promise<Destination.BatchFlushOutcome | void>,
   pending = 0,
 ): NonNullable<Destination.Instance['batches']> {
   const batched: Destination.Instance['batches'] = {};
@@ -31,7 +31,9 @@ function makeBatches(
         data: [],
       },
       batchFn: () => {},
-      flush,
+      // With an error it rejects, as a flush that breaks. A real one answers
+      // what it delivered and what failed.
+      flush: (error) => (error && pending ? Promise.reject(error) : flush()),
     },
   } satisfies typeof batched;
 }
@@ -367,7 +369,8 @@ describe('shutdown command', () => {
       },
     );
 
-    it('ends the whole shutdown at the deadline when a source, a flush and a destroy all hang', async () => {
+    // The last second of the deadline belongs to the last report.
+    it('ends the whole shutdown a second before the deadline when a source, a flush and a destroy all hang', async () => {
       const { collector, elb } = await startFlow({});
       collector.sources['http'] = {
         type: 'express',
@@ -388,7 +391,7 @@ describe('shutdown command', () => {
         done = true;
         return result;
       });
-      await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS - 1);
+      await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS - 1001);
       expect(done).toBe(false);
       await jest.advanceTimersByTimeAsync(1);
 
@@ -481,6 +484,7 @@ describe('shutdown command', () => {
         type: 'fast',
         batches: makeBatches(async () => {
           fastFlushed = true;
+          return { delivered: 1, failed: 0 };
         }, 1),
       };
       const slow: Destination.Instance = {

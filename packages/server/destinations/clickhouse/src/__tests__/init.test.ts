@@ -292,6 +292,8 @@ describe('a mapped key without a value', () => {
         if (logged === Level.WARN) lines.push({ message, context });
       };
       const data = { map: { name: 'name', missing: 'data.none' } };
+      // Its event is never a row, so a key it lacks is no news.
+      const silent = { silent: true, data: { map: { unsent: 'data.none' } } };
       const { collector, elb } = await startFlow({
         logger: { level: 'WARN', handler },
         destinations: {
@@ -299,16 +301,19 @@ describe('a mapped key without a value', () => {
             code: destination,
             config: {
               settings: { url },
-              batch: { size: 2 },
-              ...(level === 'rule'
-                ? { mapping: { page: { view: { data } } } }
-                : { data }),
+              batch: { size: 3 },
+              ...(level === 'config' && { data }),
+              mapping: {
+                ping: { check: silent },
+                ...(level === 'rule' && { page: { view: { data } } }),
+              },
             },
             env: { ClickHouseClient: createClient },
           },
         },
       });
 
+      await elb({ name: 'ping check' });
       await elb(getEvent('page view'));
       await elb(getEvent('page view'));
       await collector.command('shutdown');
@@ -319,7 +324,7 @@ describe('a mapped key without a value', () => {
       ]);
       expect(lines).toEqual([
         {
-          message: expect.stringContaining('missing'),
+          message: expect.stringMatching(/: missing$/),
           context: expect.objectContaining({ code: 'not-sent' }),
         },
       ]);

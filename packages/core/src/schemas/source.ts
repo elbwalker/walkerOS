@@ -170,7 +170,7 @@ export const ConfigSchema = MappingConfigSchema.extend({
     .union([ValueSchema, ValuesSchema])
     .optional()
     .describe(
-      'Ingest metadata extraction mapping. On server sources it resolves against the normalized request scope (method, url, path, query, headers, body, ip, raw), without a prefix.',
+      'Ingest metadata extraction mapping. On server sources it resolves against the normalized request scope (method, url, path, query, headers, body, rawBody, ip, raw), without a prefix.',
     ),
   disabled: z
     .boolean()

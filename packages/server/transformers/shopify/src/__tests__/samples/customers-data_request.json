@@ -1,0 +1,14 @@
+{
+  "shop_id": 954889,
+  "shop_domain": "{shop}.myshopify.com",
+  "customer": {
+    "id": 191167,
+    "admin_graphql_api_id": "gid://shopify/Customer/191167",
+    "email": "john@example.com",
+    "phone": "555-625-1199"
+  },
+  "orders_requested": [299938, 280263, 220458],
+  "data_request": {
+    "id": 9999
+  }
+}

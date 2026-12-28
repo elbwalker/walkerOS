@@ -279,6 +279,36 @@ describe('runShutdown (extracted orchestrator)', () => {
     expect(logger.error).toHaveBeenCalledWith(line);
   });
 
+  it('names what was lost although an open request keeps the server from closing', async () => {
+    jest.useFakeTimers();
+    try {
+      const logger = makeLogger();
+      const command = jest.fn(() =>
+        Promise.resolve({
+          ok: false,
+          failed: {
+            hang: {
+              type: 'test',
+              reason: { code: 'timeout', message: 'x', retryable: true },
+              phase: 'flush',
+            },
+          },
+        }),
+      );
+      const deps = baseDeps({ collector: { command }, logger });
+      deps.healthServer.close = () => new Promise<void>(() => {});
+
+      void runShutdown('SIGTERM', deps);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(logger.error).toHaveBeenCalledWith(
+        "Shutdown lost events: destination 'hang' did not flush its batch (timeout)",
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('exits 1 with one ERROR for pushes the drain deadline cut', async () => {
     const exit = jest.fn();
     const logger = makeLogger();

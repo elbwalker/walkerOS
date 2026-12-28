@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import express, {
   type NextFunction,
   type Request,
@@ -158,13 +159,22 @@ export const sourceExpress = async (
   // source.before chain can decode it (e.g. batched gtag.js hits).
   // Route-scoped so unmatched paths (scanner noise) fall through to the
   // not-found handler without ever touching a parser.
+  // The received bytes stay on the request, where buildScope reads them, only
+  // when an ingest mapping could ask for them.
+  const verify = config.ingest
+    ? (req: IncomingMessage, _res: ServerResponse, rawBody: Buffer): void => {
+        Object.assign(req, { rawBody });
+      }
+    : undefined;
   const jsonParser = expressLib.json({
     limit: BODY_LIMIT,
     type: 'application/json',
+    verify,
   });
   const textParser = expressLib.text({
     limit: BODY_LIMIT,
     type: 'text/plain',
+    verify,
   });
 
   // Content-Type on some responses is flow-controlled (a cache or asset step

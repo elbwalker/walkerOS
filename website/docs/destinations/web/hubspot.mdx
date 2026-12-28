@@ -1,0 +1,597 @@
+---
+title: HubSpot
+description: Load HubSpot's tracking code only after the visitor agreed, and send page views, contacts and events to HubSpot from the browser
+path: /docs/destinations/web/hubspot
+sidebar_position: 9
+package: '@walkeros/web-destination-hubspot'
+---
+
+import data from '@walkeros/web-destination-hubspot/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# HubSpot
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/hubspot"
+  npm="@walkeros/web-destination-hubspot"
+  status="beta"
+/>
+
+HubSpot's tracking code is a script on your pages. It counts page views, links them
+to the contacts in your CRM, and brings HubSpot's chat and pop-ups. This destination
+loads the script for you once the visitor agreed, and tells HubSpot when the visitor
+withdraws.
+
+<WhereThisFits
+  pre={<>HubSpot is a <strong>web destination</strong> in the walkerOS flow:</>}
+  flowMap={{
+    destinations: { default: { label: 'Destination', text: 'HubSpot', highlight: true } },
+  }}
+/>
+
+## Installation
+
+<Quickstart data={data} />
+
+The settings come from the address of the script in HubSpot's own snippet. HubSpot
+shows it in your settings under Tracking & Analytics, Tracking code:
+
+| Setting | In the address |
+| --- | --- |
+| `hubId` | The number: `12345678` in `js.hs-scripts.com/12345678.js` |
+| `region` | Only if the address starts with `js-`: `eu1` for `js-eu1.hs-scripts.com` |
+| `businessUnitId` | Only if the address ends with `?businessUnitId=` and a number: that number, in quotes |
+
+Add the [browser source](/docs/sources/web/browser) to your
+[flow](/docs/getting-started/flow), beside `destinations`. It gives your pages the
+function `elb`, which the next section uses:
+
+<CodeSnippet
+  code={`"sources": {
+  "browser": {
+    "package": "@walkeros/web-source-browser",
+    "config": { "settings": { "history": true } }
+  }
+}`}
+  language="json"
+/>
+
+`history: true` also counts each route of a single-page app.
+
+**Take HubSpot's snippet out in the same release,** wherever it stands: on the page,
+in a tag manager or in HubSpot's WordPress plugin. Your own
+`_hsq.push(['trackPageView'])` lines for routes go too, or each route counts twice. If
+the snippet has to stay, read [If HubSpot's snippet stays](#if-hubspots-snippet-stays).
+
+**Two things stop with the old snippet:** HubSpot no longer collects the forms you
+did not build in HubSpot, and no longer loads the pixels of your ad accounts. If you
+use one of them, read [Moving from Google Tag Manager](#moving-from-google-tag-manager)
+first.
+
+## Tell walkerOS that the visitor agreed
+
+The flow sends nothing until it knows that the visitor agreed, and a consent
+banner that talks only to Google Tag Manager does not tell walkerOS. Add the
+[source for your consent banner](/docs/sources/web/cmps), or call
+`elb('walker consent', { marketing: true })` yourself: when the visitor agrees, and
+again on each page load while that yes stands. walkerOS does not carry the yes from
+one page to the next. Without the call, a later page sends nothing, and no message
+tells you so.
+
+If HubSpot's banner is the consent banner of your site, set it up as in
+[HubSpot's banner is your consent banner](#hubspots-banner-is-your-consent-banner)
+instead.
+
+**That is all for page views, chat, surveys and pop-ups.** See
+[Check that it works](#check-that-it-works). Each section below starts with who
+needs it.
+
+## What HubSpot's script does by itself
+
+For everyone who wants to know what runs on the page after the yes.
+
+- **It runs:** page views, the clicks on buttons and links with their text, and what
+  your account has turned on of chat, surveys and pop-ups. HubSpot has no switch for
+  the clicks.
+- **It is kept out by `loadScript: true`:** the script that reads every form with an
+  email field and sends its fields to HubSpot, also after a no, and the pixels of
+  other ad networks. Both are switched on in the HubSpot account, where nobody who
+  reads your flow sees them.
+- **Forms you embed from HubSpot** bring a script of their own.
+- **The address of the page and of the page before it** goes along in full, and the
+  query of the landing page with every later page view. Keep email addresses and other
+  personal data out of your addresses.
+- **Who leaves early is not counted.** HubSpot starts when the page has loaded and
+  its two scripts have arrived.
+
+## Contacts
+
+For sites that know a visitor's email, from a form or a login, and want HubSpot to
+know who the visitor is.
+
+**The email goes to HubSpot in clear, not hashed, in the address of the request.
+HubSpot changes the contact with that email in your CRM, or creates one.** So this
+destination sends an email only where you map it.
+
+Take a form that brings you a lead. Tag it, so that the browser source sends an
+event with its values:
+
+<CodeSnippet
+  code={`<form
+  action="/contact"
+  method="post"
+  data-elb="form"
+  data-elb-form="type:contact"
+  data-elbaction="submit"
+>
+  <input name="email" type="email" data-elb-form="email:#value" />
+  <input name="firstname" data-elb-form="firstname:#value" />
+  <button>Send</button>
+</form>`}
+  language="html"
+/>
+
+`data-elb` and `data-elbaction` name the event, here `form submit`, and
+`data-elb-form` adds the values. The
+[tagging page](/docs/sources/web/browser/tagging/html-attributes) has the details.
+Keep `method="post"`: without it the browser writes the email into the address of the
+next page.
+
+A [mapping rule](/docs/mapping/rule) for `form submit` then says what HubSpot gets.
+This is the complete flow:
+
+<CodeSnippet
+  code={`{
+  "version": 4,
+  "flows": {
+    "default": {
+      "config": { "platform": "web" },
+      "sources": {
+        "browser": {
+          "package": "@walkeros/web-source-browser",
+          "config": { "settings": { "history": true } }
+        },
+        "dataLayer": {
+          "package": "@walkeros/web-source-datalayer"
+        }
+      },
+      "destinations": {
+        "hubspot": {
+          "package": "@walkeros/web-destination-hubspot",
+          "config": {
+            "loadScript": true,
+            "consent": { "marketing": true },
+            "settings": { "hubId": "12345678" },
+            "mapping": {
+              "form": {
+                "submit": {
+                  "settings": {
+                    "eventName": "lead_sent",
+                    "identify": {
+                      "map": {
+                        "email": "data.email",
+                        "properties": {
+                          "map": { "firstname": "data.firstname" }
+                        }
+                      }
+                    }
+                  },
+                  "data": { "map": { "form_name": "data.type" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+`identify` is the contact: the email, and beside it `properties`. HubSpot documents
+`firstname` and `lastname` there, and does not say which other contact properties it
+takes. `eventName` and `data` are a custom event, which you
+[define in HubSpot first](#events).
+
+**Without custom events,** which need HubSpot Professional or Enterprise, send the
+contact alone, with this rule in place of the one above. HubSpot sends no contact by
+itself, so it leaves with one more page view of the same page:
+
+<CodeSnippet
+  code={`"form": {
+  "submit": {
+    "silent": true,
+    "settings": {
+      "identify": {
+        "map": {
+          "email": "data.email",
+          "properties": { "map": { "firstname": "data.firstname" } }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+**If your site pushes the lead to the [dataLayer](/docs/sources/web/dataLayer),** as
+`dataLayer.push({ event: 'generate_lead', email: '...' })`, add this rule to the
+`mapping`, with the names your site uses. Do not tag the form as well, or HubSpot gets
+two events:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "generate_lead": {
+    "settings": {
+      "eventName": "lead_sent",
+      "identify": { "map": { "email": "data.email" } }
+    }
+  }
+}`}
+  language="json"
+/>
+
+If something on the page also calls `gtag(...)`, a lead needs the `filter` too, as a
+[purchase](#events) does.
+
+**Write each key of the `mapping` once.** All dataLayer rules, such as this lead and a
+purchase, stand under one `dataLayer`. A second `dataLayer` or `form` replaces the
+first, and no message tells you so.
+
+**If the visitor is logged in,** tell walkerOS the email on each page load, with
+[`elb('walker user', { email: '...' })`](/docs/collector/commands#user), and add this
+to the `settings`, beside `hubId`:
+
+<CodeSnippet
+  code={`"identify": { "map": { "email": "user.email" } }`}
+  language="json"
+/>
+
+Call `walker user` before `walker consent`: then the email goes with the first page
+view. After it, the email leaves only with the next page view or mapped event.
+
+- **Never map a placeholder email.** HubSpot would join all unknown visitors into one
+  contact.
+- **Several people on one browser:** when another email comes on the same page, the
+  destination starts a new visitor in HubSpot. After a new page load it cannot know
+  the first person, and HubSpot can mix the two contacts. So map no `identify` on a
+  shared device, such as a kiosk.
+
+## Events
+
+For accounts with HubSpot Professional or Enterprise that want more than page views,
+such as orders or downloads.
+
+HubSpot stores an event only when you have defined it in the account, under Data
+Management, Event Management, and takes any other without a word. So an event without
+a rule is not sent. Define the event and its properties, then add a rule with:
+
+- **`settings.eventName`:** the internal name without its beginning. HubSpot shows
+  `pe12345678_purchase_completed`, you write `purchase_completed`. Without it, the
+  walkerOS event name is sent with underscores, like `form_submit`.
+- **`data`:** the properties, under their internal names. HubSpot takes 50 for an
+  event, and cuts a value after 256 characters.
+
+A purchase that your shop pushes to the dataLayer with the keys of GA4:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "purchase": {
+    "settings": { "eventName": "purchase_completed" },
+    "data": {
+      "map": {
+        "order_id": "data.ecommerce.transaction_id",
+        "amount": "data.ecommerce.value",
+        "currency": "data.ecommerce.currency"
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+Compare the names with what your shop pushes. If they differ, the event leaves without
+its amount, and no message tells you so.
+
+If something on the page also calls `gtag(...)`, or this flow has a GA4 or Google Ads
+destination, give the dataLayer source under `sources` a
+[`filter`](/docs/sources/web/dataLayer#custom-filtering) that skips those calls. Without
+it, one purchase or lead becomes two events, and beside a GA4 or Google Ads destination
+the purchase comes back without end, until the page stands still:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "package": "@walkeros/web-source-datalayer",
+  "config": {
+    "settings": {
+      "filter": "$code:(entry) => !!entry && (entry[0] === 'event' || entry[0] === 'set')"
+    }
+  }
+}`}
+  language="json"
+/>
+
+If your site reports the purchase or the lead **only** as `gtag('event', ...)`, set no
+filter and take `ecommerce.` out of the paths, as in `data.transaction_id`; beside a GA4
+or Google Ads destination, send it with [`elb`](/docs/sources/web/browser/commands#elb)
+instead.
+
+A button becomes an event when you tag it:
+
+<CodeSnippet
+  code={`<a href="/brochure" data-elb="brochure" data-elbaction="click">
+  Read the brochure
+</a>`}
+  language="html"
+/>
+
+<CodeSnippet
+  code={`"brochure": {
+  "click": { "settings": { "eventName": "brochure_opened" } }
+}`}
+  language="json"
+/>
+
+A page that stands for something, such as your prices, is an event beside its page
+view:
+
+<CodeSnippet
+  code={`"page": {
+  "view": {
+    "condition": "$code:(event) => event.source.url.includes('/pricing')",
+    "settings": { "eventName": "pricing_viewed" }
+  }
+}`}
+  language="json"
+/>
+
+<Configuration type="destination" data={data} />
+
+## HubSpot's own forms
+
+For sites with forms built in HubSpot that want to tell GA4 or an ad tool when one was
+sent. HubSpot itself needs no rule, it has the submission.
+
+Add this to the page, for the current forms and the older ones:
+
+<CodeSnippet
+  code={`addEventListener('hs-form-event:on-submission:success', (event) => {
+  elb({ name: 'hubspot submit', data: { id: event.detail.formId } });
+});
+addEventListener('message', ({ data }) => {
+  if (data?.type === 'hsFormCallback' && data.eventName === 'onFormSubmitted')
+    elb({ name: 'hubspot submit', data: { id: data.id } });
+});`}
+  language="javascript"
+/>
+
+Then add a rule for `hubspot submit` to the **other** destination, here
+[GA4](/docs/destinations/web/gtag/ga4):
+
+<CodeSnippet
+  code={`"hubspot": {
+  "submit": { "name": "generate_lead" }
+}`}
+  language="json"
+/>
+
+## Page views
+
+For single-page apps, and for flows with a rule for `page view`.
+
+- HubSpot's script counts the page it starts on. Each walkerOS `page view` with a new
+  address counts one more, without a rule.
+- A rule with `ignore` or `silent` stops the later page views, not the first one.
+- When the yes comes after a route, the pages before it are not counted.
+
+## Consent
+
+For everyone who writes the privacy notice, chooses the consent key or places the
+banner.
+
+**Use a key that also covers advertising,** here `marketing`. HubSpot asks for
+analytics, advertising and functionality, and gets the one answer for all three.
+Before the yes, walkerOS loads no HubSpot script and sets no cookie.
+
+**When the visitor withdraws,** HubSpot is told, sends nothing more and deletes its
+cookies. One new cookie stays for 180 days, `__hs_do_not_track`. It keeps HubSpot
+silent on your whole domain, also on pages without walkerOS, until walkerOS hears a
+new yes.
+
+**Ask on the landing page.** HubSpot takes the campaign from the address the visitor
+lands on. After a yes on a later page or route, it sees none, and the contact can
+count as direct traffic. A single-page app keeps the campaign with this line in the
+head of the page, before the flow:
+
+<CodeSnippet
+  code={`window.__hsInitialUrl = window.__hsInitialUrl || location.href;`}
+  language="javascript"
+/>
+
+### HubSpot's banner is your consent banner
+
+Leave `consent` out of the `config`. HubSpot's script then loads at once and brings the
+banner. With `consent` set there, that banner never appears, and nothing is ever sent.
+
+**HubSpot does not wait for the answer.** Page views and events leave before it and
+also after a no, without cookies, and a mapped email would leave with them. So add
+this line to every rule with `identify`, beside its `settings`, and inside
+`settings.identify`, beside its `map`. The event of such a rule then waits for the yes:
+
+<CodeSnippet code={`"consent": { "marketing": true }`} language="json" />
+
+These rules and your other destinations, which keep their `consent`, hear the answer
+only by these lines on the page:
+
+<CodeSnippet
+  code={`(window._hsp = window._hsp || []).push([
+  'addPrivacyConsentListener',
+  (consent) => {
+    elb('walker consent', { marketing: consent.categories.advertisement });
+  },
+]);`}
+  language="javascript"
+/>
+
+## If HubSpot's snippet stays
+
+For pages where the snippet cannot go, or where HubSpot has to go on
+[collecting your forms](#moving-from-google-tag-manager).
+
+Leave `loadScript` out. The page counts once, and your events go to the script that is
+there. In a single-page app, take out your own `_hsq.push(['trackPageView'])` lines for
+routes, or each route counts twice after the yes. walkerOS cannot hold that script back:
+
+- **It runs before the yes,** with cookies, forms and ad pixels as your account has
+  them. HubSpot hears a no from walkerOS only after a yes, so a visitor who says no
+  first is tracked on every page. Let your consent banner block the snippet.
+- **If the banner loads the snippet after the yes,** insert the snippet first, then call
+  `walker consent`. The other way round, the events of that moment fail with the code
+  `vendor-not-ready`. In both cases the first page view counts in HubSpot as not agreed,
+  and its campaign can be lost.
+- **If your `consent` key does not cover advertising,** put this line before the
+  snippet. Without it, visitors who refused marketing get the pixels of Meta, LinkedIn
+  and the other ad accounts connected in HubSpot:
+
+<CodeSnippet
+  code={`window.disabledHsPopups = ['ADS'];`}
+  language="javascript"
+/>
+
+- **A blocked script has no message.** If the snippet is not on the page at all, the
+  events fail with the code `vendor-not-ready`.
+
+With `loadScript: true` beside the snippet the page also counts once, but the same
+things run before the yes.
+
+## Wrong values
+
+For everyone who writes rules. HubSpot's script takes every value and answers nothing,
+so walkerOS writes an ERROR line when something is lost. It writes one line of a kind
+each minute, so correct one, then look again:
+
+| Text | What happened |
+| --- | --- |
+| `HubSpot gets no identify (map it to { email, properties })` | The event was sent without the contact. `identify` is a plain path like `"data.email"`: write `{ "map": { "email": "data.email" } }`. |
+| `HubSpot gets no identify.firstname (belongs under properties)` | The contact was sent without this field. |
+| `HubSpot can hold no name like the event Lead Sent: ...` | It was sent as you mapped it, but no HubSpot account can have an event or a property with this name. |
+| `HubSpot gets no data of a page view (add a settings.eventName to send them as an event)` | The page view counts, without the data. |
+| `HubSpot gets no event after a no` | **The event is lost.** It carried a yes of its own, but the visitor had said no. |
+
+`walkeros validate --strict` names a missing `hubId` or one without quotes, a `region`
+like `js-eu1`, and an `eventName` with a capital, a space or the beginning
+`pe12345678_`. **A well-formed name with a typing error, or a property the event does
+not have, only HubSpot can show:** compare them with your account.
+
+HubSpot gets every value as text. A list, an object or a value over 256 characters is
+sent as you mapped it, and a WARN line names the key. By default, walkerOS prints only
+errors. To see WARN and DEBUG lines while you test, set the
+[log level](/docs/collector/logger#log-levels) in your flow file, beside
+`destinations`:
+
+<CodeSnippet
+  code={`"collector": {
+  "logger": { "level": "DEBUG" }
+}`}
+  language="json"
+/>
+
+An event without a rule then shows as `HubSpot skipped an event no rule maps`.
+
+## Together with the server destination
+
+For flows that also run the
+[HubSpot server destination](/docs/destinations/server/hubspot).
+
+**Send each event from one side only.** An event from the browser has no id, so
+HubSpot keeps both copies.
+
+- **Page views, contacts and leads come from the browser.** Only there HubSpot joins
+  the person to the visit and its campaign, and creates a new contact. The server
+  updates a contact that exists. So a new lead whose browser blocks HubSpot gets no
+  contact from either side.
+- **The server sends what the browser cannot see,** such as an order your shop confirms
+  later. If that buyer can be new, give the order in the browser the
+  [rule for a contact alone](#contacts).
+- One rule fits both sides. The beginning of the event names comes from `hubId` here
+  and from `eventNamePrefix` there.
+
+## Moving from Google Tag Manager
+
+For everyone who had HubSpot's snippet, there or on the page.
+
+**First look at two switches in your HubSpot account.** What they do ends when the old
+snippet goes, so its replacement has to be in the same release:
+
+1. **Forms you did not build in HubSpot** (Settings, Marketing, Forms, Non-HubSpot
+   Forms, "Collect data from website forms"). Choose for each form:
+
+   | What you use | What to do |
+   | --- | --- |
+   | The contact | Tag the form and map it, see [Contacts](#contacts). This gives HubSpot no form submission, and the contact may not be a marketing contact. |
+   | The submission: its entry under Forms, a mail about it, a workflow that starts with it | Build the form in HubSpot, or keep [HubSpot's snippet](#if-hubspots-snippet-stays). |
+
+2. **Pixels of connected ad accounts,** such as Meta or LinkedIn. Add the
+   [walkerOS destination](/docs/destinations) of each.
+
+Then move the tags:
+
+- **The loader:** switch it off when walkerOS starts. If it ran only on some pages,
+  HubSpot now runs on all of them. Chat, surveys and pop-ups appear only after the yes.
+- **`trackCustomBehavioralEvent` and `identify`:** each becomes a rule, see
+  [Events](#events) and [Contacts](#contacts). `trackEvent` no longer does anything in
+  HubSpot, and `doNotTrack` is now said by walkerOS, so neither needs a rule.
+- **A listener for sent HubSpot forms:** see [HubSpot's own forms](#hubspots-own-forms).
+- **A Hub ID that depends on the host:** write the choice into `settings`:
+
+<CodeSnippet
+  code={`"hubId": "$code:location.hostname === 'www.shop.example' ? '12345678' : '87654321'"`}
+  language="json"
+/>
+
+You may see fewer visitors than before: a snippet that ran before consent also counted
+those who never agreed.
+
+## Check that it works
+
+For everyone, after the release and after each new rule.
+
+A push result with `done` means that walkerOS handed the event to HubSpot's script.
+Nothing on the page learns whether HubSpot stored it. Look in two places:
+
+- **In the network view of your browser's developer tools.** Agree in the banner and
+  filter for `__pt`. `__ptq.gif` is a page view, `__ptbe.gif` an event. With `#hsdbg`
+  at the end of the address, HubSpot also writes each request to the browser console.
+- **In HubSpot.** The timeline of the contact shows its page views and events. Under
+  Data Management, Event Management, the Monitor tab lists delivery errors, such as a
+  property the event does not have.
+
+HubSpot's own check of the tracking code can fail, because the script waits for the
+yes. If your account limits tracking to its listed domains, HubSpot sends nothing from
+any other domain, and no message tells you so.
+
+When something fails, the code in the ERROR line says why:
+
+| Code | It means |
+| --- | --- |
+| `config` | `hubId` is missing, or another Hub ID already runs on the page. Several HubSpot destinations of one flow need the same `hubId`, `region`, `businessUnitId` and `consent`. |
+| `vendor-not-loaded` | HubSpot's script was blocked, or HubSpot does not know the Hub ID. |
+| `vendor-not-ready` | `loadScript` is not set, and HubSpot's snippet has not run on the page. |
+| `consent-not-applied` | HubSpot's consent script was blocked. Page views and events are sent, but count as not agreed. |
+| `not-sent`, `unconfirmed` | See [Wrong values](#wrong-values). |
+
+If your site sets a Content Security Policy, allow `*.hs-scripts.com`,
+`*.hs-analytics.net` and `*.hs-banner.com` in `script-src`, and `*.hubspot.com` in
+`img-src`. Chat, surveys and forms need more hosts.
+
+## Related
+
+- [HubSpot server destination](/docs/destinations/server/hubspot): events and contact
+  updates from your server
+- [Consent management](/docs/guides/consent#gate-a-destination-with-consent)
+- [Bundled mode](/docs/getting-started/modes/bundled)

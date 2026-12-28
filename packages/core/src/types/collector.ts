@@ -127,10 +127,10 @@ export interface Config {
 
 /**
  * The Observe reporter's options: where each part posts and with which token.
- * Each part sends NDJSON rows with its token as `Authorization: Bearer`; the
- * usage part may instead sign each report with a host's `authorize`. A part
- * that fails its check does nothing, and without a part nothing runs: no
- * timer, no buffer, no observer, no request.
+ * Usage and preview send NDJSON rows with their token as `Authorization:
+ * Bearer`; the usage part may instead sign each report with a host's
+ * `authorize`. A part that fails its check does nothing, and without a part
+ * nothing runs: no timer, no buffer, no observer, no request.
  */
 export interface Observe {
   /** Counters and issues of this runtime, every interval. */
@@ -145,9 +145,25 @@ export interface Observe {
     authorize?: Authorize;
     /** Seconds between reports, a whole number from 10 to 300. Default 60. */
     interval?: number;
+    /**
+     * Also reports the names, key paths, value types and counts of the events
+     * each source and the collector saw, never a value. Default false.
+     */
+    shape?: boolean;
   };
   /** One row per event and per destination outcome. */
   preview?: { url: string; token: string };
+  /**
+   * What `usage.shape` reports, for a visitor's browser: only of events with
+   * the consent, and sent once as the page is left, only with the consent then.
+   * The token stands in the body, for any visitor to read.
+   */
+  shape?: {
+    url: string;
+    token: string;
+    /** Any key that is true suffices; at least one must be. */
+    consent: WalkerOS.Consent;
+  };
 }
 
 /** The running Observe reporter. */

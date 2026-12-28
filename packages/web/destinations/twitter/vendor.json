@@ -1,0 +1,484 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "X's script has no version in its address and is always revalidated by the browser, so a change reaches every site with the next page view. The script of December 22, 2026 names itself 2.4.15.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "version:\"2.4.15\""
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "old-script-name",
+      "claim": "The older script oct.js is the same file as uwt.js today, and the old addresses on platform.twitter.com redirect to static.ads-twitter.com.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "https://platform.twitter.com/oct.js ==> https://static.ads-twitter.com/oct.js"
+      }
+    },
+    {
+      "id": "commands",
+      "claim": "The commands are config, event and set, and the older init and track. Any other command is ignored without a message; no command returns a value or throws.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "case\"set\":o=i.OneTag.set"
+      }
+    },
+    {
+      "id": "script-before-snippet",
+      "claim": "If uwt.js or oct.js runs on a page where twq does not exist yet, it never reads a queue that is made later: every twq call on that page stays unsent, without a message.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "window.twttr.conversion||(window.twttr.conversion=r.default,n(2345))"
+      }
+    },
+    {
+      "id": "second-snippet",
+      "claim": "A second copy of the snippet or of the script changes nothing. A second config for the same pixel sends a second page view.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "window.twttr.conversion||(window.twttr.conversion=r.default,n(2345))"
+      }
+    },
+    {
+      "id": "page-view-events",
+      "claim": "From the page views X fills two events it creates by itself, Site Visit and Landing Page View.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "we will auto-create “Site Visit” and “Landing Page View” events that measure a visit to a website or a view of the ad landing page, respectively."
+      }
+    },
+    {
+      "id": "page-view-dedup",
+      "claim": "X counts page views, Site Visits and Landing Page Views once within 30 minutes. Purchases, leads and other events are not deduplicated by themselves.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "defined Site Visit and Landing Page View events): 30 minutes"
+      }
+    },
+    {
+      "id": "event-without-config",
+      "claim": "X says an event needs the base code. The script sends an event also without config, but then nothing automatic starts on the page.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "This requires the base code to be implemented."
+      }
+    },
+    {
+      "id": "event-id-short",
+      "claim": "The short form without tw- and pixel id, as in X's Conversion API example, is sent as given, but without the click id, without what config set for the pixel and without form matching.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "return 3!==t.length||\"tw\"!==t[0]||\"\"===t[1]||\"\"===t[2]?[\"\",e]:[t[1],t[2]]"
+      }
+    },
+    {
+      "id": "event-id-wrong",
+      "claim": "A wrong Event ID, one of another account or a plain name such as Purchase is sent like a right one. Neither the script nor the page is told. Only an empty Event ID is not sent, also without a message.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "if(!e)throw new Error(m.utilities.LogPrefix+\": Event cannot send event without an Event Code Id\")"
+      }
+    },
+    {
+      "id": "event-types",
+      "claim": "The kind of a conversion (Page view, Add to cart, Lead, Added payment info, Purchase, Custom) is chosen in Events Manager and belongs to the Event ID.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "Page view, Add to cart, Lead, Added payment info, Purchase, Custom."
+      }
+    },
+    {
+      "id": "one-event-per-type",
+      "claim": "X advises one event per conversion type and site; several of the same type split the signal.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "a particular conversion type (i.e. Purchase or Download) should only be used once on your website."
+      }
+    },
+    {
+      "id": "url-rule-events",
+      "claim": "An event can also be defined by a rule on the page address instead of code. Such an event takes no parameters and counts from the page view.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "these event parameters can only be used for events defined with code and not for events using URL rules."
+      }
+    },
+    {
+      "id": "campaign-event",
+      "claim": "A website sales campaign is optimized for one conversion event, chosen in the campaign setup from those in Events Manager. An event without activity in the last 24 hours shows the status No recent activity.",
+      "source": {
+        "url": "https://web.archive.org/web/20261213192625/https://help.x.com/en/business-and-advertising/create-website-conversions-campaign",
+        "read": "2026-12-27",
+        "quote": "you'll need to choose the conversion event you want the system to optimize towards in the dropdown menu."
+      }
+    },
+    {
+      "id": "legacy-commands",
+      "claim": "The older calls twq('init'), twq('track', name) and twttr.conversion.trackPid still work in today's script. They send a name or a single id on another path, not an Event ID.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "case\"track\":o=i.UWT.track"
+      }
+    },
+    {
+      "id": "values-unchecked",
+      "claim": "The script checks no value: 12,50 as text, a negative amount, EURO, an unknown key or a single object in place of the item list leave as given. X's pages do not say what becomes of them. Only what JSON cannot write loses the event, without a message.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "event:JSON.stringify(s),eci:m.utilities.EventCodeImpl.ONETAG_EVENT"
+      }
+    },
+    {
+      "id": "reserved-names",
+      "claim": "Some names in the parameters are not sent as event data: type and version overwrite fields of the request itself, and a parameter event_id is replaced by a random value and lost.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "event_id:i.utilities.generateEventId()"
+      }
+    },
+    {
+      "id": "server-field-names",
+      "claim": "Pixel and Conversion API name two fields differently: currency is price_currency on the server and the number of items number_items. value, conversion_id, description and the fields of contents are the same.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/gtm-server-side",
+        "read": "2026-12-27",
+        "quote": "| `price_currency` | `currency` | Uppercased |"
+      }
+    },
+    {
+      "id": "product-ads-parameters",
+      "claim": "Dynamic product ads need contents and the email with every event, and value and currency with a purchase.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "Advertisers defining event code implementation for Dynamic Product Ads campaigns are required to select the following parameters"
+      }
+    },
+    {
+      "id": "dedup-first-or-last",
+      "claim": "X does not say which of two copies counts, nor for how long a conversion_id is remembered.",
+      "source": {
+        "url": "https://docs.x.com/x-ads-api/measurement/gtm-server-side",
+        "read": "2026-12-27",
+        "quote": "duplicate Pixel + API events are collapsing when Conversion IDs match"
+      }
+    },
+    {
+      "id": "identity-parameters",
+      "claim": "Identity goes into an event or into config as email_address and phone_number. X's example also passes first_name and last_name, its Tag Manager templates external_id.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "Currently, we offer the ability to pass back email addresses and phone numbers"
+      }
+    },
+    {
+      "id": "identity-scope",
+      "claim": "Identity in an event belongs to that event. Identity in config goes with every later event of that pixel, identity in set with every event of every pixel. The event wins over config, config over set.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "i.utilities.mergeObjects({},d.get(),(null==e?void 0:e.get())||{},t.get())"
+      }
+    },
+    {
+      "id": "automatic-form-matching",
+      "claim": "After config the script reads email, phone, first and last name from filled form fields of the page and sends them hashed with the page view and every event. A given value wins. Visitors with Japanese language or the time zone of Tokyo are left out.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "n=document.querySelectorAll(\"input, select, textarea\")"
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "automatic-datalayer",
+      "claim": "After config the script listens to window.dataLayer and sends add_to_cart, purchase, begin_checkout, add_payment_info, login, search, sign_up and share as gtm_<name> with value, currency, order id, item ids and item names, also when gtag pushed them. It replaces dataLayer.push.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "new Set([\"add_to_cart\",\"purchase\",\"begin_checkout\",\"add_payment_info\",\"login\",\"search\",\"sign_up\",\"share\"])"
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "automatic-datalayer-identity",
+      "claim": "An email, phone or name in such a dataLayer event or in gtag('set') is kept and sent hashed with every later event of every pixel on the page, unless the event or config gives its own. Restricted data use does not stop it.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "e.email&&!t.email_address&&a.globalParams.set({email_address:e.email})"
+      }
+    },
+    {
+      "id": "automatic-clicks",
+      "claim": "After config every click on a button is sent with the text of the button, at most ten per page.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "[\"autobuttonclick\",i]"
+      }
+    },
+    {
+      "id": "automatic-dwell-and-leave",
+      "claim": "After ten seconds in view the script sends auto_long_site_dwell, and when the visitor leaves auto_page_leave.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "t.DWELL_THRESHOLD_MS=1e4,t.DWELL_EVENT_NAME=\"auto_long_site_dwell\""
+      }
+    },
+    {
+      "id": "automatic-page-metadata",
+      "claim": "If X asks for it in its answer, the script sends title, description, keywords, meta tags and structured data of the page, once per address, after ten seconds in view.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "t.WANTED_WIDTH=2,t.WANTED_HEIGHT=1"
+      }
+    },
+    {
+      "id": "automatic-switches-final",
+      "claim": "The switches also work after config, but a feature turned off cannot be turned on again before the next page load.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "S.has(e)&&!I.has(e)"
+      }
+    },
+    {
+      "id": "click-id",
+      "claim": "The script takes twclid from the address, else from the referrer, else from its cookie _twclid, and sends it with every event whose Event ID names the pixel.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "Pixel already automatically passes twclid from URL or first-party cookie."
+      }
+    },
+    {
+      "id": "click-id-given",
+      "claim": "X says a twclid given with an event forces the attribution to that click. The script overwrites it whenever the address, the referrer or the cookie holds one.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "This parameter can be optionally used to force attribution to a certain ad click."
+      }
+    },
+    {
+      "id": "cookies-written",
+      "claim": "The script writes three first-party cookies on the widest domain of the site for 390 days: _twpid (browser id), _twsid (session) and, after an ad click, _twclid (click id). They are Secure and SameSite=Strict and readable by the page. It uses no local or session storage.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "t.COOKIE_TTL=33696e3"
+      }
+    },
+    {
+      "id": "cookies-of-x",
+      "claim": "Besides its first-party cookies the pixel uses third-party cookies of X where the browser allows them.",
+      "source": {
+        "url": "https://web.archive.org/web/20261007125611/https://help.x.com/en/business-and-advertising/about-conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "You are able to use both first-party and third-party cookies with the"
+      }
+    },
+    {
+      "id": "cookies-for-server",
+      "claim": "X's own server template reads both cookies: twclid out of the JSON text in _twclid and the whole value of _twpid, which it sends as the identifier twpid.",
+      "source": {
+        "url": "https://raw.githubusercontent.com/twitter/x-ads-conversion-api-gtm-template/HEAD/template.tpl",
+        "read": "2026-12-27",
+        "quote": "// The _twclid cookie stores URI-encoded JSON, e.g. {\"twclid\":\"...\"}."
+      }
+    },
+    {
+      "id": "cookies-off",
+      "claim": "twq.dontSetCookie = true, set before config, keeps the script from writing any cookie. It still makes a browser id and sends it, a new one per page.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "void 0===e?void 0:e.dontSetCookie"
+      }
+    },
+    {
+      "id": "page-address",
+      "claim": "Every request carries the full page address with query and fragment and the full referrer. hide_page_location: true in set before config empties both, page_location replaces both.",
+      "source": {
+        "url": "https://web.archive.org/web/20261007125611/https://help.x.com/en/business-and-advertising/about-conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "setting the pixel parameter hide_page_location value to true."
+      }
+    },
+    {
+      "id": "device-data",
+      "claim": "Every request also carries time zone, languages, platform, screen size, processor count, touch points, battery level, browser version, a session id and count, and the seconds the page was in view.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "navigator.getBattery()"
+      }
+    },
+    {
+      "id": "no-consent-command",
+      "claim": "The pixel has no consent command. It reads no Global Privacy Control, no TCF and no Google consent mode and starts with config, cookies included.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "if(\"consent\"===t)return"
+      }
+    },
+    {
+      "id": "consent-needed",
+      "claim": "X asks the advertiser for the visitor's consent before cookies are set or read, and to let the visitor withdraw it easily.",
+      "source": {
+        "url": "https://web.archive.org/web/20261007125611/https://help.x.com/en/business-and-advertising/about-conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "You must obtain an individual’s consent before setting or reading cookies or similar technologies"
+      }
+    },
+    {
+      "id": "opt-out-notice",
+      "claim": "X's policy also asks the site to tell its visitors how to opt out of X's interest-based advertising.",
+      "source": {
+        "url": "https://web.archive.org/web/20261017211302/https://help.x.com/en/business-and-advertising/policies-for-conversion-tracking-and-custom-audiences",
+        "read": "2026-12-27",
+        "quote": "These advertisers must also provide their customers with legally sufficient instructions regarding how to opt out of"
+      }
+    },
+    {
+      "id": "restricted-data-use",
+      "claim": "restricted_data_use: 'restrict_optimization' in config or in an event asks X to use the data for limited purposes only. The data is still sent; the script itself then stops only form matching and page metadata.",
+      "source": {
+        "url": "https://web.archive.org/web/20261007125611/https://help.x.com/en/business-and-advertising/about-conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "a parameter to indicate the advertiser would like"
+      }
+    },
+    {
+      "id": "withdrawal",
+      "claim": "A script that is loaded cannot be unloaded, but after the four switches it sends nothing by itself. The three cookies stay until the page deletes them.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "\"dataLayerTracking\"===e&&\"false\"===t&&n&&c.disableForPixel(n)"
+      }
+    },
+    {
+      "id": "withdrawal-click-cookie",
+      "claim": "A deleted _twclid is written again within seconds, for up to two minutes, while the click id is in the address. dontSetCookie does not stop that.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "t.getTwclidFromCookie()||a(e.twclid,e.source)"
+      }
+    },
+    {
+      "id": "sensitive-data",
+      "claim": "No conversion events from sensitive data such as health, finances, religion or politics, and none on sites for children under 13.",
+      "source": {
+        "url": "https://web.archive.org/web/20261017211302/https://help.x.com/en/business-and-advertising/policies-for-conversion-tracking-and-custom-audiences",
+        "read": "2026-12-27",
+        "quote": "prohibits the creation of custom audiences or conversion events based on any sensitive information"
+      }
+    },
+    {
+      "id": "two-pixels",
+      "claim": "Several pixels share one page and one twq, each with its own config. An event reaches only the pixel named in its Event ID; automatic events reach every configured pixel, also those another tag set up.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "You can bundle the pixel code together as follows"
+      }
+    },
+    {
+      "id": "requests",
+      "claim": "Each event goes to two addresses, t.co and analytics.twitter.com. In Chrome and its relatives it is an image request with everything in the address, in other browsers a beacon.",
+      "source": {
+        "url": "https://web.archive.org/web/20260712054608/https://business.x.com/en/help/troubleshooting/faqs-about-pixels",
+        "read": "2026-12-27",
+        "quote": "two adsct files should appear per tag you have on your page."
+      }
+    },
+    {
+      "id": "long-carts",
+      "claim": "As an image request the whole event stands in the address: a cart of 100 items makes one of 17,000 characters. X names no limit.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "l=`${e}?${c}`"
+      }
+    },
+    {
+      "id": "leaving-the-page",
+      "claim": "An event right before the visitor leaves is still sent. Who leaves before the script has loaded is not counted.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "the webpage may be unloading before the tag can finish loading."
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "The page never learns whether X took an event. The script swallows its own errors, reads no answer but the size of the image and does not repeat a failed request. A blocked script leaves the calls waiting forever.",
+      "source": {
+        "url": "https://static.ads-twitter.com/uwt.js",
+        "read": "2026-12-27",
+        "quote": "t.logError=function(e){}"
+      }
+    },
+    {
+      "id": "csp",
+      "claim": "A Content Security Policy needs https://static.ads-twitter.com in script-src and https://t.co and https://analytics.twitter.com in img-src and connect-src. X's own list leaves out t.co.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "ensure that you're allowlisting \"ads-twitter.com\", \"ads-api.twitter.com\", and \"analytics.twitter.com\" in \"img-src\" and \"connect-src\" directives"
+      }
+    },
+    {
+      "id": "no-iframe",
+      "claim": "X advises against the pixel in an iframe or inside another tag: it loses the first-party cookies and the attribution.",
+      "source": {
+        "url": "https://web.archive.org/web/20261007125611/https://help.x.com/en/business-and-advertising/about-conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "preventing the ability to use first-party cookies."
+      }
+    },
+    {
+      "id": "checking",
+      "claim": "There is no test mode. The Recent Activity Log of an event in Events Manager shows a sample of the last hours with the parameters received, the event status turns to Active, and the Chrome extension X Pixel Helper lists the pixels of a page.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "showing a sample of the data we received from that event over the past few hours"
+      }
+    },
+    {
+      "id": "reporting-delay",
+      "claim": "X's conversion reports are final after 24 to 48 hours.",
+      "source": {
+        "url": "https://web.archive.org/web/20261221144152/https://help.x.com/en/business-and-advertising/conversion-tracking-for-websites",
+        "read": "2026-12-27",
+        "quote": "reporting is finalized within 24-48 hours"
+      }
+    }
+  ]
+}

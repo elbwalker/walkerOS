@@ -25,7 +25,7 @@ An insert into a table that does not exist fails with `60 UNKNOWN_TABLE`, so rea
   flowMap={{
     destinations: { default: { label: 'Destination', text: 'ClickHouse', highlight: true } },
   }}
-  post={<>Receives events server-side from the collector, converts each one into a row of JSON-encoded payload columns, and inserts a flushed batch as a single JSONEachRow statement for analytics and reporting.</>}
+  post={<>Receives events server-side from the collector, converts each one into a row of JSON-encoded payload columns, and inserts each flushed batch in bulk for analytics and reporting.</>}
 />
 
 ## Installation
@@ -81,7 +81,7 @@ when the answer carries no ClickHouse code and its first line starts with
 `walkerOS data proxy`, the failure and its ERROR line quote that line (at most
 200 characters). Any other answer is reported by its ClickHouse code or Node
 error code only, never by its text, since ClickHouse can quote the rows it
-refused. The batch is retried once, as before.
+refused. The insert is retried like one that got no answer.
 
 ## Signed inserts to walkerOS hosted ingest
 
@@ -113,8 +113,8 @@ the keys of the runner's deployment.
   that code, also when the status is 2xx: a 2xx with an exception code fails the
   insert. An answer without a code is retried on `429` and any `5xx`, and
   final on other statuses.
-- A `403` is final: the batch goes to the dead letter queue at once with code
-  `auth` and one ERROR line, which names the clock offset when the answer's
+- A `403` is final: the insert's events go to the dead letter queue at once with
+  code `auth` and one ERROR line, which names the clock offset when the answer's
   `Date` is more than 5 seconds off this runner's clock.
 
 ## Passthrough options
@@ -149,7 +149,7 @@ the table needs no schema knowledge of what a flow sends.
 
 | Column      | Event field       | Table type               | Notes                                               |
 | ----------- | ----------------- | ------------------------ | --------------------------------------------------- |
-| `id`        | `event.id`        | `String`                 | The only input to the deduplication token.          |
+| `id`        | `event.id`        | `String`                 | The deduplication token is made from it.            |
 | `name`      | `event.name`      | `LowCardinality(String)` | `entity action`, with the space.                    |
 | `entity`    | `event.entity`    | `LowCardinality(String)` |                                                     |
 | `action`    | `event.action`    | `LowCardinality(String)` |                                                     |
@@ -239,8 +239,10 @@ The lines worth explaining:
   long as fewer than 1000 further blocks landed in between. At the recommended
   batch settings one runtime inserts 0.2 to 1 blocks per second, so that is
   roughly 17 to 83 minutes, and every further runtime writing the same table
-  shortens it in proportion. The destination retries within seconds, so this
-  leaves a wide margin. Raise it if you insert far more often.
+  shortens it in proportion. The destination retries within seconds by default,
+  so this leaves a wide margin. Raise it if you insert far more often, or if many
+  runtimes write the table and you raise `maxRetries`: retries then go on for up
+  to `config.timeout`.
 - **`PARTITION BY toYYYYMM(timestamp)`.** A partition key should stay
   low-cardinality, usually under 100 to 1000 distinct values. Monthly
   partitioning keeps a 14 month retention at 14 partitions. Partitioning finer
@@ -319,9 +321,10 @@ Batching belongs to the collector, through `config.batch`. The package sets no
 batch, so each event is its own insert until the flow sets one. Set one for
 steady traffic, since ClickHouse wants few, large inserts. A batch has a cost:
 the source is told an event arrived when it is queued, so the events of a batch
-that is waiting are lost if the process is killed, and a failed insert of a
-batch is not delivered again. The numbers below are a recommendation for the
-flow config:
+that is waiting are lost if the process is killed, and events whose insert still
+fails after its retries are not delivered again.
+[How long the retries go on](#outlast-a-restart-of-the-database) is yours to
+set. The numbers below are a recommendation for the flow config:
 
 <CodeSnippet
   code={`"batch": { "size": 5000, "age": 5000, "wait": 1000 }`}
@@ -345,7 +348,8 @@ The three fields do different jobs:
 - `age` is the hard ceiling on how long the first event of a window waits. It is
   what bounds latency.
 - `size` is the hard ceiling on rows per insert. It is what bounds insert size
-  at peak.
+  at peak. Large events meet a second ceiling first: a batch of more than 8 MB
+  goes out as [several inserts](#batches-larger-than-8-mb).
 
 ## Retries and duplicates
 
@@ -354,10 +358,10 @@ none: a delivery that throws is dead-lettered, and the dead letter queue is an
 in-memory buffer (100 entries by default, oldest dropped on overflow) that
 nothing drains back into the pipeline. Anything that reaches it is gone.
 
-So a retry has to be safe. Every attempt of one batch sends the same
-`insert_deduplication_token`, a digest of the batch's event ids computed once
-before the first attempt. A server that had already written the block when the
-answer stopped coming skips the repeat.
+So a retry has to be safe. Every attempt of one insert sends the same
+`insert_deduplication_token`, a digest of its event ids computed once before the
+first attempt. A server that had already written the block when the answer
+stopped coming skips the repeat.
 
 **The token only works if the table deduplicates.** That needs one of:
 
@@ -373,21 +377,37 @@ enabling retries in production.
 
 Two further conditions:
 
-- **One batch stays one block.** The window counts blocks, so a batch split into
-  several blocks by a server-side setting is no longer covered by its own token.
+- **One insert stays one block.** The window counts blocks, so an insert split
+  into several blocks by a server-side setting is no longer covered by its own
+  token.
 - **The token replaces the block-content check.** The server skips a repeated
   token while reporting success, with no error, no dead letter entry and no
-  counter anywhere. That is why the token is derived from event ids and nothing
-  else: a token that could repeat across different events would be silent data
-  loss.
+  counter anywhere. That is why the token is derived from the event ids, never
+  from the rows, and why two inserts of one batch never share one: a token that
+  could repeat across different events would be silent data loss.
 
 Retries are bounded by `maxRetries` (one retry by default, so two attempts) and
 by the derived request timeout, so the last attempt finishes inside
 `config.timeout`. Only transient failures are retried: server-side timeouts, a
 saturated query or connection pool, a cancelled query, an overloaded server, a
+server that has no memory left for the insert (`241 MEMORY_LIMIT_EXCEEDED`), a
 table held read-only, and every transport failure that never got an answer at
 all (`ECONNRESET` and friends). Everything else is terminal and goes to the dead
 letter queue on the first failure.
+
+### Batches larger than 8 MB
+
+A batch is one insert as long as its rows are at most 8 MB of JSON before
+compression. A larger batch goes out as several inserts at the same time, each
+within the 8 MB and each with its own token and its own retries. An event that
+is larger by itself gets an insert of its own.
+
+When some of these inserts fail, only their events count as failed and go to the
+dead letter queue, and the others are delivered. One ERROR line says how many
+failed and why. It starts like this:
+`Push batch partial failure: 40 of 5000 entries failed`. An insert that gets no
+answer at all until `config.timeout` ends can make the whole batch count as
+failed, although the others are stored.
 
 ## Schema drift fails loudly
 
@@ -414,8 +434,9 @@ this is the place to disagree with us.
 means merging cannot keep up with how many separate inserts are arriving.
 
 The fix is a larger batch: raise `config.batch.size` so the same rows arrive in
-fewer inserts. Check the partition key too, since partitioning finer than
-monthly multiplies the merge backlog.
+fewer inserts, up to the [8 MB](#batches-larger-than-8-mb) one insert carries.
+Check the partition key too, since partitioning finer than monthly multiplies
+the merge backlog.
 
 Raising `parts_to_throw_insert` is **not** the fix. It hides the backlog until
 it is worse.
@@ -484,19 +505,19 @@ SETTINGS non_replicated_deduplication_window = 1000`}
 Three things to know about a mapped row:
 
 - **Every key must exist as a column.** `input_format_skip_unknown_fields = 0`
-  applies here too, so a typo in a map key fails the batch.
+  applies here too, so a typo in a map key fails the insert.
 - **The timestamp conversion does not apply.** A mapped row is not built by the
   destination, so mapping `"timestamp": "timestamp"` sends raw epoch
   milliseconds into whatever the column is, which is exactly the
   version-dependent parsing the canonical row avoids. Fill the column with a
   server-side `DEFAULT now64(3)` as above, or produce the
   `YYYY-MM-DD hh:mm:ss.SSS` literal in the flow.
-- **A batch is one insert, and a row can be short.** A map key whose value
-  resolves to `undefined` is left out of the row, and mapping only some events
-  sends two shapes in one block. A column absent from a row is filled with its
-  default rather than raising an error. The destination logs one WARN naming the
-  mapped keys that got no value. Give every column a default you can recognize,
-  and keep one shape per destination:
+- **Rows of one insert can differ, and a row can be short.** A map key whose
+  value resolves to `undefined` is left out of the row, and mapping only some
+  events sends two shapes in one block. A column absent from a row is filled
+  with its default rather than raising an error. The destination logs one WARN
+  naming the mapped keys that got no value. Give every column a default you can
+  recognize, and keep one shape per destination:
   route a second shape to a second destination pointing at its own table.
 
 The event id still comes from the event, never from the mapped row, so
@@ -508,12 +529,60 @@ deduplication keeps working for a row that carries no id column.
 client's request timeout is derived from it so that every attempt and every
 retry delay finishes before the collector stops waiting.
 
-At shutdown each pending batch flush gets what is left of the collector's 8
-second shutdown deadline once the sources have closed, then the destination
-closes. A deployment that wants its retries to survive shutdown keeps
-`config.timeout` below that remainder, with time to spare (behind a Pub/Sub pull
-source at its 5000 default the remainder is about 3 seconds), so the last attempt
-finishes before the destination closes and cuts off an insert still in flight.
+### Outlast a restart of the database
+
+By default an insert the database does not answer is tried once more, at most
+0.4 seconds later. A database that restarts is away for longer, and the events
+sent to it meanwhile are lost. To carry them over the restart, raise
+`maxRetries` and `config.timeout` together:
+
+<CodeSnippet
+  code={`"config": {
+  "timeout": 140000,
+  "settings": {
+    "url": "https://clickhouse.example.com:8443",
+    "maxRetries": 8
+  }
+}`}
+  language="json"
+/>
+
+The wait before the first retry is 0.25 seconds, and each further wait is twice
+the one before. Up to half is added at random, so that several runners do not
+come back at the same moment. The table shows what that adds up to:
+
+| `maxRetries`  | All waits together     | `config.timeout` for about 5 seconds per attempt |
+| ------------- | ---------------------- | ------------------------------------------------ |
+| `1` (default) | 0.25 to 0.4 seconds    | `10000` (default)                                |
+| `5`           | about 8 to 12 seconds  | `40000`                                          |
+| `7`           | about 32 to 48 seconds | `90000`                                          |
+| `8`           | about 64 to 96 seconds | `140000`                                         |
+
+- **Pick `maxRetries` by the shorter time.** The retries cover at least that
+  long, so a restart that takes up to a minute needs `8`.
+- **Give `config.timeout` room for the longer time and the attempts.** What the
+  waits leave is shared among the attempts as the time limit of each. With too
+  little room an attempt gets 1 second, and the collector stops waiting before
+  the last ones: the batch counts as failed.
+- **Plan the memory.** A batch that waits for a retry stays in memory, and
+  events that arrive meanwhile wait in batches of their own. At 300 events per
+  second, a minute without the database is 18,000 events. They are lost if the
+  process is killed.
+
+A [signed insert](#signed-inserts-to-walkeros-hosted-ingest) that is answered
+with `Retry-After` waits that long instead.
+
+### When the runner stops
+
+A batch, including one whose insert is running or waits for a retry, has the
+time a [shutdown](/docs/collector/commands#shutdown) has. A batch without an
+answer by then counts as failed, and the destination closes.
+
+So long retries carry a batch over a restart of the database, not over a stop of
+the runner in the middle of it: restart the two one after the other. Where a
+stop of the runner matters more, keep `config.timeout` below that time, with
+time to spare, so the last attempt finishes before the destination closes and
+cuts off an insert still in flight.
 
 ## Next steps
 

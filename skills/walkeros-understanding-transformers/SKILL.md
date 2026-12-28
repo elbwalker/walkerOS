@@ -339,7 +339,7 @@ own (never merged):
 ```json
 "next": {
   "many": [
-    { "match": { "key": "event.consent.analytics", "operator": "eq", "value": "true" }, "next": "ga4Pipeline" },
+    { "match": { "key": "event.consent.marketing", "operator": "eq", "value": "true" }, "next": "ga4Pipeline" },
     { "next": "auditLog" }
   ]
 }

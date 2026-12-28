@@ -10,6 +10,14 @@
               "marketing": true
             },
             "settings": {
+              "como": {
+                "marketing": [
+                  "ad_storage",
+                  "ad_user_data",
+                  "ad_personalization",
+                  "analytics_storage"
+                ]
+              },
               "ga4": {
                 "measurementId": "G-XXXXXXXXXX"
               }

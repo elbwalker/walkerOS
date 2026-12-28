@@ -1,9 +1,9 @@
 import type { Logger, Mapping, WalkerOS } from '@walkeros/core';
 import { startFlow } from '@walkeros/collector';
-import { clone, getEvent, Level } from '@walkeros/core';
+import { clone, getEvent, isObject, Level } from '@walkeros/core';
 import { destinationGtag, resetConsentState } from '..';
 import { examples } from '../dev';
-import type { AdsSettings, Env, Settings } from '../types';
+import type { AdsMapping, AdsSettings, Env, Settings } from '../types';
 
 /** A gtag that records its calls, in an env of its own. */
 function gtagEnv(): { calls: unknown[][]; env: Env } {
@@ -34,6 +34,24 @@ const conversions = (calls: unknown[][]) =>
 
 const userDataSets = (calls: unknown[][]) =>
   calls.filter(([command, name]) => command === 'set' && name === 'user_data');
+
+/**
+ * The user_data Google's script holds at each conversion: a set merges into
+ * what it holds, so `{}` clears nothing and only null or undefined does.
+ */
+function userDataAtConversions(calls: unknown[][]): unknown[] {
+  let held: WalkerOS.AnyObject | undefined;
+  return calls.flatMap(([command, target, value]) => {
+    if (command === 'event') return [held];
+    if (command !== 'set') return [];
+    const params = isObject(target) ? target : { [String(target)]: value };
+    if ('user_data' in params)
+      held = isObject(params.user_data)
+        ? { ...held, ...params.user_data }
+        : undefined;
+    return [];
+  });
+}
 
 const order = getEvent('order complete', { id: 'ev-1' });
 
@@ -100,7 +118,7 @@ describe('Google Ads conversions', () => {
     },
   );
 
-  it("a conversion that resolves no user data clears the previous one's", async () => {
+  it("a conversion never carries the previous buyer's user data", async () => {
     const { calls, env } = gtagEnv();
     const { elb } = await startFlow({
       destinations: {
@@ -110,7 +128,10 @@ describe('Google Ads conversions', () => {
             settings: {
               ads: {
                 conversionId: 'AW-1',
-                enhancedConversions: { email: 'data.email' },
+                enhancedConversions: {
+                  email: 'data.email',
+                  phone_number: 'data.phone',
+                },
               },
             },
             mapping: {
@@ -123,18 +144,18 @@ describe('Google Ads conversions', () => {
       },
     });
 
-    await elb(
-      getEvent('order complete', {
-        data: { id: 'o1', email: 'a@example.com' },
-      }),
-    );
-    await elb(getEvent('order complete', { data: { id: 'o2' } }));
+    for (const data of [
+      { email: 'a@example.com', phone: '+491701234567' },
+      { email: 'b@example.com' },
+      {},
+    ])
+      await elb(getEvent('order complete', { data }));
 
-    expect(userDataSets(calls)).toEqual([
-      ['set', 'user_data', { email: 'a@example.com' }],
-      ['set', 'user_data', {}],
+    expect(userDataAtConversions(calls)).toEqual([
+      { email: 'a@example.com', phone_number: '+491701234567' },
+      { email: 'b@example.com' },
+      undefined,
     ]);
-    expect(conversions(calls)).toHaveLength(2);
   });
 
   const EC: AdsSettings = {
@@ -279,6 +300,62 @@ describe('Google Ads conversions', () => {
         expect(userDataSets(calls)).toEqual([
           ['set', 'user_data', { phone_number: expect.any(String) }],
         ]);
+      expect(lines.map(([message]) => message)).toEqual(warns.map(startsWith));
+    },
+  );
+
+  const items: Mapping.Map = { items: { set: [{ map: { id: 'data.id' } }] } };
+  const cart: Mapping.Map = { ...items, aw_merchant_id: { value: 98765 } };
+  const DROPPED = [
+    'Google Ads drops the cart data: the rule has no ads.purchase',
+  ];
+
+  it.each<[string, AdsMapping, Mapping.Map, string, string[]]>([
+    ['on, with cart data', { purchase: true }, cart, 'purchase', []],
+    ['on, without products', { purchase: true }, {}, 'purchase', []],
+    ['not set, with cart data', {}, cart, 'conversion', DROPPED],
+    ['off, with cart data', { purchase: false }, cart, 'conversion', DROPPED],
+    ['not set, with items GA4 may use', {}, items, 'conversion', []],
+  ])(
+    'only ads.purchase picks the event name, never the data: %s',
+    async (_, ads, map, name, warns) => {
+      const { calls, env } = gtagEnv();
+      const { lines, logger } = linesAt(Level.WARN);
+      const { elb } = await startFlow({
+        logger,
+        destinations: {
+          gtag: {
+            code: { ...destinationGtag, env },
+            config: {
+              settings: { ads: { conversionId: 'AW-1' } },
+              mapping: {
+                order: {
+                  complete: {
+                    settings: { ads: { label: 'PURCHASE', ...ads } },
+                    data: { map },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const result = await elb(order);
+
+      expect(result.ok).toBe(true);
+      expect(calls.filter(([command]) => command === 'event')).toEqual([
+        [
+          'event',
+          name,
+          {
+            send_to: 'AW-1/PURCHASE',
+            transaction_id: 'ev-1',
+            ...('items' in map ? { items: [{ id: '0rd3r1d' }] } : {}),
+            ...('aw_merchant_id' in map ? { aw_merchant_id: 98765 } : {}),
+          },
+        ],
+      ]);
       expect(lines.map(([message]) => message)).toEqual(warns.map(startsWith));
     },
   );

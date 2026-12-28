@@ -122,9 +122,9 @@ await startFlow({
 Cookiebot sends Google Consent Mode updates itself unless its script tag
 carries `data-consentmode="disabled"`. The
 [gtag destination](/docs/destinations/web/gtag) does the same with its `como`
-setting, so with both on Google receives every update twice. Keep one of them:
-disable it on the Cookiebot script tag, or set `"como": false` on the gtag
-destination.
+setting, so with both on Google receives every update twice, and with a `como`
+of your own the two can contradict each other. Keep one of them: disable it on
+the Cookiebot script tag, or set `"como": false` on the gtag destination.
 
 ### Timing considerations
 

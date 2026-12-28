@@ -250,6 +250,42 @@ A first argument that starts with `walker `, such as
 browser source also installs it as `window.elb`
 ([browser source commands](/docs/sources/web/browser/commands#elb)).
 
+### Values an event holds
+
+An event holds text, numbers, `true`, `false` and `null`, and lists and objects
+of these, up to 100 levels deep. A `Date` arrives as its timestamp in
+milliseconds, and an object such as a `URL` or a `Decimal` of decimal.js as its
+text.
+
+Any other value in `data`, `context`, `globals`, `custom`, `user`, `nested` or
+`source` is left out, and the event is delivered with the rest: a function, a
+DOM element, a BigInt, `undefined`, `NaN`, an infinite number, or one with more
+than 1,000,000 values in it. A list keeps the place of a value left out. Sent to
+a server, that place is `null`, and a mapping that reads the whole list then
+finds no value. To keep such a value, turn it into text or a number before you
+push it.
+
+An object that leads back to itself, directly or through others, is left out
+with everything in it. A route of a Vue app does, and so does an object of your
+own that links to the parent that holds it. Push the values you need from it
+instead.
+
+A field that cannot be used is corrected. A warning in the
+[log](/docs/collector/logger) then names the field, never its value. Set the
+log level to `WARN` to see it, since the default shows errors only.
+
+| Field | Cannot be used | Becomes |
+| --- | --- | --- |
+| `data`, `context`, `globals`, `custom`, `user`, `nested`, `source` | No object (`nested`: no list), or one that leads back to itself | What the field gets when it is missing |
+| `timestamp` | No valid date, or one outside the years 1900 to 2299. Send milliseconds; ISO text arrives as sent | The number, when it is sent as text, else the current time |
+| `timing` | Not a number | The number, when it is sent as text, else the seconds since the run started |
+| `trigger`, `entity`, `action` | Neither text nor a number | What the field gets when it is missing |
+| `name`, `id`, `trigger`, `entity`, `action` | Half a character, such as one half of an emoji | The replacement character (U+FFFD) in its place |
+
+Three cases leave no warning: a field that is `null` counts as missing, an
+empty list in place of an object counts as an empty object, as PHP writes one,
+and an `id` that is not text gets a new one.
+
 ## Strengths
 
 ### Structured flexibility

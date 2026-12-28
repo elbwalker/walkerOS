@@ -3,6 +3,7 @@ import {
   ConsentModeSchema,
   GA4SettingsSchema,
   AdsSettingsSchema,
+  FloodlightSettingsSchema,
   GTMSettingsSchema,
 } from './primitives';
 import { hasTool, TOOL_PATHS, TOOLS } from '../shared/tools';
@@ -35,6 +36,9 @@ export const SettingsSchema = z
     ).optional(),
     ads: AdsSettingsSchema.describe(
       'Google Ads specific configuration settings (like { conversionId: AW-XXXXXXXXX })',
+    ).optional(),
+    floodlight: FloodlightSettingsSchema.describe(
+      'Floodlight (Campaign Manager 360) specific configuration settings (like { advertiserId: DC-1234567 })',
     ).optional(),
     gtm: GTMSettingsSchema.describe(
       'Google Tag Manager specific configuration settings (like { containerId: GTM-XXXXXXX })',

@@ -310,6 +310,7 @@ export function wireConfig(d) { return d; }
 export function startFlow(c) { return Promise.resolve({ collector: c, elb() {} }); }
 export const __configData = {
   observe: __WALKEROS_OBSERVE__,
+  shapes: __WALKEROS_SHAPES__,
   stores: __WALKEROS_STORES__,
   state: __WALKEROS_STATE__,
   validate: __WALKEROS_VALIDATE__,
@@ -340,15 +341,27 @@ ${marker}`,
   it('defines every flag from the skeleton needs', async () => {
     const output = await wrapText({ skeletonPath: await flagSkeleton(LEAN) });
     expect(output).toContain('observe: false');
+    expect(output).toContain('shapes: false');
     expect(output).toContain('stores: false');
     expect(output).toContain('state: true');
     expect(output).toContain('validate: false');
     expect(output).not.toContain('__WALKEROS_');
   });
 
+  it('a wrap of a skeleton that needs shapes carries them, and no reporter', async () => {
+    const output = await wrapText({
+      skeletonPath: await flagSkeleton(
+        '/* walkeros:needs {"observe":false,"stores":false,"state":false,"shapes":true} */',
+      ),
+    });
+    expect(output).toContain('shapes: true');
+    expect(output).toContain('observe: false');
+  });
+
   it('an older skeleton without needs wraps with every flag on but the reporter', async () => {
     const output = await wrapText({ skeletonPath: await flagSkeleton() });
     expect(output).toContain('observe: false');
+    expect(output).toContain('shapes: false');
     expect(output).toContain('stores: true');
     expect(output).toContain('state: true');
     expect(output).toContain('validate: true');

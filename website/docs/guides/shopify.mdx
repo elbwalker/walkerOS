@@ -1,0 +1,546 @@
+---
+title: Collect a Shopify shop
+sidebar_label: Shopify
+description:
+  Collect a Shopify shop from the first page view to the refund with a custom
+  pixel, two order webhooks and one walkerOS flow file
+path: /docs/guides/shopify
+sidebar_position: 4
+---
+
+# Collect a Shopify shop
+
+This guide collects a shop's page views, carts, checkouts, orders and refunds on
+a server you control, without custom code per shop. You paste one snippet into
+Shopify, set up two webhooks and run one flow file.
+
+walkerOS is open-source event collection. A
+[flow](/docs/getting-started/flow) is one JSON file that names every part of the
+setup. Its [sources](/docs/sources) receive data, its
+[destinations](/docs/destinations) send events on to tools, its
+[transformers](/docs/transformers) change events in between, and its
+[stores](/docs/stores) keep values for later.
+
+Shopify offers two ways in, and you use both:
+
+| | Custom pixel (browser) | Order webhooks (server) |
+| --- | --- | --- |
+| Gives | pages, products, carts, checkout steps, the visitor's id and consent | every new order and refund, with the amounts |
+| Misses | orders whose thank-you page never loaded, accepted upsells | who the visitor was and what they agreed to |
+
+A webhook is a request Shopify sends to your server when something happens.
+
+## Before you start
+
+- **A server with its own host name**, such as `collect.example.com`, reached
+  over HTTPS. Developers report that a custom pixel cannot send requests to the
+  shop's own origin.
+- **One instance, or a shared store.** The setup below remembers each visitor
+  in a store. With more than one server instance, use a shared store such as
+  [S3](/docs/stores/server/s3) or [GCS](/docs/stores/server/gcs). Memory and
+  local files know their own instance only, and a miss is silent.
+- **Consent.** Your shop reports the visitor's choice through Shopify's Customer
+  Privacy API. A third-party banner must sync to that API, or the choice never
+  reaches the pixel.
+- **What you do not get.** Read [the limits](#limits), above all on upsells,
+  buyers who close the page early and shops without Checkout Extensibility.
+
+## Each destination takes one copy of an order
+
+Both halves send `order complete`: the pixel from the thank-you page, and the
+webhook from Shopify's server. Each destination has a `before` rule, a check
+that runs for that destination only, and its `stop` drops one of the two copies.
+So no purchase counts twice, and you do not depend on a vendor to remove
+duplicates.
+
+| Destination | Takes | Why |
+| --- | --- | --- |
+| With a consent rule, such as ads | the thank-you page's copy | It carries the visitor's own consent, also when they pay with Shop Pay directly and never show a checkout step |
+| Without one, such as your warehouse | the webhook's copy | It has every order and refund, and the visitor where the checkout was seen |
+
+Ads miss buyers who close the page before the thank-you page loads. You can swap
+the rule so ads take the webhook's copy. Then they miss direct Shop Pay orders
+instead, because those orders have no consent, and they get Shopify's IP and user
+agent with an order, not the buyer's. Take both copies only where the vendor
+documents that a second server event with the same id is dropped.
+
+## 1. The flow
+
+The file holds two flows: `web` becomes the `walker.js` your pixel loads,
+`server` runs on your host.
+
+```json
+{
+  "version": 4,
+  "flows": {
+    "web": {
+      "config": { "platform": "web" },
+      "sources": { "shopify": { "package": "@walkeros/web-source-shopify" } },
+      "destinations": {
+        "api": {
+          "package": "@walkeros/web-destination-api",
+          "config": {
+            "consent": { "analytics": true, "marketing": true },
+            "settings": { "url": "$flow.server.url" }
+          }
+        }
+      }
+    },
+    "server": {
+      "config": {
+        "platform": "server",
+        "url": "https://collect.example.com/collect"
+      },
+      "sources": {
+        "http": {
+          "package": "@walkeros/server-source-express",
+          "config": {
+            "async": { "POST": false },
+            "settings": { "paths": ["/collect", "/shopify"] },
+            "ingest": {
+              "map": {
+                "headers": { "key": "headers" },
+                "rawBody": { "key": "rawBody" },
+                "ip": { "key": "ip" },
+                "userAgent": { "key": "headers.user-agent" }
+              }
+            }
+          },
+          "before": {
+            "match": {
+              "key": "ingest.headers.x-shopify-topic",
+              "operator": "exists",
+              "value": ""
+            },
+            "next": "shopify"
+          },
+          "next": {
+            "one": [
+              {
+                "match": {
+                  "key": "event.name",
+                  "operator": "prefix",
+                  "value": "checkout "
+                },
+                "next": "remember"
+              },
+              {
+                "match": {
+                  "and": [
+                    {
+                      "key": "event.name",
+                      "operator": "eq",
+                      "value": "order complete"
+                    },
+                    {
+                      "key": "event.data.checkoutId",
+                      "operator": "exists",
+                      "value": ""
+                    },
+                    {
+                      "key": "ingest.headers.x-shopify-topic",
+                      "operator": "exists",
+                      "value": ""
+                    }
+                  ]
+                },
+                "next": "recall"
+              }
+            ]
+          }
+        }
+      },
+      "transformers": {
+        "shopify": {
+          "package": "@walkeros/server-transformer-shopify",
+          "config": {
+            "settings": { "secret": "$secret.SHOPIFY_WEBHOOK_SECRET" }
+          }
+        },
+        "remember": {
+          "state": {
+            "mode": "set",
+            "store": "visitors",
+            "key": "event.data.id",
+            "value": {
+              "map": { "user": "event.user", "consent": "event.consent" }
+            }
+          }
+        },
+        "recall": {
+          "state": [
+            {
+              "mode": "get",
+              "store": "visitors",
+              "key": "event.data.checkoutId",
+              "value": "event.user",
+              "mapping": { "map": { "device": "user.device" } }
+            },
+            {
+              "mode": "get",
+              "store": "visitors",
+              "key": "event.data.checkoutId",
+              "value": "event.consent",
+              "mapping": "consent"
+            }
+          ]
+        }
+      },
+      "stores": {
+        "visitors": {
+          "package": "@walkeros/server-store-s3",
+          "config": {
+            "settings": {
+              "bucket": "my-visitors",
+              "endpoint": "https://s3.eu-central-1.amazonaws.com",
+              "region": "eu-central-1",
+              "accessKeyId": "$secret.S3_ACCESS_KEY",
+              "secretAccessKey": "$secret.S3_SECRET_KEY"
+            }
+          }
+        }
+      },
+      "destinations": {
+        "ads": {
+          "package": "@walkeros/server-destination-meta",
+          "config": {
+            "timeout": 4000,
+            "consent": { "marketing": true },
+            "settings": {
+              "accessToken": "$secret.META_ACCESS_TOKEN",
+              "pixelId": "1234567890"
+            },
+            "mapping": {
+              "page": { "view": { "name": "PageView" } },
+              "order": {
+                "complete": {
+                  "name": "Purchase",
+                  "data": {
+                    "map": {
+                      "custom_data": {
+                        "map": {
+                          "value": "data.value",
+                          "currency": "data.currency",
+                          "order_id": "data.id"
+                        }
+                      },
+                      "user_data": { "map": { "external_id": "user.id" } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "before": {
+            "match": {
+              "and": [
+                {
+                  "key": "event.name",
+                  "operator": "eq",
+                  "value": "order complete"
+                },
+                {
+                  "key": "ingest.headers.x-shopify-topic",
+                  "operator": "exists",
+                  "value": ""
+                }
+              ]
+            },
+            "stop": true
+          }
+        },
+        "warehouse": {
+          "package": "@walkeros/server-destination-gcp",
+          "import": "destinationBigQuery",
+          "config": {
+            "timeout": 4000,
+            "setup": true,
+            "settings": { "projectId": "$env.GCP_PROJECT_ID" }
+          },
+          "before": {
+            "match": {
+              "and": [
+                {
+                  "or": [
+                    {
+                      "key": "event.name",
+                      "operator": "prefix",
+                      "value": "order "
+                    },
+                    {
+                      "key": "event.entity",
+                      "operator": "eq",
+                      "value": "order"
+                    }
+                  ]
+                },
+                {
+                  "key": "ingest.headers.x-shopify-topic",
+                  "operator": "exists",
+                  "value": "",
+                  "not": true
+                }
+              ]
+            },
+            "stop": true
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The S3 store, [Meta](/docs/destinations/server/meta-capi) and
+[BigQuery](/docs/destinations/server/gcp) are examples. Swap them for your own
+store and tools and keep each `before` rule with its kind of destination.
+
+What the server part does:
+
+- The `shopify` [transformer](/docs/transformers/shopify) checks the signature
+  of a webhook and turns it into an event. `before` sends only requests with a
+  Shopify topic header there.
+- `ingest` is what the source keeps of the request. The transformer needs the
+  `headers` and the `rawBody`, the text exactly as Shopify sent it. Meta needs
+  `ip` and `userAgent` for the visitors' events. Behind a proxy or load balancer
+  `ip` is the proxy's address, so map it as the
+  [Express page](/docs/sources/server/express#client-ip-behind-a-proxy) shows.
+- `remember` stores the visitor's user and consent under the checkout id of each
+  checkout step. `recall` reads them back onto the webhook's order, and only
+  there: the thank-you page's copy keeps the consent it came with, so a
+  withdrawal before that page holds. Both use [state](/docs/collector/state),
+  which reads and writes a store.
+- The rules for orders ask for the topic header and not for a field of the
+  event. Your server's address is public, so anyone can post an event to it and
+  write whatever they like into its fields. A request with the topic header has
+  passed the signature check, and only Shopify can sign. So no made-up
+  `order complete` or `order refund` gets into the warehouse. Its rule asks for
+  the name and for the entity, because a sender can write the two apart from
+  each other. The copy ads take comes from the browser and has no such proof.
+  The rule also drops your own unsigned events whose entity is `order`, such as
+  an `order ship`, so give those another entity.
+- `async: { "POST": false }` makes the source
+  [answer after delivery](/docs/sources/server/express#response-modes-async), so
+  Shopify sends an order again when a destination failed.
+
+The web destination's `consent` needs one of its keys to be granted: nothing
+leaves the browser until the visitor allows analytics or marketing. So the
+events of a visitor who allows only marketing also reach the warehouse. If you
+do not want that, widen its rule and drop what comes from a browser without
+analytics consent:
+
+```json
+"before": {
+  "match": {
+    "and": [
+      {
+        "key": "ingest.headers.x-shopify-topic",
+        "operator": "exists",
+        "value": "",
+        "not": true
+      },
+      {
+        "or": [
+          { "key": "event.name", "operator": "prefix", "value": "order " },
+          { "key": "event.entity", "operator": "eq", "value": "order" },
+          {
+            "key": "event.consent.analytics",
+            "operator": "eq",
+            "value": "true",
+            "not": true
+          }
+        ]
+      }
+    ]
+  },
+  "stop": true
+}
+```
+
+Their orders still arrive, because Shopify's server sends them, and `recall` adds
+the browser id to them. This `policy` in the warehouse's `config` removes it
+unless the visitor allowed analytics:
+
+```json
+"policy": {
+  "user.device": { "key": "user.device", "consent": { "analytics": true } }
+}
+```
+
+Build both parts with the [CLI](/docs/apps/cli), create the BigQuery table once,
+and start the server with the values of the `$secret` and `$env` names in its
+environment. BigQuery also needs
+[Google credentials](/docs/destinations/server/gcp#authentication), for
+`walkeros setup` too:
+
+```bash
+npm install -g @walkeros/cli
+
+walkeros bundle flow.json --flow web -o dist/walker.js
+walkeros bundle flow.json --flow server -o dist/server/
+walkeros setup destination.warehouse -c flow.json --flow server
+npx --package=@walkeros/runner runneros start dist/server/flow.mjs
+```
+
+Put `dist/walker.js` on a host your shop's visitors can load it from, and see
+[runtime](/docs/apps/runtime) for running the server.
+
+## 2. The pixel
+
+In the Shopify admin, open Settings > Customer events, add a custom pixel and
+paste this with the address of your `walker.js`:
+
+```js
+const queue = (window.shopifyPixel = { init, browser, events: [] });
+const push = (event) => queue.events.push(event);
+analytics.subscribe('all_standard_events', push);
+analytics.subscribe('all_custom_events', push);
+api.customerPrivacy.subscribe('visitorConsentCollected', push);
+
+const script = document.createElement('script');
+script.src = 'https://YOUR-CDN/walker.js';
+script.async = true;
+document.head.appendChild(script);
+```
+
+Set **Permission** to "Not required", and leave **Data sale** on its default. The
+flow then applies the visitor's choice itself, and a visitor who allows only
+analytics is still collected.
+
+:::warning
+"Not required" is safe only when every destination in the web flow that needs
+consent has a `consent` rule, as `api` above does. Without that rule data goes
+out before the visitor decides.
+:::
+
+Leave the browser, session and CMP sources out of this flow: the pixel runs in a
+sandbox that sees neither your pages nor their storage. Events and settings are
+on the [Shopify source](/docs/sources/web/shopify) page.
+
+## 3. The webhooks
+
+Set up two webhooks, for the topics `orders/create` and `refunds/create`, to
+`https://collect.example.com/shopify`, in **JSON** format. A webhook set to XML
+is answered with 500, and one ERROR line asks for JSON.
+
+**For a live shop, use a small app of your own.** Declare the two subscriptions
+in its `shopify.app.toml`, with the `read_orders` scope
+([Shopify's guide](https://shopify.dev/docs/apps/build/webhooks/subscribe)).
+Shopify does not delete these after failed deliveries. The signing secret is the
+app's client secret. Shopify asks apps for approval before it sends customer
+data, and redacts fields an app is not approved for.
+
+**To try it out, create them by hand** under Settings > Notifications. Shopify
+deletes such a webhook after repeated failures. The signing secret is the value
+shown on that page. The form refuses addresses on a custom domain attached to
+the store; Shopify does not say whether that includes a subdomain that is not
+attached.
+
+Put the secret into `SHOPIFY_WEBHOOK_SECRET`.
+
+If your webhooks use `include_fields`, keep everything the order needs, above all
+the `*_set` fields and `line_items.discount_allocations`. The
+[field list](/docs/transformers/shopify#include-fields) is on the transformer
+page.
+
+## See it working
+
+1. Open the shop, accept the consent banner, view a product and add it to the
+   cart. The events arrive in BigQuery and in Meta.
+2. Place a test order. The warehouse gets it from the webhook, ads from the
+   thank-you page. Ads count it as a purchase: only the webhook's copy says
+   that an order is a test, so you cannot filter it there.
+3. Read the server's log. A failure names its cause in an ERROR line. The log
+   prints one line per kind of failure and minute and counts the repeats, so one
+   line can stand for many.
+
+With your first real order, check four things: there is **one** `order complete`
+in the warehouse, the amount is right, the currency is right, and the order id
+(`data.id`) is the same in the warehouse's copy and in the copy ads got.
+
+`orders/create` also fires for test orders, the till and unpaid orders such as a
+bank transfer. Nothing is dropped. `custom.test`, `custom.channel` and
+`custom.paymentStatus` say which is which. To keep test orders out of the
+warehouse, widen its rule:
+
+```json
+"before": {
+  "match": {
+    "or": [
+      {
+        "and": [
+          {
+            "or": [
+              { "key": "event.name", "operator": "prefix", "value": "order " },
+              { "key": "event.entity", "operator": "eq", "value": "order" }
+            ]
+          },
+          {
+            "key": "ingest.headers.x-shopify-topic",
+            "operator": "exists",
+            "value": "",
+            "not": true
+          }
+        ]
+      },
+      { "key": "event.custom.test", "operator": "eq", "value": "true" }
+    ]
+  },
+  "stop": true
+}
+```
+
+## Limits
+
+### What can be missing
+
+- Upsells a buyer accepts after payment are missing from the pixel, and probably
+  from `orders/create` too.
+- In shops not upgraded to Checkout Extensibility, the products of checkout and
+  order events from the pixel have no price. So the thank-you page's copy that
+  ads take has none.
+- An order whose checkout the pixel never saw has no visitor and no consent:
+  direct Shop Pay, a blocked pixel, the till, a subscription renewal.
+  Destinations with a consent rule do not get the webhook's copy of it.
+- Refunds carry no consent, so a destination with a consent rule does not get
+  them. To send them there, also [store](/docs/collector/state) the consent under
+  the order id and read it back on `order refund`.
+- Tag Mode and preview do not work inside the pixel.
+
+### Consent
+
+- A withdrawal during checkout can come too late. Once a visitor withdraws
+  everything, the browser sends nothing more, so the webhook's copy still
+  carries the consent stored at checkout start. Give the store a rule that
+  deletes entries after a few days.
+- A `true` from Shopify can also mean that no banner is needed in the visitor's
+  region. Shopify does not say which.
+
+### Amounts and counting
+
+- Amounts are what the buyer paid, in the buyer's currency.
+- An order cancelled before any payment sends no refund, so it stays counted.
+- A refund's `value` is the money paid back, shipping and tax included.
+- Shopify may leave out the payment method for card payments in the pixel.
+
+### Delivery
+
+- While one destination fails, Shopify sends the order again, up to 8 times, and
+  the healthy destinations get it each time, with the same event id. After that
+  it deletes a webhook made by hand.
+- A destination that batches events answers before it sends, so Shopify does not
+  send again for a later failure.
+- Shopify waits 5 seconds for an answer, a destination may take 10 by default.
+  That is why the flow sets each `timeout` to 4000 milliseconds.
+- `async: { "POST": false }` counts for every path of the source, so `/collect`
+  also answers after delivery.
+- If you add a validation step that rejects an order, the request is answered
+  with 400 and Shopify sends it again in vain.
+
+## Next steps
+
+- [Shopify source](/docs/sources/web/shopify): events, settings and mapping of
+  the pixel
+- [Shopify transformer](/docs/transformers/shopify): topics, answers and mapping
+  of the webhooks
+- [Consent management](/docs/guides/consent/)

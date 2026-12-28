@@ -1,0 +1,90 @@
+---
+title: Inventory
+description: See which events a flow gets, by name, keys and types, and compare them with its contract
+sidebar_position: 9
+---
+
+# Inventory
+
+An inventory lists the events a flow gets, without their values, and sets them
+beside the flow's [contract](/docs/getting-started/flow/contract). Capture some
+events, one JSON object per line, for example with the
+[file destination](/docs/destinations/server/file), and run:
+
+<CodeSnippet
+  code={`walkeros inventory flow.json --events events.ndjson`}
+  language="bash"
+/>
+
+<CodeSnippet
+  code={`Events: 3
+Judged against the contract rule default.
+
+order complete: planned-seen, seen 2
+  data | object in 2 of 2 | contract: object
+  data.coupon | string in 1 of 2 | undeclared
+  data.id | string in 2 of 2 | contract: string
+  data.total | string in 1 of 2, number in 1 of 2 | contract: number | types-differ | read by demo
+
+page view: seen-unplanned, seen 1
+  data | object in 1 of 1 | unjudged
+  data.title | string in 1 of 1 | unjudged
+
+product view: planned-unseen, seen 0`}
+  language="text"
+/>
+
+The options and findings are in the
+[CLI docs](/docs/apps/cli#inventory-command).
+
+## Shapes
+
+A shape is what an inventory is made of:
+
+- the event names,
+- the key paths, like `data.id`, with `*` for the items of an array,
+- the value types: `string`, `number`, `boolean`, `null`, `object` or `array`
+  (integers and decimals are both `number`),
+- counts.
+
+Values are never part of a shape: no ids, prices, texts or times. A value your
+flow uses as an event name or as a key is different. It is a name or a key, so
+it is part of the shape and is sent with it. Keep personal data out of both.
+
+A shape covers `data`, `globals`, `custom`, `user`, `context`, `nested` and
+`consent`.
+
+## Where shapes come from
+
+| Source                                                                       | What it sends                                   | Default |
+| ---------------------------------------------------------------------------- | ----------------------------------------------- | ------- |
+| `walkeros inventory`                                                         | Nothing: it reads your capture on your machine  |         |
+| [`observe.usage.shape`](/docs/getting-started/observe#shape-rows)            | Rows beside the usage counters of a runtime     | Off     |
+| [`observe.shape`](/docs/getting-started/observe#shapes-from-the-page)        | Counts of consented events, as a page is left   | Off     |
+
+Both `observe` options post to an HTTP endpoint you name.
+
+## Bounds
+
+A shape is bounded, so that keys made of ids cannot grow without end. For each
+step:
+
+- 200 event names,
+- 100 child keys under one path,
+- names and keys of 64 characters,
+- a depth of 6,
+- 2,000 entries (a path with one of its types) and 645,000 bytes of rows,
+  whichever is reached first.
+
+What goes past a bound is counted as overflow, not listed. So are keys that
+contain a dot or are `*`, and names or keys with control characters. The CLI
+reads a file on your machine, so it keeps the bounds on keys and depth and has
+none on the number of names, entries or bytes.
+
+## Next steps
+
+- [**Contract**](/docs/getting-started/flow/contract): declare the events you
+  expect
+- [**Observe**](/docs/getting-started/observe): report from a running flow
+- [**Validate transformer**](/docs/transformers/validate): check events as they
+  flow

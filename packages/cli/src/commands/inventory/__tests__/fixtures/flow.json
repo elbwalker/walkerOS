@@ -1,0 +1,148 @@
+{
+  "version": 4,
+  "variables": {
+    "orderData": {
+      "type": "object",
+      "required": ["id", "value"],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        },
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "adsMapping": {
+      "order": {
+        "complete": {
+          "data": {
+            "map": {
+              "v": "data.value"
+            }
+          }
+        }
+      }
+    },
+    "linkedRule": "$contract.shop"
+  },
+  "contract": {
+    "default": {
+      "events": {
+        "page": {
+          "view": {}
+        }
+      }
+    },
+    "shop": {
+      "events": {
+        "order": {
+          "complete": {
+            "properties": {
+              "data": "$var.orderData"
+            }
+          }
+        },
+        "product": {
+          "view": {}
+        }
+      }
+    }
+  },
+  "flows": {
+    "shop": {
+      "config": {
+        "platform": "web"
+      },
+      "transformers": {
+        "validate": {
+          "package": "@walkeros/transformer-validate",
+          "config": {
+            "settings": {
+              "contract": ["$contract.shop"]
+            }
+          }
+        }
+      },
+      "destinations": {
+        "ads": {
+          "package": "@walkeros/web-destination-api",
+          "config": {
+            "settings": {
+              "url": "$secret.ADS_URL"
+            },
+            "mapping": "$var.adsMapping"
+          }
+        },
+        "crm": {
+          "package": "@walkeros/web-destination-api",
+          "config": {
+            "data": {
+              "fn": "$code:(event) => event.data.id"
+            }
+          }
+        }
+      }
+    },
+    "both": {
+      "config": {
+        "platform": "server"
+      },
+      "transformers": {
+        "first": {
+          "package": "@walkeros/transformer-validate",
+          "config": {
+            "settings": {
+              "contract": ["$contract.shop"]
+            }
+          }
+        },
+        "second": {
+          "package": "@walkeros/transformer-validate",
+          "config": {
+            "settings": {
+              "contract": ["$contract.default"]
+            }
+          }
+        }
+      }
+    },
+    "inline": {
+      "config": {
+        "platform": "server"
+      },
+      "transformers": {
+        "validate": {
+          "package": "@walkeros/transformer-validate",
+          "config": {
+            "settings": {
+              "contract": [
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "hidden": {
+      "config": {
+        "platform": "server"
+      },
+      "transformers": {
+        "validate": {
+          "package": "@walkeros/transformer-validate",
+          "config": {
+            "settings": {
+              "contract": ["$var.linkedRule"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

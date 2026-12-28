@@ -179,10 +179,10 @@ exist for destinations, transformers, stores).
 
 ## Source Paths
 
-| Type   | Path                       | Examples           |
-| ------ | -------------------------- | ------------------ |
-| Web    | `packages/web/sources/`    | browser, dataLayer |
-| Server | `packages/server/sources/` | gcp                |
+| Type   | Path                       | Examples                    |
+| ------ | -------------------------- | --------------------------- |
+| Web    | `packages/web/sources/`    | browser, dataLayer, shopify |
+| Server | `packages/server/sources/` | gcp                         |
 
 ## Browser Source
 
@@ -390,7 +390,7 @@ const push = async (req, res) => {
   });
 
   const scope = buildScope(req); // normalize: method, url, path, query,
-  // headers, body, ip, raw
+  // headers, body, rawBody, ip, raw
 
   await context.withScope(scope, respond, async (env) => {
     for (const event of toEventList(scope.body)) {

@@ -74,3 +74,7 @@ producer's message is not redelivered.
 ## Contact update {#contact-upsert}
 
 Use the `identify` setting (destination-level or per-rule) to update HubSpot contact properties alongside event tracking. The resolved mapping must produce `{ email, properties }`, and the destination updates the contact with that email (not an upsert). When HubSpot refuses the update, the event is still sent, and then the push fails with HubSpot's status; in a batch only that entry fails. When the mapping resolves without an email, the destination skips the update and logs it at DEBUG only; the event is still sent. State-based dedup prevents redundant API calls when identity has not changed.
+
+## Together with the web destination
+
+If HubSpot also runs in the browser through the [HubSpot web destination](/docs/destinations/web/hubspot), send each event from one side only: HubSpot cannot recognize the two copies of one event. Page views, new contacts and leads come from the browser, because only there HubSpot joins the person to the visit and creates a new contact. The server sends events of contacts that exist, such as an order your shop confirms later. See [which side sends what](/docs/destinations/web/hubspot#together-with-the-server-destination).

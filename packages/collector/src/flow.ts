@@ -40,10 +40,15 @@ export async function startFlow<
   }
 
   // The Observe reporter starts before the sources, so their records reach
-  // it. Build flag (see @walkeros/core build-flags): a bundle built without
+  // it. Build flags (see @walkeros/core build-flags): a bundle built without
   // the reporter folds it out and names the block it ignores.
   if (config.observe !== undefined) {
-    if (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__) {
+    if (
+      typeof __WALKEROS_OBSERVE__ === 'undefined' ||
+      __WALKEROS_OBSERVE__ ||
+      typeof __WALKEROS_SHAPES__ === 'undefined' ||
+      __WALKEROS_SHAPES__
+    ) {
       instance.reporter = startObserve(instance, config.observe);
     } else {
       instance.logger.error('observe: not in this build, config ignored');

@@ -54,9 +54,61 @@ injects no gtag.js and only queues its calls in `dataLayer`, so events reach
 GA4 only if your page loads gtag.js itself.
 
 This snippet sets no consent, so `config`, and with it Google's own
-`page_view`, goes out before any Consent Mode default. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live (see [Google Consent Mode](/docs/guides/consent#google-consent-mode)).
+`page_view`, goes out before any Consent Mode default. Before you go live, set
+`consent`, `como` and `pageview: false` as below (see
+[Google Consent Mode](/docs/guides/consent#google-consent-mode)).
+
+<CodeSnippet
+  code={`config: {
+  loadScript: true,
+  consent: { marketing: true },
+  settings: {
+    como: {
+      marketing: [
+        'ad_storage',
+        'ad_user_data',
+        'ad_personalization',
+        'analytics_storage',
+      ],
+    },
+    ga4: {
+      measurementId: 'G-XXXXXXXXXX',
+      pageview: false,
+    },
+  },
+}`}
+  language="typescript"
+/>
+
+The destination then waits for marketing consent, and `como` tells Google that
+this consent covers GA4. You can also
+[choose another key](/docs/guides/consent#choose-another-key).
+
+`pageview: false` stops gtag from sending a page view of its own, which would go
+out as denied even right after a yes. The page view then comes from walkerOS: a
+`page view` event, which the [browser source](/docs/sources/web/browser) sends.
+
+## When a visitor withdraws consent
+
+With `config.consent` set, a withdrawal stops walkerOS from sending events to
+GA4 and, while `como` is on, tells Google that the consent is denied. gtag.js
+stays on the page and would go on sending its automatic events, such as clicks
+on outbound links, so walkerOS also switches your GA4 property off with Google's
+[`ga-disable` setting](https://developers.google.com/tag-platform/security/guides/privacy#turn-off-analytics)
+until the visitor agrees again. A visitor who said no before the destination
+started is treated the same. Hits gtag.js collected before a withdrawal may
+still go out.
+
+The switch is one per GA4 property and page. While it is on, Google drops:
+
+- an event that
+  [carries its own consent](/docs/guides/consent#consent-on-a-single-event)
+- every event from another destination with the same measurement ID, also one
+  without `consent`, with `como_advanced` or with `init: false`
+
+The destination that sent the event writes an ERROR line with the code
+`not-sent`, at most once a minute. A destination without `consent`, with
+`como_advanced` or with `init: false` never switches the property off itself.
 
 ## Let a tag manager own the configuration
 

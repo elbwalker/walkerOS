@@ -29,13 +29,12 @@ import { withLocalPackages } from '../../helpers/local-packages.js';
 
 // Budget rule, raw and gzip: the measured size × 1.05, rounded up to the next
 // 1,000 B. Bump only in a PR that names the feature that grew the bundle.
-// Measured 2026-11-12 on the 4.9.0 working tree (minimal flow, every build
-// flag off): 114,488 B raw, 40,256 B gzip (level 9), grown by the delivery
-// counts every collector keeps (latency buckets, skip and drop reasons) and
-// the Observe reporter's hooks outside its flag (the logger's mask, the
-// notice for an ignored observe block).
-const RAW_BUDGET_BYTES = 121_000;
-const GZIP_BUDGET_BYTES = 43_000;
+// Measured on the 4.11.0 working tree (minimal flow, every build flag off):
+// 121,831 B raw, 42,973 B gzip (level 9), of which 2,680 B raw and 1,091 B gzip
+// are the filter that keeps unsupported values out of an event and the outcome
+// of batches still on their way at a flush or a shutdown.
+const RAW_BUDGET_BYTES = 128_000;
+const GZIP_BUDGET_BYTES = 46_000;
 
 /**
  * One string per other build flag that only its guarded code carries: store
@@ -57,10 +56,17 @@ const REPORTER_MARKERS = [
   'application/x-ndjson',
   'dropped_consent',
   'firstAt',
+  'keyLength',
 ];
 
+/** Of these, what the shapes sent at a page leave share. */
+const SHARED_MARKERS = ['not an observe option', 'keyLength'];
+
+/** Strings only the shapes sent at a page leave carry. */
+const SHAPE_MARKERS = ['Observe shape report', 'names no consent key as true'];
+
 /** A build flag the bundler left unresolved. */
-const UNRESOLVED_FLAG = /__WALKEROS_(OBSERVE|STORES|STATE|VALIDATE)__/;
+const UNRESOLVED_FLAG = /__WALKEROS_(OBSERVE|SHAPES|STORES|STATE|VALIDATE)__/;
 
 const LOCAL_FLOW = withLocalPackages(MINIMAL_FLOW);
 
@@ -79,6 +85,25 @@ const OBSERVED_FLOW = withLocalPackages({
           preview: {
             url: 'https://ingest.example.com/preview',
             token: 'wos_preview_t1_flow',
+          },
+        },
+      },
+    },
+  },
+});
+
+/** The minimal flow, naming only the shapes sent at a page leave. */
+const SHAPED_FLOW = withLocalPackages({
+  ...MINIMAL_FLOW,
+  flows: {
+    default: {
+      ...MINIMAL_FLOW.flows.default,
+      collector: {
+        observe: {
+          shape: {
+            url: 'https://ingest.example.com/shape',
+            token: 'wos_shape_t1_flow',
+            consent: { analytics: true },
           },
         },
       },
@@ -130,15 +155,29 @@ describe('CDN bundle size budget', () => {
   it('cdn target ships no unused feature and no unresolved build flag', () => {
     for (const marker of FEATURE_MARKERS) expect(cdn).not.toContain(marker);
     for (const marker of REPORTER_MARKERS) expect(cdn).not.toContain(marker);
+    for (const marker of SHAPE_MARKERS) expect(cdn).not.toContain(marker);
     expect(cdn).not.toMatch(UNRESOLVED_FLAG);
   });
+
+  it('cdn target of a flow that names observe.shape ships that and no reporter', async () => {
+    const shaped = await readFile(
+      await build(SHAPED_FLOW, 'cdn', 'shaped.js'),
+      'utf8',
+    );
+    for (const marker of [...SHAPE_MARKERS, ...SHARED_MARKERS])
+      expect(shaped).toContain(marker);
+    for (const marker of [...REPORTER_MARKERS, ...FEATURE_MARKERS])
+      if (!SHARED_MARKERS.includes(marker))
+        expect(shaped).not.toContain(marker);
+    expect(shaped).not.toMatch(UNRESOLVED_FLAG);
+  }, 120000);
 
   it('cdn target of a flow that names collector.observe ships no reporter', async () => {
     const observed = await readFile(
       await build(OBSERVED_FLOW, 'cdn', 'observed.js'),
       'utf8',
     );
-    for (const marker of REPORTER_MARKERS)
+    for (const marker of [...REPORTER_MARKERS, ...SHAPE_MARKERS])
       expect(observed).not.toContain(marker);
     expect(observed).not.toMatch(UNRESOLVED_FLAG);
   }, 120000);
@@ -239,7 +278,8 @@ describe('CDN bundle size budget', () => {
       const full = await readFile(outputPath, 'utf8');
 
       for (const marker of FEATURE_MARKERS) expect(full).toContain(marker);
-      for (const marker of REPORTER_MARKERS) expect(full).not.toContain(marker);
+      for (const marker of [...REPORTER_MARKERS, ...SHAPE_MARKERS])
+        expect(full).not.toContain(marker);
       expect(full).not.toMatch(UNRESOLVED_FLAG);
     }, 120000);
   });

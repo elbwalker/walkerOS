@@ -2,22 +2,18 @@ import { deliver } from './deliver';
 import type { PushBatchFn } from './types';
 
 /**
- * Sends one flushed batch as a single insert, its rows in entry order.
+ * Sends one flushed batch, its rows in entry order.
  *
- * There are two answers and no third one. Resolving tells the collector the
- * whole batch landed; throwing tells it the whole batch did not, and it dead
- * letters every entry and records one transport failure.
+ * Resolving tells the collector the whole batch landed; throwing tells it the
+ * whole batch did not, and it dead letters every entry and records one
+ * transport failure.
  *
- * The per-entry outcome the contract also allows has no meaning here. A
- * ClickHouse insert succeeds or fails as a whole and names no row, so such an
- * outcome would have to claim every index, and the collector counts an outcome
- * where nothing succeeded as neither a success nor a failure: a total outage
- * would pass the breaker unseen. This destination never returns one.
+ * An insert succeeds or fails as a whole and names no row, so an outcome per
+ * entry exists only for a batch too large for one insert: when some of its
+ * inserts landed, it names the entries of the others. With none landed the
+ * batch throws, because the collector counts an outcome where nothing succeeded
+ * as neither a success nor a failure, and a total outage would pass the breaker
+ * unseen.
  */
-export const pushBatch: PushBatchFn = async (batch, context) => {
-  // A silent rule has no insert of its own. With nothing left to send there is
-  // nothing to report: an insert of no rows would spend a round trip, and a
-  // deduplication token, on an empty block.
-  const entries = batch.entries.filter((entry) => !entry.rule?.silent);
-  if (entries.length) await deliver(entries, context);
-};
+export const pushBatch: PushBatchFn = (batch, context) =>
+  deliver(batch.entries, context);

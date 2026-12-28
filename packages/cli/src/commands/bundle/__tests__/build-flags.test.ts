@@ -30,6 +30,17 @@ describe('flowNeeds', () => {
     ).toBe(true);
   });
 
+  it('shapes follow collector.observe.shape alone', () => {
+    const url = 'https://ingest.example.com';
+    const shape = { url, token: 't', consent: { analytics: true } };
+    expect(flowNeeds({ collector: { observe: { shape } } }).shapes).toBe(true);
+    expect(
+      flowNeeds({
+        collector: { observe: { usage: { url, token: 't', shape: true } } },
+      }),
+    ).not.toHaveProperty('shapes');
+  });
+
   it('state follows a top-level or config state on any step', () => {
     const state = { mode: 'get', key: 'event.user.id' } as const;
     expect(flowNeeds({ sources: { s: { package: 'x', state } } }).state).toBe(
@@ -58,20 +69,32 @@ describe('buildFlagDefines', () => {
       buildFlagDefines({ observe: false, stores: true, state: false }, false),
     ).toEqual({
       __WALKEROS_OBSERVE__: 'false',
+      __WALKEROS_SHAPES__: 'false',
       __WALKEROS_STORES__: 'true',
       __WALKEROS_STATE__: 'false',
       __WALKEROS_VALIDATE__: 'false',
     });
   });
 
-  it('turns every other flag on without needs', () => {
+  it('turns every other flag on without needs, but never the shapes', () => {
     expect(buildFlagDefines(undefined, false)).toEqual({
       __WALKEROS_OBSERVE__: 'false',
+      __WALKEROS_SHAPES__: 'false',
       __WALKEROS_STORES__: 'true',
       __WALKEROS_STATE__: 'true',
       __WALKEROS_VALIDATE__: 'true',
     });
   });
+
+  it.each([true, false, undefined])(
+    'takes the shapes flag from the needs, %s',
+    (shapes) => {
+      const needs = { observe: false, stores: false, state: false, shapes };
+      expect(buildFlagDefines(needs, true).__WALKEROS_SHAPES__).toBe(
+        String(shapes === true),
+      );
+    },
+  );
 
   // The reporter's flag is the caller's alone, never the needs' bit.
   it.each([
@@ -87,9 +110,18 @@ describe('buildFlagDefines', () => {
 describe('needs marker', () => {
   const needs = { observe: false, stores: false, state: true };
 
-  it('round-trips at the end of a skeleton', () => {
-    const skeleton = `export const __configData = {};\n${needsMarker(needs)}\n`;
-    expect(readNeedsMarker(skeleton)).toEqual(needs);
+  it.each([needs, { ...needs, shapes: true }])(
+    'round-trips %j at the end of a skeleton',
+    (written) => {
+      const skeleton = `export const __configData = {};\n${needsMarker(written)}\n`;
+      expect(readNeedsMarker(skeleton)).toEqual(written);
+    },
+  );
+
+  it('reads shapes that are no boolean as no', () => {
+    const marker =
+      '/* walkeros:needs {"observe":false,"stores":false,"state":true,"shapes":"yes"} */';
+    expect(readNeedsMarker(marker)).toEqual(needs);
   });
 
   it('is absent from an older skeleton', () => {

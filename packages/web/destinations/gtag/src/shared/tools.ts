@@ -2,7 +2,7 @@ import { isObject } from '@walkeros/core';
 
 /** A Google tool and the setting that identifies it. */
 export interface Tool {
-  tool: 'ga4' | 'ads' | 'gtm';
+  tool: 'ga4' | 'ads' | 'floodlight' | 'gtm';
   id: string;
 }
 
@@ -14,6 +14,7 @@ export interface Tool {
 export const TOOLS: readonly Tool[] = [
   { tool: 'ga4', id: 'measurementId' },
   { tool: 'ads', id: 'conversionId' },
+  { tool: 'floodlight', id: 'advertiserId' },
   { tool: 'gtm', id: 'containerId' },
 ];
 

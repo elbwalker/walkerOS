@@ -224,10 +224,10 @@ export type ScopeEnv<T extends TypesGeneric = Types> = Env<T> & {
  * destinations read this shape and nothing else, so a mapping written once
  * resolves the same on every source.
  *
- * A value a platform does not supply is never guessed. `ip` is the one optional
- * field and is simply absent there; the required fields carry a documented
- * empty value instead (`url` is `''` when the platform cannot form one). `raw`
- * carries the untouched platform object for the cases normalization
+ * A value a platform does not supply is never guessed. The optional fields
+ * (`ip`, `rawBody`) are simply absent there; the required fields carry a
+ * documented empty value instead (`url` is `''` when the platform cannot form
+ * one). `raw` carries the untouched platform object for the cases normalization
  * deliberately does not cover.
  */
 export interface Scope {
@@ -243,6 +243,8 @@ export interface Scope {
   headers: Record<string, string>;
   /** Parsed body when it parses as JSON, the raw string when it does not, undefined when there is none. */
   body: unknown;
+  /** The body as received, as text, before parsing. Absent when there is none. */
+  rawBody?: string;
   /** Client IP as the platform reports it. Absent when the platform does not report one. */
   ip?: string;
   /** The untouched platform object. Escape hatch, never read by walkerOS itself. */

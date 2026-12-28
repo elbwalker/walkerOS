@@ -1,5 +1,5 @@
 import type { Flow } from '@walkeros/core';
-import { getEvent } from '@walkeros/core';
+import { createEvent, getEvent } from '@walkeros/core';
 
 // Build-time version define. The collector stamps source.release with this on
 // push, so the include-all expectation below must track it rather than a
@@ -18,6 +18,7 @@ declare const __VERSION__: string;
 
 const ga4 = { measurementId: 'G-XXXXXXXXXX', pageview: false };
 const ads = { conversionId: 'AW-123456789', currency: 'EUR' };
+const floodlight = { advertiserId: 'DC-1234567' };
 
 /** GA4's ecommerce data of one product: value is price times quantity. */
 const productData = {
@@ -99,6 +100,15 @@ export const adsInit: Flow.StepExample = {
     'Configures a Google Ads account via its conversionId. gtag already exists here, so no `js` is sent.',
   settings: { ads },
   out: [['window.gtag', 'config', 'AW-123456789']],
+};
+
+/** Floodlight destination bootstrap: one config per advertiser. */
+export const floodlightInit: Flow.StepExample = {
+  title: 'Floodlight init',
+  description:
+    'Configures a Floodlight advertiser. gtag already exists here, so no `js` is sent.',
+  settings: { floodlight },
+  out: [['window.gtag', 'config', 'DC-1234567', { groups: 'floodlight' }]],
 };
 
 /**
@@ -415,10 +425,108 @@ export const googleAdsConversion: Flow.StepExample = {
   ],
 };
 
+/** A mapped send_to replaces the one built from conversionId and label. */
+export const googleAdsTwoLabels: Flow.StepExample = {
+  public: false,
+  title: 'Ads conversion under two labels',
+  description:
+    'An order complete event counts for two conversion actions with the same value: the mapped send_to lists both labels.',
+  settings: { ads },
+  in: getEvent('order complete'),
+  mapping: {
+    settings: {
+      ads: { label: 'PURCHASE_CONV' },
+    },
+    data: {
+      map: {
+        send_to: {
+          set: [
+            { value: 'AW-123456789/PURCHASE_CONV' },
+            { value: 'AW-123456789/SECOND_CONV' },
+          ],
+        },
+        transaction_id: 'data.id',
+        value: 'data.value',
+      },
+    },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'conversion',
+      {
+        send_to: ['AW-123456789/PURCHASE_CONV', 'AW-123456789/SECOND_CONV'],
+        transaction_id: '0rd3r1d',
+        currency: 'EUR',
+        value: 462,
+      },
+    ],
+  ],
+};
+
+/** Google reads the products only from an event named purchase. */
+export const googleAdsCartData: Flow.StepExample = {
+  public: false,
+  title: 'Ads conversion with cart data',
+  description:
+    'An order complete event is sent to Google Ads as a purchase with the products of the order and the Merchant Center ID.',
+  settings: { ads },
+  in: getEvent('order complete'),
+  mapping: {
+    settings: {
+      ads: { label: 'PURCHASE_CONV', purchase: true },
+    },
+    data: {
+      map: {
+        transaction_id: 'data.id',
+        value: 'data.value',
+        aw_merchant_id: { value: 98765 },
+        items: {
+          loop: [
+            'nested',
+            {
+              condition: (entity: unknown) =>
+                typeof entity === 'object' &&
+                entity !== null &&
+                'entity' in entity &&
+                entity.entity === 'product',
+              map: {
+                id: 'data.id',
+                price: 'data.price',
+                quantity: { key: 'data.quantity', value: 1 },
+              },
+            },
+          ],
+        },
+      },
+    },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'purchase',
+      {
+        send_to: 'AW-123456789/PURCHASE_CONV',
+        transaction_id: '0rd3r1d',
+        currency: 'EUR',
+        value: 462,
+        aw_merchant_id: 98765,
+        items: [
+          { id: 'ers', price: 420, quantity: 1 },
+          { id: 'cc', price: 42, quantity: 1 },
+        ],
+      },
+    ],
+  ],
+};
+
 /**
  * Google Ads conversion with Enhanced Conversions: the destination resolves
  * each enhancedConversions mapping value and calls
- * gtag('set', 'user_data', {...}) before every conversion.
+ * gtag('set', 'user_data', {...}) before every conversion, after it cleared
+ * what the last conversion set.
  */
 export const adsEnhancedConversions: Flow.StepExample = {
   public: false,
@@ -454,6 +562,7 @@ export const adsEnhancedConversions: Flow.StepExample = {
     },
   },
   out: [
+    ['window.gtag', 'set', { user_data: null }],
     [
       'window.gtag',
       'set',
@@ -475,6 +584,203 @@ export const adsEnhancedConversions: Flow.StepExample = {
       },
     ],
   ],
+};
+
+/** Floodlight counts by the address in send_to, the event name plays no part. */
+export const floodlightPageView: Flow.StepExample = {
+  public: false,
+  title: 'Floodlight page view',
+  description:
+    'A page view counts for a Floodlight activity with the standard method and carries the page group as the custom variable u1.',
+  settings: { floodlight },
+  in: getEvent('page view'),
+  mapping: {
+    settings: { floodlight: { activity: 'views/allpa0+standard' } },
+    data: { map: { u1: 'globals.pagegroup' } },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'floodlight',
+      { send_to: 'DC-1234567/views/allpa0+standard', u1: 'docs' },
+    ],
+  ],
+};
+
+/** Floodlight has no currency, so it travels as a custom variable. */
+export const floodlightSale: Flow.StepExample = {
+  public: false,
+  title: 'Floodlight sale',
+  description:
+    'An order complete event is counted as a sale with its value and order id, and the currency goes along as the custom variable u1.',
+  settings: { floodlight },
+  in: getEvent('order complete'),
+  mapping: {
+    settings: { floodlight: { activity: 'sales/purch0+transactions' } },
+    data: {
+      map: {
+        value: 'data.value',
+        transaction_id: 'data.id',
+        u1: 'data.currency',
+      },
+    },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'floodlight',
+      {
+        send_to: 'DC-1234567/sales/purch0+transactions',
+        value: 462,
+        transaction_id: '0rd3r1d',
+        u1: 'EUR',
+      },
+    ],
+  ],
+};
+
+export const floodlightSaleFromDataLayer: Flow.StepExample = {
+  public: false,
+  title: 'Floodlight sale from the dataLayer',
+  description:
+    'A purchase the shop pushes to the dataLayer, as the dataLayer source captures it, is counted as a sale.',
+  settings: { floodlight },
+  in: createEvent({
+    name: 'dataLayer purchase',
+    id: '44444444dddddddd',
+    data: {
+      ecommerce: { transaction_id: 'T12345', value: 25.42, currency: 'EUR' },
+    },
+    source: {
+      type: 'dataLayer',
+      platform: 'web',
+      url: 'https://www.example.com/thanks',
+    },
+  }),
+  mapping: {
+    settings: { floodlight: { activity: 'sales/purch0+transactions' } },
+    data: {
+      map: {
+        value: 'data.ecommerce.value',
+        transaction_id: 'data.ecommerce.transaction_id',
+      },
+    },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'floodlight',
+      {
+        send_to: 'DC-1234567/sales/purch0+transactions',
+        value: 25.42,
+        transaction_id: 'T12345',
+      },
+    ],
+  ],
+};
+
+export const floodlightSeveralActivities: Flow.StepExample = {
+  public: false,
+  title: 'One event for several activities',
+  description:
+    'A form submit event counts for two Floodlight activities, each with its own counting method.',
+  settings: { floodlight },
+  in: getEvent('form submit'),
+  mapping: {
+    settings: {
+      floodlight: {
+        activity: ['leads/formu0+unique', 'retar/allfo0+standard'],
+      },
+    },
+    data: { map: { u2: 'data.name' } },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'floodlight',
+      {
+        send_to: [
+          'DC-1234567/leads/formu0+unique',
+          'DC-1234567/retar/allfo0+standard',
+        ],
+        u2: 'contact',
+      },
+    ],
+  ],
+};
+
+export const floodlightPerSession: Flow.StepExample = {
+  public: false,
+  title: 'One count per session',
+  description:
+    'With the per_session method the session id of the walkerOS event tells Google which visit it belongs to.',
+  settings: { floodlight },
+  in: getEvent('page view'),
+  mapping: {
+    settings: { floodlight: { activity: 'visit/sessi0+per_session' } },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'floodlight',
+      {
+        send_to: 'DC-1234567/visit/sessi0+per_session',
+        session_id: 's3ss10n',
+      },
+    ],
+  ],
+};
+
+/** On the event itself, so no other gtag tool on the page gets the data. */
+export const floodlightEnhancedConversions: Flow.StepExample = {
+  public: false,
+  title: 'Floodlight enhanced conversions',
+  description:
+    'enhancedConversions maps event fields to user_data on the Floodlight event; an order without an id counts by its event id.',
+  settings: {
+    floodlight: {
+      ...floodlight,
+      enhancedConversions: { email: 'user.email', phone_number: 'user.phone' },
+    },
+  },
+  in: getEvent('order complete', {
+    id: 'ev1700000108',
+    user: { email: 'buyer@example.com', phone: '+1234567890' },
+  }),
+  mapping: {
+    settings: { floodlight: { activity: 'sales/purch0+transactions' } },
+    data: { map: { value: 'data.value' } },
+  },
+  out: [
+    [
+      'window.gtag',
+      'event',
+      'floodlight',
+      {
+        send_to: 'DC-1234567/sales/purch0+transactions',
+        user_data: { email: 'buyer@example.com', phone_number: '+1234567890' },
+        value: 462,
+        transaction_id: 'ev1700000108',
+      },
+    ],
+  ],
+};
+
+/** Every event Floodlight gets counts, so an unmapped one is never sent. */
+export const floodlightUnmapped: Flow.StepExample = {
+  public: false,
+  title: 'Event without an activity',
+  description:
+    'A rule without floodlight.activity sends nothing to Floodlight, also when it has a name.',
+  settings: { floodlight },
+  in: getEvent('product view'),
+  mapping: { name: 'view_item' },
+  out: [],
 };
 
 /**

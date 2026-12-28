@@ -18,10 +18,13 @@ import {
 import {
   FlowCycleError,
   FlowReferenceError,
+  getFlowContract,
   getFlowSettings,
   getPlatform,
   packageNameToVariable,
 } from '../flow';
+import { compareInventory } from '../inventory';
+import { addEventShape, emptyShapes } from '../shapes';
 import type { Flow } from '../types';
 
 describe('Flow Schemas', () => {
@@ -2496,6 +2499,67 @@ describe('$contract reference resolution', () => {
         },
       },
     });
+  });
+});
+
+describe('getFlowContract', () => {
+  const product = { id: { type: 'string' }, price: { type: 'number' } };
+  const config: Flow.Json = {
+    version: 4,
+    variables: { idSchema: { properties: {} }, note: 'Shop' },
+    contract: {
+      default: {
+        description: '$var.note',
+        events: { product: { '*': { properties: { data: '$var.idSchema' } } } },
+      },
+      shop: {
+        extend: 'default',
+        events: { product: { view: { description: 'A product' } } },
+      },
+    },
+    flows: {
+      web: {
+        config: { platform: 'web' },
+        variables: { idSchema: { properties: product } },
+        destinations: {
+          api: { config: { settings: { key: '$secret.KEY' } } },
+        },
+      },
+      server: { config: { platform: 'server' } },
+    },
+  };
+
+  test('declares the keys a flow variable holds, through extend and wildcards', () => {
+    const rules = getFlowContract(config, 'web');
+    expect(rules?.default.description).toBe('Shop');
+    expect(rules?.shop.events?.product.view).toEqual({
+      properties: { data: { properties: product } },
+    });
+
+    const shapes = emptyShapes();
+    addEventShape(shapes, {
+      name: 'product view',
+      data: { id: 'a', price: '9' },
+    });
+    const { events } = compareInventory({ rule: rules?.shop }, shapes);
+    expect(events[0].keys.map(({ path, facts }) => [path, facts])).toEqual([
+      ['data', ['untyped']],
+      ['data.id', []],
+      ['data.price', ['types-differ']],
+    ]);
+  });
+
+  test('keeps annotations on request', () => {
+    const rules = getFlowContract(config, 'web', { stripAnnotations: false });
+    expect(rules?.shop.events?.product.view.description).toBe('A product');
+  });
+
+  test('selects the flow as getFlowSettings does', () => {
+    expect(() => getFlowContract(config)).toThrow('Multiple flows found');
+    expect(() => getFlowContract(config, 'app')).toThrow('not found');
+    expect(
+      getFlowContract({ version: 4, flows: { web: config.flows.web } }),
+    ).toBeUndefined();
   });
 });
 

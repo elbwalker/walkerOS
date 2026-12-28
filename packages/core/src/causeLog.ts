@@ -123,12 +123,14 @@ const UNCOUNTED = [
  * The counter a cause's occurrences are counted in, named by its first line:
  * from the step id (`destination.<id>`: its `failed`; rejected input at
  * `source.<id>`: its `rejected`; otherwise `status.failed`), except for the
- * causes that are counted as drops or not at all.
+ * causes that are counted as drops or not at all. A WARN is never counted: its
+ * event went on.
  */
 function counterOf(
   { step, code }: CauseKey,
   level: 'error' | 'warn',
 ): string | undefined {
+  if (level === 'warn') return undefined;
   const [kind, ...rest] = step.split('.');
   const id = rest.join('.');
   // Evicted entries: the DLQ's were counted failed already, the queue's
@@ -141,9 +143,7 @@ function counterOf(
   // A failed store read or a dropped mapping value degrades an event that is
   // still delivered: nothing counts it.
   if (kind === 'store' || kind === 'mapping') return undefined;
-  // A destination warns about an event it still sent.
-  if (kind === 'destination' && id)
-    return level === 'warn' ? undefined : `status.destinations.${id}.failed`;
+  if (kind === 'destination' && id) return `status.destinations.${id}.failed`;
   if (code === 'invalid')
     return kind === 'source' && id
       ? `status.sources.${id}.rejected`

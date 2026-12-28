@@ -1,10 +1,12 @@
 /**
- * The Observe reporter: usage reports of this runtime's counters and issues,
- * and preview rows per event and per destination outcome, posted as NDJSON
- * with a Bearer token, or for usage signed by a host's `authorize`. It is
- * never awaited on the event path and never throws: a failing report is one
- * ERROR line a minute and changes nothing for delivery. Started by
- * `startFlow` behind `__WALKEROS_OBSERVE__`.
+ * The Observe reporter: usage reports of this runtime's counters, issues and,
+ * where switched on, event shapes, and preview rows per event and per
+ * destination outcome, posted as NDJSON with a Bearer token, or for usage
+ * signed by a host's `authorize`. It is never awaited on the event path and
+ * never throws: a failing report is one ERROR line a minute and changes
+ * nothing for delivery. Beside them it starts the shapes a page sends as it is
+ * left. Started by `startFlow`: usage and preview behind
+ * `__WALKEROS_OBSERVE__`, those shapes behind `__WALKEROS_SHAPES__`.
  */
 import type {
   Authorize,
@@ -26,12 +28,17 @@ import {
   reportCause,
 } from '@walkeros/core';
 import { sanitizeArgs } from './sanitizeArgs';
+import { enableShapes, shapeRows, startShapes } from './shapes';
+import { inTimeRange } from './time';
 import { unrefTimer } from './timers';
 
 /** Seconds between usage reports when the options name none. */
 const DEFAULT_INTERVAL_S = 60;
 const MIN_INTERVAL_S = 10;
 const MAX_INTERVAL_S = 300;
+/** Shapes with a new entry go this long after the last attempt, others hourly. */
+const SHAPE_REPORT_MS = 600_000;
+const SHAPE_REPEAT_MS = 3_600_000;
 /** A new issue is reported this soon, once per burst of new causes. */
 const ISSUE_REPORT_MS = 1000;
 /** The longest the last report may hold up a shutdown. */
@@ -43,9 +50,10 @@ const PREVIEW_MAX_BUFFERED = 500;
 /** Pushes still in flight that a page leave reports, oldest dropped first. */
 const PREVIEW_MAX_PENDING = 100;
 
-const OBSERVE_KEYS = ['usage', 'preview'];
-const USAGE_KEYS = ['url', 'token', 'authorize', 'interval'];
+const OBSERVE_KEYS = ['usage', 'preview', 'shape'];
+const USAGE_KEYS = ['url', 'token', 'authorize', 'interval', 'shape'];
 const PREVIEW_KEYS = ['url', 'token'];
+const SHAPE_KEYS = ['url', 'token', 'consent'];
 
 /** One row of a usage report: exactly the columns of the `usage` table. */
 interface UsageRow {
@@ -103,8 +111,9 @@ type Part =
   | { url: string; authorize: Authorize; token?: undefined };
 
 interface Parts {
-  usage?: Part & { interval: number };
+  usage?: Part & { interval: number; shape: boolean };
   preview?: { url: string; token: string };
+  shape?: NonNullable<Collector.Observe['shape']>;
 }
 
 /** Masks a message the reporter posts: known values, then the patterns, then the 256 cut. */
@@ -129,24 +138,39 @@ export function startObserve(
     }
   };
   const parts = checkParts(collector, options, mask);
-  if (!parts.usage && !parts.preview) return undefined;
+  if (!parts.usage && !parts.preview && !parts.shape) return undefined;
 
-  const identity = {
-    instance: getSpanId(),
-    release: collector.release ?? '',
-    part: collector.name ?? 'default',
-  };
-  const usage =
-    parts.usage && startUsage(collector, parts.usage, identity, mask);
-  const preview =
-    parts.preview && startPreview(collector, parts.preview, identity, mask);
+  const release = collector.release ?? '';
+  let usage: ReturnType<typeof startUsage> | undefined;
+  let preview: ReturnType<typeof startPreview> | undefined;
+  let shape: ReturnType<typeof startShapes> | undefined;
+  if (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__) {
+    const identity = {
+      instance: getSpanId(),
+      release,
+      part: collector.name ?? 'default',
+    };
+    if (parts.usage) usage = startUsage(collector, parts.usage, identity, mask);
+    if (parts.preview)
+      preview = startPreview(collector, parts.preview, identity, mask);
+  }
+  if (typeof __WALKEROS_SHAPES__ === 'undefined' || __WALKEROS_SHAPES__)
+    if (parts.shape) shape = startShapes(collector, parts.shape, release);
 
   return {
-    flush: (keepalive) => (preview ? preview.flush(keepalive) : resolved()),
+    flush: (keepalive) =>
+      Promise.all([
+        keepalive && shape?.send(true),
+        preview?.flush(keepalive),
+      ]).then(noop, noop),
     stop: (deadlineAt) => {
       const deadline = stopDeadline(deadlineAt);
       return within(
-        Promise.all([usage?.stop(deadline), preview?.stop()]).then(noop),
+        Promise.all([
+          usage?.stop(deadline),
+          preview?.stop(),
+          shape?.send(false),
+        ]).then(noop),
         deadline - Date.now(),
       );
     },
@@ -181,13 +205,14 @@ function checkParts(
     return refuse(`observe.${unknown}`, 'not an observe option', 'observe');
 
   const parts: Parts = {};
-  if (options.usage !== undefined) {
+  if (
+    (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__) &&
+    options.usage !== undefined
+  ) {
     const usage = checkUsage(options.usage, mask);
     if (typeof usage === 'string') refuse(...splitProblem(usage), 'usage');
     else {
-      const interval = isObject(options.usage)
-        ? options.usage.interval
-        : undefined;
+      const { interval, shape } = isObject(options.usage) ? options.usage : {};
       if (
         interval !== undefined &&
         (typeof interval !== 'number' ||
@@ -200,15 +225,25 @@ function checkParts(
           `${show(interval, mask)} is not a whole number of seconds from ${MIN_INTERVAL_S} to ${MAX_INTERVAL_S}`,
           'usage',
         );
+      else if (shape !== undefined && typeof shape !== 'boolean')
+        refuse(
+          'observe.usage.shape',
+          `${show(shape, mask)} is not true or false`,
+          'usage',
+        );
       else
         parts.usage = {
           ...usage,
           interval:
             typeof interval === 'number' ? interval : DEFAULT_INTERVAL_S,
+          shape: shape === true,
         };
     }
   }
-  if (options.preview !== undefined) {
+  if (
+    (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__) &&
+    options.preview !== undefined
+  ) {
     const preview = checkPart(options.preview, 'preview', PREVIEW_KEYS, mask);
     if (typeof preview === 'string')
       refuse(...splitProblem(preview), 'preview');
@@ -216,7 +251,47 @@ function checkParts(
       refuse('observe.preview.token', 'not a non-empty string', 'preview');
     else parts.preview = { url: preview.url, token: preview.token };
   }
+  if (
+    !(typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__) &&
+    (options.usage !== undefined || options.preview !== undefined)
+  )
+    collector.logger.error('observe: not in this build, config ignored');
+
+  if (options.shape !== undefined) {
+    if (typeof __WALKEROS_SHAPES__ === 'undefined' || __WALKEROS_SHAPES__) {
+      const shape = checkShape(options.shape, mask);
+      if (typeof shape === 'string') refuse(...splitProblem(shape), 'shape');
+      else parts.shape = shape;
+    } else {
+      collector.logger.error(
+        'observe.shape: not in this build, config ignored',
+      );
+    }
+  }
   return parts;
+}
+
+/** The page-leave shapes: their token, and a consent a visitor can grant. */
+function checkShape(
+  value: unknown,
+  mask: Mask,
+): NonNullable<Parts['shape']> | string {
+  const part = checkPart(value, 'shape', SHAPE_KEYS, mask);
+  if (typeof part === 'string') return part;
+  if (part.token === undefined) return 'observe.shape.token\u0000not given';
+  const consent = isObject(value) ? value.consent : undefined;
+  return isRequirement(consent)
+    ? { url: part.url, token: part.token, consent }
+    : 'observe.shape.consent\u0000names no consent key as true';
+}
+
+/** A consent that can be unmet: without a key as true, every check passes. */
+function isRequirement(value: unknown): value is WalkerOS.Consent {
+  if (!isObject(value)) return false;
+  const states = Object.values(value);
+  return (
+    states.includes(true) && states.every((state) => typeof state === 'boolean')
+  );
 }
 
 /**
@@ -298,21 +373,84 @@ interface Identity {
 
 function startUsage(
   collector: Collector.Instance,
-  options: Part & { interval: number },
+  options: Part & { interval: number; shape: boolean },
   identity: Identity,
   mask: Mask,
 ): { stop(deadline: number): Promise<void> } {
-  const poster: BatchedPoster<UsageRow> = createBatchedPoster<UsageRow>(
-    options.token !== undefined
-      ? { url: options.url, token: options.token }
-      : { url: options.url, authorize: options.authorize },
-  );
+  // When the stop ends: no request starts later, a report's next body included.
+  let endsAt = Infinity;
+  const poster: BatchedPoster<UsageRow> = createBatchedPoster<UsageRow>({
+    url: options.url,
+    ...(options.token !== undefined
+      ? { token: options.token }
+      : { authorize: options.authorize }),
+    fetch: (url, init) =>
+      Date.now() < endsAt
+        ? fetch(url, init)
+        : Promise.reject(new Error('no time left before the shutdown')),
+  });
+  if (options.shape) enableShapes(collector);
   let seq = 0;
   let current: Promise<void> | undefined;
   let lastSuccess: number | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  let shaping: Promise<void> | undefined;
+  let shapesAt = -Infinity;
+  let shapesSent = 0;
+  let shapesSuccess: number | undefined;
+
+  const reportBase = (final: boolean): ReportBase => ({
+    ...identity,
+    seq,
+    final: final ? 1 : 0,
+    interval_s: options.interval,
+    reported_at: clickhouseTime(Date.now()),
+  });
+
+  // The shapes go in requests of their own once a counters' report is handled,
+  // so nothing about them delays or fails the counters. Rows never go away, so
+  // more of them than the last success sent means a new entry.
+  const reportShapes = (final: boolean, timeoutMs?: number): Promise<void> => {
+    const startedAt = Date.now();
+    const waited = startedAt - shapesAt;
+    if (!options.shape || shaping || (!final && waited < SHAPE_REPORT_MS))
+      return resolved();
+    const run = (async () => {
+      let result: PostResult;
+      try {
+        // Overflow, keys, then their counts: a cut report shows no key as absent.
+        const rows = shapeRows(collector, reportBase(final))
+          .reverse()
+          .sort((a, b) => isOverflow(b) - isOverflow(a));
+        const isDue =
+          final || rows.length > shapesSent || waited >= SHAPE_REPEAT_MS;
+        if (!rows.length || !isDue) return;
+        shapesAt = startedAt;
+        result = await poster.send(
+          rows,
+          timeoutMs === undefined ? undefined : { timeoutMs },
+        );
+        if (result.ok) {
+          shapesSent = rows.length;
+          shapesSuccess = Date.now();
+          return;
+        }
+      } catch (error) {
+        result = {
+          ok: false,
+          message: `report not built: ${getErrorMessage(error)}`,
+        };
+      }
+      reportFailure(collector, 'shape', result, shapesSuccess);
+    })().catch(noop);
+    shaping = run;
+    void run.then(() => {
+      shaping = undefined;
+    });
+    return run;
+  };
 
   // A 503 that names a delay (a door that does not know the key yet, or
   // started after the report was signed) gets one report after that delay,
@@ -339,17 +477,7 @@ function startUsage(
       seq += 1;
       let rows: UsageRow[];
       try {
-        rows = usageRows(
-          collector,
-          {
-            ...identity,
-            seq,
-            final: final ? 1 : 0,
-            interval_s: options.interval,
-            reported_at: clickhouseTime(Date.now()),
-          },
-          mask,
-        );
+        rows = usageRows(collector, reportBase(final), mask);
       } catch (error) {
         // A report that cannot be built is a failed report, not a silent one.
         reportFailure(
@@ -372,6 +500,9 @@ function startUsage(
         !retryAfter(result.retryAfter)
       )
         reportFailure(collector, 'usage', result, lastSuccess);
+      // The retry handles this report.
+      else return;
+      if (!stopped) void reportShapes(false);
     })().catch(noop);
     current = run;
     void run.then(() => {
@@ -410,8 +541,10 @@ function startUsage(
     // there is no final, and nothing starts after the deadline. A regular
     // report already in flight keeps its request up to its own 10 s timeout:
     // a host that ends without process.exit stays alive until it settles.
+    // The shapes come last, in the time the counters left.
     async stop(deadline) {
       stopped = true;
+      endsAt = deadline;
       clearInterval(timer);
       if (soon !== undefined) clearTimeout(soon);
       if (retry !== undefined) clearTimeout(retry);
@@ -419,9 +552,15 @@ function startUsage(
       if (current) await within(current, deadline - Date.now());
       const left = deadline - Date.now();
       if (left > 0) await report(true, left);
+      if (shaping) await within(shaping, deadline - Date.now());
+      const rest = deadline - Date.now();
+      if (rest > 0) await reportShapes(true, rest);
     },
   };
 }
+
+const isOverflow = ({ code }: { code: string }): number =>
+  Number(code.endsWith('overflow'));
 
 /** Base columns every row of one report shares. */
 type ReportBase = Pick<
@@ -546,7 +685,7 @@ function usageRows(
 /** A failed report as one ERROR line a minute, through the cause log. */
 function reportFailure(
   collector: Collector.Instance,
-  route: 'usage' | 'preview',
+  route: 'usage' | 'shape' | 'preview',
   result: Extract<PostResult, { ok: false }>,
   lastSuccess: number | undefined,
 ): void {
@@ -978,14 +1117,6 @@ function payloadOf(event: WalkerOS.Event): string {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-/** The range `DateTime64(3)` holds: 1900-01-01 to 2299-12-31, UTC. */
-const MIN_TIME_MS = -2_208_988_800_000;
-const MAX_TIME_MS = 10_413_791_999_999;
-
-function inTimeRange(ms: number): boolean {
-  return Number.isFinite(ms) && ms >= MIN_TIME_MS && ms <= MAX_TIME_MS;
-}
 
 /**
  * A time as ClickHouse's `DateTime64(3)` reads it, `YYYY-MM-DD hh:mm:ss.SSS`

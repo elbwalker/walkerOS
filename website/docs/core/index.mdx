@@ -209,13 +209,16 @@ Type checking functions:
 * `castToProperty(value)` - Returns the value when it is a valid property,
   otherwise `undefined`. As in mapping, a value that is or contains `null` is
   `undefined`
-* `filterValues(value)` - Copies only valid property values: it keeps `null`,
-  turns a date into its timestamp in milliseconds, and leaves out everything
-  else (functions, DOM elements, `undefined`, `NaN`, symbols, objects such as
-  `Map`, keys whose getter throws and `__proto__` keys). In a value without a
-  cycle, an object referenced twice is kept twice, as JSON keeps it. Once a
-  cycle is found, the back-reference and every later repeated reference in
-  that call are left out
+* `filterValues(value, dense?)` - Copies only valid property values: it keeps
+  `null`, turns a date into its timestamp in milliseconds and an object such as
+  a `URL` or a `Decimal` into what its `toJSON` returns, and leaves out
+  everything else (functions, DOM elements, `undefined`, `NaN`, symbols, objects
+  such as `Map`, infinite numbers, keys whose getter throws and `__proto__`
+  keys). It also leaves out what lies deeper than 100 levels, and an object or
+  array that leads back to itself, with everything in it. An array closes a
+  place that was empty and keeps the place of what is left out, as `undefined`;
+  with `dense` set to `true` it closes both. An object referenced twice is kept
+  twice. A value in it that holds more than 1,000,000 values is left out
 
 ## Request handling
 

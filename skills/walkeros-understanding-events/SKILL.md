@@ -234,6 +234,19 @@ if (!result.ok) console.error(result.failed ?? result.error);
 Every event uses this partial event form. `walker` commands keep their string
 name: `elb('walker consent', { marketing: true })`.
 
+An event holds text, finite numbers, booleans, `null`, and lists and objects of
+these, up to 100 levels deep; a `Date` becomes its timestamp in milliseconds, a
+`URL` or a `Decimal` of decimal.js its text. The collector leaves out any other
+value (a function, a DOM element, a BigInt), and an object that leads back to
+itself with everything in it, without a log line and delivers the event with the
+rest. It corrects an unusable `timestamp`, `timing`, `trigger`, `entity` or
+`action`, and a `data`, `context`, `globals`, `custom`, `user`, `nested` or
+`source` that is no object (`nested`: no list) or leads back to itself, and
+writes one WARN line per field and minute (step `collector`, code
+`<field>-corrected`). An empty list in place of an object counts as an empty
+object, as PHP writes one, and an `id` that is not text gets a new one, both
+without a line. Only a missing or malformed `name` rejects an event.
+
 ## Related Skills
 
 - [walkeros-understanding-mapping](../walkeros-understanding-mapping/SKILL.md) -

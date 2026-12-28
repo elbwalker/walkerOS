@@ -8,6 +8,7 @@ import {
   stepId,
   withoutRemoved,
 } from '@walkeros/core';
+import { batchOutcome } from '@walkeros/server-core';
 import {
   AnswerError,
   adviceFor,
@@ -29,6 +30,21 @@ import type { Mapping, Types } from './types';
 type Entry = Destination.BatchEntry<Mapping>;
 
 /**
+ * The most JSON lines one insert carries, in bytes before gzip: under the 8 MiB
+ * the walkerOS data server takes in one request. A smaller insert also needs
+ * less of the server's memory.
+ */
+const INSERT_MAX_BYTES = 8_000_000;
+
+/** A row to insert, and what splitting a batch and naming a failure need. */
+interface Row extends InsertEntry {
+  /** The place of its entry in the flushed batch. */
+  index: number;
+  /** Its JSON line in bytes, as sent but for the gzip. */
+  bytes: number;
+}
+
+/**
  * The row one entry contributes, and the event id that identifies it.
  *
  * A flow with a data mapping hands the row it wants in `data`, and that object
@@ -36,7 +52,7 @@ type Entry = Destination.BatchEntry<Mapping>;
  * whose table is not the reference DDL configures its columns in the flow.
  * Without a data mapping the event, less the rule's `remove` paths, is
  * converted. A data mapping that resolved to nothing, or to no object,
- * contributes no row.
+ * contributes no row, and a silent rule has none of its own.
  *
  * The id comes from the event either way. A mapped row need not carry one, and
  * the deduplication token cannot be read from a value that may be absent.
@@ -45,6 +61,7 @@ function toInsertEntry(
   { event, rule, data }: Entry,
   context: Destination.Context<Types>,
 ): InsertEntry[] {
+  if (rule?.silent) return [];
   const mapped = mappedData({ ...context, rule, data }, { object: true });
   if (!mapped.set)
     return [{ row: eventToRow(withoutRemoved(event, rule)), id: event.id }];
@@ -56,42 +73,84 @@ function toInsertEntry(
 }
 
 /**
+ * The rows in their order, cut into inserts of at most `INSERT_MAX_BYTES`. A
+ * row larger than that is an insert of its own.
+ */
+function toInserts(rows: readonly Row[]): Row[][] {
+  const inserts: Row[][] = [];
+  let room = 0;
+  for (const row of rows) {
+    if (row.bytes > room) {
+      inserts.push([]);
+      room = INSERT_MAX_BYTES;
+    }
+    inserts[inserts.length - 1].push(row);
+    room -= row.bytes;
+  }
+  return inserts;
+}
+
+/**
  * Sends one set of entries and says what happened to them.
  *
  * Both entry points arrive here, so a single event and a flushed batch take the
- * same path: one insert, one retry budget, one line per outcome, and one place
- * that decides what a row looks like. The settings are resolved here rather
- * than in each caller because core carries them in the slot a user writes, the
- * client optional and the defaults unapplied, so they have to be narrowed once
- * per delivery.
+ * same path: one line per outcome, and one place that decides what a row looks
+ * like. The settings are resolved here rather than in each caller because core
+ * carries them in the slot a user writes, the client optional and the defaults
+ * unapplied, so they have to be narrowed once per delivery.
  *
- * A failure is thrown as the package's own StepError: the collector reads a
- * throw as the whole delivery failing, every event goes to the dead letter
- * queue, one line is logged and one transport failure is recorded against the
- * destination's breaker. Swallowing the rejection would report lost events as
- * delivered.
+ * The rows are one insert, or several sent together when they are too many
+ * bytes for one. Each has its own token and its own retries, so side by side
+ * they end inside the budget of a single one, and a failed insert names the
+ * entries of its rows. One that never gets an answer can outlast the
+ * collector's race: then the whole batch counts as failed, although the others
+ * landed.
+ *
+ * When none landed, the failure is thrown as the package's own StepError: the
+ * collector reads a throw as the whole delivery failing, every event goes to
+ * the dead letter queue, one line is logged and one transport failure is
+ * recorded against the destination's breaker. Swallowing the rejection would
+ * report lost events as delivered.
  */
 export async function deliver(
   entries: readonly Entry[],
   context: Destination.Context<Types>,
-): Promise<void> {
+): Promise<void | Destination.BatchOutcome> {
   const { config, logger } = context;
   const settings = resolveSettings(config);
 
-  // No row left, no insert (see pushBatch).
-  const rows = entries.flatMap((entry) => toInsertEntry(entry, context));
+  const rows = entries.flatMap((entry, index) =>
+    toInsertEntry(entry, context).map(({ row, id }): Row => {
+      const line = `${JSON.stringify(row)}\n`;
+      const bytes = Buffer.byteLength(line);
+      // The SDK's client takes rows only and writes each line itself.
+      return { row: settings.signed ? line : row, id, index, bytes };
+    }),
+  );
+  // An insert of no rows would spend a round trip, and a deduplication token,
+  // on an empty block.
   if (!rows.length) return;
   reportMissing(entries, context);
 
-  try {
-    await insertRows(rows, settings, logger, config.timeout);
-  } catch (error) {
-    throw insertError(error);
-  }
+  const failed = await Promise.all(
+    toInserts(rows).map(async (insert, part) => {
+      try {
+        await insertRows(insert, settings, logger, config.timeout, part);
+      } catch (error) {
+        const failure = insertError(error);
+        return insert.map(({ index }) => ({ index, error: failure }));
+      }
 
-  // A landed delivery stays at debug. Every event that arrives produces one of
-  // these, so anything louder buries the line that matters.
-  logger.debug('ClickHouse insert ok', { rows: rows.length });
+      // A landed delivery stays at debug. Every event that arrives produces one
+      // of these, so anything louder buries the line that matters.
+      logger.debug('ClickHouse insert ok', { rows: insert.length });
+      return [];
+    }),
+  );
+
+  // Out of the rows, not the entries: an entry without a row was never sent, so
+  // counting it as landed would turn a full outage into a partial failure.
+  return batchOutcome(rows.length, failed.flat());
 }
 
 /**
@@ -104,7 +163,7 @@ function reportMissing(
 ): void {
   const missing = new Set<string>();
   for (const { rule, data } of entries) {
-    if (!isObject(data) || !Object.keys(data).length) continue;
+    if (rule?.silent || !isObject(data) || !Object.keys(data).length) continue;
     for (const mapping of [config.data, rule?.data])
       if (isObject(mapping) && isObject(mapping.map))
         for (const key of Object.keys(mapping.map))

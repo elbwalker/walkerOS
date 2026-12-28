@@ -1,5 +1,9 @@
-import { getByPath } from '@walkeros/core';
+import { startFlow } from '@walkeros/collector';
+import { getByPath, Source } from '@walkeros/core';
+import type { Ingest, Transformer } from '@walkeros/core';
+import { sourceFetch } from '../index';
 import { buildScope } from '../scope';
+import type { Types } from '../types';
 
 const request = () =>
   new Request('https://x.example/collect?a=1&a=2', {
@@ -44,5 +48,47 @@ describe('buildScope', () => {
   it('carries the Request itself as raw, so fn mappings can still reach it', () => {
     const req = request();
     expect(buildScope(req, undefined).raw).toBe(req);
+  });
+});
+
+// Re-serialising this body would lose the `1.0`.
+const JSON_TEXT = '{"name":"Schmöller 😀","n":1.0}';
+
+/** The ingest one POST to a started source hands to its before chain. */
+async function ingestFor(body: string): Promise<Ingest> {
+  const ingests: Ingest[] = [];
+  const spy: Transformer.Init = async (context) => ({
+    type: 'spy',
+    config: context.config,
+    push: async (_event, ctx) => {
+      ingests.push(ctx.ingest);
+      return { event: { name: 'page view' } };
+    },
+  });
+  const { collector } = await startFlow({
+    sources: {
+      fetch: {
+        code: sourceFetch,
+        before: 'spy',
+        config: { ingest: { map: { rawBody: { key: 'rawBody' } } } },
+      },
+    },
+    transformers: { spy: { code: spy } },
+  });
+  const response = await Source.getSource<Types>(collector, 'fetch').push(
+    new Request('https://x.example/collect', { method: 'POST', body }),
+  );
+  expect(response.status).toBe(200);
+  expect(ingests).toHaveLength(1);
+  return ingests[0];
+}
+
+describe('ingest.rawBody', () => {
+  it.each([
+    ['a JSON body', JSON_TEXT, JSON_TEXT],
+    ['an unparseable text', 'Schmöller 😀 {', 'Schmöller 😀 {'],
+    ['an empty body', '', undefined],
+  ])('is the text as sent for %s', async (_label, body, expected) => {
+    expect((await ingestFor(body)).rawBody).toBe(expected);
   });
 });

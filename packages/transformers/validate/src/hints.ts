@@ -49,7 +49,7 @@ export const hints: Hint.Hints = {
     ],
   },
   'output-split': {
-    text: 'The verdict and the error list are written to two different places by design. The boolean verdict goes to the EVENT (default path source.valid): it is analytics-grade data that travels with the event to destinations, and source.valid stays type-clean under WalkerOS.Source. The error list goes to the INGEST (default path validation): it is observer-visible pipeline diagnostics, never analytics data, written in place so it survives even a strict-mode drop. Override either path via output.isValid / output.errors; set either to an empty string to skip that write.',
+    text: 'The verdict and the error list are written to two different places by design. The boolean verdict goes to the EVENT (default path source.valid): it is analytics-grade data that travels with the event to destinations, and source.valid stays type-clean under WalkerOS.Source. The error list goes to the INGEST (default path validation): it is pipeline diagnostics for later steps of the chain, never analytics data, and it is not reported. Override either path via output.isValid / output.errors; set either to an empty string to skip that write.',
     code: [
       {
         lang: 'json',

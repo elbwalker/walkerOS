@@ -12,8 +12,20 @@
  *      timer. With size/age caps now landed on `debounce`, the batch
  *      flushes deterministically.
  */
-import type { Destination, Logger, WalkerOS } from '@walkeros/core';
-import { createEvent, createIngest, Level } from '@walkeros/core';
+import type {
+  Collector,
+  Destination,
+  FlowState,
+  Logger,
+  Source,
+  WalkerOS,
+} from '@walkeros/core';
+import {
+  createEvent,
+  createIngest,
+  Level,
+  SHUTDOWN_DEADLINE_MS,
+} from '@walkeros/core';
 import { pushToDestinations, startFlow } from '..';
 
 describe('Destination batch correctness (PROD-004)', () => {
@@ -902,4 +914,391 @@ describe('Destination batch correctness (PROD-004)', () => {
 
     process.removeListener('unhandledRejection', onUnhandled);
   });
+});
+
+/** One batch on its way: the test says when and how the destination answers. */
+interface Send {
+  size: number;
+  land: () => void;
+  fail: (error: Error) => void;
+}
+
+function sending(batch: { size: number }) {
+  const sends: Send[] = [];
+  const code: Destination.Instance = {
+    type: 'sending',
+    push: jest.fn(),
+    pushBatch: ({ entries }) =>
+      new Promise<void>((resolve, reject) => {
+        sends.push({ size: entries.length, land: resolve, fail: reject });
+      }),
+    config: { init: true, timeout: 60_000, batch: { wait: 60_000, ...batch } },
+  };
+  return { code, sends };
+}
+
+async function pushes(
+  collector: Collector.Instance,
+  count: number,
+): Promise<void> {
+  for (let i = 0; i < count; i++) await collector.push({ name: 'page view' });
+}
+
+const never = () => new Promise<void>(() => undefined);
+
+function closing(
+  destroy: () => Promise<void>,
+): Source.Init<Source.Types<unknown, unknown, Collector.PushFn>> {
+  return ({ env }) => ({ type: 'http', config: {}, push: env.push, destroy });
+}
+
+/** The lines a flow writes, each with the message of its failure. */
+function logLines() {
+  const lines: string[] = [];
+  const handler: Logger.Handler = (_level, message, context) => {
+    lines.push(`${message}: ${context.error}`);
+  };
+  return { lines, logger: { handler } };
+}
+
+describe('batches on their way', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it.each(['flush', 'shutdown'])(
+    'walker %s awaits every one of them, not only the last',
+    async (command) => {
+      const { code, sends } = sending({ size: 1 });
+      const { collector } = await startFlow({ destinations: { d: { code } } });
+      await pushes(collector, 3);
+      // Two earlier batches still retry when the last one has landed.
+      sends[2].land();
+      await jest.advanceTimersByTimeAsync(0);
+
+      let answered = false;
+      const answer = collector.command(command).then((result) => {
+        answered = true;
+        return result;
+      });
+      await jest.advanceTimersByTimeAsync(3000);
+      expect(answered).toBe(false);
+      sends[0].land();
+      sends[1].fail(new Error('vendor down'));
+      const result = await answer;
+
+      expect(result.failed?.d?.reason?.message).toBe('vendor down');
+      expect(collector.status.destinations.d).toMatchObject({
+        count: 2,
+        failed: 1,
+        inFlightBatch: 0,
+      });
+    },
+  );
+
+  it('sends at once what waits when the shutdown begins, whatever else hangs', async () => {
+    const { code, sends } = sending({ size: 10 });
+    const { collector } = await startFlow({
+      destinations: {
+        d: { code },
+        vendor: { code: { type: 'vendor', config: {}, push: never } },
+      },
+    });
+    void collector.push({ name: 'page view' });
+    void collector.push({ name: 'page view' });
+    await jest.advanceTimersByTimeAsync(0);
+
+    const shutdown = collector.command('shutdown');
+    await jest.advanceTimersByTimeAsync(100);
+    sends.forEach((send) => send.land());
+    await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS);
+
+    expect(await shutdown).toMatchObject({
+      ok: false,
+      reason: { code: 'timeout' },
+      done: { d: { type: 'sending' } },
+    });
+    expect(collector.status.destinations.d).toMatchObject({
+      count: 2,
+      failed: 0,
+      inFlightBatch: 0,
+    });
+  });
+
+  it.each([
+    ['was on its way', 1],
+    ['still waited', 10],
+  ])(
+    'names a batch that %s and fails while a source still closes',
+    async (_case, size) => {
+      const { code, sends } = sending({ size });
+      const { collector } = await startFlow({
+        sources: {
+          http: {
+            code: closing(() => new Promise((done) => setTimeout(done, 1000))),
+          },
+        },
+        destinations: { d: { code } },
+      });
+      await pushes(collector, 1);
+
+      const shutdown = collector.command('shutdown');
+      await jest.advanceTimersByTimeAsync(100);
+      sends.forEach((send) => send.fail(new Error('vendor down')));
+      await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS);
+
+      expect(await shutdown).toMatchObject({
+        ok: false,
+        failed: { d: { phase: 'flush', reason: { message: 'vendor down' } } },
+      });
+      expect(collector.status.destinations.d.failed).toBe(1);
+    },
+  );
+
+  it.each<[string, Parameters<typeof startFlow>[0], string[]]>([
+    [
+      'a batch',
+      { destinations: { hangs: { code: sending({ size: 1 }).code } } },
+      ['hangs'],
+    ],
+    [
+      'a push',
+      {
+        destinations: {
+          hangs: { code: { type: 'v', config: {}, push: never } },
+        },
+      },
+      [],
+    ],
+    ['a source', { sources: { http: { code: closing(never) } } }, []],
+  ])(
+    'leaves a destination time to send what it holds when %s hangs',
+    async (_case, flow, failed) => {
+      const { lines, logger } = logLines();
+      const held: string[] = [];
+      const sent: string[] = [];
+      const own: Destination.Instance = {
+        type: 'own',
+        config: {},
+        push: ({ id }) => void held.push(id),
+        destroy: async () => {
+          await new Promise((answered) => setTimeout(answered, 400));
+          sent.push(...held);
+        },
+      };
+      const { collector } = await startFlow({
+        ...flow,
+        logger,
+        destinations: { ...flow?.destinations, own: { code: own } },
+      });
+      void collector.push({ name: 'page view' });
+      await jest.advanceTimersByTimeAsync(0);
+
+      // A runner ends its process on the answer.
+      const shutdown = collector
+        .command('shutdown')
+        .then((result) => ({ result, sent: sent.length }));
+      await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS);
+      const { result, sent: sentInTime } = await shutdown;
+
+      expect(sentInTime).toBe(1);
+      expect(Object.keys(result.failed ?? {})).toEqual(failed);
+      expect(lines.filter((line) => line.includes("'own'"))).toEqual([]);
+    },
+  );
+
+  it('names a destination done whose only batch was on its way, and only once', async () => {
+    const { code, sends } = sending({ size: 1 });
+    const { collector } = await startFlow({ destinations: { d: { code } } });
+    await pushes(collector, 1);
+
+    const answer = collector.command('flush');
+    sends[0].land();
+
+    expect(await answer).toEqual({
+      ok: true,
+      done: { d: { type: 'sending' } },
+    });
+    expect(await collector.command('flush')).toEqual({ ok: true });
+  });
+
+  it('a flush sums what its batches did, with the first reason', async () => {
+    const { code, sends } = sending({ size: 2 });
+    const { collector } = await startFlow({ destinations: { d: { code } } });
+    await pushes(collector, 5);
+
+    const flushed = collector.destinations.d.batches?.[' batch-all'].flush();
+    expect(sends.map(({ size }) => size)).toEqual([2, 2, 1]);
+    sends[0].land();
+    sends[1].fail(new Error('vendor down'));
+    sends[2].fail(new Error('still down'));
+
+    expect(await flushed).toEqual({
+      delivered: 2,
+      failed: 3,
+      reason: expect.objectContaining({ message: 'vendor down' }),
+    });
+  });
+
+  it.each<[string, (send: Send) => void]>([
+    ['lands', (send) => send.land()],
+    ['fails', (send) => send.fail(new Error('too late'))],
+    ['never answers and times out', () => undefined],
+  ])(
+    'counts a batch the shutdown gave up on once, when it %s afterwards',
+    async (_case, answer) => {
+      const states: FlowState[] = [];
+      const { lines, logger } = logLines();
+      const { code, sends } = sending({ size: 2 });
+      const { collector } = await startFlow({
+        logger,
+        observers: [(state) => states.push(state)],
+        destinations: { d: { code, config: { breaker: { threshold: 1 } } } },
+      });
+      await pushes(collector, 2);
+
+      const shutdown = collector.command('shutdown');
+      await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS);
+      const result = await shutdown;
+      const once = { count: 0, failed: 2, inFlightBatch: 0, dlqSize: 2 };
+
+      expect(result.failed?.d).toMatchObject({
+        phase: 'flush',
+        reason: { code: 'timeout' },
+      });
+      expect(collector.status.destinations.d).toMatchObject(once);
+      expect(lines).toEqual([
+        "Push batch failed (repeats within a minute are counted in status.destinations.d.failed): destination 'd' batch flush timed out",
+      ]);
+
+      answer(sends[0]);
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      expect(collector.status.destinations.d).toMatchObject(once);
+      expect(collector.status).toMatchObject({ out: 0, failed: 2 });
+      expect(collector.destinations.d.dlq).toHaveLength(2);
+      expect(collector.status.breakers).toEqual({});
+      expect(
+        states.filter(({ phase }) => phase === 'error' || phase === 'flush'),
+      ).toHaveLength(2);
+      expect(lines).toHaveLength(1);
+    },
+  );
+
+  it('counts an event once that enters a batch while the shutdown waits for it', async () => {
+    const { code, sends } = sending({ size: 10 });
+    const { collector } = await startFlow({
+      destinations: { d: { code, config: { consent: { marketing: true } } } },
+    });
+    await collector.push({ name: 'page view', consent: { marketing: true } });
+    await pushes(collector, 1);
+
+    const shutdown = collector.command('shutdown');
+    await jest.advanceTimersByTimeAsync(1000);
+    // The second event waited for this consent.
+    void collector.command('consent', { marketing: true });
+    await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS + 60_000);
+    await shutdown;
+
+    expect(sends.map(({ size }) => size)).toEqual([1]);
+    expect(collector.status.destinations.d).toMatchObject({
+      count: 0,
+      failed: 2,
+      inFlightBatch: 0,
+    });
+  });
+
+  // Events that enter a batch while a source that never closes takes all the
+  // time: they are sent and given up on in the same moment, whatever the
+  // destination answers.
+  it.each<[string, () => void | Promise<void>, object]>([
+    ['never answers', never, { failed: 2 }],
+    ['answers at once', () => undefined, {}],
+    [
+      'throws',
+      () => {
+        throw new Error('vendor down');
+      },
+      { failed: 2 },
+    ],
+    ['rejects', () => Promise.reject(new Error('vendor down')), { failed: 2 }],
+  ])(
+    'ends each event in one counter when no time is left for its batch and the destination %s',
+    async (_case, pushBatch, expected) => {
+      const { code } = sending({ size: 10 });
+      const { collector } = await startFlow({
+        sources: { http: { code: closing(never) } },
+        destinations: {
+          d: {
+            code: { ...code, pushBatch },
+            config: { consent: { marketing: true } },
+          },
+        },
+      });
+      await pushes(collector, 2);
+
+      const shutdown = collector.command('shutdown');
+      await jest.advanceTimersByTimeAsync(1000);
+      // Both waited for this consent.
+      void collector.command('consent', { marketing: true });
+      await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS + 60_000);
+      const result = await shutdown;
+
+      const { d } = collector.status.destinations;
+      expect(d.count + d.failed).toBe(2);
+      expect(d).toMatchObject({ inFlightBatch: 0, ...expected });
+      expect(collector.destinations.d.dlq ?? []).toHaveLength(d.failed);
+      expect(Object.keys(result[d.failed ? 'failed' : 'done'] ?? {})).toEqual([
+        'd',
+      ]);
+    },
+  );
+
+  it.each<[string, (send: Send) => void, object, string[]]>([
+    ['lands', (send) => send.land(), { count: 1, failed: 0 }, []],
+    [
+      'fails',
+      (send) => send.fail(new Error('vendor down')),
+      { count: 0, failed: 1 },
+      [
+        'Push batch failed (repeats within a minute are counted in status.destinations.d.failed): vendor down',
+      ],
+    ],
+  ])(
+    'walker flush stops waiting after 5 s and leaves a batch that %s its outcome and its line',
+    async (_case, answers, outcome, written) => {
+      const { lines, logger } = logLines();
+      const { code, sends } = sending({ size: 1 });
+      const { collector } = await startFlow({
+        logger,
+        destinations: { d: { code } },
+      });
+      await pushes(collector, 1);
+
+      const answer = collector.command('flush');
+      await jest.advanceTimersByTimeAsync(5000);
+
+      expect((await answer).failed?.d?.reason?.code).toBe('timeout');
+      expect(collector.status.destinations.d).toMatchObject({
+        count: 0,
+        failed: 0,
+        inFlightBatch: 1,
+      });
+      expect(lines).toEqual([]);
+
+      answers(sends[0]);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(collector.status.destinations.d).toMatchObject({
+        ...outcome,
+        inFlightBatch: 0,
+      });
+      expect(lines).toEqual(written);
+    },
+  );
 });

@@ -1,4 +1,9 @@
-import { normalizeHeaders, normalizeQuery, normalizeBody } from '../scope';
+import {
+  buildScopeFromNodeRequest,
+  normalizeHeaders,
+  normalizeQuery,
+  normalizeBody,
+} from '../scope';
 
 describe('normalizeHeaders', () => {
   it('reads a Headers instance', () => {
@@ -89,9 +94,12 @@ describe('normalizeBody', () => {
     });
   });
 
-  it('returns the input unchanged for malformed base64', () => {
-    expect(normalizeBody('!!!not-base64!!!', true)).toBe('!!!not-base64!!!');
-  });
+  it.each([['!!!not-base64!!!'], ['{"name":"page view"}']])(
+    'returns the input unchanged for malformed base64: %s',
+    (input) => {
+      expect(normalizeBody(input, true)).toBe(input);
+    },
+  );
 
   it('returns the decoded text when base64 decodes to non-JSON', () => {
     const encoded = Buffer.from('plain text payload').toString('base64');
@@ -105,5 +113,21 @@ describe('normalizeBody', () => {
 
   it.each([[undefined], [null]])('yields the input for %p', (input) => {
     expect(normalizeBody(input)).toBe(input);
+  });
+});
+
+describe('buildScopeFromNodeRequest', () => {
+  it.each([
+    ['a Buffer', Buffer.from('{"n":1.0,"t":"ö 😀"}'), '{"n":1.0,"t":"ö 😀"}'],
+    ['an empty Buffer', Buffer.alloc(0), undefined],
+    ['no raw body', undefined, undefined],
+  ])('reads rawBody from %s', (_label, rawBody, expected) => {
+    const scope = buildScopeFromNodeRequest(
+      { rawBody },
+      { body: undefined, defaultProtocol: 'https' },
+    );
+
+    expect(scope.rawBody).toBe(expected);
+    expect('rawBody' in scope).toBe(expected !== undefined);
   });
 });

@@ -22,6 +22,7 @@ Paths have no prefix: write `headers.user-agent`, not `req.headers.user-agent`.
 | `query` | `Record<string, string>` | Query parameters. Repeated keys joined with `,`. |
 | `headers` | `Record<string, string>` | Header bag. Keys lowercased. Repeated values joined with `, `. |
 | `body` | `unknown` | The parsed body when it parses as JSON, the raw string when it does not, `undefined` when there is none. |
+| `rawBody` | `string \| undefined` | The request's text as sent, before parsing. Absent without a body. See [Raw body](#raw-body). |
 | `ip` | `string \| undefined` | Client IP as the platform reports it. Absent when the platform reports none. |
 | `raw` | `unknown` | The untouched platform object. |
 
@@ -29,8 +30,8 @@ Paths have no prefix: write `headers.user-agent`, not `req.headers.user-agent`.
 
 The required fields are always present: when a platform cannot form one, it
 carries the documented empty value rather than a guess (`url` is `''` without a
-host header). `ip` is the one optional field, and it is absent where the
-platform reports none. A bare Fetch `Request` carries no client IP, so
+host header). `ip` and `rawBody` are the optional fields: they are absent where
+there is nothing to report. A bare Fetch `Request` carries no client IP, so
 `scope.ip` is `undefined` there rather than being derived from
 `x-forwarded-for`. That header is still in `headers`, so deriving an IP from it
 is a choice you make visibly in your configuration.
@@ -46,6 +47,28 @@ event, so a `source.before` transformer can decode it from `ingest.body`, once
 `config.ingest` maps it there (`body: { key: 'body' }`). That case is the one
 where the two deliberately differ; see the
 [event envelope](/docs/sources/envelope).
+
+## Raw body
+
+A webhook signature covers the request's text exactly as sent, and a parsed body
+written out again no longer matches it. Map `rawBody` when a step has to check
+such a signature, as the [Shopify transformer](/docs/transformers/shopify) does:
+
+```json
+"ingest": {
+  "map": {
+    "headers": { "key": "headers" },
+    "rawBody": { "key": "rawBody" }
+  }
+}
+```
+
+- The text is read as UTF-8 only.
+- Fetch drops a leading byte order mark.
+- Express reads JSON and `text/plain` bodies only, so a form post has no
+  `rawBody`. It refuses a body above 1 MB.
+- Fetch refuses a body above `maxRequestSize`, 102,400 bytes unless you raise it.
+  A large order of a shop is bigger.
 
 ## Escape hatch: `raw`
 

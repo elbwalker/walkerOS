@@ -82,6 +82,366 @@
         "read": "2026-12-14",
         "quote": "Tag serving path: Unique path for serving this container's scripts."
       }
+    },
+    {
+      "id": "floodlight-script",
+      "claim": "A Floodlight configuration is a Google tag id, DC-<configuration id>. gtag/js?id=DC-<id> still serves it; new snippets load gtm.js?id=DC-<id> instead.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "Previously, we issued /gtag/js snippets, which look like:"
+      }
+    },
+    {
+      "id": "floodlight-config-sends",
+      "claim": "config for a DC id sends a page ping by itself (www.google.com/ccm/collect, en=page_view, with the full address and title) and sets the cookie _gcl_au. It is no Floodlight hit, and send_page_view: false does not stop it.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=DC-1234567",
+        "read": "2026-12-27",
+        "quote": "uk=(tk[45]=ok(\"www.google.com\",\"/ccm/collect\")"
+      }
+    },
+    {
+      "id": "floodlight-config-quiet-on-navigation",
+      "claim": "After config, history changes, hash changes and leaving the page send nothing. A Floodlight hit always comes from an event call.",
+      "source": {
+        "url": "https://support.google.com/sa360/answer/7566546?hl=en",
+        "read": "2026-12-27",
+        "quote": "The event snippet should be placed on pages with events you’re tracking."
+      }
+    },
+    {
+      "id": "floodlight-event-without-config",
+      "claim": "An event with a full send_to is sent also when no config named that DC id: the tag then loads gtag/destination?id=DC-<id> by itself. Without a DC or AW config the click id of the landing address is not stored, so a conversion on a later page lacks it.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "Which accounts receive data from the Google tag is determined by the config command and by using event snippets specific to each product with a send_to field that routes to that product."
+      }
+    },
+    {
+      "id": "floodlight-tag-string",
+      "claim": "An activity tag string has 1 to 8 characters out of a-z, A-Z, 0-9, dash and underscore, is unique within its group and cannot be changed later. The default is five letters of the name and three random characters.",
+      "source": {
+        "url": "https://developers.google.com/doubleclick-advertisers/rest/v5/floodlightActivities?hl=en",
+        "read": "2026-12-27",
+        "quote": "This string must be 1 to 8 characters long, with valid characters being [a-z][A-Z][0-9][-][ _ ] ."
+      }
+    },
+    {
+      "id": "floodlight-counting-names",
+      "claim": "The Campaign Manager 360 screens now say Every, One per user and One per session plus a Value setting. The tag keeps the five old words: +every, +one_per_user and +one_per_session send nothing.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/6100588?hl=en",
+        "read": "2026-12-27",
+        "quote": "Every : Counts every single conversion."
+      }
+    },
+    {
+      "id": "floodlight-cache-busting",
+      "claim": "The tag adds the random number itself: ord for standard, num with ord=1 for unique. Nobody needs to pass one.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "The Google tag will automatically handle cache busting for you."
+      }
+    },
+    {
+      "id": "floodlight-unique-day",
+      "claim": "unique counts the first conversion of a user per day, and the day runs from midnight to midnight US Eastern Time.",
+      "source": {
+        "url": "https://developers.google.com/doubleclick-advertisers/rest/v5/floodlightActivities?hl=en",
+        "read": "2026-12-27",
+        "quote": "Count the first conversion for each unique user during each 24-hour day, from midnight to midnight, Eastern Time."
+      }
+    },
+    {
+      "id": "floodlight-missing-parameters",
+      "claim": "A missing parameter stops nothing: per_session without session_id and sales without transaction_id go out without ord, sales without value without cost, items_sold without quantity without qty. No message appears.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=DC-1234567",
+        "read": "2026-12-27",
+        "quote": "case \"per_session\":var c=Q(a.N,J.D.Yb);X(a,J.D.Ka,c);return"
+      }
+    },
+    {
+      "id": "floodlight-value",
+      "claim": "value is the revenue as a plain number with a decimal point, in most cases without tax and shipping. The tag checks nothing: 12,50 and EUR 5 go out as they are.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "The field accepts numbers without commas or currency symbols; you can use a decimal point (.) if desired."
+      }
+    },
+    {
+      "id": "floodlight-currency",
+      "claim": "Floodlight has no currency. A currency on the event is dropped, and reports read the number in the currency of the Campaign Manager 360 account.",
+      "source": {
+        "url": "https://support.google.com/sa360/answer/9296003?hl=en",
+        "read": "2026-12-27",
+        "quote": "The Floodlight tag simply reports the raw numeric value of the revenue."
+      }
+    },
+    {
+      "id": "floodlight-dedup",
+      "claim": "Google removes duplicates by ord together with activity, user, configuration and time of the conversion. The tag itself drops no repeat, and an event_id on the event goes out as evnid, which Google does not explain.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/2823450?hl=en",
+        "read": "2026-12-27",
+        "quote": "Conversions with the same value for ord= (provided the floodlight conversion, user ID, floodlight configuration ID, and conversion timestamp also match up) will be de-duplicated."
+      }
+    },
+    {
+      "id": "floodlight-dedup-offline",
+      "claim": "A server upload with the same transaction id is merged with the tag, but only through the Data Manager API, not the Campaign Manager 360 API.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/17156206?hl=en",
+        "read": "2026-12-27",
+        "quote": "When the same transaction ID is received from both the online tag and the offline upload, the system recognizes it as a single conversion"
+      }
+    },
+    {
+      "id": "floodlight-u-values",
+      "claim": "The tag turns every value into text and sends it: undefined becomes the word undefined, null the word null, an object [object Object], a list its values with commas.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/2823222?hl=en",
+        "read": "2026-12-27",
+        "quote": "Special characters need to be URL encoded to avoid processing issues."
+      }
+    },
+    {
+      "id": "floodlight-personal-data",
+      "claim": "Nothing that identifies a person may go into a custom variable or dc_custom_params. The tag does not look: a clear email in u3 goes out as it is.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/2823222?hl=en",
+        "read": "2026-12-27",
+        "quote": "The terms of your Google Marketing Platform contract prohibit passing any information to us that we could use or recognize as personally identifiable information (PII)."
+      }
+    },
+    {
+      "id": "floodlight-other-parameters",
+      "claim": "Any other key at the top level of the event is dropped without a message, ord, num, match_id, npa and user_id among them.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "You can insert custom data into event snippets with the dc_custom_params field."
+      }
+    },
+    {
+      "id": "floodlight-custom-params",
+      "claim": "dc_custom_params is an object whose keys all go into the hit, and they win over everything the tag wrote itself, src, cost and ord too. Google names ord, num, dc_lat, tag_for_child_directed_treatment, tfua, npa and match_id for it.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "This field accepts any values you want to pass to Google Marketing Platform."
+      }
+    },
+    {
+      "id": "floodlight-match-id",
+      "claim": "match_id, inside dc_custom_params, is an id of the advertiser that ties offline conversions to the visit. One page allows 100 characters, another 50.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "Match ID has a limit of 100 characters and is case sensitive."
+      }
+    },
+    {
+      "id": "floodlight-custom-scripts",
+      "claim": "allow_custom_scripts: true lets the tag open an iframe on <id>.fls.doubleclick.net, which runs code of third parties set up in the account, and it overrides the account's own setting. Google does not check that code. Only the boolean true counts, the text \"true\" does not.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/2823194?hl=en",
+        "read": "2026-12-27",
+        "quote": "The value of this field will override the settings for dynamic tags on the associated Floodlight conversion in Campaign Manager 360."
+      }
+    },
+    {
+      "id": "floodlight-cart-data",
+      "claim": "On sales only, items [{ id, price, quantity }] goes along as cart data, with country, language, merchant_id, merchant_feed_label and merchant_feed_language beside it. The tag reads id, then item_id, then item_name.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "id : Use this field to specify the ID of the item sold. This must match the ID in your linked Merchant Center feed."
+      }
+    },
+    {
+      "id": "floodlight-enhanced-conversions",
+      "claim": "Enhanced conversions work with Floodlight, for YouTube and Demand Gen only. They must be turned on for the configuration and for each conversion in Campaign Manager 360; the script adds user data only when its container carries that switch.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/17262755?hl=en",
+        "read": "2026-12-27",
+        "quote": "enhanced conversions are currently only available for YouTube and eligible Demand Gen line items"
+      }
+    },
+    {
+      "id": "floodlight-user-data",
+      "claim": "Google sets user_data on the Floodlight event itself, with allow_enhanced_conversions: true on config. Keys are those of Google Ads: email, phone_number, address, or their sha256_ forms. An email or a full address is needed, a phone only along with one. A missing value is left out, never sent empty.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/17262756?hl=en",
+        "read": "2026-12-27",
+        "quote": "{'allow_enhanced_conversions': true}"
+      }
+    },
+    {
+      "id": "floodlight-user-data-hit",
+      "claim": "The tag normalizes and hashes clear values (SHA-256) in the browser and sends them as em; a value under a sha256_ key goes out unchanged. An event value replaces the page-wide one, also when it is empty.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/17262756?hl=en",
+        "read": "2026-12-27",
+        "quote": "Look for a parameter “em” with a hashed string as the value."
+      }
+    },
+    {
+      "id": "floodlight-inherited-values",
+      "claim": "u1 to u100, session_id and allow_custom_scripts set on config or through gtag('set', {...}) reach every later Floodlight event. The event wins over config, config over set.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=DC-1234567",
+        "read": "2026-12-27",
+        "quote": "getMergedValues=function(a,b,c)"
+      }
+    },
+    {
+      "id": "floodlight-several-targets",
+      "claim": "send_to takes a list, so one event can reach two DC ids or Floodlight and Google Ads. The other target then gets all parameters too: u1 shows up in the Google Ads hit.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/routing?hl=en",
+        "read": "2026-12-27",
+        "quote": "'send_to': ["
+      }
+    },
+    {
+      "id": "floodlight-shared-state",
+      "claim": "GA4, Google Ads and Floodlight on one page share one gtag, one consent state, one set of values and the cookie _gcl_au. A second script tag for a DC id doubles no hit.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/gtagjs/routing?hl=en",
+        "read": "2026-12-27",
+        "quote": "Google tag supports comprehensive configurations for Google Ads, Analytics, and Floodlight within the same code block"
+      }
+    },
+    {
+      "id": "floodlight-hit",
+      "claim": "A conversion is a POST to ad.doubleclick.net/activity;src=...;type=...;cat=...;. If that fails, the tag tries an image there and then www.google.com/gmp/conversion. A hit right before leaving the page still goes out.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=DC-1234567",
+        "read": "2026-12-27",
+        "quote": "https://ad.doubleclick.net/activity;"
+      }
+    },
+    {
+      "id": "floodlight-page-address",
+      "claim": "Every hit carries the current page address with its query, as ~oref.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/concepts/consent-mode?hl=en",
+        "read": "2026-12-27",
+        "quote": "Full page URLs are collected, including ad-click information in URL"
+      }
+    },
+    {
+      "id": "floodlight-queue",
+      "claim": "Events queued before the script arrived are all sent, in order, also when they come before config. A call that cannot be sent drops only itself.",
+      "source": {
+        "url": "https://support.google.com/sa360/answer/7566546?hl=en",
+        "read": "2026-12-27",
+        "quote": "It can be placed anywhere on the page after the global snippet"
+      }
+    },
+    {
+      "id": "floodlight-answers",
+      "claim": "The page learns nothing: event_callback also runs for a send_to that sent nothing and for a refused request, and it does not run at all when the script is blocked, event_timeout included.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=DC-1234567",
+        "read": "2026-12-27",
+        "quote": "keepalive:!0,method:\"POST\",mode:\"no-cors\""
+      }
+    },
+    {
+      "id": "floodlight-click-ids",
+      "claim": "With config the tag stores the click id of the landing address for 90 days: dclid, or gclid with gclsrc=ds, in _gcl_dc, a plain gclid in _gcl_aw. Later hits carry it. conversion_linker: false on config stores nothing.",
+      "source": {
+        "url": "https://business.safety.google/adscookies/",
+        "read": "2026-12-27",
+        "quote": "_gcl_dc Analytics, Advertising, Security Campaign Manager, Display & Video 360, Search Ads 360 90 days"
+      }
+    },
+    {
+      "id": "floodlight-cross-domain",
+      "claim": "gtag('set', 'linker', { domains: [...] }) before config adds the stored click ids as _gl to a clicked link to one of these domains, for two minutes. The same line on the other site reads it there. Without it the click id stays on the first domain.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/devguides/cross-domain",
+        "read": "2026-12-27",
+        "quote": "Cross-domain measurement works for all Google products, including Google Analytics, Google Ads conversion measurement, and Floodlight conversions."
+      }
+    },
+    {
+      "id": "floodlight-consent-denied",
+      "claim": "With ad_storage or ad_user_data denied a conversion still goes out, as an image to ade.googlesyndication.com, without cookies but with the full address, the click id and all custom variables. No iframe is opened.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/concepts/consent-mode?hl=en",
+        "read": "2026-12-27",
+        "quote": "Requests are sent through a different domain (e.g. pagead2.googlesyndication.com)"
+      }
+    },
+    {
+      "id": "floodlight-consent-resend",
+      "claim": "When consent is granted later on the same page, the tag sends every event of that page again, marked gcu=1. Sales keep their ord, a standard conversion gets a new random one.",
+      "source": {
+        "url": "https://www.googletagmanager.com/gtag/js?id=DC-1234567",
+        "read": "2026-12-27",
+        "quote": "gcu"
+      }
+    },
+    {
+      "id": "floodlight-consent-order",
+      "claim": "With default denied, config, event and update granted all queued before the script, the event leaves once and granted, while the page ping leaves denied. With the update before config both leave granted.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/concepts/consent-mode?hl=en",
+        "read": "2026-12-27",
+        "quote": "Tags with built-in consent checks amend their behavior based on different"
+      }
+    },
+    {
+      "id": "floodlight-consent-redaction",
+      "claim": "ads_data_redaction covers Floodlight: while ad_storage is denied, the click ids in the hit and in the addresses become 0.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/concepts/consent-mode?hl=en",
+        "read": "2026-12-27",
+        "quote": "Page URLs with ad-click identifiers are redacted."
+      }
+    },
+    {
+      "id": "floodlight-consent-personalization",
+      "claim": "The hit carries npa=1 when ad_personalization is denied or allow_ad_personalization_signals is false, and npa=0 when it is granted. Without consent mode it depends on the region: in Germany it is 1.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7554821?hl=en",
+        "read": "2026-12-27",
+        "quote": "In the EEA countries, if this value is missing or unpopulated, this field will default to 1"
+      }
+    },
+    {
+      "id": "floodlight-csp",
+      "claim": "The hosts Google documents for a Content Security Policy with Floodlight are enough for its hits. allow_custom_scripts needs https://*.fls.doubleclick.net in frame-src on top.",
+      "source": {
+        "url": "https://developers.google.com/tag-platform/security/guides/csp?hl=en",
+        "read": "2026-12-27",
+        "quote": "https://www.googletagmanager.com https://ad.doubleclick.net https://ade.googlesyndication.com https://adservice.google.com"
+      }
+    },
+    {
+      "id": "floodlight-double-tagging",
+      "claim": "An old iframe or image tag of the same activity on the page counts the conversion twice.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7564930?hl=en",
+        "read": "2026-12-27",
+        "quote": "If you have an existing iframe or image tag and an event snippet live on the same page, you will double count conversions."
+      }
+    },
+    {
+      "id": "floodlight-test-mode",
+      "claim": "There is no test mode. Tag Assistant shows the hits; the Floodlight impressions report needs 24 hours, and alerts come once a day when 20% of the hits have a fault.",
+      "source": {
+        "url": "https://support.google.com/campaignmanager/answer/7564930?hl=en",
+        "read": "2026-12-27",
+        "quote": "We recommend waiting at least 24 hours after you’ve implemented your tags to run this report."
+      }
     }
   ]
 }

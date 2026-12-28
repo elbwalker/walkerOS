@@ -17,6 +17,8 @@ import type {
 import { startFlow } from '..';
 
 const FLAGS: BuildFlag[] = [
+  '__WALKEROS_OBSERVE__',
+  '__WALKEROS_SHAPES__',
   '__WALKEROS_STORES__',
   '__WALKEROS_STATE__',
   '__WALKEROS_VALIDATE__',
@@ -51,6 +53,42 @@ function spy(events: WalkerOS.Event[], type = 'spy'): Destination.Instance {
 
 afterEach(() => {
   for (const flag of FLAGS) setFlag(flag, undefined);
+});
+
+describe('__WALKEROS_OBSERVE__ and __WALKEROS_SHAPES__', () => {
+  const url = 'https://ingest.example.com';
+  const token = 'token-example';
+  const usage = { url, token };
+  const shape = { url, token, consent: { analytics: true } };
+  const noUsage = 'observe: not in this build, config ignored';
+  const noShape = 'observe.shape: not in this build, config ignored';
+
+  it.each<[Collector.Observe, boolean, boolean, string[]]>([
+    [{ shape }, false, true, []],
+    [{ shape, usage }, false, true, [noUsage]],
+    [{ shape, preview: usage }, false, true, [noUsage]],
+    [{ usage }, false, true, [noUsage]],
+    [{ shape, usage }, true, false, [noShape]],
+    [{ usage }, true, false, []],
+    [{ shape }, false, false, [noUsage]],
+  ])(
+    'names what is not in the build of %j, usage %s and shapes %s',
+    async (observe, hasUsage, hasShapes, expected) => {
+      setFlag('__WALKEROS_OBSERVE__', hasUsage);
+      setFlag('__WALKEROS_SHAPES__', hasShapes);
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        value: async () => ({ ok: true, status: 200 }),
+      });
+      const { errors, logger } = errorCapture();
+
+      const { collector } = await startFlow({ logger, observe });
+      await collector.command('shutdown');
+      Reflect.deleteProperty(globalThis, 'fetch');
+
+      expect(errors).toEqual(expected);
+    },
+  );
 });
 
 describe('__WALKEROS_STORES__ false', () => {

@@ -3,8 +3,19 @@ import { tryCatch } from './tryCatch';
 import { castValue } from './castValue';
 import { isArray, isObject } from './is';
 
+/** The last place a request can name in a list. Each one before it is walked. */
+const MAX_LIST_INDEX = 1000;
+
+/** The place a key names in a list, or NaN: text and a larger number name none. */
+function listIndex(key: string): number {
+  const index = parseInt(key, 10);
+  return index <= MAX_LIST_INDEX ? index : NaN;
+}
+
 /**
- * Converts a request string to a data object.
+ * Converts a request string to a data object. The sender writes the keys: a
+ * `__proto__` one is left out with its value, and a number too large for a
+ * place in a list is the key of an object.
  *
  * @param parameter The request string to convert.
  * @returns The data object or undefined.
@@ -18,22 +29,30 @@ export function requestToData(
   return tryCatch(() => {
     const params = new URLSearchParams(queryString);
     const result: WalkerOS.AnyObject = {};
+    // The empty places all lists of one request may hold together.
+    let gaps = 10_000;
 
     params.forEach((value, key) => {
       const keys = key.split(/[[\]]+/).filter(Boolean);
+      // It leads out of the result, to what every object inherits from.
+      if (keys.includes('__proto__')) return;
+
       let current: unknown = result;
 
       keys.forEach((k, i) => {
         const isLast = i === keys.length - 1;
 
         if (isArray(current)) {
-          const index = parseInt(k, 10);
-          if (isLast) {
+          const index = listIndex(k);
+          if (index > current.length) gaps -= index - current.length;
+          if (isNaN(index) || gaps < 0) {
+            current = undefined; // No place in this list, so nothing to set.
+          } else if (isLast) {
             (current as Array<unknown>)[index] = castValue(value);
           } else {
             (current as Array<unknown>)[index] =
               (current as Array<unknown>)[index] ||
-              (isNaN(parseInt(keys[i + 1], 10)) ? {} : []);
+              (isNaN(listIndex(keys[i + 1])) ? {} : []);
             current = (current as Array<unknown>)[index];
           }
         } else if (isObject(current)) {
@@ -42,7 +61,7 @@ export function requestToData(
           } else {
             (current as WalkerOS.AnyObject)[k] =
               (current as WalkerOS.AnyObject)[k] ||
-              (isNaN(parseInt(keys[i + 1], 10)) ? {} : []);
+              (isNaN(listIndex(keys[i + 1])) ? {} : []);
             current = (current as WalkerOS.AnyObject)[k];
           }
         }

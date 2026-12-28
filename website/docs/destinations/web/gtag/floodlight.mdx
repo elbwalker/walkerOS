@@ -1,0 +1,461 @@
+---
+title: Google Floodlight
+description: Send page views, sales and leads to Google Floodlight (Campaign Manager 360, Display & Video 360) within the unified gtag destination
+sidebar_position: 5
+package: '@walkeros/web-destination-gtag'
+---
+
+import data from '@walkeros/web-destination-gtag/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+
+# Google Floodlight
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/gtag"
+  npm="@walkeros/web-destination-gtag"
+  status="beta"
+/>
+
+Floodlight counts what people do on your site after they saw or clicked an ad
+that runs through Campaign Manager 360, Display & Video 360 or Search Ads 360.
+The unified gtag destination sends it your page views, sales and leads.
+
+## Installation
+
+<CodeSnippet
+  code={`npm install @walkeros/web-destination-gtag`}
+  language="bash"
+/>
+
+<CodeSnippet
+  code={`import { startFlow } from '@walkeros/collector';
+import { destinationGtag } from '@walkeros/web-destination-gtag';
+
+const { elb } = await startFlow({
+  destinations: {
+    floodlight: {
+      code: destinationGtag,
+      config: {
+        loadScript: true,
+        consent: { marketing: true },
+        settings: { floodlight: { advertiserId: 'DC-1234567' } },
+        mapping: {
+          order: {
+            complete: {
+              settings: {
+                floodlight: { activity: 'sales/purch0+transactions' },
+              },
+              data: { map: { value: 'data.value', transaction_id: 'data.id' } },
+            },
+          },
+        },
+      },
+    },
+  },
+});`}
+  language="typescript"
+/>
+
+This counts each `order complete` event as a sale, with its value and order id.
+Floodlight has no event names. It counts an **activity**, so an event counts only
+if its [mapping rule](/docs/mapping/rule) names one. All other events are not
+sent to Floodlight. A DEBUG line says so once you
+[turn it on](#check-that-it-works).
+
+`loadScript: true` makes walkerOS add gtag.js to the page; without it, events
+reach Google only if your page loads gtag.js itself. With
+`consent: { marketing: true }` nothing is loaded or sent until the visitor
+agrees, see [Consent](#consent).
+
+## Find your ids
+
+You need the id of your Floodlight configuration, and for each activity its
+group, its name and its counting method. Your current tags hold them, only an old
+image or iframe tag does not name the method:
+
+| walkerOS | Old image or iframe tag | Google Tag Manager |
+| --- | --- | --- |
+| `advertiserId`, with `DC-` in front | the number after `src=` | Advertiser ID |
+| group, the part before the slash | `type=` | Group Tag String |
+| activity, the part after the slash | `cat=` | Activity Tag String |
+| counting method, after the plus | see the activity in Campaign Manager 360 | Counting Method |
+
+In a gtag snippet, `send_to` holds all of them in one text:
+`DC-1234567/sales/purch0+transactions`. Everything after the first slash is the
+`activity`. Upper and lower case matter in its group and name.
+
+An advertiser in Display & Video 360 has another id of its own. It does not work
+here. If several advertisers share one Floodlight configuration in Campaign
+Manager 360, take the id of the parent advertiser.
+
+The counting method says what Floodlight counts, and which values it needs:
+
+| Method | Counts | Needs |
+| --- | --- | --- |
+| `standard` | every event | |
+| `unique` | the first event of a person per day, in US Eastern Time | |
+| `per_session` | one event per person and session | `session_id` |
+| `transactions` | sales and their revenue | `value`, `transaction_id` |
+| `items_sold` | sold items and their revenue | `value`, `transaction_id`, `quantity` |
+
+Write the method in small letters. Newer screens in Campaign Manager 360 say
+"Every", "One per user" and "One per session" for the first three. Use the words
+of this table all the same, Google's script knows no others.
+
+## Page views
+
+Map the `page view` event, which the
+[browser source](/docs/sources/web/browser) sends for each page:
+
+<StepExample example={data.examples.step.floodlightPageView} />
+
+In a [single-page app](/docs/sources/web/browser#single-page-apps), set
+`history: true` on the browser source to count each route.
+
+To count some pages for an activity of their own, write the rules as a list.
+walkerOS uses the first rule that fits, so the one with the `condition` comes
+first, and it names every activity this page counts for:
+
+<CodeSnippet
+  code={`"mapping": {
+  "page": {
+    "view": [
+      {
+        "condition": "$code:(event) => event.data.id === '/landing'",
+        "settings": {
+          "floodlight": {
+            "activity": ["views/allpa0+standard", "views/landi0+unique"]
+          }
+        }
+      },
+      {
+        "settings": { "floodlight": { "activity": "views/allpa0+standard" } }
+      }
+    ]
+  }
+}`}
+  language="json"
+/>
+
+Here `/landing` counts for both activities, every other page for the first one.
+The `data.id` of a page view is the path of the page.
+
+## Sales
+
+`value` is the revenue as a plain number like `25.42`. `transaction_id` is your
+order id in letters and digits, by which Google recognizes a sale it gets twice.
+Without a mapped one the destination sends the id of the event. For `items_sold`,
+map `quantity` too.
+
+Floodlight has no currency. It reads every `value` in the currency of your
+account, so a shop with several currencies has to convert first. You can send the
+currency along as a [custom variable](#custom-variables):
+
+<StepExample example={data.examples.step.floodlightSale} />
+
+### Sales from the dataLayer
+
+If your shop already pushes its purchases to the dataLayer, the
+[dataLayer source](/docs/sources/web/dataLayer) captures them, and the values
+are under `data.ecommerce`:
+
+<StepExample example={data.examples.step.floodlightSaleFromDataLayer} />
+
+Set this `filter` on the source. It skips the `event` and `set` calls of gtag:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "package": "@walkeros/web-source-datalayer",
+  "config": {
+    "settings": {
+      "filter": "$code:(entry) => !!entry && (entry[0] === 'event' || entry[0] === 'set')"
+    }
+  }
+}`}
+  language="json"
+/>
+
+This is the form for a flow file. In code, `filter` is the function itself,
+without the quotes and `$code:`.
+
+gtag writes its own calls to the same dataLayer. Without the filter, the
+`purchase` a GA4 or Google Ads destination sends comes back as a new purchase,
+and each sale counts again and again. A GA4 destination in the same flow needs
+one more rule, see [Beside GA4 and Google Ads](#beside-ga4-and-google-ads).
+
+The filter also skips the gtag events your page sends itself. If your shop reports
+a sale with `gtag('event', 'purchase', ...)`, send that sale to walkerOS with
+[`elb`](/docs/sources/web/browser/commands#elb) instead.
+
+Consent calls still arrive, as events. If a step of your own turns them into
+`walker consent`, let it act only when the state changes: with Consent Mode on,
+the destination's own update comes back through the same layer.
+
+## One count per session
+
+`per_session` takes the session id of the event, `user.session`. The
+[session source](/docs/sources/web/session) sets it if you turn on its `storage`
+or `consent` setting. If you have an id of your own, map it as `session_id`.
+Without one, the event goes out and a WARN line says that it is missing, if you
+[turned it on](#check-that-it-works).
+
+<StepExample example={data.examples.step.floodlightPerSession} />
+
+## Several activities, several advertisers
+
+A list counts one event for each activity in it:
+
+<StepExample example={data.examples.step.floodlightSeveralActivities} />
+
+For several advertisers, use one destination for each, with its own
+`advertiserId` and its own rules, because custom variables have another meaning
+in each account.
+
+If the address depends on the event, map it as `send_to` in the rule's `data`,
+complete with the id: `DC-1234567/sales/purch0+transactions`. It replaces the one
+from the settings. The rule still needs an `activity`, and an event without a
+mapped address counts for that one. If it must not count, add a `condition` that
+asks for the address.
+
+## Custom variables
+
+Map custom variables as `u1` to `u100`, with a small `u`. A variable without a
+value is left out. Google takes no text with `"`, `<`, `>` or `#` in it. Do not
+send anything that identifies a person, such as an email address: Google forbids
+it and does not check.
+
+Map the products of a sale as `items`, a list with `id`, `price` and `quantity`.
+Google reads `match_id`, `ord` and `npa` only inside an object named
+`dc_custom_params`. It drops a field it does not know without a word.
+
+## Beside GA4 and Google Ads
+
+One destination can run GA4, Google Ads and Floodlight. We recommend a
+destination of its own for Floodlight, because the `data` of a rule goes to every
+tool of a destination, and custom variables do not belong in GA4.
+
+<CodeSnippet
+  code={`"destinations": {
+  "ga4": {
+    "package": "@walkeros/web-destination-gtag",
+    "config": {
+      "loadScript": true,
+      "consent": { "marketing": true },
+      "settings": {
+        "como": {
+          "marketing": ["ad_storage", "ad_user_data", "ad_personalization", "analytics_storage"]
+        },
+        "ga4": { "measurementId": "G-XXXXXXXXXX", "pageview": false }
+      },
+      "mapping": {
+        "dataLayer": {
+          "purchase": {
+            "name": "purchase",
+            "data": {
+              "map": {
+                "transaction_id": "data.ecommerce.transaction_id",
+                "value": "data.ecommerce.value",
+                "currency": "data.ecommerce.currency"
+              }
+            }
+          },
+          "*": { "ignore": true }
+        }
+      }
+    }
+  },
+  "floodlight": {
+    "package": "@walkeros/web-destination-gtag",
+    "config": {
+      "loadScript": true,
+      "consent": { "marketing": true },
+      "settings": {
+        "como": {
+          "marketing": ["ad_storage", "ad_user_data", "ad_personalization", "analytics_storage"]
+        },
+        "floodlight": { "advertiserId": "DC-1234567" }
+      },
+      "mapping": {
+        "dataLayer": {
+          "purchase": {
+            "settings": {
+              "floodlight": { "activity": "sales/purch0+transactions" }
+            },
+            "data": {
+              "map": {
+                "value": "data.ecommerce.value",
+                "transaction_id": "data.ecommerce.transaction_id"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+- **Give both the same `como`.** It tells Google what the visitor allowed, and
+  [Google keeps one consent state per page](/docs/guides/consent#ga4-and-marketing-consent).
+- **Put Floodlight after GA4.** If you leave out `pageview: false`, GA4 sends its
+  first page view by itself, and a Floodlight in front of it changes the consent
+  state of that page view.
+- **Keep the rule `"*": { "ignore": true }` on GA4** when the flow has a dataLayer
+  source. Otherwise entries such as `gtm.dom` and gtag's own setup calls become
+  GA4 events.
+
+Events your page sends to GA4 with its own gtag code do not reach Floodlight.
+
+<Configuration type="destination" data={data} />
+
+## Enhanced conversions
+
+With enhanced conversions, Google also matches a conversion by the buyer's email,
+phone or address. For Floodlight, Google uses them for YouTube and Demand Gen
+campaigns only. Turn them on in Campaign Manager 360 first, for the Floodlight
+configuration and for each conversion. Without that switch Google's script leaves
+the data out. Then name the fields:
+
+<CodeSnippet
+  code={`"settings": {
+  "floodlight": {
+    "advertiserId": "DC-1234567",
+    "enhancedConversions": {
+      "email": "user.email",
+      "phone_number": "user.phone"
+    }
+  }
+}`}
+  language="json"
+/>
+
+The data goes with every activity of this destination. Map it as it is: Google's
+script hashes it in the browser. Google needs an email or a full address; a phone
+number alone is not enough. Write the phone number with a leading `+` and the
+country code. `address` takes the same fields as for
+[Google Ads](/docs/destinations/web/gtag/ads#enhanced-conversions).
+
+<StepExample example={data.examples.step.floodlightEnhancedConversions} />
+
+If the flow has a dataLayer source, set its
+[filter](#sales-from-the-datalayer). Without it, the call to Google comes back as
+an event with the readable email in it, and goes to every destination that takes
+the event.
+
+If only Google Ads has enhanced conversions, Floodlight does not get that data.
+
+## Consent
+
+The snippets wait for the walkerOS consent key `marketing`; use the key your
+consent banner sets. Until the visitor agrees, no script loads and events wait.
+Then each waiting event is sent once.
+
+A consent banner that talks only to Google Tag Manager does not tell walkerOS that
+the visitor agreed. Add the
+[source for your consent banner](/docs/sources/web/cmps), or call
+`elb('walker consent', { marketing: true })` yourself: when the visitor agrees, and
+again on each page load while that yes stands. walkerOS does not carry the yes from
+one page to the next. Without the call, a later page sends nothing, and no message
+tells you so.
+
+When the visitor withdraws, no new event is sent. An event from before the
+withdrawal that still waits for Google's script goes out when the script arrives.
+
+As it starts, Google's script also sends a request of its own with the page
+address. It is no conversion.
+
+**Without `consent` in `config`** events are sent at once, before the visitor
+decides. If you run Google's advanced Consent Mode that way, with
+`como_advanced`, Google gets each event marked as denied, and once more after a
+yes. Google does not say whether Campaign Manager 360 counts the two as one, so
+compare your numbers before you rely on it.
+
+## Moving from Google Tag Manager
+
+1. Switch off the Floodlight tags in Google Tag Manager in the same release that
+   starts walkerOS, and take old Floodlight iframes and images off your pages.
+   Otherwise each conversion counts twice.
+2. Several tags with the same trigger become one rule with a
+   [list of activities](#several-activities-several-advertisers). A tag for every
+   page and one for chosen pages become
+   [a list of rules](#page-views).
+3. Scripts of others, which Google calls dynamic tags, are off. The Floodlight tag
+   in Google Tag Manager lets your Campaign Manager 360 account add such scripts
+   to your page, and Google does not check them. If you need them, map
+   `allow_custom_scripts` to `{ "value": true }` in the `data` of the rule.
+4. If your checkout is on another domain, pass the ad click on,
+   [as below](#checkout-on-another-domain).
+5. If you also upload sales to Google from your own systems, use the same order id
+   there and here. Google joins the two only by that id.
+
+You may see fewer page views than before: a tag that ran before consent also
+counted visitors who never agreed.
+
+### Checkout on another domain
+
+Google's script remembers the ad click on the domain the visitor landed on. If the
+checkout is on another domain, the sale there has lost its ad. Google's
+[linker](https://developers.google.com/tag-platform/devguides/cross-domain) adds
+the click to the link between the two. Put this on both sites, before walkerOS
+starts, and name the other domain in it:
+
+<CodeSnippet
+  code={`<script>
+  window.dataLayer = window.dataLayer || [];
+  (function () {
+    dataLayer.push(arguments);
+  })('set', 'linker', { domains: ['checkout.example'] });
+</script>`}
+  language="html"
+/>
+
+## Check that it works
+
+Google never answers whether it counted an event. A push result with `done` means
+only that walkerOS handed the event to gtag, even if Google's script is not on the
+page. Check the first events in two places:
+
+- [Tag Assistant](https://tagassistant.google.com) shows the Floodlight hits of a
+  page as they happen.
+- The Floodlight impressions report in Campaign Manager 360 shows what was
+  counted, after about 24 hours.
+
+walkerOS prints only errors by default. While you test, set the
+[log level](/docs/collector/logger#log-levels) to `DEBUG`, in a flow file beside
+`destinations`:
+
+<CodeSnippet
+  code={`"collector": {
+  "logger": { "level": "DEBUG" }
+}`}
+  language="json"
+/>
+
+These lines then tell you what walkerOS can see. A destination writes a WARN or
+ERROR line of one kind once a minute, so a second problem can hide behind the
+first: fix one, then test again.
+
+| You see | It means |
+| --- | --- |
+| DEBUG `Floodlight counts nothing` | The event has no rule with an `activity`. |
+| WARN `Floodlight limits crossed` | A value is missing or in a form Google does not expect. The line names the field. The event was sent as you mapped it. |
+| ERROR with the code `not-sent` | The address is not in the form Google reads. The line names the field. In a list, the other activities still count. |
+| ERROR with the code `vendor-not-loaded` | gtag.js was blocked or did not load. |
+
+`walkeros validate` names an id or activity in the wrong form before you go live;
+with `--strict` it also fails. Nobody can see one that has the right form but does
+not exist: neither walkerOS nor Google says anything.
+
+If your site sets a Content Security Policy, allow the hosts Google lists for
+[Floodlight](https://developers.google.com/tag-platform/security/guides/csp).
+Scripts of others need `https://*.fls.doubleclick.net` in `frame-src` as well.
+
+## Next steps
+
+- [**Google Gtag**](/docs/destinations/web/gtag): the destination all Google tools
+  share
+- [**Mapping rules**](/docs/mapping/rule): conditions, lists of rules and data
+- [**Consent management**](/docs/guides/consent#google-consent-mode): how Google
+  learns what the visitor allowed

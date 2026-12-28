@@ -23,18 +23,21 @@ import type { Settings } from './types';
  * `deduplicationToken` explains is silent, total data loss.
  */
 export interface InsertEntry {
-  /** The row as it travels: a mapped object verbatim, or the conversion. */
-  row: InsertRow;
+  /**
+   * The row as it travels: a mapped object verbatim, or the conversion. For a
+   * signed insert its ready JSON line, which that client sends as it is.
+   */
+  row: InsertRow | string;
   /** The walkerOS event id. The only input the token is derived from. */
   id: string;
 }
 
 /**
- * The deduplication token sent with a batch: a digest over its event ids, in
+ * The deduplication token sent with an insert: a digest over its event ids, in
  * the order they are inserted.
  *
- * Retrying an insert without one double-counts every row of a batch the server
- * had already written when the answer stopped coming. Synchronous inserts
+ * Retrying an insert without one double-counts every row the server had
+ * already written when the answer stopped coming. Synchronous inserts
  * deduplicate on the block contents by themselves, but only where the window
  * is on: `non_replicated_deduplication_window` defaults to 0, so a plain
  * MergeTree does nothing unless the table says otherwise. An explicit token
@@ -49,7 +52,7 @@ export interface InsertEntry {
  * of them, and the order is part of the digest because the same rows in
  * another order are another block to ClickHouse.
  *
- * Event ids and nothing else. The server deduplicates on this token INSTEAD of
+ * Event ids, never the rows. The server deduplicates on this token INSTEAD of
  * the block contents, and skips a repeated block while reporting success, so
  * two deliveries that share a token are one delivery with no error, no dead
  * letter entry and no counter anywhere: a token that could repeat across
@@ -57,9 +60,15 @@ export interface InsertEntry {
  * always present and unique per event, which the row is not, and they identify
  * the events rather than describing them, so two different events that a
  * mapping happened to shape identically stay two blocks.
+ *
+ * One id can still stand in a batch twice, and two inserts of that batch with
+ * the same ids would share a token. So every insert after a batch's first adds
+ * its place among them, `part`.
  */
-export function deduplicationToken(ids: readonly string[]): string {
-  return createHash('sha256').update(JSON.stringify(ids)).digest('hex');
+export function deduplicationToken(ids: readonly string[], part = 0): string {
+  return createHash('sha256')
+    .update(JSON.stringify(part ? [ids, part] : ids))
+    .digest('hex');
 }
 
 /**
@@ -78,11 +87,11 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * Inserts one batch, retrying a transient failure up to `maxRetries` times.
+ * Sends one insert, retrying a transient failure up to `maxRetries` times.
  *
- * One flushed batch is one insert, whatever its size: the rows travel as a
- * single JSONEachRow body, and `format` is fixed because a table written in two
- * formats is a table nobody can read back.
+ * The rows travel as a single JSONEachRow body, and `format` is fixed because a
+ * table written in two formats is a table nobody can read back. `part` is the
+ * insert's place among those of one batch (`deduplicationToken`).
  *
  * The parameters are built once and every attempt sends that same object, so
  * the deduplication token cannot be regenerated halfway through a retry, which
@@ -99,7 +108,7 @@ function wait(ms: number): Promise<void> {
  * has stopped waiting by then.
  *
  * A failure that survives the retries is rethrown as it arrived, ClickHouse
- * code included: the collector dead-letters the whole batch on a throw and
+ * code included: the collector dead-letters every event of the insert and
  * keeps the error beside it, and the code is what makes that entry readable.
  */
 export async function insertRows(
@@ -107,6 +116,7 @@ export async function insertRows(
   settings: Settings,
   logger: Logger.Instance,
   timeout?: number,
+  part?: number,
 ): Promise<void> {
   const { client, table } = settings;
   const raceEndsAt = Date.now() + resolveTimeout(timeout);
@@ -126,10 +136,11 @@ export async function insertRows(
     ...resolveInsertSettings(settings.clickhouseSettings),
     insert_deduplication_token: deduplicationToken(
       entries.map((entry) => entry.id),
+      part,
     ),
   };
 
-  const params: InsertParams<Readable, InsertRow> = {
+  const params: InsertParams<Readable, InsertEntry['row']> = {
     table,
     values: entries.map((entry) => entry.row),
     format: 'JSONEachRow',

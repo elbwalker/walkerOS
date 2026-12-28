@@ -1,4 +1,9 @@
-import { normalizeBody, normalizeQuery } from '@walkeros/core';
+import {
+  decodeBase64,
+  isString,
+  normalizeBody,
+  normalizeQuery,
+} from '@walkeros/core';
 import type { Source } from '@walkeros/core';
 import type { LambdaEvent } from './types';
 import { getPath, isAPIGatewayV2, parseEvent } from './utils';
@@ -24,15 +29,23 @@ export function buildScope(event: LambdaEvent): Source.Scope {
   const host = parsed.headers.host;
   const suffix = queryString ? `?${queryString}` : '';
 
+  const text =
+    parsed.isBase64Encoded && isString(parsed.body)
+      ? decodeBase64(parsed.body)
+      : parsed.body;
+
   const scope: Source.Scope = {
     method: (parsed.method || '').toUpperCase(),
     url: host ? `${protocol}://${host}${path}${suffix}` : '',
     path,
     query: normalizeQuery(queryString),
     headers: parsed.headers,
-    body: normalizeBody(parsed.body, parsed.isBase64Encoded),
+    // A flagged body that does not decode stays as it came.
+    body: text === undefined ? parsed.body : normalizeBody(text),
     raw: event,
   };
+
+  if (isString(text) && text) scope.rawBody = text;
 
   const ip = isAPIGatewayV2(event)
     ? event.requestContext?.http?.sourceIp

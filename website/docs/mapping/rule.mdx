@@ -183,7 +183,7 @@ the `batch` when the destination registers (on inline `code` without
 `pushBatch`, `walkeros validate` and the bundle reject it). Pending batches are
 flushed when the collector shuts down
 ([`walker shutdown`](/docs/collector/commands#shutdown), which the runner sends
-on exit), within the collector's 8 second shutdown deadline. In the browser nothing sends
+on exit), within the time a shutdown has. In the browser nothing sends
 `walker shutdown`; the browser source sends
 [`walker flush`](/docs/collector/commands#walker-flush) when the page goes away,
 so pending batches are sent then. The
@@ -425,9 +425,9 @@ The same event can be transformed at both stations:
 
 ## Patching package-shipped rules
 
-`@walkeros/transformer-ga4` ships its own default mapping rules. Normally, a
-user rule at the same key replaces the default in full. Two keywords change
-that:
+Some packages ship default mapping rules, such as
+[`@walkeros/transformer-ga4`](/docs/transformers/ga4). Normally, a user rule at
+the same key replaces the default in full. Two keywords change that:
 
 ### `extend` (config layer)
 
@@ -437,10 +437,9 @@ init, before any event is evaluated. A `null` value clears an inherited field.
 
 Use `extend` when you want to add or override one field of a default rule while
 inheriting the rest unchanged. Only a package that ships defaults merges
-`extend`, so it has an effect in `@walkeros/transformer-ga4`'s
-`settings.mapping` only. In any other rule, a destination's own mapping
-included, `walkeros validate` and the bundle reject it (`MAPPING_NO_OP`): write
-the fields on the rule itself.
+`extend`, so it has an effect only in the `settings.mapping` of such a package. In
+any other rule, a destination's own mapping included, `walkeros validate` and the
+bundle reject it (`MAPPING_NO_OP`): write the fields on the rule itself.
 
 ### `remove` (output layer)
 
@@ -450,9 +449,9 @@ after evaluation, regardless of how each field was produced (`map`, `fn`,
 
 Use `remove` when you must not emit a field (PII, a vendor-reserved parameter)
 but do not want to rewrite the full rule. `remove` works in a destination's own
-rules and in `@walkeros/transformer-ga4`'s `settings.mapping`. In a source's or
-a transformer's own `mapping` it does nothing, and `walkeros validate` and the
-bundle reject it (`MAPPING_NO_OP`).
+rules and in the `settings.mapping` of a package that ships default rules. In a
+source's or a transformer's own `mapping` it does nothing, and `walkeros
+validate` and the bundle reject it (`MAPPING_NO_OP`).
 
 ### Mode switching
 

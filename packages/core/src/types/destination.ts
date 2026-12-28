@@ -401,18 +401,21 @@ export interface BatchRegistry<Mapping> {
     isDefault?: boolean;
     batchFn: () => void;
     /**
-     * Force a flush of the current batch immediately. Used by shutdown
-     * drain, `walker flush` and by tests for deterministic flushing without
-     * timer advancement. Resolves after the underlying `pushBatch` settles,
-     * with what that flush did (nothing when the batch was empty).
+     * Force a flush of the current batch immediately, and await it and every
+     * earlier one still on its way. Used by shutdown drain, `walker flush`
+     * and by tests for deterministic flushing without timer advancement.
+     * Resolves after each `pushBatch` settles, with what they did together
+     * (nothing when there was none). With an `error` it waits no longer: what
+     * has no answer yet fails with it, and so does every later event, so never
+     * pass `flush` as a bare callback.
      */
-    flush: () => Promise<BatchFlushOutcome | void>;
+    flush: (error?: unknown) => Promise<BatchFlushOutcome | void>;
   };
 }
 
 /**
- * What one batch flush did: entries delivered and failed, and the reason of
- * a failure when any entry failed.
+ * What a flush did: entries delivered and failed, and the reason of the first
+ * failure when any entry failed.
  */
 export interface BatchFlushOutcome {
   delivered: number;
@@ -436,9 +439,9 @@ export interface Ref {
   reason?: FailureReason | QueuedReason;
   /**
    * Which part of a shutdown failed, set only in the `shutdown` command's
-   * answer: `flush`, a pending batch failed or timed out and its events are
-   * lost; `destroy`, the destination did not close cleanly, so events it
-   * buffered may be lost.
+   * answer: `flush`, a batch failed or did not settle in time and its events
+   * count as failed; `destroy`, the destination did not close cleanly, so
+   * events it buffered may be lost.
    */
   phase?: 'flush' | 'destroy';
 }

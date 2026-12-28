@@ -26,17 +26,184 @@ describe('flow builder data', () => {
     expect(FLOW_START.picked.filter((key) => !keys.includes(key))).toEqual([]);
   });
 
-  // Both send only events a rule maps.
-  it.each(['linkedin', 'x'])('server %s maps an order', (step) => {
+  // It sends only events a rule maps.
+  it('server linkedin maps an order', () => {
     const flow = buildFlow({
       ...SERVER,
       mapping: false,
-      picked: [`server.destination.${step}`],
+      picked: ['server.destination.linkedin'],
     });
 
     expect(JSON.stringify(flow)).toContain(
       '"mapping":{"order":{"complete":{}}}',
     );
+  });
+
+  it('offers Microsoft Ads as a web destination', () => {
+    const flow = buildFlow({
+      ...EMPTY,
+      picked: ['web.destination.microsoftads'],
+    });
+
+    expect(flow).toHaveProperty('flows.web.destinations', {
+      microsoftads: {
+        package: '@walkeros/web-destination-bing',
+        config: {
+          consent: { marketing: true },
+          loadScript: true,
+          settings: { tagId: '$env.BING_TAG_ID' },
+          mapping: { order: { complete: { name: 'purchase' } } },
+        },
+      },
+    });
+  });
+
+  it('offers OpenAI Ads as a web destination', () => {
+    const flow = buildFlow({
+      ...EMPTY,
+      picked: ['web.destination.openaiads'],
+    });
+
+    expect(flow).toHaveProperty('flows.web.destinations', {
+      openaiads: {
+        package: '@walkeros/web-destination-openai-ads',
+        config: {
+          consent: { marketing: true },
+          loadScript: true,
+          settings: { pixelId: '$env.OPENAI_PIXEL_ID' },
+        },
+      },
+    });
+  });
+
+  it('offers X as a web destination', () => {
+    const flow = buildFlow({ ...EMPTY, picked: ['web.destination.x'] });
+
+    expect(flow).toHaveProperty('flows.web.destinations', {
+      x: {
+        package: '@walkeros/web-destination-twitter',
+        config: {
+          consent: { marketing: true },
+          loadScript: true,
+          settings: { pixelId: '$env.X_PIXEL_ID' },
+          mapping: {
+            order: {
+              complete: {
+                settings: {
+                  eventId: { value: '$env.X_EVENT_ID' },
+                  value: 'data.value',
+                  currency: 'data.currency',
+                },
+                data: { map: { conversion_id: 'data.id' } },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('offers HubSpot as a web destination', () => {
+    const flow = buildFlow({ ...EMPTY, picked: ['web.destination.hubspot'] });
+
+    expect(flow).toHaveProperty('flows.web.destinations', {
+      hubspot: {
+        package: '@walkeros/web-destination-hubspot',
+        config: {
+          consent: { marketing: true },
+          loadScript: true,
+          settings: { hubId: '$env.HUBSPOT_HUB_ID' },
+        },
+      },
+    });
+  });
+
+  describe('Reddit', () => {
+    // Reddit counts the browser's and the server's copy once by the order id.
+    const mapping = {
+      page: { view: { name: 'PageVisit' } },
+      order: {
+        complete: {
+          name: 'Purchase',
+          data: {
+            map: {
+              event_metadata: {
+                map: {
+                  conversion_id: 'data.id',
+                  value_decimal: 'data.value',
+                  currency: 'data.currency',
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    it('is a web destination', () => {
+      const flow = buildFlow({ ...EMPTY, picked: ['web.destination.reddit'] });
+
+      expect(flow).toHaveProperty('flows.web.destinations', {
+        reddit: {
+          package: '@walkeros/web-destination-reddit',
+          config: {
+            consent: { marketing: true },
+            loadScript: true,
+            settings: { pixelId: '$env.REDDIT_PIXEL_ID' },
+            mapping,
+          },
+        },
+      });
+    });
+
+    it('has the same rules on the server', () => {
+      const flow = buildFlow({
+        ...SERVER,
+        mapping: false,
+        picked: ['server.destination.reddit'],
+      });
+
+      expect(flow).toHaveProperty(
+        'flows.server.destinations.reddit.config.mapping',
+        mapping,
+      );
+    });
+  });
+
+  // X counts the browser's and the server's copy once by the order id.
+  it('server x maps an order with the order id the web destination sends', () => {
+    const flow = buildFlow({
+      ...SERVER,
+      mapping: false,
+      picked: ['server.destination.x'],
+    });
+
+    expect(flow).toHaveProperty('flows.server.destinations.x.config.mapping', {
+      order: {
+        complete: {
+          settings: { value: 'data.value', currency: 'data.currency' },
+          data: { map: { conversion_id: 'data.id' } },
+        },
+      },
+    });
+  });
+
+  it('offers Floodlight as a web destination', () => {
+    const flow = buildFlow({
+      ...EMPTY,
+      picked: ['web.destination.floodlight'],
+    });
+
+    expect(flow).toHaveProperty('flows.web.destinations', {
+      floodlight: {
+        package: '@walkeros/web-destination-gtag',
+        config: {
+          consent: { marketing: true },
+          loadScript: true,
+          settings: { floodlight: { advertiserId: '$env.FLOODLIGHT_ID' } },
+        },
+      },
+    });
   });
 
   it('puts consent, settings and mapping inside config', () => {

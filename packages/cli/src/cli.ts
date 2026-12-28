@@ -13,6 +13,7 @@ import {
 import { pushCommand } from './commands/push/index.js';
 import { setupCommand } from './commands/setup/index.js';
 import { validateCommand } from './commands/validate/index.js';
+import { registerInventoryCommand } from './commands/inventory/index.js';
 import { registerCacheCommand } from './commands/cache.js';
 import { runAuthToken, whoamiCommand } from './commands/auth/index.js';
 import { runLogin, runLogout } from './commands/login/index.js';
@@ -257,6 +258,9 @@ program
       offline: options.offline,
     });
   });
+
+// Inventory command
+registerInventoryCommand(program);
 
 // Auth command group
 const authCmd = program

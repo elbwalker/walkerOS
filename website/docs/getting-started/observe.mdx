@@ -9,7 +9,8 @@ sidebar_position: 8
 Observe is the collector's reporter. Give it an endpoint and a token, or run it
 under a paired runner that signs the reports, and a running flow sends what it
 did: counters and issues of the whole runtime, and
-optionally one row for every event and every destination outcome. It adds no
+optionally one row for every event and every destination outcome, or the
+[shapes](/docs/getting-started/inventory) of its events. It adds no
 step to the flow and never holds an event back.
 
 <CodeSnippet
@@ -39,13 +40,14 @@ This page covers the third rung.
 
 ## Options
 
-`collector.observe` in a flow file, or `observe` in `startFlow`, takes two
-parts. Both are optional, and each posts to its own endpoint.
+`collector.observe` in a flow file, or `observe` in `startFlow`, takes three
+parts. All are optional, and each posts to its own endpoint.
 
-| Part      | What it sends                                                       | Options                          |
-| --------- | ------------------------------------------------------------------- | -------------------------------- |
-| `usage`   | Counters, gauges and issues of this runtime, every `interval`       | `url`, `token`, `interval`       |
-| `preview` | One row per event and one per destination outcome, as they happen   | `url`, `token`                   |
+| Part      | What it sends                                                              | Options                             |
+| --------- | -------------------------------------------------------------------------- | ----------------------------------- |
+| `usage`   | Counters, gauges and issues of this runtime, every `interval`              | `url`, `token`, `interval`, `shape` |
+| `preview` | One row per event and one per destination outcome, as they happen          | `url`, `token`                      |
+| `shape`   | For browsers: event shapes of consented events, when the page is left      | `url`, `token`, `consent`           |
 
 - `url` is an absolute http or https URL, or a `$env.` or `$var.` reference to
   one. In a server bundle, `$env.NAME` becomes a read of `process.env.NAME`
@@ -55,9 +57,15 @@ parts. Both are optional, and each posts to its own endpoint.
 - `token` is sent as `Authorization: Bearer <token>`. In a server flow, back it
   with a managed secret (`$secret.NAME`) instead of writing it into the file.
   The usage part may leave it out when a paired runner signs its reports (see
-  [Signed by a paired runner](#signed-by-a-paired-runner)); the preview part
-  always needs it.
+  [Signed by a paired runner](#signed-by-a-paired-runner)); the preview and
+  shape parts always need it.
 - `interval` is a whole number of seconds from 10 to 300, default 60.
+- `usage.shape` set to `true` also sends the shapes of the events seen, see
+  [Shape rows](#shape-rows). Off by default.
+- `shape.consent` names the consent an event needs to be counted, like
+  `{ "analytics": true }`, with at least one key set to `true`, see
+  [Shapes from the page](#shapes-from-the-page). Without the `shape` part
+  nothing is counted in the page.
 
 Every other key fails `walkeros validate` at its path. Without options, nothing
 runs: no timer, no buffer, no observer, no request.
@@ -140,6 +148,49 @@ Every issue the collector holds goes in every report, one row per step, code
 and status. Each is a line the logger writes at most once a minute, so a
 failing destination is one row, not one per event.
 
+### Shape rows
+
+With `usage.shape` the report is followed by rows that describe what the events
+looked like: their names, key paths, value types and counts. Values are not
+sent. A value your flow uses as an event name or as a key is part of the shape
+and is sent with it, so keep personal data out of both.
+
+<CodeSnippet
+  code={`"usage": {
+  "url": "https://ingest.example.com/usage",
+  "token": "$secret.USAGE_TOKEN",
+  "shape": true
+}`}
+  language="json"
+/>
+
+Shape rows go to the usage `url` with its token, in requests of their own after
+a counters' report. They are cumulative too. A shape with something new is sent
+at most every 10 minutes, an unchanged one hourly, and once more at shutdown.
+Every event counts, whatever its consent, except one that its source drops for
+consent or a mapping rule ignores.
+
+Each row carries the columns of a usage row, with `step`, `metric`, `name`,
+`code` and `value`:
+
+| `step`        | Counts                                                        |
+| ------------- | ------------------------------------------------------------- |
+| `source.<id>` | What the source got, under the name before its mapping        |
+| `collector`   | The events the collector took in, on their way to the destinations |
+
+| `metric` | `code`            | `value`                                            |
+| -------- | ----------------- | -------------------------------------------------- |
+| `events` | empty             | Events with this `name`                            |
+| `events` | `overflow`        | Events without a listed name; `name` is empty      |
+| `shape`  | `<path>:present`  | Events that carry the path, like `data.id:present` |
+| `shape`  | `<path>:<type>`   | Events with that type at the path: `string`, `number`, `boolean`, `null`, `object` or `array` |
+| `shape`  | `<path>:overflow` | Events with keys below the path that were not listed |
+| `shape`  | `:overflow`       | Events of this name that were not listed in full   |
+
+A path uses dots, `*` stands for the items of an array, and it starts with
+`data`, `globals`, `custom`, `user`, `context`, `nested` or `consent`. The
+[bounds](/docs/getting-started/inventory#bounds) of a shape apply to each step.
+
 ### Preview rows
 
 A preview row says what happened to one event. Every row carries `instance`,
@@ -181,6 +232,8 @@ Every message the reporter sends passes one mask, in this order:
 4. a cut at 256 characters.
 
 The masking applies to issue messages and to every `outcomes[].message`. The
+event names and keys of [shapes](/docs/getting-started/inventory) are sent as
+they are. The
 event `payload` is the event itself: what a flow redacts before its
 destinations is redacted there too, so mask personal data in the flow, not in
 the reporter. Tokens never reach `collector.config` or a log line.
@@ -194,8 +247,9 @@ logger masks the secret values it knows.
 The reporter is never awaited on the event path and never throws. A report that
 fails, whether the endpoint refuses it (401, 403, 413, 429), errs (500, 502) or
 hangs, costs delivery nothing. One ERROR line a minute carries the message
-`Observe usage report failed` (or `Observe preview report failed`) and a context
-of `step` (`observe.usage` or `observe.preview`), `code` (`report-failed`),
+`Observe usage report failed` (or `Observe preview report failed`, or
+`Observe shape report failed`) and a context of `step` (`observe.usage`,
+`observe.preview` or `observe.shape`), `code` (`report-failed`),
 `status` when the endpoint answered one, and `error`: the reason, the ClickHouse
 code when the answer has one, and `last success` with the time of the last
 good report or `never`. A `403` reads `the data server refused the usage report:
@@ -207,7 +261,9 @@ A screen that reads the reports shows a missing report as "no report since
 10:42", never as 0.
 
 On shutdown the final usage report goes out after the destinations' flush and
-waits at most 3 seconds. A report already in flight at that moment keeps its
+waits at most 3 seconds. The [shutdown](/docs/collector/commands#shutdown)
+keeps its last second for it, so it goes out even when a destination hangs.
+A report already in flight at that moment keeps its
 request up to its own 10-second timeout, so a Node host without `process.exit`
 stays alive that long.
 
@@ -216,16 +272,18 @@ stays alive that long.
 A web flow reports from the visitor's browser, so a token in the page is public.
 That shapes what a build carries.
 
-- **A production web bundle carries no reporter.** A `collector.observe` block
-  in a web flow file ships in the bundle's bytes with its token, and is not
-  used: the page logs `observe: not in this build, config ignored`. Do not put a
-  token in a web flow file. A self-hosted bundle logs the line, and a deploy of
+- **A production web bundle carries no usage or preview reporter.** Such a
+  `collector.observe` block in a web flow file ships in the bundle's bytes with
+  its token, and is not used: the page logs
+  `observe: not in this build, config ignored`. Do not put a secret token in a
+  web flow file. [Shapes from the page](#shapes-from-the-page) are the
+  exception. A self-hosted bundle logs the line, and a deploy of
   such a part to the walkerOS app is refused.
 - **A preview build carries the preview part only.** The CLI's browser wrap takes
   `observe: { preview: { url, token } }`, which replaces the flow file's own
   block and turns the reporter on in that build alone. Any other key, `usage`
   included, is refused, and so is `observe` on a node wrap or beside preview
-  activation.
+  activation. A preview build of a flow with `observe.shape` counts no shapes.
 - **`walkeros push` and every simulate report nothing.** They drop the flow's
   `collector.observe` before the flow starts, for a flow config and a prebuilt
   bundle alike.
@@ -233,6 +291,70 @@ That shapes what a build carries.
 On a page with a Content Security Policy, add the origin of the preview `url`
 to `connect-src`, for example `https://ingest.example.com`. Without it the
 browser blocks the rows and the console shows an error.
+
+### Shapes from the page
+
+`observe.shape` counts the shapes of events in the visitor's browser, and sends
+them when the page is left:
+
+<CodeSnippet
+  code={`"collector": {
+  "observe": {
+    "shape": {
+      "url": "https://ingest.example.com/shape",
+      "token": "public-shape-token",
+      "consent": { "analytics": true }
+    }
+  }
+}`}
+  language="json"
+/>
+
+- It is off unless the flow names it. A bundle that names `observe.shape`
+  carries its code, a bundle that does not carries none of it.
+- Only events with the named consent are counted, and nothing is sent unless
+  that consent is still granted when the page is left.
+- The token is in the page, so it is public. Give it no other right than to
+  post shapes.
+- Values are not sent. A value your flow uses as an event name or as a key is
+  sent with the shape.
+
+Each time the page is hidden, the
+[browser source](/docs/sources/web/browser) sends `flush`, and what was counted
+since the last send goes out in one `POST`, after your destinations' batches. A
+flow without the browser source sends nothing, unless your page calls
+`elb('walker flush')` as it is left. The request is a `no-cors`,
+`keepalive` request without cookies and referrer, so the body is labelled
+`text/plain;charset=UTF-8` and holds the token:
+
+<CodeSnippet
+  code={`{
+  "token": "public-shape-token",
+  "release": "",
+  "shapes": {
+    "collector": {
+      "product view": {
+        "": 1,
+        "data:present": 1,
+        "data:object": 1,
+        "data.id:present": 1,
+        "data.id:string": 1
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+The keys below `shapes` are the step (`collector` or `source.<id>`), the event
+name and the `code` of a [shape row](#shape-rows), where `""` is the number of
+events with that name. A body holds at most 16 KiB. Every name is listed before
+any paths: a name whose paths do not fit has only `""` and `":overflow"`, and
+events whose name does not fit count in `""`: `{ "overflow": n }` of the step.
+
+The page cannot read the answer, so an endpoint that refuses the request is
+not reported in the browser. On a page with a Content Security Policy, add the
+origin of the `url` to `connect-src`.
 
 ### When the page is left
 
@@ -250,10 +372,9 @@ This is proven in Chromium 148 and Firefox 150 with a destination still sending
 as the page left: the clicked event arrived as `queued`. Other browsers are not
 tested.
 
-The 16 KiB cap leaves the rest of the page's 64 KiB keepalive budget to your
-destinations. A destination's own page-leave batch of 48 to 64 KiB can still be
-refused beside the reporter's body, in a preview build only. The destination
-then reports a transport failure.
+A browser keeps at most 64 KiB of such requests in flight for a page. Your
+destinations' batches start first, so when there is no room left, the rows are
+lost and your events are not.
 
 A preview build is larger than a production one. For the minimal flow it adds
 16,064 bytes raw and 6,308 gzipped.
@@ -314,6 +435,11 @@ page leave. The endpoint should answer `2xx` once the rows are stored, and,
 when a preview build posts from a page, allow a cross-origin `POST` with the
 `Authorization` and `Content-Type` headers.
 
+The `shape` part posts no rows and no `Authorization` header: its endpoint
+takes the [body above](#shapes-from-the-page) as text, checks the `token` in it
+and needs no CORS headers. Anyone can read that token, so treat the body as
+untrusted input.
+
 The rows are the columns named above, and an endpoint may drop a column it does
 not store. The ClickHouse destination can write to such an endpoint when it
 needs a token: see
@@ -328,6 +454,8 @@ the collector's [observers](/docs/collector#observers).
 
 ## Next steps
 
+- [**Inventory**](/docs/getting-started/inventory): event shapes and the
+  contract
 - [**Collector**](/docs/collector): counters on `collector.status`, observers
   and trace correlation
 - [**Logger**](/docs/collector/logger): failure lines, codes and masking

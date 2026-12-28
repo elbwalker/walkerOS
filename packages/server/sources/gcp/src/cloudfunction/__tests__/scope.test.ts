@@ -1,5 +1,9 @@
+import { startFlow } from '@walkeros/collector';
+import { Source } from '@walkeros/core';
+import type { Ingest, Transformer } from '@walkeros/core';
+import { sourceCloudFunction } from '../index';
 import { buildScope } from '../scope';
-import type { Request } from '../types';
+import type { Request, Response, Types } from '../types';
 
 const stubRequest = (overrides: Partial<Request> = {}): Request => ({
   method: 'POST',
@@ -46,5 +50,57 @@ describe('buildScope', () => {
   it('carries the request itself as raw', () => {
     const req = stubRequest();
     expect(buildScope(req).raw).toBe(req);
+  });
+});
+
+// Re-serialising this body would lose the `1.0`.
+const JSON_TEXT = '{"name":"Schmöller 😀","n":1.0}';
+
+/** The ingest one POST to a started source hands to its before chain. */
+async function ingestFor(body: unknown, sent: string): Promise<Ingest> {
+  const ingests: Ingest[] = [];
+  const spy: Transformer.Init = async (context) => ({
+    type: 'spy',
+    config: context.config,
+    push: async (_event, ctx) => {
+      ingests.push(ctx.ingest);
+      return { event: { name: 'page view' } };
+    },
+  });
+  const { collector } = await startFlow({
+    sources: {
+      cloudfunction: {
+        code: sourceCloudFunction,
+        before: 'spy',
+        config: { ingest: { map: { rawBody: { key: 'rawBody' } } } },
+      },
+    },
+    transformers: { spy: { code: spy } },
+  });
+  const res: Response = {
+    status: () => res,
+    json: () => res,
+    send: () => res,
+    set: () => res,
+  };
+  // The Functions Framework sets rawBody to the received bytes.
+  const req = stubRequest({ body, rawBody: Buffer.from(sent) });
+  await Source.getSource<Types>(collector, 'cloudfunction').push(req, res);
+  expect(ingests).toHaveLength(1);
+  return ingests[0];
+}
+
+describe('ingest.rawBody', () => {
+  it.each([
+    ['a JSON body', JSON.parse(JSON_TEXT), JSON_TEXT, JSON_TEXT],
+    [
+      'an unparseable text',
+      'Schmöller 😀 {',
+      'Schmöller 😀 {',
+      'Schmöller 😀 {',
+    ],
+    ['an empty body', {}, '', undefined],
+  ])('is the text as sent for %s', async (_label, body, sent, expected) => {
+    expect((await ingestFor(body, sent)).rawBody).toBe(expected);
   });
 });

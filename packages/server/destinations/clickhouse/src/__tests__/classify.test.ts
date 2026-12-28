@@ -7,15 +7,16 @@ function serverError(code: string, message = 'clickhouse insert failed') {
 }
 
 describe('classify', () => {
-  // Every condition that ends on its own within seconds. TIMEOUT_EXCEEDED and
-  // QUERY_WAS_CANCELLED are the two that may have landed anyway, and the
-  // deduplication token is what makes retrying them safe.
+  // Every condition that ends on its own within seconds. TIMEOUT_EXCEEDED,
+  // QUERY_WAS_CANCELLED and MEMORY_LIMIT_EXCEEDED may have landed anyway, and
+  // the deduplication token is what makes retrying them safe.
   it.each([
     ['159', 'TIMEOUT_EXCEEDED'],
     ['202', 'TOO_MANY_SIMULTANEOUS_QUERIES'],
     ['203', 'NO_FREE_CONNECTION'],
     ['209', 'SOCKET_TIMEOUT'],
     ['210', 'NETWORK_ERROR'],
+    ['241', 'MEMORY_LIMIT_EXCEEDED'],
     ['242', 'TABLE_IS_READ_ONLY'],
     ['394', 'QUERY_WAS_CANCELLED'],
     ['439', 'CANNOT_SCHEDULE_TASK'],
@@ -41,7 +42,8 @@ describe('classify', () => {
     ['81', 'UNKNOWN_DATABASE'],
     ['117', 'INCORRECT_DATA'],
     ['164', 'READONLY'],
-    ['241', 'MEMORY_LIMIT_EXCEEDED'],
+    ['201', 'QUOTA_EXCEEDED'],
+    ['243', 'NOT_ENOUGH_SPACE'],
     ['252', 'TOO_MANY_PARTS'],
     ['516', 'AUTHENTICATION_FAILED'],
     ['565', 'TOO_MANY_PARTITIONS_FOR_SINGLE_INSERT_BLOCK'],

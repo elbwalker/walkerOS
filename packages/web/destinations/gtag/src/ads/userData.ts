@@ -1,6 +1,6 @@
 import type { WalkerOS, Collector } from '@walkeros/core';
 import { getMappingValue } from '@walkeros/core';
-import type { AdsSettings } from '../types';
+import type { UserDataMapping } from '../types';
 
 /**
  * Resolves user data for Google Enhanced Conversions.
@@ -10,12 +10,12 @@ import type { AdsSettings } from '../types';
  * (like `user.email`), event.data, or anywhere a mapping value can reach.
  *
  * Returns undefined without enhanced conversions, and `{}` when nothing
- * resolves: user_data is page-wide, so an empty one clears the previous
- * conversion's.
+ * resolves: the conversion then still clears the previous one's data, which
+ * Google keeps for the whole page.
  */
 export async function resolveUserData(
   event: WalkerOS.Event,
-  settings: AdsSettings,
+  settings: { enhancedConversions?: UserDataMapping },
   collector: Collector.Instance,
 ): Promise<Record<string, unknown> | undefined> {
   const ec = settings.enhancedConversions;

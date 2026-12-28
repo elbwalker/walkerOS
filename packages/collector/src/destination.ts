@@ -94,6 +94,7 @@ import {
 } from './report-error';
 import { reconcilePending } from './pending';
 import { runCollectorNext } from './collector-next';
+import { usableObject } from './handle';
 import { recordBreaker, releaseBreakerProbe } from './breaker';
 import {
   currentMatch,
@@ -103,6 +104,7 @@ import {
   selectRules,
   type SelectPass,
 } from './selection';
+import { countShape } from './shapes';
 
 /** Default upper-bound on entries per batch. Caps unbounded growth under sustained load. */
 const DEFAULT_BATCH_SIZE = 1_000;
@@ -631,6 +633,20 @@ async function deliverToDestinations(
       resetOverflowFlag(collector.queue);
     }
     collector.status.in++;
+    if (
+      typeof __WALKEROS_OBSERVE__ === 'undefined' ||
+      __WALKEROS_OBSERVE__ ||
+      typeof __WALKEROS_SHAPES__ === 'undefined' ||
+      __WALKEROS_SHAPES__
+    )
+      countShape(
+        collector,
+        'collector',
+        event,
+        event.name,
+        // A floored event carries the collector's consent as it was then.
+        meta.floored ? {} : collector.consent,
+      );
   }
 
   // Use given destinations or use internal destinations
@@ -1391,8 +1407,9 @@ async function deliverToDestinations(
                     ? { kind: 'batched' }
                     : { kind: 'skipped' };
 
-            // Merge collector user into event (collector as base, event overrides)
-            event.user = assign(user, event.user);
+            // Merge collector user into event (collector as base, event
+            // overrides): as it is now, and only what an event may hold.
+            event.user = assign(usableObject(user) || {}, event.user);
 
             // Full cache check: before the before chain (skips everything on HIT)
             let cacheMiss: { key: string; ttl: number } | undefined;
@@ -2144,6 +2161,14 @@ async function pushMapped<Destination extends Destination.Instance>(
       // so the closure does NOT leak the first event's context.
       const baseEnv = mergeEnvironments(destination.env, config.env);
 
+      // The sends on their way, what makes each fail before its timeout, and
+      // the error of a shutdown that gave up on them: nothing is sent after it.
+      const sends = new Set<
+        Promise<Destination.BatchFlushOutcome | undefined>
+      >();
+      const giveUps = new Set<(error: unknown) => void>();
+      let gaveUp: unknown;
+
       const flushBatch = async (): Promise<
         Destination.BatchFlushOutcome | undefined
       > => {
@@ -2236,23 +2261,30 @@ async function pushMapped<Destination extends Destination.Instance>(
         let succeededCount = snapshot.entries.length;
 
         const batchTimeoutMs = resolveDestinationTimeout(config.timeout);
+        let giveUp: (error: unknown) => void = () => undefined;
         const outcome = await tryCatchAsync(
           (
             batchArg: Destination.Batch<unknown>,
             ctxArg: Destination.PushBatchContext,
-          ) =>
-            withTimeout(
-              Promise.resolve(
+          ) => {
+            if (gaveUp) throw gaveUp;
+            return withTimeout(
+              Promise.race([
                 useHooks(
                   destination.pushBatch!,
                   'DestinationPushBatch',
                   collector.hooks,
                   collector.logger,
                 )(batchArg, ctxArg),
-              ),
+                new Promise<never>((_, reject) => {
+                  giveUp = reject;
+                  giveUps.add(giveUp);
+                }),
+              ]),
               batchTimeoutMs,
               `Destination "${destId}" batch delivery timed out after ${batchTimeoutMs}ms`,
-            ),
+            );
+          },
           (err) => {
             succeededCount = 0;
             batchThrew = true;
@@ -2266,10 +2298,17 @@ async function pushMapped<Destination extends Destination.Instance>(
               destIdResolved,
               snapshot.entries.map((entry) => entry.event),
               err,
-              { observed: true, message: 'Push batch failed' },
+              {
+                observed: true,
+                message: 'Push batch failed',
+                // The deadline says nothing about the destination.
+                breaker: !gaveUp,
+              },
             );
             return undefined;
           },
+          // Or each batch would leave some memory behind until the stop.
+          () => void giveUps.delete(giveUp),
         )(snapshot, batchContext);
 
         // Partial-failure path: pushBatch resolved a BatchOutcome listing the
@@ -2412,11 +2451,18 @@ async function pushMapped<Destination extends Destination.Instance>(
         };
       };
 
-      const scheduler = debounce(flushBatch, {
-        wait,
-        size,
-        age,
-      });
+      const scheduler = debounce(
+        () => {
+          // Once the collector stops a settled one stays: the shutdown names a
+          // batch that failed before it looked.
+          const send = flushBatch().finally(() => {
+            if (!collector.hasShutdown) sends.delete(send);
+          });
+          sends.add(send);
+          return send;
+        },
+        { wait, size, age },
+      );
 
       destination.batches[mappingKey] = {
         batched,
@@ -2424,7 +2470,28 @@ async function pushMapped<Destination extends Destination.Instance>(
         batchFn: () => {
           void scheduler();
         },
-        flush: async () => (await scheduler.flush()) ?? undefined,
+        flush: async (error) => {
+          if (error) {
+            gaveUp = error;
+            for (const giveUp of giveUps) giveUp(error);
+          }
+          // The scheduler sends what waits first, which makes it one of `sends`.
+          const [, ...outcomes] = await Promise.all([
+            scheduler.flush(),
+            ...sends,
+          ]);
+          return outcomes.reduce(
+            (sum, outcome) =>
+              sum && outcome
+                ? {
+                    delivered: sum.delivered + outcome.delivered,
+                    failed: sum.failed + outcome.failed,
+                    reason: sum.reason ?? outcome.reason,
+                  }
+                : (sum ?? outcome),
+            undefined,
+          );
+        },
       };
     }
 

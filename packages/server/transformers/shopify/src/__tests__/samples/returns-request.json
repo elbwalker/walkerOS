@@ -1,0 +1,16 @@
+{
+  "id": 123134564567890,
+  "admin_graphql_api_id": "gid://shopify/Return/123134564567890",
+  "status": "requested",
+  "order": {
+    "id": 4783296544821,
+    "admin_graphql_api_id": "gid://shopify/Order/4783296544821"
+  },
+  "total_return_line_items": 2,
+  "name": null,
+  "return_line_items": [],
+  "return_shipping_fees": [],
+  "exchange_line_items": [],
+  "total_exchange_line_items": 0,
+  "requested_at": "2026-01-15T07:00:00-05:00"
+}

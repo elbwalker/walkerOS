@@ -68,6 +68,29 @@ export function normalizeQuery(queryString: string): Record<string, string> {
 }
 
 /**
+ * Decodes base64 into the UTF-8 text it carries.
+ *
+ * @param base64 The encoded text.
+ * @returns The text, or undefined when the input is not base64 of UTF-8 text.
+ */
+export function decodeBase64(base64: string): string | undefined {
+  try {
+    const binary = atob(base64);
+    // UTF-8 decode without TextDecoder, which core cannot rely on.
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return decodeURIComponent(
+      Array.from(
+        bytes,
+        (byte) => `%${byte.toString(16).padStart(2, '0')}`,
+      ).join(''),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Normalizes a request body into the value it represents.
  *
  * Parsing happens once, at the source boundary, so `ingest.body` and the event
@@ -82,28 +105,13 @@ export function normalizeQuery(queryString: string): Record<string, string> {
 export function normalizeBody(body: unknown, base64?: boolean): unknown {
   if (typeof body !== 'string') return body;
 
-  let text = body;
-  if (base64) {
-    try {
-      const binary = atob(body);
-      // UTF-8 decode without TextDecoder, which core cannot rely on.
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      text = decodeURIComponent(
-        Array.from(
-          bytes,
-          (byte) => `%${byte.toString(16).padStart(2, '0')}`,
-        ).join(''),
-      );
-    } catch {
-      return body;
-    }
-  }
+  const text = base64 ? decodeBase64(body) : body;
+  if (text === undefined) return body;
 
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    return text === body ? body : text;
+    return text;
   }
 }
 
@@ -139,6 +147,8 @@ export interface NodeLikeRequest {
   path?: string;
   protocol?: string;
   ip?: string;
+  /** The received body, a Buffer or a string, where the platform or a body parser keeps it. */
+  rawBody?: unknown;
   get?: (name: string) => string | undefined;
 }
 
@@ -188,6 +198,10 @@ export function buildScopeFromNodeRequest(
   };
 
   if (req.ip) scope.ip = req.ip;
+
+  // An empty Buffer is truthy, so emptiness is checked on the text.
+  const rawBody = String(req.rawBody ?? '');
+  if (rawBody) scope.rawBody = rawBody;
 
   return scope;
 }

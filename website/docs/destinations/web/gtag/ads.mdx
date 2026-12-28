@@ -71,6 +71,9 @@ Add `consent: { marketing: true }` to `config`, next to `settings`, before you
 go live: the destination then sends nothing until `marketing` is granted (see
 [Google Consent Mode](/docs/guides/consent#google-consent-mode)).
 
+If GA4 runs on the same page, give both destinations the same `como`, because
+[Google keeps one consent state per page](/docs/guides/consent#ga4-and-marketing-consent).
+
 <Configuration type="destination" data={data} />
 
 ## Conversion example
@@ -84,6 +87,25 @@ settings or in the mapped data: there is no default, and a `value` without a
 currency writes one WARN.
 
 <StepExample example={data.examples.step.googleAdsConversion} />
+
+To count the same conversion under two labels, map `send_to` as a list of both,
+each as `conversionId/label`:
+
+<StepExample example={data.examples.step.googleAdsTwoLabels} />
+
+## Cart data
+
+[Conversions with cart data](https://support.google.com/google-ads/answer/14944137)
+tell Google Ads which products an order holds, so its reports show the products
+sold. Google reads them only from an event named `purchase`. Set
+`purchase: true` next to the label, and map `items` and the ID of your Merchant
+Center account as `aw_merchant_id`:
+
+<StepExample example={data.examples.step.googleAdsCartData} />
+
+Each product `id` must match its ID in the Merchant Center feed. Without
+`purchase: true` the event stays a `conversion`, whatever you map, and Google
+drops the products. If the rule maps `aw_merchant_id`, one WARN says so.
 
 ## Enhanced conversions
 
@@ -122,10 +144,11 @@ The `address` object accepts `first_name`, `last_name`, `street`, `city`,
 `region`, `postal_code`, and `country`. Write `phone_number` in E.164 format,
 with a leading `+`; any other phone number goes out as mapped with one WARN.
 
-`user_data` is page-wide in gtag, so the destination sets it before every
-enhanced conversion. When nothing resolves, it sets an empty `user_data`, so the
-data of the previous conversion does not stay. Two gtag destinations with Ads
-that differ in `enhancedConversions` share this `user_data` and write one WARN
-at start.
+`user_data` is page-wide in gtag, and Google adds new fields to the ones it
+already holds. So the destination first clears it with
+`gtag('set', { user_data: null })` before every enhanced conversion, then sets
+the fields that resolve. A conversion never carries the data of the previous
+one, even when nothing resolves. Two gtag destinations with Ads that differ in
+`enhancedConversions` share this `user_data` and write one WARN at start.
 
 <StepExample example={data.examples.step.adsEnhancedConversions} />

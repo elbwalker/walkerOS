@@ -16,6 +16,8 @@ export interface FlowNeeds {
   observe: boolean;
   stores: boolean;
   state: boolean;
+  /** The flow names `observe.shape`. Absent, as an older CLI wrote it: no. */
+  shapes?: boolean;
 }
 
 /** Whether a step declares `state`. A config the CLI cannot read counts. */
@@ -36,16 +38,19 @@ export function flowNeeds(flow: Flow): FlowNeeds {
     observe: false,
     stores: Object.keys(flow.stores ?? {}).length > 0,
     state: steps.some(carriesState),
+    ...(flow.collector?.observe?.shape !== undefined && { shapes: true }),
   };
 }
 
 /**
  * The esbuild `define` map for a browser bundle. Validation is always off:
  * the CLI validates the flow at build time. Without needs (a skeleton from an
- * older CLI) every other flag is on, which is the full behaviour. The
+ * older CLI) every other flag but the shapes' is on, the full behaviour. The
  * reporter's flag is the caller's alone: a browser build carries the reporter
  * only when a preview wrap is given `observe`, whatever a flow file or a
- * skeleton says, so no web flow reports from every visitor of its site.
+ * skeleton says, so no web flow reports from every visitor of its site. The
+ * event shapes sent at a page leave are in a build only when the flow names
+ * them.
  */
 export function buildFlagDefines(
   needs: FlowNeeds | undefined,
@@ -54,6 +59,7 @@ export function buildFlagDefines(
   if (!needs) {
     return {
       __WALKEROS_OBSERVE__: String(observe),
+      __WALKEROS_SHAPES__: 'false',
       __WALKEROS_STORES__: 'true',
       __WALKEROS_STATE__: 'true',
       __WALKEROS_VALIDATE__: 'true',
@@ -61,6 +67,7 @@ export function buildFlagDefines(
   }
   return {
     __WALKEROS_OBSERVE__: String(observe),
+    __WALKEROS_SHAPES__: String(needs.shapes === true),
     __WALKEROS_STORES__: String(needs.stores),
     __WALKEROS_STATE__: String(needs.state),
     __WALKEROS_VALIDATE__: 'false',
@@ -91,12 +98,12 @@ export function readNeedsMarker(skeleton: string): FlowNeeds | undefined {
     return undefined;
   }
   if (!isObject(parsed)) return undefined;
-  const { observe, stores, state } = parsed;
+  const { observe, stores, state, shapes } = parsed;
   if (
     typeof observe !== 'boolean' ||
     typeof stores !== 'boolean' ||
     typeof state !== 'boolean'
   )
     return undefined;
-  return { observe, stores, state };
+  return { observe, stores, state, ...(shapes === true && { shapes }) };
 }

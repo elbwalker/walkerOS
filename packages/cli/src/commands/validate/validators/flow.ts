@@ -49,7 +49,10 @@ import {
   type CheckedPackage,
   type SettingsOutcome,
 } from './settings.js';
-import { stepPackageResolver } from '../../../core/step-packages.js';
+import {
+  parsePackageSpec,
+  stepPackageResolver,
+} from '../../../core/step-packages.js';
 
 const { validateFlowConfig } = schemas;
 
@@ -996,9 +999,9 @@ function hasRuntimeValue(value: unknown): boolean {
 
 const VALIDATE_PACKAGE = '@walkeros/transformer-validate';
 
-/** A transformer step that runs `@walkeros/transformer-validate`. */
-export function isValidateStep(step: Flow.Transformer): boolean {
-  return step.package === VALIDATE_PACKAGE;
+/** A transformer step that runs `@walkeros/transformer-validate`, of any version. */
+export function isValidateStep({ package: spec }: Flow.Transformer): boolean {
+  return spec !== undefined && parsePackageSpec(spec).name === VALIDATE_PACKAGE;
 }
 
 type StepContracts =

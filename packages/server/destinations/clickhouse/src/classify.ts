@@ -44,13 +44,15 @@ export function retryAfterMs(error: unknown): number | undefined {
 
 /**
  * The codes worth another attempt: server-side timeouts, a saturated query or
- * connection pool, a transport failure, a table held read-only while keeper
- * works. Each of them describes a condition that ends on its own in seconds.
+ * connection pool, a server short of memory, a transport failure, a table held
+ * read-only while keeper works. Each of them describes a condition that ends
+ * on its own in seconds.
  *
- * TIMEOUT_EXCEEDED and QUERY_WAS_CANCELLED are the two that may have landed
- * anyway, the server having been writing when the answer stopped coming.
- * Retrying them is only safe because every attempt of a batch carries the same
- * deduplication token.
+ * TIMEOUT_EXCEEDED, QUERY_WAS_CANCELLED and MEMORY_LIMIT_EXCEEDED may have
+ * landed anyway: the server was writing when the answer stopped coming, or a
+ * materialized view behind the table ran out of memory after the rows were
+ * stored. Retrying them is only safe because every attempt of an insert carries
+ * the same deduplication token.
  */
 const RETRYABLE: ReadonlySet<string> = new Set([
   '159', // TIMEOUT_EXCEEDED
@@ -58,6 +60,7 @@ const RETRYABLE: ReadonlySet<string> = new Set([
   '203', // NO_FREE_CONNECTION
   '209', // SOCKET_TIMEOUT
   '210', // NETWORK_ERROR
+  '241', // MEMORY_LIMIT_EXCEEDED
   '242', // TABLE_IS_READ_ONLY
   '394', // QUERY_WAS_CANCELLED
   '439', // CANNOT_SCHEDULE_TASK

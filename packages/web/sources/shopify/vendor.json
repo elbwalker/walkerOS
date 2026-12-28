@@ -1,0 +1,113 @@
+{
+  "facts": [
+    {
+      "id": "custom-pixel-sandbox",
+      "claim": "A custom pixel runs in an iframe whose sandbox attribute allows scripts and forms only, so its page address, cookies and storage are not the shop's.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/marketing/pixels",
+        "read": "2026-12-24",
+        "quote": "The lax sandbox is an `iframe` element that has the `sandbox` attribute defined with the `allow-scripts` and `allow-forms` values."
+      }
+    },
+    {
+      "id": "event-groups",
+      "claim": "all_standard_events and all_custom_events subscribe to every event of that kind, and Shopify may add events to a group.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/web-pixels-api",
+        "read": "2026-12-24",
+        "quote": "the contents of these event subscriptions are subject to change as events are added or modified"
+      }
+    },
+    {
+      "id": "init-is-a-snapshot",
+      "claim": "init.customerPrivacy is the consent when the page rendered; later changes arrive only through visitorConsentCollected.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/web-pixels-api/standard-api/init",
+        "read": "2026-12-24",
+        "quote": "A JSON object containing a snapshot of the page at time of page render."
+      }
+    },
+    {
+      "id": "consent-event",
+      "claim": "visitorConsentCollected is the one event api.customerPrivacy.subscribe offers.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/web-pixels-api/pixel-privacy",
+        "read": "2026-12-24",
+        "quote": "Presently, the only event available for the `customerPrivacy.subscribe()` API is `visitorConsentCollected`."
+      }
+    },
+    {
+      "id": "consent-true-without-a-choice",
+      "claim": "Where no consent is required Shopify reports every purpose as allowed, so true is not proof of a choice.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/customer-privacy",
+        "read": "2026-12-24",
+        "quote": "For other regions, the default behavior is to allow all processing purposes."
+      }
+    },
+    {
+      "id": "pixel-permission-default",
+      "claim": "A new custom pixel requires marketing and analytics permission unless the merchant changes it, and does not run without them.",
+      "source": {
+        "url": "https://help.shopify.com/en/manual/promoting-marketing/pixels/custom-pixels/code",
+        "read": "2026-12-24",
+        "quote": "By default, new custom pixels require **Marketing** and **Analytics** permissions."
+      }
+    },
+    {
+      "id": "checkout-completed-once",
+      "claim": "checkout_completed fires once per checkout, on the thank-you page or on the first upsell offer page, so an upsell accepted later is not in it.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/web-pixels-api/standard-events/checkout_completed",
+        "read": "2026-12-24",
+        "quote": "It's triggered once for each checkout, typically on the **Thank you** page. However, for upsells and post purchases, the `checkout_completed` event is triggered on the first upsell offer page instead."
+      }
+    },
+    {
+      "id": "payment-only-at-completion",
+      "claim": "A card payment may be missing from payment_info_submitted and appear in checkout_completed only.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/web-pixels-api/standard-events/checkout_completed",
+        "read": "2026-12-24",
+        "quote": "Certain transactions, such as credit card transactions, may only be present in the checkout_completed event."
+      }
+    },
+    {
+      "id": "subtotal-after-discounts",
+      "claim": "checkout.subtotalPrice is after product and order discounts.",
+      "source": {
+        "url": "https://shopify.dev/changelog/web-pixels-api-eventdatacheckoutsubtotalpriceamount-value-change-on-the-new-thank-you-page-and-checkout-events",
+        "read": "2026-12-24",
+        "quote": "reflects the sum of all line item prices after applying both product and order-level discounts"
+      }
+    },
+    {
+      "id": "custom-events-untrusted",
+      "claim": "Anyone can publish a custom event, a visitor from the browser console included; standard events cannot be published.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/web-pixels-api/emitting-data",
+        "read": "2026-12-24",
+        "quote": "Custom events can be published by users, other developers and even visitors from their browser console."
+      }
+    },
+    {
+      "id": "checkout-token-joins",
+      "claim": "checkout.token of the pixel and checkout_token of an order name the same checkout.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/admin-graphql/latest/objects/Order",
+        "read": "2026-12-24",
+        "quote": "The token associated with the checkout that was used to create the order. Useful for correlating an order with the checkout it originated from, including in web pixels and analytics workflows."
+      }
+    },
+    {
+      "id": "script-tags-end",
+      "claim": "Script tags stop running on storefronts on 2027-03-01; a custom pixel does not depend on them.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/online-store/script-tag-deprecation",
+        "read": "2026-12-24",
+        "quote": "Since October 1, 2026, apps built by partners can't create or update script tags. Script tags stop running on storefronts on March 1, 2027."
+      },
+      "recheck": "2027-03-01"
+    }
+  ]
+}

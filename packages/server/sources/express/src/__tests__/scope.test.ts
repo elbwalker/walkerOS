@@ -1,4 +1,7 @@
 import type { Request } from 'express';
+import type { Ingest, Mapping, Transformer } from '@walkeros/core';
+import { examples } from '../dev';
+import { sourceExpress } from '../index';
 import { buildScope } from '../scope';
 
 // Express Request is a framework interface too large to mock structurally;
@@ -80,5 +83,71 @@ describe('buildScope', () => {
       body: { name: 'page view' },
       raw: req,
     });
+  });
+});
+
+// Re-serialising this body would lose the `1.0`.
+const JSON_TEXT = '{"name":"Schmöller 😀","n":1.0}';
+
+describe('ingest.rawBody', () => {
+  /** The ingest one POST to a started source hands to its before chain. */
+  const ingestFor = async (
+    map: Mapping.Map,
+    contentType: string,
+    body: string,
+  ): Promise<Ingest> => {
+    const ingests: Ingest[] = [];
+    const spy: Transformer.Init = async (context) => ({
+      type: 'spy',
+      config: context.config,
+      push: async (_event, ctx) => {
+        ingests.push(ctx.ingest);
+        return { event: { name: 'page view' } };
+      },
+    });
+    const instance = await examples.createTrigger({
+      sources: {
+        express: {
+          code: sourceExpress,
+          before: 'spy',
+          config: { async: false, ingest: { map } },
+        },
+      },
+      transformers: { spy: { code: spy } },
+    });
+    try {
+      const result = await instance.trigger()({
+        method: 'POST',
+        path: '/collect',
+        headers: { 'Content-Type': contentType },
+        body,
+      });
+      expect(result.status).toBe(200);
+    } finally {
+      await instance.flow?.collector.command('shutdown');
+    }
+    expect(ingests).toHaveLength(1);
+    return ingests[0];
+  };
+
+  it.each([
+    ['a JSON body', 'application/json', JSON_TEXT, JSON_TEXT],
+    ['an unparseable text', 'text/plain', 'Schmöller 😀 {', 'Schmöller 😀 {'],
+    ['an empty body', 'application/json', '', undefined],
+  ])('is the text as sent for %s', async (_label, type, body, expected) => {
+    const ingest = await ingestFor({ rawBody: { key: 'rawBody' } }, type, body);
+
+    expect(ingest.rawBody).toBe(expected);
+  });
+
+  it('is absent when config.ingest does not map it', async () => {
+    const ingest = await ingestFor(
+      { path: { key: 'path' } },
+      'application/json',
+      JSON_TEXT,
+    );
+
+    expect(ingest.path).toBe('/collect');
+    expect(ingest).not.toHaveProperty('rawBody');
   });
 });

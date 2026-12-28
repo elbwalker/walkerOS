@@ -60,6 +60,7 @@ npm install @walkeros/server-destination-reddit
                     "map": {
                       "event_metadata": {
                         "map": {
+                          "conversion_id": "data.id",
                           "value_decimal": "data.value",
                           "currency": "data.currency"
                         }

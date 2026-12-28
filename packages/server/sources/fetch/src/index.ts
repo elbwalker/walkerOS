@@ -116,6 +116,7 @@ export const sourceFetch: Source.Init<Types> = async (context) => {
       };
 
       let parsedBody: unknown;
+      let bodyText: string | undefined;
 
       if (method === 'POST') {
         const contentLength = request.headers.get('Content-Length');
@@ -130,7 +131,7 @@ export const sourceFetch: Source.Init<Types> = async (context) => {
           }
         }
 
-        const bodyText = await request.text();
+        bodyText = await request.text();
         // The limit is in bytes, and String.length counts UTF-16 code units,
         // so a non-ASCII body would otherwise pass a limit it exceeds.
         const bodySize = new TextEncoder().encode(bodyText).byteLength;
@@ -152,6 +153,7 @@ export const sourceFetch: Source.Init<Types> = async (context) => {
       const scope = buildScope(
         request,
         method === 'POST' ? parsedBody : undefined,
+        bodyText,
       );
 
       return await context.withScope(scope, undefined, async (scopeEnv) => {

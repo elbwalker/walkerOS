@@ -121,17 +121,31 @@ Add consent requirements to control which destinations receive events:
       code: destinationGtag,
       config: {
         loadScript: true,
-        settings: { ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false } },
-        consent: { analytics: true }, // Requires analytics consent
+        settings: {
+          // Tells Google that marketing consent covers GA4
+          como: {
+            marketing: [
+              'ad_storage',
+              'ad_user_data',
+              'ad_personalization',
+              'analytics_storage',
+            ],
+          },
+          ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false },
+        },
+        consent: { marketing: true }, // Requires marketing consent
       },
     },
   },
 });
 
 // When user accepts consent
-elb('walker consent', { functional: true, analytics: true });`}
+elb('walker consent', { functional: true, marketing: true });`}
   language="typescript"
 />
+
+Why GA4 waits for `marketing`, what `como` does and how to choose another key:
+[GA4 and marketing consent](/docs/guides/consent#ga4-and-marketing-consent).
 
 Until a destination's required consent is granted, its events wait in an in-memory queue and are delivered once `walker consent` grants it. The queue holds up to 1000 events per destination by default; when it is full, the oldest events are dropped. Change the limit with `config.queueMax` on the destination, see [buffer bounds](/docs/collector#buffer-bounds).
 

@@ -83,10 +83,32 @@ with `pageview: false`.
 
 This snippet sets no consent, so gtag.js loads and sends its `config` as the
 flow starts, and every event goes out before any consent decision. Before you go
-live, add `consent: { analytics: true }` to `config`, next to `settings`: gtag.js
-then loads and events go out only once `analytics` is granted. With several
-keys in `consent`, one granted key is enough to open the gate (see
+live, add `consent` and `como` to `config`:
+
+<CodeSnippet
+  code={`config: {
+  loadScript: true,
+  consent: { marketing: true },
+  settings: {
+    como: {
+      marketing: [
+        'ad_storage',
+        'ad_user_data',
+        'ad_personalization',
+        'analytics_storage',
+      ],
+    },
+    ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false },
+  },
+}`}
+  language="typescript"
+/>
+
+gtag.js then loads and events go out only once `marketing` is granted, and
+`como` tells Google that this consent covers GA4 (see
 [Google Consent Mode](/docs/guides/consent#google-consent-mode)).
+
+You can also [choose another key](/docs/guides/consent#choose-another-key).
 
 ## Step 3: Add the ecommerce mapping
 

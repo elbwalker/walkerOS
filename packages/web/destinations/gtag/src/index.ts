@@ -2,6 +2,7 @@ import type { WalkerOS, On, Collector, Logger } from '@walkeros/core';
 import type { Settings, Destination, Env, Config, ReportParam } from './types';
 import { initGA4, pushGA4Event } from './ga4';
 import { initAds, pushAdsEvent, resolveUserData } from './ads';
+import { initFloodlight, pushFloodlightEvent } from './floodlight';
 import { initGTM, pushGTMEvent } from './gtm';
 import { defaultDataLayer, gtmVendor } from './gtm/config';
 import { getData } from './shared/mapping';
@@ -14,6 +15,7 @@ import {
 import { checkGtag, initializeGtag, layerGtag } from './shared/gtag';
 import { hasTool, TOOL_PATHS } from './shared/tools';
 import {
+  getGrantedConsent,
   isObject,
   mappedData,
   reportCause,
@@ -35,10 +37,16 @@ let defaultConsentSet = false;
 // enhanced conversions: user_data is page-wide, so one's reaches the other's.
 const adsDestinations = new Map<string, boolean>();
 
+// GA4 properties switched off on a denied consent, by measurement id, to the
+// required consents denied: the switch is page-wide, so destinations of one
+// property share it. One the page set itself is never listed here.
+const switchedOff = new Map<string, Set<WalkerOS.Consent>>();
+
 // For testing: allow resetting consent state
 export function resetConsentState(): void {
   defaultConsentSet = false;
   adsDestinations.clear();
+  switchedOff.clear();
 }
 
 /** A gtag on the renamed GTM data layer, which reads no window.dataLayer. */
@@ -75,6 +83,37 @@ function setupConsentDefault(
   return [gtag, layer].map((g) => g?.('consent', 'default', defaultConsent));
 }
 
+/**
+ * Google's off switch for a GA4 property, on while a required consent is
+ * denied: a denied consent update alone leaves gtag.js sending its
+ * automatic events.
+ */
+function switchGA4(
+  settings: Partial<Settings>,
+  required: WalkerOS.Consent | undefined,
+  changed: WalkerOS.Consent,
+  state: WalkerOS.Consent,
+  window: Window,
+): void {
+  const { ga4, como_advanced } = settings;
+  if (!required || como_advanced) return;
+  if (!ga4?.measurementId || ga4.init === false) return;
+  if (!Object.keys(required).some((key) => key in changed)) return;
+
+  const { measurementId } = ga4;
+  const name = `ga-disable-${measurementId}`;
+  const ours = switchedOff.get(measurementId);
+  if (!ours && window[name] === true) return;
+
+  const denied = [...(ours ?? []), required].filter(
+    (consent) => !getGrantedConsent(consent, state),
+  );
+  if (denied.length) {
+    switchedOff.set(measurementId, new Set(denied));
+    window[name] = true;
+  } else if (switchedOff.delete(measurementId)) window[name] = false;
+}
+
 /** The privacy settings, each set after the consent default, before config. */
 function privacySets(
   settings: Partial<Settings>,
@@ -99,13 +138,15 @@ function privacySets(
  */
 function checkScripts(config: Config, env?: Env): boolean {
   const { settings = {}, loadScript, timeout } = config;
-  const { ga4, ads, gtm } = settings;
+  const { ga4, ads, floodlight, gtm } = settings;
   if (!loadScript) return false;
   const fellBack =
     !!ga4?.measurementId &&
     ga4.init !== false &&
     checkGtag(ga4.measurementId, ga4.scriptSrc, timeout, env);
   if (ads?.conversionId) checkGtag(ads.conversionId, undefined, timeout, env);
+  if (floodlight?.advertiserId)
+    checkGtag(floodlight.advertiserId, undefined, timeout, env);
   if (gtm?.containerId) gtmVendor(gtm, timeout, env).check();
   return fellBack;
 }
@@ -117,7 +158,7 @@ export const destinationGtag: Destination = {
 
   async init({ config, env, logger, id }) {
     const { settings = {}, loadScript, timeout } = config;
-    const { ga4, ads, gtm } = settings;
+    const { ga4, ads, floodlight, gtm } = settings;
 
     // Fail if no tools are configured
     if (!hasTool(settings))
@@ -165,6 +206,10 @@ export const destinationGtag: Destination = {
           ...(ads?.conversionId
             ? initAds(ads, loadScript, env, logger, gtagExternal, timeout)
             : []),
+          // Initialize Floodlight if configured
+          ...(floodlight?.advertiserId
+            ? initFloodlight(floodlight, loadScript, env, gtagExternal, timeout)
+            : []),
           // Initialize GTM if configured
           ...(gtm?.containerId
             ? initGTM(gtm, loadScript, env, logger, timeout)
@@ -201,7 +246,7 @@ export const destinationGtag: Destination = {
         'vendor-not-loaded',
       );
     const { settings = {} } = config;
-    const { ga4, ads, gtm } = settings;
+    const { ga4, ads, floodlight, gtm } = settings;
     const eventMapping = rule.settings || {};
 
     // The collector's data as it is; each tool lays its own data over it
@@ -230,6 +275,27 @@ export const destinationGtag: Destination = {
       adsUserData = await resolveUserData(event, ads, collector);
     }
 
+    // Every event Floodlight gets counts, so only a rule with an activity sends.
+    const activity =
+      send && floodlight?.advertiserId && eventMapping.floodlight?.activity;
+    if (send && floodlight?.advertiserId && !activity)
+      logger.debug(
+        'Floodlight counts nothing: the event has no rule with floodlight.activity',
+      );
+    let floodlightData: WalkerOS.AnyObject = {};
+    let floodlightUserData: Record<string, unknown> | undefined;
+    if (activity && floodlight) {
+      floodlightData = await getData(event, data, rule, floodlight, collector);
+      floodlightUserData = await resolveUserData(event, floodlight, collector);
+      // user_data set for Google Ads is page-wide, an own one replaces it
+      if (!floodlightUserData && [...adsDestinations.values()].includes(true))
+        floodlightUserData = {};
+    }
+
+    // Read before the call: Google checks the switch as it takes the event
+    const ga4Off =
+      send && ga4?.measurementId && switchedOff.has(ga4.measurementId);
+
     await stepCall(
       () =>
         Promise.all([
@@ -239,7 +305,30 @@ export const destinationGtag: Destination = {
             : []),
           // Push to Google Ads for a labelled rule
           ...(label && ads
-            ? pushAdsEvent(event, ads, label, adsData, env, report, adsUserData)
+            ? pushAdsEvent(
+                event,
+                ads,
+                label,
+                adsData,
+                env,
+                report,
+                adsUserData,
+                eventMapping.ads?.purchase,
+              )
+            : []),
+          // Push to Floodlight for a rule with an activity
+          ...(activity && floodlight
+            ? [
+                pushFloodlightEvent(
+                  event,
+                  floodlight,
+                  activity,
+                  floodlightData,
+                  env,
+                  report,
+                  floodlightUserData,
+                ),
+              ]
             : []),
           // Push to GTM if configured
           ...(send && gtm?.containerId
@@ -249,6 +338,15 @@ export const destinationGtag: Destination = {
       'transport',
       'Google tag call failed',
     );
+    // An event that carries its own consent, or of another destination on the
+    // property, still reaches the switched off property.
+    if (ga4Off)
+      report(
+        'GA4 is switched off while consent is denied: Google does not send this event',
+        {},
+        'error',
+        'not-sent',
+      );
   },
 
   async on(type, context) {
@@ -265,14 +363,23 @@ export const destinationGtag: Destination = {
     // own Settings/Env needs a core-types change to make `on` generic over
     // Types; tracked as a follow-up. The two `as` casts mark that boundary.
     const settings = (context.config?.settings || {}) as Partial<Settings>;
+    const env = context.env as Env;
+    const { window } = getEnv<Env>(env);
+
+    // Before the update, and whatever `como` says
+    switchGA4(
+      settings,
+      context.config?.consent,
+      consent,
+      context.collector.consent,
+      window,
+    );
 
     // Skip if consent mode is disabled (como === false)
     const mapping = resolveConsentMapping(settings);
     if (!mapping) return;
 
     // gtag is available after init() - on() is only called after init completes
-    const env = context.env as Env;
-    const { window } = getEnv<Env>(env);
     const gtag = window.gtag;
     if (!gtag) return;
     const gtags = [gtag, renamedLayer(settings, env)];

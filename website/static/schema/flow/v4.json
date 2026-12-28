@@ -772,6 +772,17 @@
             }
           },
           "additionalProperties": false
+        },
+        "settings": {
+          "description": "Step settings this example runs with, merged over the run's own one level deep"
+        },
+        "config": {
+          "description": "Step config keys this example runs with (before, include, consent, ...), each replacing the run's",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         }
       },
       "additionalProperties": false,
@@ -1388,6 +1399,10 @@
               "type": "integer",
               "minimum": 10,
               "maximum": 300
+            },
+            "shape": {
+              "description": "Also report the names, key paths, value types and counts of the events seen, never a value (default false)",
+              "type": "boolean"
             }
           },
           "required": ["url"],
@@ -1418,11 +1433,53 @@
           },
           "required": ["url", "token"],
           "additionalProperties": false
+        },
+        "shape": {
+          "description": "Names, key paths, value types and counts of the events in a visitor's browser, never a value, sent as the page is left",
+          "type": "object",
+          "properties": {
+            "url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\$(env|var)\\."
+                }
+              ],
+              "description": "Absolute http or https endpoint the page posts the counts to as text (like https://ingest.walkeros.io/shape), or a $env. or $var. reference to one"
+            },
+            "token": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sent in the body, for any visitor of the page to read"
+            },
+            "consent": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "boolean"
+              },
+              "title": "WalkerOS.Consent",
+              "description": "Consent an event needs to be counted, and a page to send: any key that is true suffices, at least one must be",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/WalkerOSConsent"
+                }
+              ]
+            }
+          },
+          "required": ["url", "token", "consent"],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,
       "title": "Collector.Observe",
-      "description": "Observe reporter options: usage and preview."
+      "description": "Observe reporter options: usage, preview and shape."
     },
     "Flow": {
       "type": "object",

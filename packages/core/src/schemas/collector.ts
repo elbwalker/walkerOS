@@ -223,6 +223,12 @@ export const ObserveSchema = z
         .max(300)
         .optional()
         .describe('Seconds between reports, 10 to 300 (default 60)'),
+      shape: z
+        .boolean()
+        .optional()
+        .describe(
+          'Also report the names, key paths, value types and counts of the events seen, never a value (default false)',
+        ),
     })
       .strict()
       .optional()
@@ -230,12 +236,32 @@ export const ObserveSchema = z
     preview: ObservePartSchema.optional().describe(
       'One row per event and per destination outcome',
     ),
+    shape: ObservePartSchema.extend({
+      url: ObservePartSchema.shape.url.describe(
+        'Absolute http or https endpoint the page posts the counts to as text (like https://ingest.walkeros.io/shape), or a $env. or $var. reference to one',
+      ),
+      token: z
+        .string()
+        .min(1)
+        .describe('Sent in the body, for any visitor of the page to read'),
+      consent: ConsentSchema.refine(
+        (consent) => Object.values(consent).includes(true),
+        'names no consent key as true',
+      ).describe(
+        'Consent an event needs to be counted, and a page to send: any key that is true suffices, at least one must be',
+      ),
+    })
+      .strict()
+      .optional()
+      .describe(
+        "Names, key paths, value types and counts of the events in a visitor's browser, never a value, sent as the page is left",
+      ),
   })
   .strict()
   .meta({
     id: 'CollectorObserve',
     title: 'Collector.Observe',
-    description: 'Observe reporter options: usage and preview.',
+    description: 'Observe reporter options: usage, preview and shape.',
   })
   .describe('Observe reporter options');
 

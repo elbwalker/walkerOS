@@ -1,5 +1,5 @@
-import type { Flow, Ingest, ValidateEvents, WalkerOS } from '@walkeros/core';
-import { isObject } from '@walkeros/core';
+import type { Flow, Ingest, WalkerOS } from '@walkeros/core';
+import { isObject, selectEventSchema } from '@walkeros/core';
 import * as cfworker from '@cfworker/json-schema';
 import type { ContractSource, ValidateResult, ValidationIssue } from './types';
 import { eventFormatSchema } from './event-format.schema';
@@ -145,23 +145,6 @@ function isContractRule(source: ContractSource): source is Flow.ContractRule {
     typeof source.events === 'object' &&
     source.events !== null;
   return hasEvents || 'schema' in source;
-}
-
-/**
- * Selects the entity-action schema with the documented wildcard fallback:
- * entity.action → entity.* → *.action → *.*.
- */
-function selectEventSchema(
-  events: ValidateEvents,
-  entity: string,
-  action: string,
-): Record<string, unknown> | undefined {
-  return (
-    events[entity]?.[action] ??
-    events[entity]?.['*'] ??
-    events['*']?.[action] ??
-    events['*']?.['*']
-  );
 }
 
 /** Collects every JSON Schema that applies to this event. */

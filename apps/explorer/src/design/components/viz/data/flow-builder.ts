@@ -307,6 +307,17 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
     kind: 'destination',
     platform: 'web',
     group: 'Ads',
+    label: 'Floodlight',
+    step: 'floodlight',
+    package: '@walkeros/web-destination-gtag',
+    consent: 'marketing',
+    config: { loadScript: true },
+    settings: { floodlight: { advertiserId: '$env.FLOODLIGHT_ID' } },
+  },
+  {
+    kind: 'destination',
+    platform: 'web',
+    group: 'Ads',
     label: 'Google Ads',
     step: 'googleads',
     package: '@walkeros/web-destination-gtag',
@@ -370,6 +381,87 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
   {
     kind: 'destination',
     platform: 'web',
+    group: 'Ads',
+    label: 'Microsoft Ads',
+    step: 'microsoftads',
+    package: '@walkeros/web-destination-bing',
+    consent: 'marketing',
+    event: 'purchase',
+    config: { loadScript: true },
+    settings: { tagId: '$env.BING_TAG_ID' },
+  },
+  {
+    kind: 'destination',
+    platform: 'web',
+    group: 'Ads',
+    label: 'OpenAI Ads',
+    step: 'openaiads',
+    package: '@walkeros/web-destination-openai-ads',
+    consent: 'marketing',
+    config: { loadScript: true },
+    settings: { pixelId: '$env.OPENAI_PIXEL_ID' },
+  },
+  {
+    kind: 'destination',
+    platform: 'web',
+    group: 'Ads',
+    label: 'X (Twitter)',
+    step: 'x',
+    package: '@walkeros/web-destination-twitter',
+    consent: 'marketing',
+    // Sends only the events a rule maps.
+    config: {
+      loadScript: true,
+      mapping: {
+        order: {
+          complete: {
+            settings: {
+              eventId: { value: '$env.X_EVENT_ID' },
+              value: 'data.value',
+              currency: 'data.currency',
+            },
+            data: { map: { conversion_id: 'data.id' } },
+          },
+        },
+      },
+    },
+    settings: { pixelId: '$env.X_PIXEL_ID' },
+  },
+  {
+    kind: 'destination',
+    platform: 'web',
+    group: 'Ads',
+    label: 'Reddit',
+    step: 'reddit',
+    package: '@walkeros/web-destination-reddit',
+    consent: 'marketing',
+    config: {
+      loadScript: true,
+      mapping: {
+        page: { view: { name: 'PageVisit' } },
+        order: {
+          complete: {
+            name: 'Purchase',
+            data: {
+              map: {
+                event_metadata: {
+                  map: {
+                    conversion_id: 'data.id',
+                    value_decimal: 'data.value',
+                    currency: 'data.currency',
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    settings: { pixelId: '$env.REDDIT_PIXEL_ID' },
+  },
+  {
+    kind: 'destination',
+    platform: 'web',
     group: 'Experience',
     label: 'Clarity',
     step: 'clarity',
@@ -406,6 +498,17 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
     package: '@walkeros/web-destination-optimizely',
     consent: 'analytics',
     settings: { sdkKey: '$env.OPTIMIZELY_SDK_KEY', userId: 'user.device' },
+  },
+  {
+    kind: 'destination',
+    platform: 'web',
+    group: 'CRM & email',
+    label: 'HubSpot',
+    step: 'hubspot',
+    package: '@walkeros/web-destination-hubspot',
+    consent: 'marketing',
+    config: { loadScript: true },
+    settings: { hubId: '$env.HUBSPOT_HUB_ID' },
   },
   {
     kind: 'destination',
@@ -617,7 +720,27 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
     step: 'reddit',
     package: '@walkeros/server-destination-reddit',
     consent: 'marketing',
-    event: 'Purchase',
+    config: {
+      mapping: {
+        page: { view: { name: 'PageVisit' } },
+        order: {
+          complete: {
+            name: 'Purchase',
+            data: {
+              map: {
+                event_metadata: {
+                  map: {
+                    conversion_id: 'data.id',
+                    value_decimal: 'data.value',
+                    currency: 'data.currency',
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
     settings: {
       accessToken: '$secret.REDDIT_TOKEN',
       pixelId: '$env.REDDIT_PIXEL_ID',
@@ -655,7 +778,16 @@ export const FLOW_OPTIONS: readonly FlowOption[] = [
     package: '@walkeros/server-destination-twitter',
     consent: 'marketing',
     // Sends only the events a rule maps.
-    config: { mapping: { order: { complete: {} } } },
+    config: {
+      mapping: {
+        order: {
+          complete: {
+            settings: { value: 'data.value', currency: 'data.currency' },
+            data: { map: { conversion_id: 'data.id' } },
+          },
+        },
+      },
+    },
     settings: {
       pixelId: '$env.X_PIXEL_ID',
       eventId: '$env.X_EVENT_ID',

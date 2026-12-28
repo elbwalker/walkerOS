@@ -60,8 +60,8 @@ and agent skills:
 
 Then ask:
 
-> Set up walkerOS for GA4 and Meta. GA4 needs analytics consent, Meta needs
-> marketing consent. Validate the flow and simulate a purchase.
+> Set up walkerOS for GA4 and Meta. Both need marketing consent. Validate the
+> flow and simulate a purchase.
 
 In other MCP clients, add the local server `npx @walkeros/mcp`. See the
 [MCP docs](https://www.walkeros.io/docs/apps/mcp).
@@ -89,9 +89,21 @@ they go.
         "ga4": {
           "package": "@walkeros/web-destination-gtag",
           "config": {
-            "consent": { "analytics": true },
+            "loadScript": true,
+            "consent": { "marketing": true },
             "settings": {
-              "ga4": { "measurementId": "$env.GA4_MEASUREMENT_ID" }
+              "como": {
+                "marketing": [
+                  "ad_storage",
+                  "ad_user_data",
+                  "ad_personalization",
+                  "analytics_storage"
+                ]
+              },
+              "ga4": {
+                "measurementId": "$env.GA4_MEASUREMENT_ID",
+                "pageview": false
+              }
             },
             "mapping": {
               "order": {
@@ -134,6 +146,12 @@ they go.
   }
 }
 ```
+
+GA4 and Meta wait for marketing consent, and `como` tells Google that this
+[consent covers GA4](https://www.walkeros.io/docs/guides/consent#ga4-and-marketing-consent).
+`"loadScript": true` adds gtag.js to the page. `"pageview": false` stops gtag
+from sending a page view of its own, which would go out as denied even right
+after a yes; the browser source sends the page view instead.
 
 GA4 gets each order's id, value and currency, Meta its value and currency. To
 send the order's products to GA4 as well, see
@@ -189,7 +207,7 @@ Nobody does a big-bang migration. Every step works on its own:
 | Core                 | [`collector`](packages/collector), [`core`](packages/core), [`cli`](packages/cli)                                                                                                                                                                                                                                                                                                                                                                        |
 | Browser sources      | [browser](packages/web/sources/browser) (`data-elb`), [dataLayer](packages/web/sources/dataLayer), [session](packages/web/sources/session), consent tools ([Cookiebot](packages/web/sources/cmps/cookiebot), [Usercentrics](packages/web/sources/cmps/usercentrics) and [more](packages/web/sources/cmps))                                                                                                                                               |
 | Server sources       | [Express](packages/server/sources/express), [Fetch](packages/server/sources/fetch), [AWS Lambda and SQS](packages/server/sources/aws), [GCP Functions and Pub/Sub](packages/server/sources/gcp)                                                                                                                                                                                                                                                          |
-| Browser destinations | [GA4, Google Ads and GTM](packages/web/destinations/gtag), [Meta](packages/web/destinations/meta), [TikTok](packages/web/destinations/tiktok), [Pinterest](packages/web/destinations/pinterest), [LinkedIn](packages/web/destinations/linkedin) and [many more](https://www.walkeros.io/docs/destinations/)                                                                                                                                              |
+| Browser destinations | [GA4, Google Ads, Floodlight and GTM](packages/web/destinations/gtag), [Meta](packages/web/destinations/meta), [TikTok](packages/web/destinations/tiktok), [Pinterest](packages/web/destinations/pinterest), [LinkedIn](packages/web/destinations/linkedin) and [many more](https://www.walkeros.io/docs/destinations/)                                                                                                                                  |
 | Server destinations  | [GA4](packages/server/destinations/ga4), [Google Ads](packages/server/destinations/datamanager), [Meta](packages/server/destinations/meta), [TikTok](packages/server/destinations/tiktok), [Pinterest](packages/server/destinations/pinterest), [LinkedIn](packages/server/destinations/linkedin), [BigQuery](packages/server/destinations/gcp), [Kafka](packages/server/destinations/kafka) and [many more](https://www.walkeros.io/docs/destinations/) |
 | Agents               | [`mcp`](packages/mcps/mcp), [`mcp-source-browser`](packages/mcps/source-browser), [Claude Code plugin](https://www.walkeros.io/docs/apps/mcp#claude-code-plugin)                                                                                                                                                                                                                                                                                         |
 

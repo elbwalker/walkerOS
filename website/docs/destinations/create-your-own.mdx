@@ -280,10 +280,11 @@ entries fail. A batched event answers `queued` with the reason `batch`, so a
 server source acknowledges it when it is queued. A batch flushes after the
 `elb` calls that filled it have resolved, so a failed flush shows in the
 destination's `failed` counter, the dead-letter queue and one ERROR line, but
-the producer's message is not redelivered. A `walker flush` command flushes
-all pending batches at once.
-Pending batches are flushed at shutdown within the collector's 8 second
-deadline, and a flush that does not finish is reported as failed.
+the producer's message is not redelivered. A `walker flush` command sends
+all pending batches at once and waits for them and for the ones already on
+their way. A [shutdown](/docs/collector/commands#shutdown) does the same within
+the time it has: a batch whose `pushBatch` has not settled by then counts as
+failed, whatever it answers later.
 
 ## Schemas {#schema-validation-optional}
 

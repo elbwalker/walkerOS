@@ -135,6 +135,28 @@ export const AdsSettingsSchema = z.object({
 });
 
 /**
+ * Floodlight Settings Schema
+ * Configuration for Floodlight conversions
+ */
+export const FloodlightSettingsSchema = z.object({
+  advertiserId: z
+    .string()
+    .regex(/^DC-[0-9]+$/, 'Must be a Floodlight advertiser ID (DC-XXXXXXX)')
+    .describe(
+      'Floodlight configuration ID with DC- in front (like DC-1234567): the src= number of a Floodlight tag, the Advertiser ID of the tag in Google Tag Manager, not the advertiser ID of Display & Video 360',
+    ),
+  data: z
+    .any()
+    .describe(
+      'Mapping for every activity of this destination, laid over the mapped data (like { map: { u1: globals.language } })',
+    )
+    .optional(),
+  enhancedConversions: UserDataMappingSchema.describe(
+    'Enhanced conversions: maps event fields to Google user_data, sent with every activity of this destination',
+  ).optional(),
+});
+
+/**
  * GTM Settings Schema
  * Configuration for Google Tag Manager
  */

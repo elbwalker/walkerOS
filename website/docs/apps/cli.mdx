@@ -45,6 +45,7 @@ npx walkeros --version`}
 | `push` | Execute event with real API calls (a web flow records them), or `--simulate` for mocked | Testing and production validation |
 | `setup` | Run the optional `setup()` lifecycle on one component | Provision external resources (BigQuery datasets, Pub/Sub topics, SQLite tables) |
 | `validate` | Validate events, flows, mappings, contracts, or entries | Check configuration before bundling |
+| `inventory` | Compare captured events with the flow's contract, by names, keys and types | Find what differs from the contract |
 | `cache` | Manage CLI package and build caches | Clear stale caches, view cache statistics |
 | `auth` | Authentication and identity | Check who the credential belongs to, or print a token for curl |
 | `api` | Send an authenticated request to the walkerOS app API, or list its operations | Manage projects, flows and deployments from scripts and CI |
@@ -1668,6 +1669,116 @@ The entry validator:
 2. Resolves each of those flows as the bundler does (a flow that does not resolve is an error, and its entry check a skip)
 3. Loads the package's settings schema at the pinned version (from the CDN, or from disk for a local `path`)
 4. Checks the resolved `config.settings` against it, following the placeholder rule; `--path` runs only this check (`details.scope.checks` is `["entry:settings"]`)
+
+## Inventory command
+
+The `inventory` command compares the names, keys and value types of captured
+events with the [contract](/docs/getting-started/flow/contract) of a flow file.
+It runs on your machine and shows no values, see
+[Inventory](/docs/getting-started/inventory).
+
+<CodeSnippet
+  code={`walkeros inventory [file] --events <path>`}
+  language="bash"
+/>
+
+| Option | Description |
+|--------|-------------|
+| `[file]` | Flow file (default `./flow.json`) |
+| `--events <path>` | Required. Captured events: a JSON array, or one event per line |
+| `-f, --flow <name>` | Flow of a multi-flow file |
+| `--rule <name>` | Contract rule to judge against. Default: the one a `validate` step links, else `default` |
+| `--fail-on <names>` | Exit 1 when one of these is present, comma-separated |
+| `--json` | Print `{ rule, overflow, events }` as JSON |
+
+With the contract
+
+<CodeSnippet
+  code={`"contract": {
+  "default": {
+    "events": {
+      "order": {
+        "complete": {
+          "properties": {
+            "data": {
+              "type": "object",
+              "required": ["id", "total"],
+              "properties": {
+                "id": { "type": "string" },
+                "total": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "product": { "view": {} }
+    }
+  }
+}`}
+  language="json"
+/>
+
+a destination `demo` that maps `data.total`, and these events in
+`events.ndjson`
+
+<CodeSnippet
+  code={`{"name":"order complete","data":{"id":"A-1","total":"49.90","coupon":"x"}}
+{"name":"order complete","data":{"id":"A-2","total":12}}
+{"name":"page view","data":{"title":"Home"}}`}
+  language="json"
+/>
+
+the command prints:
+
+<CodeSnippet
+  code={`Events: 3
+Judged against the contract rule default.
+
+order complete: planned-seen, seen 2
+  data | object in 2 of 2 | contract: object
+  data.coupon | string in 1 of 2 | undeclared
+  data.id | string in 2 of 2 | contract: string
+  data.total | string in 1 of 2, number in 1 of 2 | contract: number | types-differ | read by demo
+
+page view: seen-unplanned, seen 1
+  data | object in 1 of 1 | unjudged
+  data.title | string in 1 of 1 | unjudged
+
+product view: planned-unseen, seen 0`}
+  language="text"
+/>
+
+An event is `planned-seen`, `planned-unseen` or `seen-unplanned`; only an exact
+`entity.action` entry of the contract plans it. A key can carry these findings:
+
+| Finding | Meaning |
+|---------|---------|
+| `types-differ` | A seen type the contract does not allow |
+| `required-absent` | A required key that events with its parent lack |
+| `undeclared` | A seen key the contract does not declare. Never a section itself, like `user`, and consent keys only when the contract declares `consent` |
+| `untyped` | Declared, without a type that can be read |
+| `integer` | Declared `integer`, which a shape cannot tell from `number` |
+| `overflow` | Keys below it went past a bound |
+| `unjudged` | No contract entry applies to the event |
+
+`read by` names the destinations whose config reads the key.
+
+### Use it in CI
+
+<CodeSnippet
+  code={`walkeros inventory flow.json --events events.ndjson --fail-on types-differ,overflow`}
+  language="bash"
+/>
+
+`--fail-on` takes the three event standings and the key findings. Add
+`overflow`: events and keys past the [bounds](/docs/getting-started/inventory#bounds)
+are not compared.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Ran, and nothing named by `--fail-on` was found |
+| 1 | A finding named by `--fail-on` is present |
+| 2 | Could not run: a missing file, no `--events`, an unknown option or finding |
 
 ## Authentication
 

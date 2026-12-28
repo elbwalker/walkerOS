@@ -385,6 +385,31 @@ describe('usage', () => {
     ).toHaveLength(1);
   });
 
+  it('reports no issue for a batch that lands after a walker flush stopped waiting', async () => {
+    const { requests } = installFetch();
+    const { collector, elb } = await startFlow({
+      observe: { usage: { url: usageUrl, token, interval: 10 } },
+      destinations: {
+        d: {
+          code: {
+            ...sink(),
+            pushBatch: () => new Promise((lands) => setTimeout(lands, 6000)),
+          },
+          config: { batch: 1 },
+        },
+      },
+    });
+    await elb(event);
+
+    const flushed = collector.command('flush');
+    await jest.advanceTimersByTimeAsync(20_000);
+
+    expect((await flushed).failed?.d.reason?.code).toBe('timeout');
+    const { rows } = requests[requests.length - 1];
+    expect(metric(rows, 'destination.d', 'delivered')).toBe(1);
+    expect(rows.filter((row) => row.metric === 'issue')).toEqual([]);
+  });
+
   it('counts a consent skip as skipped_consent and never as an issue', async () => {
     const { requests } = installFetch();
     const { elb } = await startFlow({
@@ -901,6 +926,59 @@ describe('usage', () => {
     expect(done).toBe(false);
     await jest.advanceTimersByTimeAsync(1);
     expect(done).toBe(true);
+  });
+
+  // What a hanging destination may not cost: the report that says so.
+  it('sends the last report although a push and a destroy never settle', async () => {
+    const { requests } = installFetch();
+    const never = () => new Promise<void>(() => undefined);
+    const { collector, elb } = await startFlow({
+      observe: { usage: { url: usageUrl, token } },
+      destinations: { d: { code: { ...sink(never), destroy: never } } },
+    });
+    void elb(event);
+
+    void collector.command('shutdown');
+    await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS);
+
+    const last = requests[requests.length - 1].rows;
+    expect(last.every((row) => row.final === 1)).toBe(true);
+    expect(metric(last, 'collector', 'in')).toBe(1);
+  });
+
+  it('counts what the shutdown gave up on in the last report', async () => {
+    const { requests } = installFetch();
+    const { collector, elb } = await startFlow({
+      observe: { usage: { url: usageUrl, token } },
+      destinations: {
+        b: {
+          code: {
+            type: 'batched',
+            config: {},
+            push: () => undefined,
+            pushBatch: () => new Promise(() => undefined),
+          },
+          config: { batch: { wait: 60_000, size: 2 } },
+        },
+      },
+    });
+    // Two are on their way, the third still waits.
+    for (let i = 0; i < 3; i++) await elb(event);
+
+    void collector.command('shutdown');
+    await jest.advanceTimersByTimeAsync(SHUTDOWN_DEADLINE_MS);
+
+    const last = requests[requests.length - 1].rows;
+    expect(last.every((row) => row.final === 1)).toBe(true);
+    expect(metric(last, 'destination.b', 'failed')).toBe(3);
+    expect(metric(last, 'destination.b', 'in_flight')).toBe(0);
+    expect(last).toContainEqual(
+      expect.objectContaining({
+        step: 'destination.b',
+        metric: 'issue',
+        code: 'timeout',
+      }),
+    );
   });
 
   it('leaves the last report only what a 7 s drain leaves of the shutdown deadline', async () => {

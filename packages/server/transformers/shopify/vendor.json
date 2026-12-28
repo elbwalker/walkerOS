@@ -1,0 +1,141 @@
+{
+  "facts": [
+    {
+      "id": "api-version",
+      "claim": "The payloads were read at API version 2026-10, which Shopify serves until 2027-10-16; a webhook on an expired version gets the oldest version still served.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/usage/versioning",
+        "read": "2026-12-24",
+        "quote": "Shopify falls forward when your selected version becomes inaccessible"
+      },
+      "recheck": "2027-10-16"
+    },
+    {
+      "id": "time-limit-and-retries",
+      "claim": "Shopify allows one second to connect and five for the whole request, and resends 8 times in 4 hours after any answer outside 2xx.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks/verify-deliveries",
+        "read": "2026-12-24",
+        "quote": "Any response outside the 200 range, including 3XX codes, is treated as an error. Shopify has a one-second connection timeout and a five-second timeout for the entire request."
+      }
+    },
+    {
+      "id": "admin-api-webhook-deleted",
+      "claim": "A webhook made through the Admin API is deleted after 8 failures in a row.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks/verify-deliveries",
+        "read": "2026-12-24",
+        "quote": "it retries 8 times over the next 4 hours. After 8 consecutive failures, the subscription is automatically deleted if it was configured using the Admin API."
+      }
+    },
+    {
+      "id": "merchant-webhook-deleted",
+      "claim": "A webhook made by hand in the Shopify admin is deleted after repeated failures.",
+      "source": {
+        "url": "https://help.shopify.com/en/manual/fulfillment/setup/notifications/webhooks",
+        "read": "2026-12-24",
+        "quote": "If the webhook destination repeatedly returns a non-200 status response, then the webhook subscription is automatically deleted from your Shopify admin."
+      }
+    },
+    {
+      "id": "app-file-webhook-kept",
+      "claim": "A webhook declared in the app file is not deleted after failures.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks/subscribe",
+        "read": "2026-12-24",
+        "quote": "Failing subscriptions will **not** be deleted by Shopify."
+      }
+    },
+    {
+      "id": "webhook-id-stable",
+      "claim": "X-Shopify-Webhook-Id is the same on every retry of a delivery.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks/verify-deliveries",
+        "read": "2026-12-24",
+        "quote": "retries keep the same `X-Shopify-Webhook-Id`, even when their HTTP signatures change"
+      }
+    },
+    {
+      "id": "secret-rotation-by-time",
+      "claim": "After a rotation Shopify may sign with the old secret for up to an hour, so the setting takes several secrets.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks/verify-deliveries",
+        "read": "2026-12-24",
+        "quote": "it can take up to an hour for Shopify to generate HMAC digests using the new secret"
+      }
+    },
+    {
+      "id": "secret-rotation-by-revocation",
+      "claim": "Another page says the oldest client secret that is not revoked signs, until it is revoked.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/authentication-authorization/manage-credentials",
+        "read": "2026-12-24",
+        "quote": "with your app's oldest unrevoked client secret, so webhooks keep using the old secret until you revoke it"
+      }
+    },
+    {
+      "id": "merchant-webhook-secret",
+      "claim": "A webhook made by hand is signed with a value of the shop, shown in the admin under Settings > Notifications.",
+      "source": {
+        "url": "https://help.shopify.com/en/manual/fulfillment/setup/notifications/webhooks",
+        "read": "2026-12-24",
+        "quote": "Your webhooks are signed with an ID consisting of a combination of letters and numbers that's unique to your store."
+      }
+    },
+    {
+      "id": "orders-create-topic",
+      "claim": "orders/create comes when an order is created, so also for one that is not paid yet.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/admin-graphql/latest/enums/WebhookSubscriptionTopic",
+        "read": "2026-12-24",
+        "quote": "Occurs whenever an order is created."
+      }
+    },
+    {
+      "id": "refunds-create-without-money",
+      "claim": "refunds/create also comes when no money moved, so the refunded amount is read from its transactions.",
+      "source": {
+        "url": "https://shopify.dev/docs/api/admin-graphql/latest/enums/WebhookSubscriptionTopic",
+        "read": "2026-12-24",
+        "quote": "Occurs whenever a new refund is created without errors on an order, independent from the movement of money."
+      }
+    },
+    {
+      "id": "ids-become-strings",
+      "claim": "From API version 2027-04 webhooks send ids as strings; both forms give the same id.",
+      "source": {
+        "url": "https://shopify.dev/changelog/posts/shopify-ids-are-opaque-strings-and-will-no-longer-imply-order",
+        "read": "2026-12-24",
+        "quote": "the REST Admin API and JSON webhooks will also return IDs as strings instead of numbers"
+      },
+      "recheck": "2027-04-01"
+    },
+    {
+      "id": "no-ordering",
+      "claim": "Deliveries come in no fixed order.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks",
+        "read": "2026-12-24",
+        "quote": "Shopify doesn't guarantee ordering within a topic, or across different topics for the same resource."
+      }
+    },
+    {
+      "id": "nested-include-fields",
+      "claim": "include_fields also cuts inside lists, so a line can arrive without its amounts in the buyer's currency.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/webhooks/delivery-structure",
+        "read": "2026-12-24",
+        "quote": "You denote nested fields using a period (for example, `variants.price`)."
+      }
+    },
+    {
+      "id": "webhooks-stay",
+      "claim": "Webhooks stay supported beside Shopify's newer Events.",
+      "source": {
+        "url": "https://shopify.dev/docs/apps/build/events-webhooks",
+        "read": "2026-12-24",
+        "quote": "Webhooks remain fully supported."
+      }
+    }
+  ]
+}

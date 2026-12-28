@@ -1,0 +1,167 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The tag has no versioned release: one address, bat.js, cached for 30 minutes, so a change reaches every site at once.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/56955",
+        "read": "2026-12-25",
+        "quote": "Yes, it leverages browser caching with an expiration time of 30 minutes."
+      },
+      "recheck": "2027-06-25"
+    },
+    {
+      "id": "start-waits-for-container",
+      "claim": "Nothing is sent until the second script has answered, at most 1.5 seconds; a visitor who leaves in that time sends nothing at all, and a page leave does not flush the queue.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "e.uetConfig.cusig.timeoutId=setTimeout((function(){e.preEnforce(),e.checkuetHostdocumentload()}),1500)"
+      }
+    },
+    {
+      "id": "started-flag",
+      "claim": "The tag's own property uetLoaded is false until the second script has answered or 1.5 seconds have passed. Until then the tag queues every push and answers nothing; one refused value in that queue ends all sending of the page. After it, a refused value throws at the push and later events still go out. The property is not documented.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "e.eventPushQueue=[]}e.uetLoaded=!0}"
+      }
+    },
+    {
+      "id": "unknown-parameters-dropped",
+      "claim": "Parameters outside the script's own list are dropped without a message: value is one of them, the revenue parameter is revenue_value.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "if(this.knownParams.hasOwnProperty(t+o)&&null!=e[o])"
+      }
+    },
+    {
+      "id": "decimal-comma",
+      "claim": "A number text with a comma is read as a thousands separator: \"12,50\" leaves as 1250. Microsoft asks for a period.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/56687",
+        "read": "2026-12-25",
+        "quote": "it must use a period for decimals (as in 12.34), not a comma (as in 12,34)"
+      }
+    },
+    {
+      "id": "page-view-parameters",
+      "claim": "A page_view keeps only page_title, page_location, page_path, rep, tpp, gtm_tag_source and pid; event_id is removed.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "page_view:[\"page_title\",\"page_location\",\"page_path\",\"rep\",\"tpp\",\"gtm_tag_source\",\"pid\"]"
+      }
+    },
+    {
+      "id": "page-view-goal-clash",
+      "claim": "page_view as an event action must not be used by a goal or remarketing list when page views are sent this way.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/56688",
+        "read": "2026-12-25",
+        "quote": "you need to make sure you don't have any custom event conversion goals or remarketing lists that have their \"event action\" parameter set to \"page_view\""
+      }
+    },
+    {
+      "id": "consent-enforcement-date",
+      "claim": "Microsoft enforces a consent signal for visitors in the EEA, the UK and Switzerland since 5 May 2025.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/60341",
+        "read": "2026-12-25",
+        "quote": "Starting May 5, we will be enforcing all clients with end-users in the EEA, UK, and Switzerland to send Consent Mode"
+      }
+    },
+    {
+      "id": "consent-denied-still-sends",
+      "claim": "With denied, page loads and events are still sent, to bat.bing.net, with asc=D, the full page address and title, but without cookies, visitor id or click id. A hashed email or phone set through pid is sent all the same.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "e.replace(this.domain,this.domainCl)"
+      }
+    },
+    {
+      "id": "consent-withdrawal-keeps-cookies",
+      "claim": "Withdrawing consent stops the ids on later requests but leaves _uetsid, _uetvid and their local storage copies in the browser.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "e?this.addCookieIds():this.clearCookieIds()"
+      }
+    },
+    {
+      "id": "withdrawal-needs-denied",
+      "claim": "When the visitor leaves the page, the tag sends one more request by itself. It carries the session and visitor id as long as the last consent signal was granted; after denied it carries neither.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "!1===this.uetConfig.disableVisibilityEvents&&this.fireSendBeacon(\"pageHide\")"
+      }
+    },
+    {
+      "id": "opt-out-cookie",
+      "claim": "A first-party cookie _uetmsdns with the value 1 stops all UET events.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/56955",
+        "read": "2026-12-25",
+        "quote": "if the value is set to 1, no UET events will fire"
+      }
+    },
+    {
+      "id": "enhanced-short-phone-dropped",
+      "claim": "The script accepts a clear phone only with 11 to 15 digits, so a valid shorter E.164 number (Denmark, 10 digits) is dropped without a message.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "e.match(/^\\+\\d{11,15}$/)"
+      }
+    },
+    {
+      "id": "dedup-page-load",
+      "claim": "A browser page load cannot carry an event id, and no Microsoft page read says how a browser and a server page load of the same view are matched.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "for(var h in i)-1===r.indexOf(h)&&delete i[h]"
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "The expected answer to a request is 204, but the script sends events as images and looks at no answer, so the page never learns of a refusal.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/60122",
+        "read": "2026-12-25",
+        "quote": "The expected response is: 204"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "There is no test mode for the browser tag: a person checks with the UET Tag Helper extension or in the Test your tag tab, and a new tag or goal can take 24 hours to show data.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/56775",
+        "read": "2026-12-25",
+        "quote": "UET Tag Helper is a browser extension that validates the implementation of the Microsoft Advertising UET tag"
+      }
+    },
+    {
+      "id": "csp",
+      "claim": "No Microsoft page read states Content Security Policy sources. The script needs bat.bing.com in script-src, and bat.bing.com and bat.bing.net in img-src and connect-src.",
+      "source": {
+        "url": "https://bat.bing.com/bat.js",
+        "read": "2026-12-25",
+        "quote": "this.domain=\"bat.bing.com\",this.domainCl=\"bat.bing.net\""
+      }
+    },
+    {
+      "id": "clarity",
+      "claim": "A tag can switch on Microsoft Clarity (heatmaps, session recordings) from the account, without any change on the page; Clarity needs its own consent setting.",
+      "source": {
+        "url": "https://help.ads.microsoft.com/apex/index/3/en/60110",
+        "read": "2026-12-25",
+        "quote": "After you enable integration, your UET tag sends site data (signals) to Clarity."
+      }
+    }
+  ]
+}

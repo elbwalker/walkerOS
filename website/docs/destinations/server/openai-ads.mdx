@@ -76,7 +76,9 @@ A rule's `data` maps these keys:
 
 The user fields take a string or a list, with at most three values each. A mapped value the destination cannot send is left out and named in one ERROR line (code `not-sent`, which moves no failure counter): a key not in this table, a fourth value of a list, a phone that is national or not 8 to 15 digits, a value that is empty after normalizing, a country that is not a two-letter code, `contents` or `plan_id` on a type that does not take them. An `amount` or `currency` the destination cannot convert to minor units is sent as mapped, with one WARN line naming the field.
 
-OpenAI deduplicates on the Pixel ID, the event type (the `custom_event_name` for custom events) and `id`. If the OpenAI pixel tracks the same conversion in the browser, map the same id it sends as `event_id`, such as the order id:
+OpenAI deduplicates on the Pixel ID, the event type (the `custom_event_name` for custom events) and `id`. The [web destination](/docs/destinations/web/openai-ads) uses the same rules and the same `id` by default, so an event that the browser sends on to your server counts once. If another pixel tracks the same conversion in the browser, or the order reaches your server another way, map the same id on both sides, such as the order id.
+
+OpenAI keeps the copy that arrives first, which is nearly always the server's. By default that copy carries neither the ad click (`oppref`) nor the pixel's browser id (`obref`), so the order loses its ad click. Map both, as [the web destination's page shows](/docs/destinations/web/openai-ads#together-with-the-server-destination). This order carries both, and its own id:
 
 <StepExample example={data.examples.step.purchaseWithMatchKeys} />
 

@@ -43,10 +43,10 @@ state as it is.
 
 ## Configure consent in a flow
 
-This web flow uses a CMP source to record consent and allows the gtag
-destination to receive events only with analytics or marketing consent. The
-gtag destination's default Consent Mode mapping sends the CMP source's
-`analytics` group to Google's `analytics_storage`:
+This web flow uses a CMP source to record consent and sends events to GA4,
+through the gtag destination, only with marketing consent. The `como` setting
+tells Google about that consent, as
+[GA4 and marketing consent](#ga4-and-marketing-consent) explains:
 
 <CodeSnippet
   code={`{
@@ -70,8 +70,16 @@ gtag destination's default Consent Mode mapping sends the CMP source's
           "package": "@walkeros/web-destination-gtag",
           "config": {
             "loadScript": true,
-            "consent": { "analytics": true, "marketing": true },
+            "consent": { "marketing": true },
             "settings": {
+              "como": {
+                "marketing": [
+                  "ad_storage",
+                  "ad_user_data",
+                  "ad_personalization",
+                  "analytics_storage"
+                ]
+              },
               "ga4": {
                 "measurementId": "G-XXXXXXXXXX",
                 "pageview": false
@@ -146,14 +154,14 @@ A mapping rule's `consent` adds a requirement for the events that rule
 matches, on top of the destination's `config.consent`:
 
 <CodeSnippet
-  code={`"gtag": {
-  "package": "@walkeros/web-destination-gtag",
+  code={`"api": {
+  "package": "@walkeros/web-destination-api",
   "config": {
     "consent": { "analytics": true },
-    "settings": { "ga4": { "measurementId": "G-XXXXXXXXXX" } },
+    "settings": { "url": "https://collect.example.com/events" },
     "mapping": {
       "order": {
-        "complete": { "name": "purchase", "consent": { "marketing": true } }
+        "complete": { "consent": { "marketing": true } }
       }
     }
   }
@@ -231,12 +239,12 @@ the destinations. Before the check, each queued event is updated:
   carries only the granted keys. A held event keeps the consent it was pushed
   with (see [Revoke consent](#revoke-consent)).
 - `user` is merged with the collector's user data. Values already on the event
-  take precedence. This holds for the consent queue. Events a destination
-  receives when its `require` is met, or when it is added with
-  `walker destination`, carry the user set after they were captured: an event
-  from before a `walker user` call reaches that destination under the user id
-  that call set. An event that brought its own `user` keeps those values; a
-  field it lacks, such as `id`, comes from the later user.
+  take precedence. This holds for the consent queue, and for events a
+  destination receives when its `require` is met, or when it is added with
+  `walker destination`: they keep the user values they were pushed with, also
+  when the consent for them was withdrawn since. A value the event did not have,
+  such as the `id` of a later login, is still added on delivery, unless it had
+  been removed before (`id: undefined`).
 - `globals` keeps the values the event was captured with.
 
 The queues belong to the current run. A `walker run` command starts a new run
@@ -272,8 +280,8 @@ from a batch: each event is processed under the consent current when it
 happened. So is an event that a `collector.next` chain split into several (a
 `many` route, or a transformer returning more than one event) when the
 revocation lands while a destination waits for that event's async rule
-`condition`. A vendor the revocation paused may hold or drop it; the Meta pixel
-destination reports such a fire.
+`condition`. A vendor the revocation paused may hold or drop it: the Meta pixel
+and GA4 destinations then write an ERROR line with the code `not-sent`.
 
 ## Opt-out
 
@@ -332,6 +340,11 @@ this event, and the event's values win:
   language="javascript"
 />
 
+GA4 is an exception: while the visitor's recorded choice denies the consent its
+destination requires, Google drops such an event and the destination reports it
+as an ERROR (see
+[when a visitor withdraws consent](/docs/destinations/web/gtag/ga4#when-a-visitor-withdraws-consent)).
+
 If the event is still waiting for consent, it is judged by the state it was
 admitted with, as described above: a later `walker consent` does not release
 it.
@@ -382,10 +395,10 @@ The [gtag destination](/docs/destinations/web/gtag) supports Google Consent
 Mode v2 through its `como` setting, which is on by default. When the
 destination has a `config.consent` requirement (or `como_advanced` is set), it
 first sets every mapped parameter to `denied` with `gtag('consent', 'default', ...)`
-before it loads or configures any Google tag (GA4, Google Ads, GTM); otherwise
-it sends that default right before its first update. It turns consent commands into
-`gtag('consent', 'update', ...)` calls, and holds commands sent before it
-initializes until initialization. The default mapping is:
+before it loads or configures any Google tag (GA4, Google Ads, Floodlight, GTM);
+otherwise it sends that default right before its first update. It turns consent
+commands into `gtag('consent', 'update', ...)` calls, and holds commands sent
+before it initializes until initialization. The default mapping is:
 
 | walkerOS key | Consent Mode parameters                             |
 | ------------ | --------------------------------------------------- |
@@ -396,20 +409,65 @@ The Cookiebot, CookieFirst and CookiePro sources report measurement consent as
 `analytics` and advertising consent as `marketing`, and so does the
 CookieConsent source for the categories `analytics` and `ads` its docs use, so
 the default mapping follows the visitor's choices. The Usercentrics source reports your own
-category slugs: map your measurement category to `analytics` and your
-advertising category to `marketing` in its `categoryMap`, or `analytics_storage`
-stays denied.
+category slugs. For the default mapping, map your measurement category to
+`analytics` and your advertising category to `marketing` in its `categoryMap`;
+otherwise the parameters of a key it never reports stay denied.
 When several walkerOS keys map to the same parameter, the parameter is
 `granted` only if every one of them is granted in the current consent state.
 
-Pass an object to use your own keys:
+### GA4 and marketing consent
+
+Most of our examples count GA4 as a marketing tool, so its destination waits for
+`marketing`. That is our default, not a rule of walkerOS: a destination has no
+consent requirement until you set one, and you choose the key.
+
+Google's `analytics_storage` parameter decides whether GA4 may use its cookies.
+By default it follows `analytics`. For a visitor who allows only marketing, a
+GA4 destination that waits for `marketing` would load with `analytics_storage`
+denied, and GA4 would send its hits without cookies. So put `analytics_storage`
+under `marketing` in `como`. An object replaces the default mapping, so name all
+four parameters:
 
 <CodeSnippet
   code={`"gtag": {
   "package": "@walkeros/web-destination-gtag",
   "config": {
     "loadScript": true,
-    "consent": { "statistics": true, "marketing": true },
+    "consent": { "marketing": true },
+    "settings": {
+      "como": {
+        "marketing": [
+          "ad_storage",
+          "ad_user_data",
+          "ad_personalization",
+          "analytics_storage"
+        ]
+      },
+      "ga4": { "measurementId": "G-XXXXXXXXXX", "pageview": false }
+    }
+  }
+}`}
+  language="json"
+/>
+
+Google keeps one consent state for the whole page, not one per tag, and every
+gtag destination (GA4, Google Ads, Floodlight or GTM) writes to it. Give all of
+them the same `como`. If only GA4 has it, a Google Ads destination with the
+default mapping can set `analytics_storage` back to `denied` for a visitor who
+allows marketing and refuses analytics.
+
+### Choose another key
+
+To let GA4 wait for `analytics` instead, set `"consent": { "analytics": true }`
+and leave `como` out: the default mapping fits. If your consent tool uses other
+names, for example `statistics`, name them in `como`:
+
+<CodeSnippet
+  code={`"gtag": {
+  "package": "@walkeros/web-destination-gtag",
+  "config": {
+    "loadScript": true,
+    "consent": { "statistics": true },
     "settings": {
       "como": {
         "marketing": ["ad_storage", "ad_user_data", "ad_personalization"],
@@ -422,6 +480,14 @@ Pass an object to use your own keys:
   language="json"
 />
 
-Set `"como": false` to turn it off. Do not call `gtag('consent', 'update')`
-yourself while `como` is on, because Google then receives duplicate or
-conflicting updates.
+### Turn Consent Mode off
+
+Do not call `gtag('consent', 'update')` yourself while `como` is on, because
+Google then receives duplicate or conflicting updates. If your consent tool
+updates Google itself, set `"como": false`: walkerOS then sends Google no
+consent commands, so Google does not hear of a withdrawal from walkerOS. With
+`config.consent` set, walkerOS still
+[switches GA4 off](/docs/destinations/web/gtag/ga4#when-a-visitor-withdraws-consent)
+on a withdrawal. Google Ads has no such switch: unless your consent tool tells
+Google about the withdrawal, an Ads tag that is already loaded can go on sending
+form data.

@@ -196,9 +196,9 @@ counter that the repeats are counted in, for example
 `status.destinations.ga4.failed`. Later occurrences are counted, and the next
 line of that key, or the one written at server shutdown, carries
 `suppressed: <n>`. If more than 100 different causes are active, the extra ones
-are logged on every occurrence rather than dropped. A WARN line of a destination
-is about an event that was still sent, such as a value outside the vendor's
-type, so it names no counter.
+are logged on every occurrence rather than dropped. A WARN line is about an
+event that went on, such as one with a value outside the vendor's type, so it
+names no counter.
 
 A line carries the step id, the step type, the cause `code`, the HTTP
 `status`, `retryable`, the event name, the mapping key, a count and the error
@@ -243,7 +243,8 @@ see each line.
 | `dlq-overflow` | A destination's dead-letter queue was full and evicted its oldest entry | n/a | Raise `dlqMax` or fix the failing destination; counted in `status.dropped` |
 | `on-overflow` | A destination's queue of waiting `on()` deliveries was full and dropped the oldest | n/a | Raise the destination's own `config.queueMax`; counted in `status.dropped` |
 | `decode` | A store holds a value that cannot be decoded | no | Repair or delete the stored value; the read counts as a miss for that event |
-| `invalid` | An event was rejected as invalid input: a missing or malformed `name`, or an event that cannot be serialized to JSON (an `ERROR`) | no | Fix the producer |
+| `invalid` | An event was rejected as invalid input: a missing or malformed `name` (an `ERROR`) | no | Fix the producer |
+| `timestamp-corrected`, `timing-corrected`, `id-corrected`, `trigger-corrected`, `entity-corrected`, `action-corrected`, `name-corrected`, `data-corrected`, `context-corrected`, `globals-corrected`, `custom-corrected`, `user-corrected`, `nested-corrected`, `source-corrected` | The named field held a value an event cannot use, and the event went on with a corrected one (a `WARN`) | n/a | Fix the producer (see [Values an event holds](/docs/getting-started/event-model#values-an-event-holds)) |
 
 A step's own `StepError.code` wins over these. A code outside this table with
 neither a status nor a `retryable` option is not retryable. Unmet consent is

@@ -70,6 +70,13 @@ describe('clone', () => {
     expect(cloned.self).toBe(cloned); // Circular reference is preserved in the clone
   });
 
+  test('keeps the places of a list with a hole', () => {
+    const org: unknown[] = ['a'];
+    org[2] = 'c';
+
+    expect(clone(org)).toStrictEqual(org);
+  });
+
   test('ignores a __proto__ key', () => {
     const input: unknown = JSON.parse('{"__proto__":{"polluted":true},"a":1}');
     const result = clone(input);

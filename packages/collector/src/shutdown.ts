@@ -6,6 +6,7 @@ import type {
   Logger,
 } from '@walkeros/core';
 import {
+  isDefined,
   reportCause,
   StepError,
   stepId,
@@ -16,6 +17,9 @@ import { pushesSettled } from './in-flight';
 
 /** The longest one batch of a `walker flush` may take. */
 const FLUSH_TIMEOUT = 5000;
+
+/** What a shutdown keeps for the destinations to close, whatever else hangs. */
+const CLOSE_RESERVE_MS = 500;
 
 /** What is left of a deadline (epoch ms), never below 0. */
 function timeLeft(deadlineAt: number): number {
@@ -54,31 +58,41 @@ async function raceTimeout<T>(
  *
  * Between the sources and the destinations it waits for the pushes that
  * entered before the shutdown began, so their events reach the destinations
- * before batches flush and destinations close.
+ * before batches flush and destinations close. Sources, pushes and batches end
+ * `CLOSE_RESERVE_MS` before the deadline: a destination may send what it holds
+ * as it closes.
  *
- * Answers `ok: false` naming each destination under `failed` whose pending
- * batch failed or timed out (`phase: 'flush'`, its events are lost), or
- * whose `destroy` timed out or threw (`phase: 'destroy'`, it did not close
- * cleanly, so events it buffered may be lost), and with a `timeout` reason
- * naming the pushes still running at the deadline. A source, transformer or
- * store whose destroy fails is logged and not named.
+ * Answers `ok: false` naming each destination under `failed` whose batch
+ * failed or did not settle in time (`phase: 'flush'`, its events count as
+ * failed), or whose `destroy` timed out or threw (`phase: 'destroy'`, it did
+ * not close cleanly, so events it buffered may be lost), and with a `timeout`
+ * reason naming the pushes still running at the deadline. A source,
+ * transformer or store whose destroy fails is logged and not named.
  */
 export async function destroyAllSteps(
   collector: Collector.Instance,
   deadlineAt: number,
 ): Promise<Elb.PushResult> {
   const logger = collector.logger;
+  const closeAt = deadlineAt - CLOSE_RESERVE_MS;
+
+  // What waits in a batch goes out now, while there is time: the sources and
+  // the pushes may take all of it. Phase 2 awaits these sends.
+  for (const { batches = {} } of Object.values(collector.destinations))
+    for (const batch of Object.values(batches))
+      if (batch.batched.entries.length)
+        void batch.flush().catch(() => undefined);
 
   // Phase 1: Sources (stop intake)
-  await destroyStepGroup(collector.sources, 'source', logger, deadlineAt);
+  await destroyStepGroup(collector.sources, 'source', logger, closeAt);
 
-  // The pushes admitted before the shutdown began, within the deadline.
-  const running = await pushesSettled(collector, deadlineAt);
+  // The pushes admitted before the shutdown began.
+  const running = await pushesSettled(collector, closeAt);
   const unfinished =
     running > 0 ? [pushesStillRunning(collector, running)] : [];
 
   // Phase 2: Destinations, flush pending batches first, then close connections.
-  const flushed = await flushDestinationBatches(collector, deadlineAt);
+  const flushed = await flushDestinationBatches(collector, closeAt);
   const unclosed = await destroyStepGroup(
     collector.destinations,
     'destination',
@@ -146,13 +160,14 @@ function withPhase(
 }
 
 /**
- * Flush every destination's pending batches now, through each batch's own
- * flush (the one definition `walker shutdown` and `walker flush` share). A
- * failed flush is failed through the outcome sink like any batch. Answers a
- * destination with pending entries as `done`, or `failed` with the reason;
- * a destination with nothing pending is not named. Each batch gets what is
- * left of `deadlineAt` (epoch ms), or 5 s of its own without one. The
- * collector keeps running.
+ * Flush every destination's batches now, the ones on their way included,
+ * through each batch's own flush (the one definition `walker shutdown` and
+ * `walker flush` share). A failed flush is failed through the outcome sink
+ * like any batch. Answers a destination with events in a batch as `done`, or
+ * `failed` with the reason; one without is not named. Each batch gets what is
+ * left of `deadlineAt` (epoch ms), after which its events count as failed, or
+ * 5 s of its own without one, after which it goes on. The collector keeps
+ * running.
  */
 export async function flushDestinationBatches(
   collector: Collector.Instance,
@@ -164,52 +179,47 @@ export async function flushDestinationBatches(
   const flushes = Object.entries(collector.destinations).map(
     async ([id, dest]) => {
       const batches = Object.values(dest.batches || {});
-      const pending = batches.reduce(
-        (sum, batch) => sum + batch.batched.entries.length,
-        0,
-      );
       const ref: Destination.Ref = { type: dest.type || 'unknown' };
       const outcomes = await Promise.all(
-        batches.map(async (batch) => {
-          const held = batch.batched.entries.length;
-          const ms =
-            deadlineAt === undefined ? FLUSH_TIMEOUT : timeLeft(deadlineAt);
-          try {
-            return await raceTimeout(
-              batch.flush(),
-              ms,
-              `destination '${id}' batch flush timed out`,
-            );
-          } catch (err) {
-            // An idle batch settles before any timer, so an empty batch cut
-            // with time left had a fire in flight, whose events are lost. With
-            // no time left the two look the same, so an empty one names nothing.
-            if (!held && ms <= 0) return undefined;
-            // The flush did not settle in time (`timeout`; it may still land
-            // later) or rejected (its own reason): named in the result, one
-            // cause line per cause.
-            const reason = toFailureReason(err);
-            ref.reason = reason;
-            reportCause(
-              collector,
-              collector.logger,
-              {
-                step: stepId('destination', dest.config.id || id),
-                code: reason.code,
-                status: reason.status,
-              },
-              'batch flush failed',
-              {
-                type: dest.type,
-                retryable: reason.retryable,
-                error: reason.message,
-              },
-            );
-            return undefined;
-          }
-        }),
+        batches.map((batch) =>
+          raceTimeout(
+            batch.flush(),
+            deadlineAt === undefined ? FLUSH_TIMEOUT : timeLeft(deadlineAt),
+            `destination '${id}' batch flush timed out`,
+          )
+            .catch((err) => {
+              // The shutdown ends here for the batch: what is in it and on its
+              // way fails with this error, like any other send.
+              if (deadlineAt !== undefined) return batch.flush(err);
+              throw err;
+            })
+            .catch((err) => {
+              const reason = toFailureReason(err);
+              ref.reason = reason;
+              // A batch that outlasts a `walker flush` goes on, and writes its
+              // own line if it fails.
+              if (deadlineAt === undefined && reason.code === 'timeout')
+                return undefined;
+              reportCause(
+                collector,
+                collector.logger,
+                {
+                  step: stepId('destination', dest.config.id || id),
+                  code: reason.code,
+                  status: reason.status,
+                },
+                'batch flush failed',
+                {
+                  type: dest.type,
+                  retryable: reason.retryable,
+                  error: reason.message,
+                },
+              );
+              return undefined;
+            }),
+        ),
       );
-      if (!pending && !ref.reason) return;
+      if (!ref.reason && !outcomes.some(isDefined)) return;
       for (const outcome of outcomes) {
         if (outcome && outcome.reason && !ref.reason)
           ref.reason = outcome.reason;

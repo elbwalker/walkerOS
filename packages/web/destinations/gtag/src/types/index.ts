@@ -62,6 +62,8 @@ export interface Settings {
   ga4?: GA4Settings;
   // Google Ads settings
   ads?: AdsSettings;
+  // Floodlight settings
+  floodlight?: FloodlightSettings;
   // GTM settings
   gtm?: GTMSettings;
 }
@@ -123,9 +125,27 @@ export interface UserDataMapping {
   };
 }
 
+// Floodlight (Campaign Manager 360) specific settings
+export interface FloodlightSettings extends BaseSettings {
+  advertiserId: string;
+  /** Enhanced conversions: maps walkerOS event fields to Google user_data fields. */
+  enhancedConversions?: UserDataMapping;
+}
+
 // Google Ads specific mapping
 export interface AdsMapping {
   label?: string; // Conversion label for this specific event
+  /** Send the event as `purchase`, the only name Google reads products from. */
+  purchase?: boolean;
+}
+
+// Floodlight specific mapping
+export interface FloodlightMapping {
+  /**
+   * The activity this event counts for, as Google writes it:
+   * `<group>/<activity>+<counting method>`. A list counts it for each.
+   */
+  activity?: string | string[];
 }
 
 // GTM specific settings
@@ -139,6 +159,7 @@ export interface GTMSettings extends BaseSettings {
 export interface Mapping {
   ga4?: GA4Mapping;
   ads?: AdsMapping;
+  floodlight?: FloodlightMapping;
   gtm?: GTMMapping;
 }
 

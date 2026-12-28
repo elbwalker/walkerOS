@@ -27,8 +27,7 @@ export const destinationFirehose: Destination = {
     const runtime = config.settings?.runtime;
     if (!runtime) return;
 
-    // The collector awaits only the last flush per buffer, so earlier sends
-    // can still be on the wire. Closing the client would cut them off.
+    // Let sends on the wire land before closing the client under them.
     await runtime.inflight.settle();
 
     if (!runtime.ownsClient) return;

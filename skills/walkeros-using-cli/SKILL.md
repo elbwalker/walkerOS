@@ -51,6 +51,7 @@ nothing, and both still print `success: true`.
 | `push`        | Push an event: real API calls on a server flow, recorded on a web flow; `--simulate` mocks steps | ⚠️    |
 | `setup`       | Run a component's `setup()` to provision external resources                                      | ⚠️    |
 | `validate`    | Validate configs/events                                                                          | ✅    |
+| `inventory`   | Compare captured events (names, keys, types) with the flow's contract                            | ✅    |
 | `cache`       | Manage caching                                                                                   | ✅    |
 | `login`       | Sign a person in with the walkerOS app in a browser; `logout` revokes it                         | ✅    |
 | `auth`        | Check who the credential belongs to and where it comes from                                      | ✅    |
@@ -966,6 +967,6 @@ No persistent identifier is written before consent.
 **Detailed References:**
 
 - [commands-reference.md](commands-reference.md) - bundle, push, runneros, api,
-  auth, validate and cache with their options
+  auth, validate, inventory and cache with their options
 - [flow-configuration.md](flow-configuration.md) - Complete Flow.Json reference
 - [server-deployment.md](server-deployment.md) - Server flow deployment guide

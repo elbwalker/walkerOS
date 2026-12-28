@@ -267,9 +267,10 @@ const draining = new WeakSet<ShutdownDeps['collector']>();
 /**
  * Orchestrate a graceful shutdown. Order:
  *   /ready drops to 503 → final heartbeat started → heartbeat.stop →
- *   collector drain → the final beat awaited until the drain deadline →
- *   healthServer.close → exit 1 when the drain names a destination or
- *   pushes its deadline cut, else 0.
+ *   collector drain → the final beat awaited until the drain deadline → one
+ *   line per loss the drain names → healthServer.close, which waits for open
+ *   requests → exit 1 when the drain names a destination or pushes its
+ *   deadline cut, else 0.
  *
  * Readiness drops FIRST so a load balancer stops routing new traffic to a
  * container that is draining.
@@ -309,7 +310,6 @@ export async function runShutdown(
       ? await deps.collector.command('shutdown')
       : undefined;
     if (beat) await settledBy(beat, deadlineAt);
-    await deps.healthServer.close();
 
     const lost = lostDestinationsOf(result);
     for (const { id, code, phase } of lost)
@@ -322,6 +322,7 @@ export async function runShutdown(
     if (cut)
       deps.logger.error(`Shutdown lost events: ${cut.message} (${cut.code})`);
 
+    await deps.healthServer.close();
     deps.logger.info('Shutdown complete');
     clearTimeout(forceTimer);
     deps.exit(lost.length || cut ? 1 : 0);

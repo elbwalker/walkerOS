@@ -1,6 +1,6 @@
 {
   "name": "@walkeros/web-destination-gtag",
-  "description": "Unified Google destination for walkerOS (GA4, Ads, GTM)",
+  "description": "Unified Google destination for walkerOS (GA4, Ads, Floodlight, GTM)",
   "version": "4.11.0",
   "license": "MIT",
   "main": "./dist/index.js",
@@ -75,6 +75,8 @@
     "gtag",
     "ga4",
     "google-ads",
+    "floodlight",
+    "campaign-manager-360",
     "gtm",
     "analytics"
   ],

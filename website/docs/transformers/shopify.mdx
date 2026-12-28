@@ -1,0 +1,219 @@
+---
+title: Shopify
+description:
+  Check the signature of Shopify webhooks and decode orders, refunds and other
+  topics into walkerOS events
+sidebar_position: 2
+package: '@walkeros/server-transformer-shopify'
+---
+
+import data from '@walkeros/server-transformer-shopify/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+
+# Shopify
+
+<PackageLink
+  env="server"
+  github="packages/server/transformers/shopify"
+  npm="@walkeros/server-transformer-shopify"
+/>
+
+A [transformer](/docs/transformers) is a step of a walkerOS
+[flow](/docs/getting-started/flow) that changes events on their way. This one
+checks the signature of a Shopify webhook and turns it into an event: a new order
+becomes `order complete`, a refund `order refund`, any other topic
+`shopify <topic>`. It sits in the `before` chain of an HTTP source, the steps that
+run right after the source. For the whole setup with the browser side, start
+with [Collect a Shopify shop](/docs/guides/shopify).
+
+## Installation
+
+<CodeSnippet
+  code={`npm install @walkeros/server-transformer-shopify`}
+  language="bash"
+/>
+
+## Wire it up
+
+```json
+{
+  "version": 4,
+  "flows": {
+    "server": {
+      "config": { "platform": "server" },
+      "sources": {
+        "http": {
+          "package": "@walkeros/server-source-express",
+          "config": {
+            "async": { "POST": false },
+            "settings": { "paths": ["/collect", "/shopify"] },
+            "ingest": {
+              "map": {
+                "headers": { "key": "headers" },
+                "rawBody": { "key": "rawBody" }
+              }
+            }
+          },
+          "before": {
+            "match": {
+              "key": "ingest.headers.x-shopify-topic",
+              "operator": "exists",
+              "value": ""
+            },
+            "next": "shopify"
+          }
+        }
+      },
+      "transformers": {
+        "shopify": {
+          "package": "@walkeros/server-transformer-shopify",
+          "config": {
+            "settings": { "secret": "$secret.SHOPIFY_WEBHOOK_SECRET" }
+          }
+        }
+      },
+      "destinations": {
+        "log": { "package": "@walkeros/destination-demo" }
+      }
+    }
+  }
+}
+```
+
+- `ingest` is what the source keeps of the request. The signature covers the
+  body exactly as received, so map `headers` and
+  [`rawBody`](/docs/sources/scope#raw-body).
+- `before` sends only requests with a Shopify topic header to the transformer,
+  so other requests to the source pass it by.
+- `async: { "POST": false }` makes the source
+  [answer after delivery](/docs/sources/server/express#response-modes-async).
+- Set the webhooks in Shopify to JSON.
+
+The [express](/docs/sources/server/express),
+[fetch](/docs/sources/server/fetch), [AWS Lambda](/docs/sources/server/aws) and
+[Cloud Functions](/docs/sources/server/gcp) sources provide `rawBody`. The fetch
+source refuses a body above `maxRequestSize`, 102,400 bytes unless you raise it,
+and a large order is bigger.
+
+While you rotate the secret, list both:
+`["$secret.SHOPIFY_WEBHOOK_SECRET", "$secret.SHOPIFY_WEBHOOK_SECRET_OLD"]`. Any
+match passes.
+
+Run the server on Node.js 22 or later: Node.js 20 rounds ids above 2^53, later
+versions keep them.
+
+## Events
+
+| Topic | walkerOS event | `data` |
+| --- | --- | --- |
+| `orders/create` | `order complete` | `id`, `value` (goods after discounts, no shipping), `total`, `tax`, `shipping`, `discount` (order discount), `coupon`, `currency`, `paymentMethod`, `checkoutId`; one nested `product` per line |
+| `refunds/create` | `order refund` | `id` (the order's), `value` (the money paid back), `currency`; one nested `product` per refunded line |
+| any other | `shopify <topic>` | `id` |
+
+A nested product has `id`, `name`, `variant`, `sku`, `brand`, `quantity`, and on
+an order also `price` (one unit after the line's discounts). Keys without a value
+are left out.
+
+Amounts are what the buyer paid, in the buyer's currency. An order also has
+`custom.test`, `custom.channel` and `custom.paymentStatus`, because
+`orders/create` also fires for test orders, the till and unpaid orders.
+
+The event id comes from the order id, a refund's from the refund id, so two
+partial refunds stay two events, and an order Shopify sends again keeps its id.
+The [Shopify source](/docs/sources/web/shopify) gives the thank-you page's order
+the same id.
+
+The only thing an event says about the person is the customer id (`user.id`).
+The transformer sets no consent, since Shopify's webhooks carry none. A
+destination with a consent rule therefore gets an order only when your flow adds
+the visitor's consent, as
+[the guide](/docs/guides/shopify#1-the-flow) does.
+
+## Answers
+
+Shopify counts everything but a 2xx answer as failed, retries 8 times within 4
+hours and may then delete the webhook.
+
+| Case | Answer | What you see | What Shopify does |
+| --- | --- | --- | --- |
+| Delivered, or taken into a destination's batch | 200 | the event | done |
+| A destination failed and a new delivery can help | 500 | an ERROR line | sends again, with the same event id |
+| A destination failed and a new delivery cannot help | 200 | an ERROR line | done |
+| Signature missing or wrong | 401 | an ERROR line | retries; its admin shows failed deliveries |
+| `config.ingest` lacks `rawBody` | 500 | an ERROR line naming the key | sends again |
+| `config.ingest` lacks `headers` | 400 | an ERROR line for an event without a name, since no rule can match | sends again |
+| Signed but not decodable | 200 | an ERROR line naming the topic | done |
+| Webhook set to XML, with the express source | 500 | an ERROR line asking for JSON | sends again |
+| A refund that moved no money | 200 | a debug line, no event | done |
+
+The log prints one line per kind of failure and minute and counts the repeats.
+
+The signature covers the body only. The topic and webhook id headers are not
+signed. Tools that record what each step receives see the whole order, personal
+data included, at this step.
+
+<Configuration type="transformer" data={data} />
+
+## Change the rules
+
+`settings.mapping` holds rules by topic, `*` for every topic without one:
+
+```json
+"shopify": {
+  "package": "@walkeros/server-transformer-shopify",
+  "config": {
+    "settings": {
+      "secret": "$secret.SHOPIFY_WEBHOOK_SECRET",
+      "mapping": {
+        "orders/create": { "extend": { "policy": { "user.email": "email" } } },
+        "draft_orders/create": {
+          "name": "quote create",
+          "data": { "map": { "id": "id", "status": "status" } }
+        },
+        "carts/update": { "ignore": true }
+      }
+    }
+  }
+}
+```
+
+- A rule without `extend` or `remove` replaces the shipped rule.
+- `extend` starts from the shipped rule of that topic, else from the shipped `*`.
+  Put a new `name` inside `extend`: a `name` beside it has no effect.
+- Lists are replaced whole, not merged.
+- `remove` works on `data` only.
+- A rule reads `name`, `data`, `policy` and `ignore`, its other keys have no
+  effect.
+
+A value is a path in Shopify's payload, without its nulls and with ids as text.
+Amounts are ready as numbers in the buyer's currency under `money`, beside the
+object they belong to: `money.total_price`, `money.currency`,
+`line_items.0.money.price`, `money.discount` (the discount on the whole order),
+`money.shipping` (after its discounts) and `money.refunded`.
+
+## Include fields
+
+A webhook can be limited with `include_fields`. An order then needs at least:
+
+- `id`, `checkout_token`, `processed_at`, `currency`, `customer.id`
+- `subtotal_price_set`, `total_price_set`, `total_tax_set`
+- `line_items.id`, `line_items.product_id`, `line_items.variant_id`,
+  `line_items.title`, `line_items.variant_title`, `line_items.sku`,
+  `line_items.vendor`, `line_items.quantity`, `line_items.price_set`,
+  `line_items.discount_allocations`
+- `discount_applications`, `discount_codes`, `shipping_lines`
+- `payment_gateway_names`, `test`, `source_name`, `financial_status`
+
+A refund needs `id`, `order_id`, `processed_at`, `refund_line_items` and
+`transactions`.
+
+Without the `*_set` fields an order has no safe currency: the plain amounts are in
+the shop's currency. An order without `subtotal_price_set` is refused with an
+ERROR line. Without `line_items.discount_allocations` a product's `price` is the
+one before its discount.
+
+## Next steps
+
+- [Collect a Shopify shop](/docs/guides/shopify)
+- [Shopify source](/docs/sources/web/shopify)
+- [Request scope](/docs/sources/scope)

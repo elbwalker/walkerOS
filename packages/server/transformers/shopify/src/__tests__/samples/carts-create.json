@@ -1,0 +1,81 @@
+{
+  "id": "exampleCartId",
+  "token": "exampleCartId",
+  "line_items": [
+    {
+      "id": 704912205188288575,
+      "properties": null,
+      "quantity": 3,
+      "variant_id": 704912205188288575,
+      "key": "704912205188288575:3abdf474dce81d0025dd15b9a02ef6bf",
+      "discounted_price": "19.99",
+      "discounts": [],
+      "gift_card": false,
+      "grams": 200,
+      "line_price": "59.97",
+      "original_line_price": "59.97",
+      "original_price": "19.99",
+      "price": "19.99",
+      "product_id": 788032119674292922,
+      "sku": "example-shirt-s",
+      "taxable": true,
+      "title": "Example T-Shirt - Small",
+      "total_discount": "39.98",
+      "vendor": "Acme",
+      "discounted_price_set": {
+        "shop_money": {
+          "amount": "19.99",
+          "currency_code": "USD"
+        },
+        "presentment_money": {
+          "amount": "19.99",
+          "currency_code": "USD"
+        }
+      },
+      "line_price_set": {
+        "shop_money": {
+          "amount": "59.97",
+          "currency_code": "USD"
+        },
+        "presentment_money": {
+          "amount": "59.97",
+          "currency_code": "USD"
+        }
+      },
+      "original_line_price_set": {
+        "shop_money": {
+          "amount": "59.97",
+          "currency_code": "USD"
+        },
+        "presentment_money": {
+          "amount": "59.97",
+          "currency_code": "USD"
+        }
+      },
+      "price_set": {
+        "shop_money": {
+          "amount": "19.99",
+          "currency_code": "USD"
+        },
+        "presentment_money": {
+          "amount": "19.99",
+          "currency_code": "USD"
+        }
+      },
+      "total_discount_set": {
+        "shop_money": {
+          "amount": "39.98",
+          "currency_code": "USD"
+        },
+        "presentment_money": {
+          "amount": "39.98",
+          "currency_code": "USD"
+        }
+      },
+      "parent_relationship": null
+    }
+  ],
+  "note": null,
+  "updated_at": "2022-01-01T00:00:00.000Z",
+  "created_at": "2022-01-01T00:00:00.000Z"
+}

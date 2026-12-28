@@ -144,7 +144,7 @@ If a value is already hashed, add its key to `doNotHash`: it is sent exactly as 
 
 ## Deduplication
 
-Each event is sent with `eventId` set to the walkerOS event `id`. If you also run the UET JavaScript tag in the browser, Microsoft deduplicates server and browser events that share the same `eventId` and `eventName`, so conversions are not double-counted. Use the same UET tag on both sides and set the rule's `name` to the UET event action: without a `name`, the walkerOS event name (like `order complete`) is sent as `eventName`.
+Each event is sent with `eventId` set to the walkerOS event `id`. If you also run the UET JavaScript tag in the browser, for example with the [Microsoft Ads web destination](/docs/destinations/web/bing), Microsoft deduplicates server and browser events that share the same `eventId` and `eventName`, so conversions are not double-counted. Use the same UET tag on both sides and set the rule's `name` to the UET event action: without a `name`, the walkerOS event name (like `order complete`) is sent as `eventName`. Send page views from one side only.
 
 ## Links
 

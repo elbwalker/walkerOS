@@ -258,6 +258,7 @@ settings.
 | `query.*` | Query parameter, repeated keys joined with `,` |
 | `url` | Absolute request URL, or `''` when there is no `host` header |
 | `body` | Parsed JSON body, the raw string for non-JSON `text/plain`, or `undefined` |
+| `rawBody` | The text of a JSON or `text/plain` body as sent, before parsing. Absent for other bodies and without one, see [Raw body](/docs/sources/scope#raw-body) |
 | `raw` | The Express `Request` itself |
 
 These are the shared [request scope](/docs/sources/scope) fields. There are no

@@ -1,6 +1,6 @@
 ---
 title: Google Gtag
-description: "Unified Google destination supporting GA4, Google Ads, and GTM through a single gtag implementation"
+description: "Unified Google destination supporting GA4, Google Ads, Floodlight, and GTM through a single gtag implementation"
 sidebar_position: 1
 package: '@walkeros/web-destination-gtag'
 ---
@@ -19,12 +19,12 @@ import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
 />
 
 The Google Gtag destination provides a unified interface for sending events to
-Google Analytics 4 (GA4), Google Ads, and Google Tag Manager (GTM) through a
-single destination configuration. It initializes the gtag function with your
-config, loads gtag.js when `loadScript` is `true`, handles Consent Mode v2
+Google Analytics 4 (GA4), Google Ads, Floodlight, and Google Tag Manager (GTM)
+through a single destination configuration. It initializes the gtag function with
+your config, loads gtag.js when `loadScript` is `true`, handles Consent Mode v2
 commands automatically, and pushes mapped events to Google services.
 
-Consent Mode is on by default via `como` (set `como: false` to disable it). By default `analytics` consent sets `analytics_storage` and `marketing` consent sets `ad_storage`, `ad_user_data` and `ad_personalization` (see [Google Consent Mode](/docs/guides/consent#google-consent-mode)). When the destination declares a consent signal (`config.consent` or `como_advanced`), the denied `consent default` is emitted before `config`, as Consent Mode v2 requires. Set `como_advanced: true` (or a number of milliseconds) to opt into advanced mode, emitting the denied default at page load with `wait_for_update`, for non-EU setups. The `consent update` for the recorded consent state is sent before the first event, also when the destination is gated with `require` or added while the flow is running.
+Consent Mode is on by default via `como` ([how to turn it off](/docs/guides/consent#turn-consent-mode-off)). By default `analytics` consent sets `analytics_storage` and `marketing` consent sets `ad_storage`, `ad_user_data` and `ad_personalization` (see [Google Consent Mode](/docs/guides/consent#google-consent-mode)). When the destination declares a consent signal (`config.consent` or `como_advanced`), the denied `consent default` is emitted before `config`, as Consent Mode v2 requires. Set `como_advanced: true` (or a number of milliseconds) to opt into advanced mode, emitting the denied default at page load with `wait_for_update`, for non-EU setups. The `consent update` for the recorded consent state is sent before the first event, also when the destination is gated with `require` or added while the flow is running.
 
 <WhereThisFits
   pre={<>Gtag is a <strong>destination</strong> in the walkerOS flow:</>}
@@ -98,14 +98,50 @@ Google only if your page loads gtag.js itself.
 
 The snippets above set no consent. As the flow starts, gtag.js loads and sends
 its `config`, and with it Google's own `page_view`, before any Consent Mode
-default; the denied default follows only with the first consent command. Add
-`consent: { analytics: true }` to `config`, next to `settings`, before you go
-live. The destination then waits for that consent: once it is granted, the
+default; the denied default follows only with the first consent command. Before
+you go live, add `consent`, `como` and `pageview: false`. Most of our examples
+count GA4 as a marketing tool, and you can
+[choose another key](/docs/guides/consent#choose-another-key):
+
+<CodeSnippet
+  code={`"config": {
+  "loadScript": true,
+  "consent": { "marketing": true },
+  "settings": {
+    "como": {
+      "marketing": [
+        "ad_storage",
+        "ad_user_data",
+        "ad_personalization",
+        "analytics_storage"
+      ]
+    },
+    "ga4": {
+      "measurementId": "G-XXXXXXXXXX",
+      "pageview": false
+    }
+  }
+}`}
+  language="json"
+/>
+
+The destination then waits for that consent: once it is granted, the
 denied default goes out before `config`, gtag.js loads and the waiting events
 follow (see [Google Consent Mode](/docs/guides/consent#google-consent-mode)).
 
-For Google Ads, use a destination of its own with
-`consent: { marketing: true }`. One granted key is enough for the gate (see
+`"pageview": false` stops gtag from sending a page view of its own, which would
+go out as denied even right after a yes. The page view then comes from walkerOS:
+a `page view` event, which the
+[browser source](/docs/sources/web/browser) sends.
+
+Google Ads waits for `marketing` too, so it can share this destination: add
+`ads` next to `ga4`. If you run it as a destination of its own, give both the
+same `como`, because
+[Google keeps one consent state per page](/docs/guides/consent#ga4-and-marketing-consent).
+
+If you choose different keys, for example `analytics` for GA4 and `marketing`
+for Google Ads, use a destination for each. One granted key is enough for the
+gate (see
 [gate a destination](/docs/guides/consent#gate-a-destination-with-consent)), so
 a destination that runs GA4 and Ads with both keys sends conversions, and with
 enhanced conversions the customer's data, to gtag.js once `analytics` alone is
@@ -121,19 +157,23 @@ privacy options. The destination sets them with `gtag('set', ...)` before any
 `ads.label`. A `ga4.scriptSrc` that fails to load writes one WARN, and gtag.js
 loads from `googletagmanager.com` instead.
 
-Each tool's `data` (`settings.ga4.data`, `settings.ads.data`, `settings.gtm.data`)
-lays over the data the destination maps (the destination's `data`, then the
-rule's), and the rule's `remove` paths hold over both.
+Each tool's `data` (`settings.ga4.data`, `settings.ads.data`,
+`settings.floodlight.data`, `settings.gtm.data`) lays over the data the
+destination maps (the destination's `data`, then the rule's), and the rule's
+`remove` paths hold over both.
 
 Several gtag destinations can run on one page: `send_to` sends each event only
-to its own destination's measurement or conversion ID, a `scriptSrc` they share
-loads once, and every GTM container on one data layer reads every push.
+to its own destination's measurement ID, conversion ID or Floodlight activity, a
+`scriptSrc` they share loads once, and every GTM container on one data layer reads
+every push.
 
 ## Next steps
 
 - [**Mapping**](/docs/mapping): transform events for Google's expected format
 - [**GA4 configuration**](/docs/destinations/web/gtag/ga4): detailed GA4 setup
 - [**Google Ads**](/docs/destinations/web/gtag/ads): conversion tracking
+- [**Google Floodlight**](/docs/destinations/web/gtag/floodlight): page views,
+  sales and leads for Campaign Manager 360
 - [**Google Tag Manager**](/docs/destinations/web/gtag/gtm): push events into a
   GTM container
 - [**Consent management**](/docs/guides/consent): control when events are sent

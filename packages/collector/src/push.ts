@@ -34,6 +34,7 @@ import {
   observerStepError,
   stepState,
 } from './observerEmit';
+import { countShape } from './shapes';
 import { runTransformerChain } from './transformer';
 
 function filterDestinations(
@@ -144,6 +145,9 @@ export function createPush<T extends Collector.Instance>(
           let pipelineIngest: Ingest =
             (ingest as Ingest | undefined) ?? createIngest(id || 'unknown');
 
+          // The mapping can rename the event in place.
+          const rawName = event.name;
+
           // Apply source mapping if provided in options
           if (mapping) {
             const processed = await processEventMapping(
@@ -203,6 +207,21 @@ export function createPush<T extends Collector.Instance>(
 
             partialEvent = processed.event;
           }
+
+          if (
+            typeof __WALKEROS_OBSERVE__ === 'undefined' ||
+            __WALKEROS_OBSERVE__ ||
+            typeof __WALKEROS_SHAPES__ === 'undefined' ||
+            __WALKEROS_SHAPES__
+          )
+            if (id)
+              countShape(
+                collector,
+                `source.${id}`,
+                event,
+                rawName,
+                collector.consent,
+              );
 
           // Run the pre-collector chain (the source's `next` route). It
           // resolves hop by hop with `{ ingest, event }`, after the source's

@@ -758,7 +758,7 @@ export async function bundleCore(
         stage2Options.plugins = [cliPackagesPlugin()];
         // Every build flag is defined from the flow's needs, so a feature the
         // flow does not use folds out (see build-flags.ts). A production
-        // bundle never carries the reporter.
+        // bundle never carries the usage and preview reporter.
         stage2Options.define = {
           'process.env.NODE_ENV': '"production"',
           global: 'globalThis',

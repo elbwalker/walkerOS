@@ -53,13 +53,15 @@ describe('createCauseLog', () => {
     expect(lines[0].message).toBe('left out');
   });
 
-  it('names no counter on a destination WARN: the event was still sent', () => {
+  it.each([
+    ['destination.meta', 'mapping'],
+    ['collector', 'timing-corrected'],
+  ])('names no counter on a WARN of %s: the event went on', (step, code) => {
     const { lines, logger } = recorder();
     const log = createCauseLog(logger, { windowMs: 60_000, now: () => 0 });
-    const key = { step: 'destination.meta', code: 'mapping' };
-    log.report(key, 'sent as mapped', {}, 'warn');
+    log.report({ step, code }, 'sent on', {}, 'warn');
     expect(lines).toEqual([
-      { level: 'warn', message: 'sent as mapped', context: key },
+      { level: 'warn', message: 'sent on', context: { step, code } },
     ]);
   });
 
@@ -150,12 +152,11 @@ describe('createCauseLog', () => {
   it('writes a WARN cause through warn, rate limited the same way', () => {
     const { lines, logger } = recorder();
     const log = createCauseLog(logger, { windowMs: 60_000, now: () => 0 });
-    const key = { step: 'source.express', code: 'invalid' };
-    log.report(key, 'invalid event rejected', {}, 'warn');
-    log.report(key, 'invalid event rejected', {}, 'warn');
+    const key = { step: 'collector', code: 'timing-corrected' };
+    log.report(key, 'event timing corrected', {}, 'warn');
+    log.report(key, 'event timing corrected', {}, 'warn');
     expect(lines).toHaveLength(1);
     expect(lines[0].level).toBe('warn');
-    expect(lines[0].message).toContain('status.sources.express.rejected');
   });
 });
 

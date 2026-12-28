@@ -10,8 +10,9 @@ export type MappingPosition = 'source' | 'transformer' | 'destination';
  *   rule's `condition`, `policy`, `name` and `ignore` apply.
  * - source: only the edited event goes on; config `consent`, `policy` and a
  *   rule's `condition`, `consent`, `policy`, `name` and `ignore` apply.
- * - destination: a rule's `extend` is merged only by a package onto its own
- *   shipped rules (`@walkeros/transformer-ga4`'s `settings.mapping`).
+ * - destination: a rule's `extend` is merged only inside the
+ *   `settings.mapping` of a package that ships default rules, such as
+ *   `@walkeros/transformer-ga4`.
  */
 export const MAPPING_NO_OPS: Record<
   MappingPosition,
@@ -58,7 +59,7 @@ const APPLIES: Record<MappingPosition, string> = {
   source:
     "only `consent`, `policy` and a rule's `condition`, `consent`, `policy`, `name` and `ignore` apply; edit the event at a source with `policy`",
   destination:
-    "a rule's `extend` applies only inside a package's own `settings.mapping` (today `@walkeros/transformer-ga4`), merged onto its shipped rules; write the fields on the rule itself",
+    "a rule's `extend` applies only inside the `settings.mapping` of a package that ships default rules, such as `@walkeros/transformer-ga4`; write the fields on the rule itself",
 };
 
 /**

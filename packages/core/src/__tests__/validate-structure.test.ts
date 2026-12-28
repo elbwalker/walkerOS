@@ -550,7 +550,7 @@ describe('closed schemas (validate and the bundle preflight)', () => {
       {
         path: 'flows.default.destinations.d',
         message:
-          "`config.mapping.page.view.extend` does nothing at the destination position; a rule's `extend` applies only inside a package's own `settings.mapping` (today `@walkeros/transformer-ga4`), merged onto its shipped rules; write the fields on the rule itself.",
+          "`config.mapping.page.view.extend` does nothing at the destination position; a rule's `extend` applies only inside the `settings.mapping` of a package that ships default rules, such as `@walkeros/transformer-ga4`; write the fields on the rule itself.",
         code: 'MAPPING_NO_OP',
       },
     ]);

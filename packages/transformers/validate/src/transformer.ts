@@ -33,8 +33,8 @@ export const transformerValidate: Transformer.Init<
           error: engineError,
         });
 
-      // Issues go to the INGEST (observer-visible diagnostics), written in
-      // place so they survive even when a strict drop stops the chain.
+      // Issues go to the INGEST, for later steps of the chain; written in
+      // place, they are not reported.
       if (errorsPath) setByPath(ingest, errorsPath, errors, { mutable: true });
 
       // Verdict goes to the EVENT (travels to destinations as analytics data).
@@ -42,8 +42,7 @@ export const transformerValidate: Transformer.Init<
       let nextEvent = event;
       if (isValidPath) nextEvent = setByPath(nextEvent, isValidPath, isValid);
 
-      // strict + invalid: chain-stop drop. Errors are already on the ingest,
-      // so the drop is still diagnosable.
+      // strict + invalid: chain-stop drop.
       if (mode === 'strict' && !isValid) return false;
 
       return { event: nextEvent };

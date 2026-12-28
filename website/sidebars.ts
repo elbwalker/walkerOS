@@ -60,6 +60,7 @@ const sidebars: SidebarsConfig = {
           ],
         },
         'getting-started/observe',
+        'getting-started/inventory',
         'getting-started/deploy',
         {
           type: 'category',
@@ -129,6 +130,7 @@ const sidebars: SidebarsConfig = {
             },
             'sources/web/dataLayer/index',
             'sources/web/session/index',
+            'sources/web/shopify/index',
             {
               type: 'category',
               label: 'CMPs',
@@ -200,6 +202,7 @@ const sidebars: SidebarsConfig = {
             'transformers/file',
             'transformers/fingerprint',
             'transformers/ga4',
+            'transformers/shopify',
             'transformers/validate',
             'transformers/create-your-own',
           ],
@@ -443,7 +446,17 @@ const sidebars: SidebarsConfig = {
               items: [
                 {
                   type: 'doc',
+                  id: 'destinations/web/gtag/floodlight',
+                  className: 'sidebar-badge-web',
+                },
+                {
+                  type: 'doc',
                   id: 'destinations/web/gtag/ads',
+                  className: 'sidebar-badge-web',
+                },
+                {
+                  type: 'doc',
+                  id: 'destinations/web/bing',
                   className: 'sidebar-badge-web',
                 },
                 {
@@ -475,6 +488,11 @@ const sidebars: SidebarsConfig = {
                   type: 'doc',
                   id: 'destinations/server/gravity',
                   className: 'sidebar-badge-server',
+                },
+                {
+                  type: 'doc',
+                  id: 'destinations/web/hubspot',
+                  className: 'sidebar-badge-web',
                 },
                 {
                   type: 'doc',
@@ -513,6 +531,11 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'doc',
+                  id: 'destinations/web/openai-ads',
+                  className: 'sidebar-badge-web',
+                },
+                {
+                  type: 'doc',
                   id: 'destinations/server/openai-ads',
                   className: 'sidebar-badge-server',
                 },
@@ -520,6 +543,11 @@ const sidebars: SidebarsConfig = {
                   type: 'doc',
                   id: 'destinations/server/pinterest',
                   className: 'sidebar-badge-server',
+                },
+                {
+                  type: 'doc',
+                  id: 'destinations/web/reddit',
+                  className: 'sidebar-badge-web',
                 },
                 {
                   type: 'doc',
@@ -550,6 +578,11 @@ const sidebars: SidebarsConfig = {
                   type: 'doc',
                   id: 'destinations/server/tiktok',
                   className: 'sidebar-badge-server',
+                },
+                {
+                  type: 'doc',
+                  id: 'destinations/web/twitter',
+                  className: 'sidebar-badge-web',
                 },
                 {
                   type: 'doc',
@@ -668,6 +701,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'guides/debugging',
         'guides/consent/index',
+        'guides/shopify',
         'guides/session',
         'guides/user-stitching',
         'guides/reference-syntax',

@@ -9,6 +9,7 @@ declare module '@walkeros/core' {
 export { bundleCommand } from './commands/bundle/index.js';
 export { pushCommand } from './commands/push/index.js';
 export { validateCommand } from './commands/validate/index.js';
+export { inventoryCommand } from './commands/inventory/index.js';
 export { whoamiCommand } from './commands/auth/index.js';
 export {
   telemetryStatusCommand,

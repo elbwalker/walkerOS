@@ -6,8 +6,8 @@
 
 # @walkeros/web-destination-gtag
 
-Unified Google destination supporting GA4, Google Ads, and GTM through a single
-gtag implementation.
+Unified Google destination supporting GA4, Google Ads, Floodlight, and GTM
+through a single gtag implementation.
 
 [Documentation](https://www.walkeros.io/docs/destinations/web/gtag) &bull;
 [NPM Package](https://www.npmjs.com/package/@walkeros/web-destination-gtag)
@@ -35,7 +35,18 @@ npm install @walkeros/web-destination-gtag
           "package": "@walkeros/web-destination-gtag",
           "config": {
             "loadScript": true,
-            "settings": { "ga4": { "measurementId": "G-XXXXXXXXXX" } }
+            "consent": { "marketing": true },
+            "settings": {
+              "como": {
+                "marketing": [
+                  "ad_storage",
+                  "ad_user_data",
+                  "ad_personalization",
+                  "analytics_storage"
+                ]
+              },
+              "ga4": { "measurementId": "G-XXXXXXXXXX", "pageview": false }
+            }
           }
         }
       }
@@ -44,9 +55,12 @@ npm install @walkeros/web-destination-gtag
 }
 ```
 
-This quick start sets no consent: add `consent: { analytics: true }` to `config`
-before you go live, and give Google Ads a destination of its own with
-`consent: { marketing: true }`, see the docs.
+This quick start waits for `marketing` consent: the destination sends nothing
+before `elb('walker consent', { marketing: true })`. `como` tells Google that
+this consent covers GA4. Set the same `como` on every gtag destination on the
+page, see the docs. `"pageview": false` stops gtag from sending a page view of
+its own, which would go out as denied even right after a yes. The page view then
+comes from walkerOS: a `page view` event, which the browser source sends.
 
 ## Documentation
 

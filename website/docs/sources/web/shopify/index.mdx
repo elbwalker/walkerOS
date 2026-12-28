@@ -1,0 +1,222 @@
+---
+title: Shopify
+description:
+  Turn the customer events and consent of a Shopify custom pixel into walkerOS
+  events
+path: /docs/sources/web/shopify
+sidebar_position: 4
+package: '@walkeros/web-source-shopify'
+---
+
+import data from '@walkeros/web-source-shopify/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+
+<PackageLink github="packages/web/sources/shopify" npm="@walkeros/web-source-shopify" />
+
+# Shopify source
+
+A [source](/docs/sources) is the part of a walkerOS
+[flow](/docs/getting-started/flow) that receives data. This one turns the
+customer events of a Shopify shop into walkerOS events, from the page view to the
+order, and reports the visitor's consent. It runs in a Shopify custom pixel. For
+the whole setup with order webhooks, start with
+[Collect a Shopify shop](/docs/guides/shopify).
+
+## Installation
+
+<CodeSnippet
+  code={`npm install @walkeros/web-source-shopify`}
+  language="bash"
+/>
+
+In Shopify, open Settings > Customer events, add a custom pixel and paste this
+with the address of your `walker.js`:
+
+```js
+const queue = (window.shopifyPixel = { init, browser, events: [] });
+const push = (event) => queue.events.push(event);
+analytics.subscribe('all_standard_events', push);
+analytics.subscribe('all_custom_events', push);
+api.customerPrivacy.subscribe('visitorConsentCollected', push);
+
+const script = document.createElement('script');
+script.src = 'https://YOUR-CDN/walker.js';
+script.async = true;
+document.head.appendChild(script);
+```
+
+Set Permission to "Not required" only when every destination that needs consent
+has a `consent` rule: the flow then applies the visitor's choice itself. Without
+that rule data goes out before the visitor decides.
+
+The flow behind that `walker.js`, here sending to your own server:
+
+```json
+{
+  "version": 4,
+  "flows": {
+    "web": {
+      "config": { "platform": "web" },
+      "sources": { "shopify": { "package": "@walkeros/web-source-shopify" } },
+      "destinations": {
+        "api": {
+          "package": "@walkeros/web-destination-api",
+          "config": {
+            "consent": { "analytics": true, "marketing": true },
+            "settings": { "url": "https://collect.example.com/collect" }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Leave the browser, session and CMP sources out of this flow. The sandbox has no
+shop page and no storage.
+
+## Events
+
+| Shopify event | walkerOS event |
+| --- | --- |
+| `page_viewed` | `page view` |
+| `product_viewed` | `product view` |
+| `collection_viewed` | `list view`, with its products nested |
+| `search_submitted` | `search submit` |
+| `product_added_to_cart` | `product add` |
+| `product_removed_from_cart` | `product remove` |
+| `cart_viewed` | `cart view` |
+| `checkout_started` | `checkout start` |
+| `checkout_shipping_info_submitted` | `checkout shipping` |
+| `payment_info_submitted` | `checkout payment` |
+| `checkout_completed` | `order complete` |
+| every other event, and the shop's own | `shopify <their name>` |
+
+An event without a rule carries the checkout id when there is one, the shop's own
+events also their `customData`. The keys of each event are under "Examples"
+below.
+
+Every event has `source.type` `shopify`, `source.platform` `web`, and the address
+and referrer of the shop's page. `user.device` is Shopify's `clientId`. There is
+no Shopify session id, so the events have no `user.session`.
+
+`order complete` gets its event id from the order id, so the
+[webhook](/docs/transformers/shopify) of the same order carries the same one.
+Every checkout event carries the checkout token as `data.id`, the order carries
+it as `data.checkoutId`.
+
+## Consent
+
+The source reports the visitor's choice at page load and on every change:
+
+| Shopify consent key | walkerOS consent key |
+| --- | --- |
+| `analyticsProcessingAllowed` | `analytics` |
+| `marketingAllowed`, `saleOfDataAllowed` | `marketing` |
+| `preferencesProcessingAllowed` | `functional` |
+
+A key Shopify does not send as `true` is denied. With two Shopify keys on one
+walkerOS key, any denial denies. So an opt-out of data sale, which Global Privacy
+Control also sets, denies `marketing`.
+
+## Personal data
+
+By default an event carries the customer id (`user.id`) and Shopify's client id,
+but no email, phone, name or address field, and nothing typed into a rejected
+field. Three things are passed on as they are and can hold personal data:
+
+- the search term,
+- the `customData` of the shop's own events, which a visitor can also send from
+  the browser console,
+- page addresses with their query. Only checkout and order pages lose it, since
+  it holds an access key. That is every page with `checkouts` or `orders` as a
+  part of its path, so a normal page ending in `/orders` loses its query too,
+  campaign parameters included.
+
+So a link with `?email=` reaches `source.url`. This `policy` on the source cuts
+that parameter from the address and the referrer of every event and keeps the
+rest:
+
+```json
+"shopify": {
+  "package": "@walkeros/web-source-shopify",
+  "config": {
+    "policy": {
+      "source.url": {
+        "fn": "$code:(event) => { if (!event.source.url) return; const url = new URL(event.source.url); url.searchParams.delete('email'); return url.href; }"
+      },
+      "source.referrer": {
+        "fn": "$code:(event) => { if (!event.source.referrer) return; const url = new URL(event.source.referrer); url.searchParams.delete('email'); return url.href; }"
+      }
+    }
+  }
+}
+```
+
+`policy` changes each event of the source before it goes on, and
+[`$code:`](/docs/guides/reference-syntax#code--inline-code) is JavaScript that is
+built into `walker.js`.
+
+<Configuration type="source" data={data} />
+
+## Change the rules
+
+`settings.mapping` holds rules by Shopify event name, such as `product_viewed` or
+your own `my_store:size_guide`. `*` is for every event without a rule. This is
+not `config.mapping`, which the other sections of the docs describe.
+
+```json
+"shopify": {
+  "package": "@walkeros/web-source-shopify",
+  "config": {
+    "settings": {
+      "mapping": {
+        "checkout_completed": {
+          "extend": { "policy": { "user.email": "data.checkout.email" } }
+        },
+        "my_store:size_guide": { "name": "guide open", "data": "customData" },
+        "checkout_address_info_submitted": { "ignore": true }
+      }
+    }
+  }
+}
+```
+
+- A rule without `extend` or `remove` replaces the shipped rule.
+- `extend` starts from the shipped rule of that event, else from the shipped `*`.
+  Put a new `name` inside `extend`: a `name` beside it has no effect.
+- Lists are replaced whole, not merged.
+- `remove` works on `data` only.
+- A rule reads `name`, `data`, `policy` and `ignore`, its other keys have no
+  effect.
+- The time, `user.device`, `source.url` and `source.referrer` are set on every
+  event, whatever its rule. A `null` in `extend` does not remove them. A `policy`
+  of the source or of a destination does.
+
+This source sends no `user.device`:
+
+```json
+"shopify": {
+  "package": "@walkeros/web-source-shopify",
+  "config": {
+    "policy": { "user.device": { "fn": "$code:() => undefined" } }
+  }
+}
+```
+
+A value is a path in Shopify's event, where nulls are gone and
+`gid://shopify/Product/101` is just `101`. Ready beside Shopify's own fields are
+`data.checkout.coupon`, `data.checkout.money.discount` (the discount on the whole
+order), `data.checkout.money.shipping` (after its discounts) and `money.price` on
+every cart and checkout line (one unit after the line's own discounts).
+
+## When nothing arrives
+
+The source reads the queue `window.shopifyPixel` that the snippet fills. Without
+it no event and no consent arrives, and one ERROR line says so. Check that the
+pixel holds the whole snippet.
+
+## Next steps
+
+- [Collect a Shopify shop](/docs/guides/shopify)
+- [Shopify transformer](/docs/transformers/shopify)

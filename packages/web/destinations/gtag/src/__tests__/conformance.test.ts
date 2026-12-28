@@ -23,6 +23,9 @@ const GA4 = {
 const ADS = {
   ads: { conversionId: 'AW-123456789', currency: 'EUR' },
 } satisfies Settings;
+const FLOODLIGHT = {
+  floodlight: { advertiserId: 'DC-1234567' },
+} satisfies Settings;
 const GTM = { gtm: { containerId: 'GTM-XXXXXXX' } } satisfies Settings;
 
 const env = { push: examples.env.push, simulation: examples.env.simulation };
@@ -53,12 +56,22 @@ const {
   ga4Init,
   privacyInit,
   adsInit,
+  floodlightInit,
   gtmInit,
   ga4OnlyRuleWithAds,
   consentModeV2,
   consentRevoke,
   googleAdsConversion,
+  googleAdsTwoLabels,
+  googleAdsCartData,
   adsEnhancedConversions,
+  floodlightPageView,
+  floodlightSale,
+  floodlightSaleFromDataLayer,
+  floodlightSeveralActivities,
+  floodlightPerSession,
+  floodlightEnhancedConversions,
+  floodlightUnmapped,
   gtmDataLayerPush,
   multipleToolsSimultaneous,
   ...ga4Events
@@ -83,7 +96,7 @@ describe('gtag conformance', () => {
       env,
       root: path.join(__dirname, '..', '..'),
       withoutMinimal:
-        'one package with one export serves four pages (index, GA4, Ads, GTM): one minimal example cannot serve them all',
+        'one package with one export serves five pages (index, GA4, Ads, Floodlight, GTM): one minimal example cannot serve them all',
     });
   });
 
@@ -100,7 +113,11 @@ describe('gtag conformance', () => {
   it.each<[string, Record<string, unknown>, Flow.StepExamples]>([
     ['consent mode', GA4, { consentModeV2 }],
     ['consent revoke', GA4, { consentRevoke }],
-    ['Google Ads', ADS, { googleAdsConversion }],
+    [
+      'Google Ads',
+      ADS,
+      { googleAdsConversion, googleAdsTwoLabels, googleAdsCartData },
+    ],
     [
       'enhanced conversions',
       {
@@ -113,6 +130,19 @@ describe('gtag conformance', () => {
         },
       },
       { adsEnhancedConversions },
+    ],
+    [
+      'Floodlight',
+      FLOODLIGHT,
+      {
+        floodlightPageView,
+        floodlightSale,
+        floodlightSaleFromDataLayer,
+        floodlightSeveralActivities,
+        floodlightPerSession,
+        floodlightEnhancedConversions,
+        floodlightUnmapped,
+      },
     ],
     ['GTM', GTM, { gtmDataLayerPush }],
     ['GA4 and Ads', { ...GA4, ...ADS }, { ga4OnlyRuleWithAds }],
@@ -151,6 +181,7 @@ describe('gtag init examples', () => {
       },
     ],
     ['adsInit', adsInit, { settings: ADS }],
+    ['floodlightInit', floodlightInit, { settings: FLOODLIGHT }],
     ['gtmInit', gtmInit, { loadScript: true, settings: GTM }],
   ])('%s', async (_, example, config) => {
     const own = applyExample(example);

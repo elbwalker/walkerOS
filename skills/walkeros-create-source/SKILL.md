@@ -756,11 +756,13 @@ walkerOS events and answers the producer from the push result.
 5. **Failures are reported, not logged by the source**: a source that cannot
    start throws a `StepError` (`code: 'config'`) from its factory or `init`; it
    never returns early and never returns `false`. Input the collector rejects
-   comes back as `invalid` in the push result and is counted as `rejected` by
-   the collector. A failure on the source's own side that the push result does
-   not carry (for example an `elbLayer` entry that fails) goes through
-   `reportCause` from `@walkeros/core` (step `source.<id>`, named by its event,
-   never its payload). Use `logger` for `debug` traces of routine operations.
+   (only a missing or malformed `name`; it leaves out or corrects any other
+   unusable value and delivers the event) comes back as `invalid` in the push
+   result and is counted as `rejected` by the collector. A failure on the
+   source's own side that the push result does not carry (for example an
+   `elbLayer` entry that fails) goes through `reportCause` from `@walkeros/core`
+   (step `source.<id>`, named by its event, never its payload). Use `logger` for
+   `debug` traces of routine operations.
 6. **Tell the producer the truth**: an HTTP source builds its answer from the
    push result with `pushResultToOutcome` (or `acknowledge(result)`): `ack`
    answers 200 with the source's success body, `retry` (a retryable failure)

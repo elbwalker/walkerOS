@@ -222,19 +222,32 @@ Add consent requirements in the destination config:
     "package": "@walkeros/web-destination-gtag",
     "config": {
       "loadScript": true,
-      "settings": { "ga4": { "measurementId": "G-XXXXXXXXXX", "pageview": false } },
-      "consent": { "analytics": true }
+      "settings": {
+        "como": {
+          "marketing": [
+            "ad_storage",
+            "ad_user_data",
+            "ad_personalization",
+            "analytics_storage"
+          ]
+        },
+        "ga4": { "measurementId": "G-XXXXXXXXXX", "pageview": false }
+      },
+      "consent": { "marketing": true }
     }
   }
 }`}
   language="json"
 />
 
+GA4 waits for `marketing` here, and `como` tells Google that this consent covers
+GA4. You can also [choose another key](/docs/guides/consent#choose-another-key).
+
 Set consent at runtime:
 
 ```javascript
 // After loading walker.js
-elb('walker consent', { functional: true, analytics: true });
+elb('walker consent', { functional: true, marketing: true });
 ```
 
 Until a destination's required consent is granted, its events wait in an in-memory queue and are delivered once `walker consent` grants it. The queue holds up to 1000 events per destination by default; when it is full, the oldest events are dropped. Change the limit with `config.queueMax` on the destination, see [buffer bounds](/docs/collector#buffer-bounds).

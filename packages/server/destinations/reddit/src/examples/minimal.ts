@@ -6,7 +6,9 @@ const user = { map: { external_id: 'user.id' } };
  * The settings Reddit needs to deliver: the access token, read from the
  * environment, and the pixel ID. The mapping sends the walkerOS events that
  * have a Reddit standard event under its name, each with the walkerOS user id
- * as external_id, and orders with their value and currency.
+ * as external_id, and orders with their value, currency and order id. By the
+ * order id Reddit counts an order once that it also gets from the web
+ * destination, or twice after a reload.
  */
 export const minimal: Flow.MinimalExample = {
   settings: { accessToken: 's3cr3t', pixelId: 'a2_abcdef123456' },
@@ -27,7 +29,11 @@ export const minimal: Flow.MinimalExample = {
           data: {
             map: {
               event_metadata: {
-                map: { value_decimal: 'data.value', currency: 'data.currency' },
+                map: {
+                  conversion_id: 'data.id',
+                  value_decimal: 'data.value',
+                  currency: 'data.currency',
+                },
               },
               user,
             },

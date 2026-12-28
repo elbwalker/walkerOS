@@ -1,15 +1,16 @@
 /**
  * The destination takes a host's `authorize` through its env only: no code
- * under src reaches the package that reads a service credential and signs
- * with it (`@walkeros/server-core`). The package names server-core for its
- * destination types alone, so every import of it is `import type`, erased
- * at build, and no file names the client's or the signer's functions.
+ * under src reaches the functions that read a service credential and sign
+ * with it. They live in `@walkeros/server-core`, so the package imports one
+ * name from there, `batchOutcome`, and types, erased at build, and no file
+ * names the client's or the signer's functions.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const root = resolve(__dirname, '../..');
 const SERVER_CORE = ['@walkeros', 'server-core'].join('/');
+const ALLOWED = `import { batchOutcome } from '${SERVER_CORE}';`;
 const CLIENT_NAMES = [
   'readServiceCredential',
   'createServiceAuth',
@@ -33,12 +34,13 @@ const files = sourceFiles(join(root, 'src')).map((file) => ({
 }));
 
 describe('the destination and the credential client', () => {
-  it('imports server-core for types only', () => {
+  it('imports only batchOutcome and types from server-core', () => {
     const runtime = files
       .flatMap(({ file, text }) =>
         (text.match(/^import\s[^;]*?from\s+'[^']+';/gms) ?? [])
           .filter((statement) => statement.includes(`'${SERVER_CORE}`))
           .filter((statement) => !/^import\s+type\s/.test(statement))
+          .filter((statement) => statement !== ALLOWED)
           .map((statement) => `${file}: ${statement}`),
       )
       .concat(

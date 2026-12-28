@@ -1,3 +1,6 @@
+import type { Ingest, Transformer } from '@walkeros/core';
+import { createTrigger } from '../examples/trigger';
+import { sourceLambda } from '../index';
 import { buildScope } from '../scope';
 import { createMockEventV1, createMockEventV2 } from './fixtures';
 
@@ -32,6 +35,7 @@ describe('buildScope', () => {
         'x-forwarded-proto': 'https',
       },
       body: { name: 'page view' },
+      rawBody: body,
       ip: '127.0.0.1',
       raw: event,
     });
@@ -63,5 +67,66 @@ describe('buildScope', () => {
     event.multiValueQueryStringParameters = { a: ['1', '2'] };
 
     expect(buildScope(event).query.a).toBe('1,2');
+  });
+});
+
+// Re-serialising this body would lose the `1.0`.
+const JSON_TEXT = '{"name":"Schmöller 😀","n":1.0}';
+
+const base64 = (text: string) => Buffer.from(text).toString('base64');
+
+/** The ingest one POST to a started source hands to its before chain. */
+async function ingestFor(
+  body: string,
+  isBase64Encoded: boolean,
+): Promise<Ingest> {
+  const ingests: Ingest[] = [];
+  const spy: Transformer.Init = async (context) => ({
+    type: 'spy',
+    config: context.config,
+    push: async (_event, ctx) => {
+      ingests.push(ctx.ingest);
+      return { event: { name: 'page view' } };
+    },
+  });
+  const instance = await createTrigger({
+    sources: {
+      lambda: {
+        code: sourceLambda,
+        before: 'spy',
+        config: { ingest: { map: { rawBody: { key: 'rawBody' } } } },
+      },
+    },
+    transformers: { spy: { code: spy } },
+  });
+  const result = await instance.trigger()({
+    ...createMockEventV2('POST', body),
+    isBase64Encoded,
+  });
+  expect(result.statusCode).toBe(200);
+  expect(ingests).toHaveLength(1);
+  return ingests[0];
+}
+
+describe('ingest.rawBody', () => {
+  it.each([
+    ['a JSON body', JSON_TEXT, false, JSON_TEXT],
+    ['an unparseable text', 'Schmöller 😀 {', false, 'Schmöller 😀 {'],
+    ['a base64 JSON body', base64(JSON_TEXT), true, JSON_TEXT],
+    ['a base64 text', base64('Schmöller 😀 {'), true, 'Schmöller 😀 {'],
+  ])('is the text as sent for %s', async (_label, body, encoded, expected) => {
+    expect((await ingestFor(body, encoded)).rawBody).toBe(expected);
+  });
+
+  // The source answers an empty body with 400, so no ingest exists to read.
+  it.each([
+    ['is empty', '', false],
+    ['is flagged base64 and does not decode', '!!!not-base64!!!', true],
+  ])('is absent when the body %s', (_label, body, isBase64Encoded) => {
+    const event = { ...createMockEventV2('POST', body), isBase64Encoded };
+    const scope = buildScope(event);
+
+    expect(scope).not.toHaveProperty('rawBody');
+    expect(scope.body).toBe(body);
   });
 });

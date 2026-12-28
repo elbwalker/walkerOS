@@ -110,19 +110,21 @@ interface Rule {
 
 #### `extend` and `remove` (patching package-shipped rules)
 
-`@walkeros/transformer-ga4` ships its own default mapping rules. A user rule at
-the same key normally replaces the default in full. Two keywords change that:
+`@walkeros/transformer-ga4` ships its own default mapping rules. Other packages
+do too, such as `@walkeros/web-source-shopify` and
+`@walkeros/server-transformer-shopify`. A user rule at the same key normally
+replaces the default in full. Two keywords change that:
 
 - **`extend`** (config layer): a partial rule deep-merged onto the
   package-shipped default at init, before any event is evaluated. A `null` value
   clears an inherited field. Lets you add or override one field while keeping
-  the rest. It has an effect only in `@walkeros/transformer-ga4`'s
-  `settings.mapping`; in any other rule `walkeros validate` and the bundle
-  reject it (`MAPPING_NO_OP`).
+  the rest. It has an effect only in the `settings.mapping` of a package that
+  ships default rules, such as `@walkeros/transformer-ga4`; in any other rule
+  `walkeros validate` and the bundle reject it (`MAPPING_NO_OP`).
 - **`remove`** (output layer): dotted paths stripped from the produced payload
   after evaluation, applied last. Useful for dropping PII or vendor-reserved
   fields without rewriting the full rule. Works in a destination's rules and in
-  `@walkeros/transformer-ga4`'s `settings.mapping`.
+  the `settings.mapping` of a package that ships default rules.
 
 A rule with **neither** keyword keeps the standard replace behavior.
 

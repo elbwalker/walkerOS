@@ -19,10 +19,11 @@ attributes.
 ## Basic usage
 
 Pass `elb` a [partial event](/docs/getting-started/event-model#push-an-event):
-`name` is required, every other field is optional. Pass values that JSON can
-serialize: an event holding a DOM node in a React app, for example, is refused
-as invalid (`{ ok: false, invalid: true, error }`) and reaches no destination
-(see [What `failed` counts](/docs/collector#what-failed-counts)).
+`name` is required, every other field is optional. A DOM element, a function and
+any other [value an event cannot hold](/docs/getting-started/event-model#values-an-event-holds)
+is left out. Pass single values, not objects of your framework: a route of a Vue
+app, for example, leads back to itself, so it is left out whole, while the event
+still arrives.
 
 <CodeSnippet
   code={`elb({ name: 'product view', data: { id: 'P123', name: 'Widget' } });

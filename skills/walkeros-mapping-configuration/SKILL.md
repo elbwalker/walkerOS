@@ -215,9 +215,9 @@ order: {
 
 ### Patching Package-Shipped Rules (`extend` / `remove`)
 
-`@walkeros/transformer-ga4` ships default mapping rules in its
-`settings.mapping`. Normally a user rule at the same key replaces the default in
-full. Use `extend` or `remove` to patch instead.
+Some packages ship default mapping rules in their `settings.mapping`, such as
+`@walkeros/transformer-ga4`. Normally a user rule at the same key replaces the
+default in full. Use `extend` or `remove` to patch instead.
 
 Two layers, two keywords:
 

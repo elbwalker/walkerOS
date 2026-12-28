@@ -18,9 +18,9 @@ export type ContractSource = Flow.ContractRule | Record<string, unknown>;
  * travels with the event to downstream destinations as analytics-grade data.
  *
  * `errors` is a dot-path on the INGEST (pipeline scratch). Defaults to
- * `validation`: the issue list is observer-visible diagnostics, never analytics
- * data, so it stays off the event and on the mutable ingest context where other
- * steps and observers can read it.
+ * `validation`: the issue list is diagnostics, never analytics data, so it stays
+ * off the event and on the mutable ingest context, where later steps of the chain
+ * can read it. It is not reported.
  */
 export interface ValidateOutput {
   /** Event dot-path for the boolean verdict. Default `source.valid`. Empty string = skip. */

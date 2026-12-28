@@ -410,6 +410,34 @@ walkeros validate flow.json --json --strict || exit 1
 
 ---
 
+## inventory
+
+Compare the names, keys and value types of captured events with the contract of
+a flow file. Runs locally and prints no values.
+
+```bash
+walkeros inventory [file] --events <path> [options]
+```
+
+`[file]` defaults to `./flow.json`.
+
+| Option              | Description                                                            |
+| ------------------- | ---------------------------------------------------------------------- |
+| `--events <path>`   | Required. A JSON array of events, or one event per line                |
+| `-f, --flow <name>` | Flow of a multi-flow config                                            |
+| `--rule <name>`     | Contract rule (default: the one a validate step links, else `default`) |
+| `--fail-on <names>` | Exit 1 when one is present, comma-separated                            |
+| `--json`            | `{ rule, overflow, events }`                                           |
+
+`--fail-on` names: `planned-seen`, `planned-unseen`, `seen-unplanned`,
+`types-differ`, `required-absent`, `undeclared`, `untyped`, `integer`,
+`overflow`, `unjudged`. In CI use `--fail-on types-differ,overflow`: what goes
+past the bounds is not compared.
+
+Exit codes: 0 ran, 1 a `--fail-on` finding, 2 could not run.
+
+---
+
 ## cache
 
 Manage CLI caching for packages and builds.

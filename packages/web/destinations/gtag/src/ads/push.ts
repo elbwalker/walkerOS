@@ -7,7 +7,8 @@ import { getEnv } from '@walkeros/web-core';
 /**
  * Sends the conversion for `label` as configured: `transaction_id` is the
  * event id unless mapped, `currency` only as set or mapped. A value without
- * currency and a phone number without its leading + each get one WARN.
+ * currency, a phone number without its leading + and a Merchant Center ID
+ * without `purchase` each get one WARN.
  */
 export function pushAdsEvent(
   event: WalkerOS.Event,
@@ -17,6 +18,7 @@ export function pushAdsEvent(
   env: DestinationWeb.Env | undefined,
   report: ReportParam,
   userData?: Record<string, unknown>,
+  purchase?: boolean,
 ): unknown[] {
   const { conversionId, currency } = settings;
 
@@ -33,6 +35,12 @@ export function pushAdsEvent(
       { mappingKey: 'currency' },
       'warn',
     );
+  if (params.aw_merchant_id !== undefined && !purchase)
+    report(
+      'Google Ads drops the cart data: the rule has no ads.purchase',
+      { mappingKey: 'aw_merchant_id' },
+      'warn',
+    );
   const phone = userData?.phone_number;
   if (
     phone !== undefined &&
@@ -47,10 +55,13 @@ export function pushAdsEvent(
   const { window } = getEnv(env);
   const gtag = window.gtag as Gtag.Gtag;
 
-  // user_data is page-wide, so it is set before every enhanced conversion
+  // user_data is page-wide and Google merges a set into the last one, where
+  // `{}` clears nothing: only null takes the previous buyer's data away
   const calls: unknown[] = [];
-  if (userData) calls.push(gtag('set', 'user_data', userData));
+  if (userData) calls.push(gtag('set', { user_data: null }));
+  if (userData && Object.keys(userData).length)
+    calls.push(gtag('set', 'user_data', userData));
 
-  calls.push(gtag('event', 'conversion', params));
+  calls.push(gtag('event', purchase ? 'purchase' : 'conversion', params));
   return calls;
 }

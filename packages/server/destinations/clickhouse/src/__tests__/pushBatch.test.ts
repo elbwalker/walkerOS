@@ -57,9 +57,9 @@ describe('pushBatch', () => {
     getEvent('order complete', { id: 'evt-c' }),
   ];
 
-  // One flushed batch is one insert, whatever its size. Rows split across
-  // several inserts would each carry their own deduplication token and their
-  // own retry, which is the mechanism this destination exists to avoid.
+  // A batch that fits one insert is never split: every insert writes a part of
+  // its own, and many small parts are what the server cannot keep up with.
+  // `wire.test.ts` has the batch that does not fit.
   it('sends the whole batch in a single insert, in entry order', async () => {
     const config = await bootstrap();
 
@@ -161,11 +161,9 @@ describe('whole-batch failure', () => {
     entryOf(getEvent('order complete', { id: 'evt-b' })),
   ];
 
-  // A ClickHouse insert succeeds or fails as a whole and names no row, so the
-  // per-row outcome the collector also accepts would have to claim every index.
   // The collector records neither a success nor a failure for an outcome where
   // nothing succeeded, so reporting one would hide a total outage from the
-  // breaker. The whole batch has to throw.
+  // breaker. With no insert landed the whole batch has to throw.
   it('throws the failure rather than reporting it as an outcome', async () => {
     const config = await bootstrap();
     __failInsert(1, { code: '16', message: 'no such column' });

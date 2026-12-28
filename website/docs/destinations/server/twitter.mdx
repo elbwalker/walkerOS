@@ -99,7 +99,27 @@ The default `eventId` from settings applies to all events. Override it per event
 
 ## Browser deduplication
 
-This destination sends the event's `id` as `conversion_id`. If the X Pixel in the browser tracks the same conversion, use the conversion event you created for the pixel as `eventId` here, and give the pixel the walkerOS event `id` as its `conversion_id`: X counts a conversion that the pixel and the Conversions API send with the same `conversion_id` once ([web conversions](https://docs.x.com/x-ads-api/measurement/web-conversions)). walkerOS has no X Pixel destination, so the pixel side is set up outside walkerOS.
+This destination sends the event's `id` as `conversion_id`, unless the rule maps another one. If the X Pixel in the browser tracks the same conversion, use the conversion event you created for the pixel as `eventId` here, and give the pixel the walkerOS event `id` as its `conversion_id`: X counts a conversion that the pixel and the Conversions API send with the same `conversion_id` once ([web conversions](https://docs.x.com/x-ads-api/measurement/web-conversions)).
+
+The [X web destination](/docs/destinations/web/twitter) runs the pixel for you. Give both destinations the same rule, with `value` and `currency` in its `settings`. **For an order, map the order id as `conversion_id` here too.** The quick start of the web destination sends the order id, the quick start of this one the event's `id`, so with the two as they are X counts each order twice. This rule fits both:
+
+<CodeSnippet
+  code={`"mapping": {
+  "order": {
+    "complete": {
+      "settings": {
+        "eventId": { "value": "tw-o8z6j-o8z21" },
+        "value": "data.value",
+        "currency": "data.currency"
+      },
+      "data": { "map": { "conversion_id": "data.id" } }
+    }
+  }
+}`}
+  language="json"
+/>
+
+The ad click has to be added here, because only the browser knows it: see [Together with the server destination](/docs/destinations/web/twitter#together-with-the-server-destination).
 
 ## Answer
 

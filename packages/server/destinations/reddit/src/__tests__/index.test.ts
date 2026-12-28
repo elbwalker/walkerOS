@@ -380,7 +380,7 @@ describe('Server Destination Reddit', () => {
     expect(capiEvent.event_type.tracking_type).toBe('Purchase');
     expect(capiEvent.event_at).toBe(new Date(event.timestamp!).toISOString());
     expect(capiEvent.event_at_ms).toBe(event.timestamp);
-    expect(capiEvent.event_metadata.conversion_id).toBe(event.id);
+    expect(capiEvent.event_metadata.conversion_id).toBe(event.data.id);
     expect(capiEvent.event_metadata.currency).toBe('EUR');
     expect(capiEvent.event_metadata.value_decimal).toBe(462);
     expect(capiEvent.event_metadata.item_count).toBe(2);

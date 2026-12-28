@@ -1,0 +1,516 @@
+---
+title: OpenAI Ads (Measurement Pixel)
+description: Send page views, orders, leads and the visitor's consent to OpenAI Ads, the ads in ChatGPT, from the browser
+path: /docs/destinations/web/openai-ads
+sidebar_position: 10
+package: '@walkeros/web-destination-openai-ads'
+---
+
+import data from '@walkeros/web-destination-openai-ads/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# OpenAI Ads (Measurement Pixel)
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/openai-ads"
+  npm="@walkeros/web-destination-openai-ads"
+  status="beta"
+/>
+
+OpenAI Ads are the ads in ChatGPT. OpenAI's Measurement Pixel, a script on your
+pages, tells it what people do on your site after such an ad. This destination
+runs the pixel for you: it sends your page views, orders and leads, and the
+visitor's consent.
+
+<WhereThisFits
+  pre={<>OpenAI Ads is a <strong>web destination</strong> in the walkerOS flow:</>}
+  flowMap={{
+    destinations: { default: { label: 'Destination', text: 'OpenAI Ads', highlight: true } },
+  }}
+/>
+
+## Installation
+
+<Quickstart data={data} />
+
+`pixelId` is the Pixel ID of your web data source. You find it in OpenAI's Ads
+Manager under Conversions.
+
+`loadScript: true` makes walkerOS add OpenAI's script. Events wait for it and
+leave in their order. A visitor who leaves the page before it has loaded is not
+counted.
+
+### If your page runs OpenAI's snippet itself
+
+`loadScript: true` is the simple way, and it loads nothing from OpenAI before the
+visitor agrees. If the snippet has to stay on your page, leave `loadScript` out
+and add the first of these two lines before its `init`:
+
+<CodeSnippet
+  code={`if (!agreed) oaiq('consent', false);
+oaiq('init', { pixelId: 'px_abc123' });`}
+  language="javascript"
+/>
+
+`agreed` stands for the choice your page has stored for this visitor. On a first
+visit the pixel then sends no event until walkerOS tells it that the visitor
+agreed. Without the line it starts at once, also for a visitor who says no.
+
+**Keep the condition.** Each no makes OpenAI's script delete the ad click, so a
+visitor who agreed on one page would lose the click on the next.
+
+OpenAI's script still loads before the yes, and reports once per session that
+consent is missing. An event that comes before the snippet has run fails with the
+code `vendor-not-ready` and is not sent later.
+
+Remove every `oaiq('measure', ...)` and `oaiq('measureSingle', ...)` line from your
+pages for the events walkerOS sends. Otherwise each of them reaches OpenAI twice.
+
+## What OpenAI's script reads by itself
+
+By default, OpenAI's script also looks for the visitor's email, phone, name and
+place: in forms, on the page and in `window.dataLayer`. It sends what it finds
+with your events, email, phone and names hashed, the place in clear. OpenAI calls
+this automatic advanced matching.
+
+This data needs no walkerOS mapping, and no call on your page stops it. It starts
+when the visitor agrees, because walkerOS loads the script only then. The switch
+in Ads Manager exists only for ad accounts in Japan.
+
+If you do not want this, leave the pixel out and send your events with the
+[server destination](/docs/destinations/server/openai-ads) alone. A
+[Content Security Policy](#check-that-it-works) without
+`https://bzrcdn.openai.com` in `connect-src` keeps the matching off today, but
+OpenAI asks for that entry and does not document what happens without it.
+
+## A complete web flow
+
+This [flow](/docs/getting-started/flow) sends every page view, and each purchase
+your shop already pushes to the
+[dataLayer](/docs/sources/web/dataLayer) as
+`dataLayer.push({ event: 'purchase', ecommerce: {...} })`. If yours does it in
+another way, see [below](#how-your-shop-reports-a-purchase).
+
+<CodeSnippet
+  code={`{
+  "version": 4,
+  "flows": {
+    "default": {
+      "config": { "platform": "web" },
+      "sources": {
+        "browser": {
+          "package": "@walkeros/web-source-browser",
+          "config": { "settings": { "history": true } }
+        },
+        "dataLayer": {
+          "package": "@walkeros/web-source-datalayer"
+        }
+      },
+      "destinations": {
+        "openai": {
+          "package": "@walkeros/web-destination-openai-ads",
+          "config": {
+            "loadScript": true,
+            "consent": { "marketing": true },
+            "settings": { "pixelId": "px_abc123" },
+            "mapping": {
+              "page": {
+                "view": { "name": "page_viewed" }
+              },
+              "dataLayer": {
+                "purchase": {
+                  "name": "order_created",
+                  "data": {
+                    "map": {
+                      "id": "data.ecommerce.transaction_id",
+                      "external_id": "user.id",
+                      "amount": "data.ecommerce.value",
+                      "currency": "data.ecommerce.currency",
+                      "contents": {
+                        "loop": [
+                          "data.ecommerce.items",
+                          {
+                            "map": {
+                              "id": "item_id",
+                              "name": "item_name",
+                              "quantity": "quantity",
+                              "amount": "price"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+The flow sends nothing until it knows that the visitor agreed, and a consent
+banner that talks only to Google Tag Manager does not tell walkerOS. Add the
+[source for your consent banner](/docs/sources/web/cmps), or call
+`elb('walker consent', { marketing: true })` yourself: when the visitor agrees, and
+again on each page load while that yes stands. walkerOS does not carry the yes from
+one page to the next. Without the call, a later page sends nothing, and no message
+tells you so.
+
+A `mapping` of your own replaces the rules the destination brings along, so the
+page view stands in it too. Every event without a rule, such as `gtm.dom`, is not
+sent. In a single-page app, `history: true` on the
+[browser source](/docs/sources/web/browser#single-page-apps) sends a page view for
+each route.
+
+### How your shop reports a purchase
+
+The flow expects the keys Google names for GA4: `transaction_id`, `value`,
+`currency` and `items`, and in each item `item_id`, `item_name`, `quantity` and
+`price`. If your shop uses other keys, change the paths in the rule. Otherwise the
+order leaves without its id and amount, and no message tells you so.
+
+Then look for calls of Google's `gtag(...)`. They land in the same dataLayer, and
+walkerOS reads them as events too. To see them, place a test order and type
+`dataLayer` into the browser console: such a call is an entry that starts with
+`'event'`. Find your case:
+
+| Your page | What to do |
+| --- | --- |
+| Nothing calls `gtag`. | Use the flow as it is. |
+| Your shop pushes `ecommerce`, and something also calls `gtag`: a Google tag on the page, or a GA4 or Google Ads destination in this flow. | Set the `filter` below. Without it, one purchase becomes two or more orders. |
+| Your shop reports the purchase only as `gtag('event', 'purchase', {...})`. | Do not set the filter. Take `ecommerce.` out of the paths in the rule: `data.transaction_id`, `data.value`, `data.currency` and `data.items`. |
+
+The filter belongs to the dataLayer source and skips the `event` and `set` calls of
+gtag:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "package": "@walkeros/web-source-datalayer",
+  "config": {
+    "settings": {
+      "filter": "$code:(entry) => !!entry && (entry[0] === 'event' || entry[0] === 'set')"
+    }
+  }
+}`}
+  language="json"
+/>
+
+A GA4 or Google Ads destination in this flow always needs the filter. Without it, the
+purchase it sends comes back as a new one, without end, until the page stands still.
+So it does not go together with the third case. Send the purchase with
+[`elb`](/docs/sources/web/browser/commands#elb) then. A GA4 destination also needs
+the rule `"dataLayer": { "*": { "ignore": true } }` in its own `mapping`, beside its
+rule for the purchase. Otherwise entries such as `gtm.dom` become GA4 events.
+
+## Events
+
+A [mapping rule](/docs/mapping/rule) says what an event sends: its `name` is
+OpenAI's event type, its `data` holds the fields. Without a `mapping` in `config`,
+the destination uses its own rules and sends no other event:
+
+| walkerOS event | OpenAI type |
+| --- | --- |
+| `page view` | `page_viewed` |
+| `product view` | `contents_viewed` |
+| `product add` | `items_added` |
+| `order complete` | `order_created` |
+
+With your own rules you can send all of OpenAI's types. Each takes these fields,
+and all of them can hold [visitor data](#visitor-data):
+
+| OpenAI type | Fields |
+| --- | --- |
+| `page_viewed`, `contents_viewed`, `items_added`, `checkout_started`, `order_created` | `amount`, `currency`, `contents` |
+| `lead_created`, `registration_completed`, `appointment_scheduled` | `amount`, `currency` |
+| `subscription_created`, `trial_started` | `amount`, `currency`, `contents`, `plan_id` |
+| Any other name, a custom event | `amount`, `currency`, `contents`, `plan_id` |
+
+Copy the type exactly. A misspelled one, like `order_create`, is a custom event for
+walkerOS: it is sent as one, and `walkeros validate` does not name it.
+
+- **`amount`** is the plain amount, like `25.99`. The destination sends it in the
+  smallest unit of the currency, as OpenAI asks: `2599`. An amount needs a
+  `currency`, a three-letter code like `EUR`.
+- **`contents`** is a list of items. An item takes `id`, `name`, `content_type`,
+  `quantity` as a whole number, `amount` as the price of one unit, and `currency`.
+- **`id`** is the id by which OpenAI recognizes an event it gets twice. Without a
+  mapped one, the destination sends the id of the walkerOS event.
+
+A shop that pushes more to the dataLayer needs a rule for each event under
+`dataLayer`, beside `purchase`. Give each the `data` of the purchase rule, without
+the `id`:
+
+| dataLayer event | Rule `name` |
+| --- | --- |
+| `view_item` | `contents_viewed` |
+| `add_to_cart` | `items_added` |
+| `begin_checkout` | `checkout_started` |
+
+**Custom events** go out in lower case, with `_` for a space: `Quote requested`
+becomes `quote_requested`. A name can hold letters, digits, `_` and `-`, at most
+64 of them. If a conversion in Ads Manager is set up under a name with capitals,
+check that it still counts. A campaign cannot optimize for a custom event, so use
+one of OpenAI's types where one fits.
+
+OpenAI counts an event as a conversion only when a conversion in your Ads Manager
+names it and a campaign uses that conversion.
+
+<Configuration type="destination" data={data} />
+
+## Visitor data
+
+OpenAI matches more conversions to ad clicks when it knows more about the visitor.
+The destination's own rules send the walkerOS user id, `user.id`, as
+`external_id`. Everything else you map yourself.
+
+Take a form that brings you a lead. Tag it, so that the
+[browser source](/docs/sources/web/browser) sends an event with its values:
+
+<CodeSnippet
+  code={`<form action="/contact" method="post" data-elb="form" data-elbaction="submit">
+  <input name="email" type="email" data-elb-form="email:#value" />
+  <input name="phone" type="tel" data-elb-form="phone:#value" />
+  <button>Send</button>
+</form>`}
+  language="html"
+/>
+
+`data-elb` and `data-elbaction` name the event, here `form submit`, and
+`data-elb-form` adds the two values. Without them walkerOS sends nothing for the
+form. The [tagging page](/docs/sources/web/browser/tagging/html-attributes) has the
+details. Then add this rule to the `mapping` of the destination, beside `page` and
+`dataLayer`:
+
+<CodeSnippet
+  code={`"form": {
+  "submit": {
+    "name": "lead_created",
+    "data": {
+      "map": {
+        "email": "data.email",
+        "phone": "data.phone",
+        "external_id": "user.id"
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+| Field | Sent |
+| --- | --- |
+| `email` | hashed, in lower case |
+| `phone` | hashed, as digits with the country code |
+| `external_id` | hashed as it is |
+| `first_name`, `last_name` | hashed, in lower case, without spaces and punctuation |
+| `country` | in clear, as a two-letter code |
+| `region`, `city`, `postal_code` | in clear |
+
+- Send the form with `method="post"`. Otherwise the browser writes the email and the
+  phone number into the address of the next page, where server logs and other tools
+  on your site can read them.
+- Map the values as they are, the destination hashes them in the browser. If a
+  value is hashed already, name its field in the setting `doNotHash`.
+- Write the phone number with its country code, like `+49 40 12345678`. A number
+  without one is left out, because a guessed country would match someone else.
+- Each field takes one value. A list is left out.
+- A browser hashes only on a page with HTTPS. A simulation with the walkerOS CLI
+  cannot hash either: it leaves these fields out and says so.
+- OpenAI keeps one visitor for each page load, not for each event. A field you
+  mapped goes with every later event until the page loads again, also after a no
+  and a new yes. When a field changes its value, the destination takes it as
+  another person and drops the earlier fields.
+- If your page runs OpenAI's snippet itself and names the visitor there, the first
+  field you map here replaces all of that. Map the same fields here.
+
+## Consent
+
+The snippets wait for the walkerOS consent key `marketing`; use the key your
+consent banner sets. Until the visitor agrees, walkerOS loads no OpenAI script and
+holds the events. When the visitor agrees, the pixel is told so and the held
+events are sent.
+
+**Ask on the landing page.** The ad click stands only in the address of the page
+the visitor lands on. A yes there keeps everything. When the visitor moves on
+before the yes, to another page or another route, the events held so far are
+gone, and the click with them. No message tells you so.
+
+**When the visitor withdraws,** the pixel is told so and sends no more events.
+Later events wait and go out once after a new yes. OpenAI's script collects events
+for a second or more before it sends them. A no in that time drops them.
+
+**Use one consent key for all OpenAI Ads destinations of your site.** OpenAI's
+script keeps one choice for the whole site, so a no for one destination stops them
+all.
+
+**Without `consent` in `config`** the script loads and events leave before the
+visitor decides, and walkerOS tells the pixel nothing about consent. If another
+tag has told the pixel a no, on this page or an earlier visit, it stays silent and
+no message tells you so.
+
+## Wrong values
+
+OpenAI's script drops a whole event for one wrong value and does not tell
+walkerOS. So the destination writes an ERROR line with the code `not-sent`. It names
+the field, never the value:
+
+| ERROR line | What happened |
+| --- | --- |
+| `OpenAI Ads may drop this event for a value sent as mapped: amount (not a number)` | **The event is lost.** An `amount` or `currency` cannot be converted. It was sent as you mapped it, and OpenAI's script does not take it. |
+| `OpenAI Ads left out contents quantity (not a whole number)` | The event counts, without this field. The pixel has no place for it. |
+| `OpenAI Ads was told a withdrawal and drops this event` | **The event is lost.** It carried a yes of its own, but the visitor had said no. |
+
+An amount written like `"25,42"` costs the event: it needs a period. So does an
+amount without a currency. If your dataLayer has none, write it into the rule:
+
+<CodeSnippet code={`"currency": { "value": "EUR" }`} language="json" />
+
+walkerOS writes one line of a kind each minute, so a second problem can hide
+behind the first. Correct one, then look again.
+
+A negative amount is sent as you mapped it, but OpenAI's reports count it as 0. A
+WARN line says so. By default, walkerOS prints only errors. To see WARN and DEBUG
+lines while you test, set the [log level](/docs/collector/logger#log-levels) in
+your flow file, beside `destinations`:
+
+<CodeSnippet
+  code={`"collector": {
+  "logger": { "level": "DEBUG" }
+}`}
+  language="json"
+/>
+
+An event without a rule then shows as
+`OpenAI Ads skipped an event no rule maps`.
+
+## Together with the server destination
+
+The [server destination](/docs/destinations/server/openai-ads) can send the same
+events from your server, for visitors whose browser blocks the pixel. OpenAI counts
+the pair once when the pixel id, the event type and the `id` are equal. **It keeps
+the copy that arrives first, which is nearly always the server's,** because
+OpenAI's script waits at least a second before it sends. The other copy adds
+nothing, so everything that should count has to be in the server's copy:
+
+- **The same `mapping`** works on both sides. If you change a rule here, such as
+  the fixed currency, change it there too.
+- **The same `id`.** Both send the walkerOS event id by default. That fits when
+  the browser sends the event on to your server. When an order reaches your server
+  another way, map your order id as `id` on both sides.
+- **The ad click.** The pixel knows it, your server does not, so with the server's
+  copy the order loses its ad click. The two snippets below send it along. A browser
+  that blocks the pixel never gets the pixel's cookie, so there an order on a page
+  after the landing page still arrives without the click.
+
+The first one goes into the `config` of the web flow's
+[API destination](/docs/destinations/api), which sends the events to your server.
+It reads the click (`oppref`) from the address or from the pixel's cookie, and the
+pixel's own id for the browser (`obref`). Give that destination the same `consent`
+as this one, so it reads neither before the visitor agreed:
+
+<CodeSnippet
+  code={`"policy": {
+  "custom.oppref": {
+    "fn": "$code:() => new URLSearchParams(location.search).get('oppref') || decodeURIComponent(/__oppref=([^;]*)/.exec(document.cookie)?.[1] ?? '') || undefined"
+  },
+  "custom.obref": {
+    "fn": "$code:() => /__obref=([^;]*)/.exec(document.cookie)?.[1]"
+  }
+}`}
+  language="json"
+/>
+
+The second one goes into the `config` of the OpenAI destination in your server
+flow. Its rules stay as they are:
+
+<CodeSnippet
+  code={`"data": {
+  "map": { "oppref": "custom.oppref", "obref": "custom.obref" }
+}`}
+  language="json"
+/>
+
+## Moving from Google Tag Manager
+
+1. Switch off the OpenAI tags in Google Tag Manager in the same release that
+   starts walkerOS. While they run, their events also reach the pixel of walkerOS,
+   even with another pixel id, so you cannot test the two side by side. With the
+   same pixel id, every page view counts twice.
+2. Look for everything else that sends to the same pixel: a server container of
+   Google Tag Manager, OpenAI's Shopify app or the connection of another tool.
+   Switch it off in the same release, or give both sides the same `id`: for orders
+   the order id, for leads an id your page makes. Otherwise each action counts
+   twice.
+3. Look for code on your pages that calls `oaiq(...)`. Without the old tag, `oaiq`
+   does not exist until the visitor agrees, so the call can stop with an error.
+   After that its events reach the pixel of walkerOS and can count twice. Send a
+   walkerOS event there instead.
+4. If the old tag picks the pixel id by host, write the choice into `settings`:
+
+<CodeSnippet
+  code={`"pixelId": "$code:location.hostname === 'www.shop.example' ? 'px_abc123' : 'px_def456'"`}
+  language="json"
+/>
+
+You may see fewer page views than before: a tag that ran before consent also
+counted visitors who never agreed.
+
+## Check that it works
+
+A push result with `done` means that walkerOS handed the event to the pixel.
+OpenAI never says whether it counted it, not even for a wrong pixel id. Check the
+first events in one of these places:
+
+- **In Ads Manager,** under Conversions, Data source, Test. It opens your page and
+  shows the events of that tab. OpenAI's script reads the test from the address of
+  the page that opens, so agree in the consent banner on that page. The list is a
+  sample, so a missing event alone proves nothing. Test events count in your
+  reports like all others.
+- **In the network view of your browser's developer tools.** Agree in the banner,
+  place a test order and look at the requests to `bzr.openai.com`. They hold each
+  event with its `type`, `id` and `data`. Compare the `id` of `order_created` with
+  your order id, and look for the amount in `data`. If they differ or are missing,
+  the paths in the rule [do not fit your dataLayer](#how-your-shop-reports-a-purchase).
+- **In the browser console.** Agree in the banner and type this line with your pixel
+  id. The pixel then prints each event with its name and id, until the page loads
+  again:
+
+<CodeSnippet
+  code={`oaiq('init', { pixelId: 'px_abc123', debug: true });`}
+  language="javascript"
+/>
+
+Conversions show in OpenAI's reports after 24 to 48 hours.
+
+A missing or misspelled `pixelId` is named by `walkeros validate --strict` before
+you go live. When something fails later, the code in the ERROR line says why:
+
+| Code | It means |
+| --- | --- |
+| `vendor-not-loaded` | OpenAI's script was blocked or did not load. |
+| `vendor-not-ready` | `loadScript` is not set, and OpenAI's snippet has not run on the page. |
+| `not-sent` | The event or one of its fields is lost, see [Wrong values](#wrong-values). |
+| `consent-not-applied` | The pixel did not take the visitor's yes or no and keeps to the choice before it. |
+| `missing-input` | The rule has no `name`, or one that OpenAI does not take from a browser. |
+
+If your site sets a Content Security Policy, allow `https://bzrcdn.openai.com` in
+`script-src`, `https://bzr.openai.com` and `https://bzrcdn.openai.com` in
+`connect-src`, and `https://bzr.openai.com` in `img-src`. The second entry in
+`connect-src` also lets the script
+[read visitor data by itself](#what-openais-script-reads-by-itself).
+
+## Related
+
+- [OpenAI Ads server destination](/docs/destinations/server/openai-ads): the same
+  events from your server
+- [Consent management](/docs/guides/consent#gate-a-destination-with-consent)
+- [Bundled mode](/docs/getting-started/modes/bundled)

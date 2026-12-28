@@ -1538,7 +1538,7 @@ describe('closed schemas (silent failures E1, E7, E10, E11, E14, E24, E25, E26)'
       'edit the event at a source with `policy`',
     );
     expect(result.errors[1].message).toContain(
-      "applies only inside a package's own `settings.mapping` (today `@walkeros/transformer-ga4`)",
+      'applies only inside the `settings.mapping` of a package that ships default rules, such as `@walkeros/transformer-ga4`',
     );
   });
 

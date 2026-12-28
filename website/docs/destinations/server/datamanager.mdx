@@ -156,10 +156,12 @@ mapping. Event mappings always override Settings helpers.
 ## Google Analytics events
 
 Give the Google Analytics property a step of its own and gate it with
-`config.consent: { analytics: true }`, or with the key your banner uses for
-analytics. Data Manager has no analytics consent field
+`config.consent: { marketing: true }`, or with
+[another key you choose](/docs/guides/consent#choose-another-key). Data
+Manager has no analytics consent field
 ([consent](https://developers.google.com/data-manager/api/reference/rest/v1/Consent)),
-so the step's gate is the only analytics gate.
+so the step's gate alone decides which events GA4 receives. `como` needs no
+change for GA4 here: it sets only the two ad fields.
 
 Without a mapping, the destination sends:
 
@@ -248,7 +250,7 @@ Google's tag ([dimensions and metrics](https://support.google.com/analytics/answ
     ga4: {
       code: destinationDataManager,
       config: {
-        consent: { analytics: true },
+        consent: { marketing: true },
         settings: {
           destinations: [
             {

@@ -168,10 +168,11 @@ An HTTP destination passes `timeout: config.timeout` to `sendServer` or
 past it. The `sdk-env` profile runs on an env mock without that check, so those
 packages bind their client's timeout themselves.
 
-The same bound applies at shutdown, where the whole shutdown has one 8 second
-deadline and each pending batch flush and each destination's `destroy` takes
-what is left of it. A destination whose retries need longer than that loses them
-on shutdown, and the shutdown result names it.
+The same bound applies at shutdown: a batch, pending or on its way, and a
+destination's `destroy` have the time a
+[shutdown](../../website/docs/collector/commands.mdx#shutdown) has. A
+destination whose retries need longer than that loses them: its events count as
+failed, and the shutdown result names it.
 
 ## Outcomes and failure reasons
 
@@ -237,8 +238,8 @@ registration naming the setting, and `walkeros validate` and the bundle fail
 destination, implementing `pushBatch` is the change; `config.batch` alone does
 not batch. A batched event answers `queued` with the reason `batch`, so a server
 source acknowledges the producer at queue time; a failed flush is visible (ERROR
-line, failed counter, DLQ) but is not redelivered. `walker flush` flushes every
-pending batch.
+line, failed counter, DLQ) but is not redelivered. `walker flush` sends every
+pending batch and waits up to 5 seconds for these and for the ones on their way.
 
 - `wait` (ms): debounce window. The timer resets on every push. A bare number,
   `batch: 1000`, is shorthand for `{ wait: 1000 }`.
@@ -280,14 +281,15 @@ request IDs or HTTP responses (BigQuery, mParticle, HubSpot) should read
   the reference case), so a later DLQ retry does not rewrite rows that already
   landed.
 
-**A `BatchOutcome` is for sinks that report per row, and for nothing else.** A
-sink that succeeds or fails as a whole (one SQL `INSERT`, one file write, one
-publish) must never report an all-failed outcome in place of throwing. Only a
-throw can count as a failure on the breaker (a retryable one, such as a network
-error, a timeout or a 429 or 5xx answer), and only a flush with at least one
-delivered entry records a success, so an outcome where nothing succeeded records
-neither: a total outage passes the breaker unseen and it never opens. A
-whole-batch sink has exactly two answers: resolve `void` or throw.
+**A `BatchOutcome` is for a sink that can say which entries failed: one that
+reports per row, or one that sends a batch as several requests.** A sink that
+succeeds or fails as a whole (one SQL `INSERT`, one file write, one publish)
+must never report an all-failed outcome in place of throwing. Only a throw can
+count as a failure on the breaker (a retryable one, such as a network error, a
+timeout or a 429 or 5xx answer), and only a flush with at least one delivered
+entry records a success, so an outcome where nothing succeeded records neither:
+a total outage passes the breaker unseen and it never opens. A whole-batch sink
+has exactly two answers: resolve `void` or throw.
 
 Batching, the delivery timeout, the DLQ and the breaker are the collector's;
 per-call retry is the vendor SDK's (BigQuery, Kafka, HubSpot and the AWS SDK
@@ -373,9 +375,10 @@ win), and it keeps the `globals` it was captured with. Events that still lack
 the required consent stay queued. See
 [How queued events are processed](../../website/docs/guides/consent/index.mdx#how-queued-events-are-processed).
 Events replayed from the run's buffer, to a `require`-pending destination when
-it activates or to a destination added later, behave differently today: they
-carry the user set after they were captured, and only an event that brought its
-own `user` keeps its values.
+it activates or to a destination added later, keep the user values they were
+pushed with too, also when the consent for them was withdrawn since. A value the
+event did not have, such as the `id` of a later login, is still added on
+delivery, unless it had been removed before (`id: undefined`).
 
 Both can be combined:
 

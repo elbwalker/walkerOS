@@ -19,12 +19,25 @@ const usage = {
   token: '$secret.USAGE_TOKEN',
 };
 
+const shape = {
+  url: 'https://ingest.example.com/shape',
+  token: 'wos_shape_example',
+  consent: { analytics: true },
+};
+
 describe('collector.observe', () => {
   it('accepts a usage and a preview block', () => {
     const json = file({
-      usage: { ...usage, interval: 300 },
+      usage: { ...usage, interval: 300, shape: true },
       preview: { url: 'https://ingest.example.com/preview', token: 'wos' },
     });
+
+    expect(validateFlowConfig(JSON.stringify(json)).errors).toEqual([]);
+    expect(validateFlowStructure(json).errors).toEqual([]);
+  });
+
+  it('accepts a shape block', () => {
+    const json = file({ shape });
 
     expect(validateFlowConfig(JSON.stringify(json)).errors).toEqual([]);
     expect(validateFlowStructure(json).errors).toEqual([]);
@@ -54,6 +67,26 @@ describe('collector.observe', () => {
       'an interval below 10 seconds',
       { usage: { ...usage, interval: 5 } },
       'flows.default.collector.observe.usage.interval',
+    ],
+    [
+      'a shape switch that is no boolean',
+      { usage: { ...usage, shape: 'true' } },
+      'flows.default.collector.observe.usage.shape',
+    ],
+    [
+      'a shape block without a token',
+      { shape: { url: shape.url, consent: shape.consent } },
+      'flows.default.collector.observe.shape.token',
+    ],
+    [
+      'a shape block without a consent',
+      { shape: { url: shape.url, token: shape.token } },
+      'flows.default.collector.observe.shape.consent',
+    ],
+    [
+      'a shape block whose consent names no key as true',
+      { shape: { ...shape, consent: { analytics: false } } },
+      'flows.default.collector.observe.shape.consent',
     ],
     [
       'a url without a scheme',

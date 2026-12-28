@@ -82,7 +82,7 @@ describe('Unified Gtag Destination', () => {
       ).rejects.toMatchObject({
         code: 'config',
         message:
-          'Config settings ga4.measurementId, ads.conversionId or gtm.containerId missing',
+          'Config settings ga4.measurementId, ads.conversionId, floodlight.advertiserId or gtm.containerId missing',
       });
     });
 
@@ -300,6 +300,7 @@ describe('Unified Gtag Destination', () => {
         mockEnv,
         expect.any(Function),
         undefined,
+        undefined,
       );
     });
 
@@ -343,6 +344,7 @@ describe('Unified Gtag Destination', () => {
         mockEnv,
         expect.any(Function),
         mockUserData,
+        undefined,
       );
     });
 
@@ -375,6 +377,7 @@ describe('Unified Gtag Destination', () => {
         mockData,
         mockEnv,
         expect.any(Function),
+        undefined,
         undefined,
       );
     });
@@ -526,6 +529,7 @@ describe('Unified Gtag Destination', () => {
         mockData,
         mockEnv,
         expect.any(Function),
+        undefined,
         undefined,
       );
       expect(pushGTMEvent).toHaveBeenCalledWith(

@@ -1,0 +1,586 @@
+---
+title: X (Twitter)
+description: Send page views, orders and leads to X (Twitter) Ads from the browser, only after the visitor agreed
+path: /docs/destinations/web/twitter
+sidebar_position: 16
+package: '@walkeros/web-destination-twitter'
+---
+
+import data from '@walkeros/web-destination-twitter/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# X (Twitter)
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/twitter"
+  npm="@walkeros/web-destination-twitter"
+  status="beta"
+/>
+
+The X Pixel, a script on your pages, tells X (formerly Twitter) what people do on
+your site after they saw or clicked an ad there. This destination runs the pixel
+for you: it sends your page views, your orders and your leads, once the visitor
+agreed.
+
+<WhereThisFits
+  pre={<>X is a <strong>web destination</strong> in the walkerOS flow:</>}
+  flowMap={{
+    destinations: { default: { label: 'Destination', text: 'X', highlight: true } },
+  }}
+/>
+
+## Installation
+
+<Quickstart data={data} />
+
+You find both ids in X's Events Manager. Each event you create there with code has
+an Event ID like `tw-o8z6j-o8z21`. Its middle part, here `o8z6j`, is the
+`pixelId`.
+
+`loadScript: true` makes walkerOS add X's script. Events wait for it and leave
+once it is there. A visitor who leaves the page before that is not counted.
+
+### If your page runs X's snippet itself
+
+Take the snippet off the page and use `loadScript: true`. Then nothing of X loads
+before the visitor agrees, and when a browser blocks the script, walkerOS writes an
+ERROR line for the next event after that.
+
+**Also remove every `twq('event', ...)` line from your pages** for the events
+walkerOS sends, whether the snippet goes or stays. Before the yes, such a line stops
+with the error `twq is not defined`. After the yes, it sends the order a second time.
+
+If the snippet has to stay, leave `loadScript` out and remove the line
+`twq('config', ...)` from the snippet. Run what is left when the visitor agrees,
+and tell walkerOS about the yes after it:
+
+<CodeSnippet
+  code={`loadXPixel(); // X's snippet, without its line twq('config', ...)
+elb('walker consent', { marketing: true });`}
+  language="javascript"
+/>
+
+`loadXPixel` stands for a function of your page that holds the snippet. A visitor
+who agreed on an earlier page needs both lines again on each page load.
+
+- **Keep this order.** The other way round, the events that waited for the yes
+  fail with the code `vendor-not-ready` and are not sent later.
+- **Keep the `config` line out.** With it, the pixel starts before walkerOS has
+  turned off [what X's script sends by itself](#what-xs-script-sends-by-itself),
+  and an order leaves twice.
+- **If a [source for your consent banner](/docs/sources/web/cmps) tells walkerOS
+  about the yes,** you cannot set the order. Use `loadScript: true`.
+- When a browser blocks the script here, no message tells you so.
+
+## What X's script sends by itself
+
+Left alone, X's script sends more than you ask for: the text of clicked buttons,
+shop events it reads from `window.dataLayer`, and how long a visitor stays. It also
+adds email, phone and name from the forms on your page to every event.
+
+This destination turns all of that off for its pixel, because none of it stops
+when the visitor withdraws. Only what your rules name is sent. If you ran the pixel
+in another way before, two things change:
+
+- A purchase that X took from the dataLayer needs [a rule](#events) now.
+- X may match fewer orders to its ads until you map the
+  [visitor's email or phone](#visitor-data).
+
+**The address of the page and of the page before it** still goes along with every
+event, in full. Keep email addresses and other personal data out of your
+addresses.
+
+## A complete web flow
+
+This [flow](/docs/getting-started/flow) sends every page view, and each purchase
+your shop already pushes to the
+[dataLayer](/docs/sources/web/dataLayer) as
+`dataLayer.push({ event: 'purchase', ecommerce: {...} })`. If yours does it in
+another way, see [below](#how-your-shop-reports-a-purchase).
+
+<CodeSnippet
+  code={`{
+  "version": 4,
+  "flows": {
+    "default": {
+      "config": { "platform": "web" },
+      "sources": {
+        "browser": {
+          "package": "@walkeros/web-source-browser",
+          "config": { "settings": { "history": true } }
+        },
+        "dataLayer": {
+          "package": "@walkeros/web-source-datalayer"
+        }
+      },
+      "destinations": {
+        "x": {
+          "package": "@walkeros/web-destination-twitter",
+          "config": {
+            "loadScript": true,
+            "consent": { "marketing": true },
+            "settings": { "pixelId": "o8z6j" },
+            "mapping": {
+              "dataLayer": {
+                "purchase": {
+                  "settings": {
+                    "eventId": { "value": "tw-o8z6j-o8z21" },
+                    "value": "data.ecommerce.value",
+                    "currency": "data.ecommerce.currency"
+                  },
+                  "data": {
+                    "map": {
+                      "conversion_id": "data.ecommerce.transaction_id",
+                      "contents": {
+                        "loop": [
+                          "data.ecommerce.items",
+                          {
+                            "map": {
+                              "content_id": "item_id",
+                              "content_name": "item_name",
+                              "content_price": "price",
+                              "num_items": "quantity"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+The flow sends nothing until it knows that the visitor agreed, and a consent
+banner that talks only to Google Tag Manager does not tell walkerOS. Add the
+[source for your consent banner](/docs/sources/web/cmps), or call
+`elb('walker consent', { marketing: true })` yourself: when the visitor agrees, and
+again on each page load while that yes stands. walkerOS does not carry the yes from
+one page to the next. Without the call, a later page sends nothing, and no message
+tells you so.
+
+### How your shop reports a purchase
+
+The flow expects the keys Google names for GA4: `transaction_id`, `value`,
+`currency` and `items`, and in each item `item_id`, `item_name`, `quantity` and
+`price`. If your shop uses other keys, change the paths in the rule. Otherwise the
+order leaves without its id and amount, and no message tells you so.
+
+If the event has another name than `purchase`, write that name in place of
+`purchase` under `dataLayer`.
+
+Then look for calls of Google's `gtag(...)`. They land in the same dataLayer, and
+walkerOS reads them as events too. To see them, place a test order and type
+`dataLayer` into the browser console: such a call is an entry that starts with
+`'event'`. Find your case:
+
+| Your page | What to do |
+| --- | --- |
+| Nothing calls `gtag`. | Use the flow as it is. |
+| Your shop pushes `ecommerce`, and something also calls `gtag`: a Google tag on the page, or a GA4 or Google Ads destination in this flow. | Set the `filter` below. Without it, one purchase becomes two or more orders. |
+| Your shop reports the purchase only as `gtag('event', 'purchase', {...})`. | Do not set the filter. Take `ecommerce.` out of the paths in the rule: `data.transaction_id`, `data.value`, `data.currency` and `data.items`. |
+| Your shop pushes the older form, with the order under `ecommerce.purchase.actionField`. | Use the paths of the second snippet below. |
+
+The filter belongs to the dataLayer source and skips the `event` and `set` calls of
+gtag:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "package": "@walkeros/web-source-datalayer",
+  "config": {
+    "settings": {
+      "filter": "$code:(entry) => !!entry && (entry[0] === 'event' || entry[0] === 'set')"
+    }
+  }
+}`}
+  language="json"
+/>
+
+A GA4 or Google Ads destination in this flow always needs the filter. Without it, the
+purchase it sends comes back as a new one, without end, until the page stands still.
+So it does not go together with the third case. Send the purchase with
+[`elb`](/docs/sources/web/browser/commands#elb) then. A GA4 destination also needs
+the rule `"dataLayer": { "*": { "ignore": true } }` in its own `mapping`, beside its
+rule for the purchase. Otherwise entries such as `gtm.dom` become GA4 events.
+
+For the older form, this rule takes the place of the one in the flow:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "purchase": {
+    "settings": {
+      "eventId": { "value": "tw-o8z6j-o8z21" },
+      "value": "data.ecommerce.purchase.actionField.revenue",
+      "currency": "data.ecommerce.currencyCode"
+    },
+    "data": {
+      "map": {
+        "conversion_id": "data.ecommerce.purchase.actionField.id",
+        "contents": {
+          "loop": [
+            "data.ecommerce.purchase.products",
+            {
+              "map": {
+                "content_id": "id",
+                "content_name": "name",
+                "content_price": "price",
+                "num_items": "quantity"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+## Events
+
+X takes no event names. Each conversion has an Event ID, and what it stands for, a
+purchase or a lead, is chosen in Events Manager. So create an event with code there
+for each conversion, and give each a [mapping rule](/docs/mapping/rule) with its
+Event ID here. An event without a rule is not sent.
+
+In a rule, `settings` holds what the conversion is, `data` what goes along with it:
+
+| Place | Key | Holds |
+| --- | --- | --- |
+| `settings` | `eventId` | The Event ID, as `{ "value": "tw-o8z6j-o8z21" }`. A plain text is a path into the event and finds nothing. |
+| `settings` | `value`, `currency` | The amount as a plain number like `25.99`, and its currency as a three-letter code like `EUR` |
+| `settings` | `description` | A text about the conversion |
+| `data` | `conversion_id` | The id by which X recognizes a conversion it gets twice. Map the order id for an order. Without it, the destination sends the id of the walkerOS event. |
+| `data` | `contents` | A list of items, each with `content_id`, `content_name`, `content_price`, `num_items`, `content_type` and `content_group_id` |
+| `data` | `user_data` | The [visitor](#visitor-data) |
+| `data` | `search_string`, `status`, `twclid`, `twsid` | Further fields of the pixel, sent as mapped |
+
+A shop that pushes more to the dataLayer, such as `add_to_cart`, needs a rule for
+each event under `dataLayer`, beside `purchase`. Give it an Event ID of its own, and
+the rest of the purchase rule without the `conversion_id`. Ads that show products
+from your catalog need `contents` and the visitor's email with every event.
+
+**A button** becomes an event when you tag it, for the
+[browser source](/docs/sources/web/browser) to see:
+
+<CodeSnippet
+  code={`<a href="https://apps.example.com/" data-elb="store" data-elbaction="click">
+  Get the app
+</a>`}
+  language="html"
+/>
+
+Its rule stands in the `mapping`, beside `dataLayer`:
+
+<CodeSnippet
+  code={`"store": {
+  "click": {
+    "settings": { "eventId": { "value": "tw-o8z6j-o8z24" } }
+  }
+}`}
+  language="json"
+/>
+
+### A page that stands for a conversion
+
+When reaching a page is the conversion, such as the page after a sign-up, give the
+page view an Event ID and a condition. This rule goes into the `mapping`, beside
+`dataLayer`:
+
+<CodeSnippet
+  code={`"page": {
+  "view": {
+    "condition": "$code:(event) => event.source.url.includes('/thank-you')",
+    "settings": { "eventId": { "value": "tw-o8z6j-o8z23" } }
+  }
+}`}
+  language="json"
+/>
+
+- Without the condition, every page counts as the conversion.
+- **Each reload of the page counts again,** and in a single-page app each return to
+  it, because every page view has a new id. An order belongs in the purchase rule,
+  with its order id: then a reload counts nothing new.
+- An event that you defined in Events Manager by a rule on the address needs no
+  rule here. X takes it from the page views.
+
+<Configuration type="destination" data={data} />
+
+## Page views
+
+Page views need no rule. The start of the pixel counts the page the visitor is on,
+and each walkerOS `page view` with a new address counts one more. In a single-page
+app, `history: true` on the
+[browser source](/docs/sources/web/browser#single-page-apps) sends a page view for
+each route. X counts page views of a visitor once within 30 minutes.
+
+- **Keep the browser source,** even if all your events come from the dataLayer. The
+  pixel starts with the first event of a page. Without the page view, a landing page
+  that pushes nothing starts nothing, and the ad click is lost.
+- A rule with `ignore` or `silent` for `page view` stops the later ones. The first
+  page still counts, because X's pixel cannot start without it.
+
+## Visitor data
+
+X matches more conversions to its ads when it knows the visitor's email or phone.
+Nothing about the visitor is sent unless you map it.
+
+Take a form that brings you a lead. Tag it, so that the browser source sends an
+event with its values:
+
+<CodeSnippet
+  code={`<form action="/contact" method="post" data-elb="form" data-elbaction="submit">
+  <input name="email" type="email" data-elb-form="email:#value" />
+  <input name="phone" type="tel" data-elb-form="phone:#value" />
+  <button>Send</button>
+</form>`}
+  language="html"
+/>
+
+`data-elb` and `data-elbaction` name the event, here `form submit`, and
+`data-elb-form` adds the two values. Without them walkerOS sends nothing for the
+form. The [tagging page](/docs/sources/web/browser/tagging/html-attributes) has the
+details. Then add this rule to the `mapping` of the destination, beside
+`dataLayer`:
+
+<CodeSnippet
+  code={`"form": {
+  "submit": {
+    "settings": { "eventId": { "value": "tw-o8z6j-o8z22" } },
+    "data": {
+      "map": {
+        "user_data": {
+          "map": { "email": "data.email", "phone": "data.phone" }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+For an order, add `user_data` to the `data.map` of the purchase rule, beside
+`conversion_id`. These paths take the visitor walkerOS
+[already knows](/docs/collector/commands#user):
+
+<CodeSnippet
+  code={`"user_data": {
+  "map": { "email": "user.email", "phone": "user.phone" }
+}`}
+  language="json"
+/>
+
+If your shop pushes the email with the purchase, use its path instead, like
+`data.user_data.email`.
+
+- Send the form with `method="post"`. Otherwise the browser writes the email and the
+  phone number into the address of the next page, and X gets that address in full.
+- Map the values as they are. The destination trims the email and writes it in lower
+  case, and X's script hashes both values before they leave the browser. If a value
+  is hashed already, name its key in the setting `doNotHash`.
+- Write the phone number with its country code, like `+49 40 12345678`. A number
+  without one is left out, because a guessed country would match someone else.
+- If the visitor has no email or no phone number, the event goes without that key.
+
+## Consent
+
+The snippets wait for the walkerOS consent key `marketing`; use the key your
+consent banner sets. Until the visitor agrees, walkerOS loads no X script and holds
+the events. When the visitor agrees, the held events are sent.
+
+**Ask on the landing page.** The ad click stands in the address of the page the
+visitor lands on, as `twclid`. After a yes there, X's script keeps it in a cookie.
+When the visitor moves on before the yes, to another page or another route, the
+events held so far are gone, and the click can be lost with them. No message tells
+you so.
+
+**When the visitor withdraws,** nothing new is sent. Later events wait and go out
+once after a new yes. Calls made while X's script was still loading cannot be
+stopped: they leave when it arrives, also after the no.
+
+**X's cookies stay after a no,** for up to 390 days: `_twpid`, `_twsid` and
+`_twclid`. X has no command that removes them, so let your consent banner delete
+them. On the page an ad leads to, X's script can write `_twclid` again for up to two
+minutes after that. So let the banner delete the cookies once more on the next page
+load.
+
+**Without `consent` in `config`** the script loads and events leave before the
+visitor decides.
+
+## Wrong values
+
+X's script takes every value and answers nothing. So walkerOS writes an ERROR line
+when something is lost or may not count. The text stands in the line or in its
+`error` field, and names the key, never the value:
+
+| Text | What happened |
+| --- | --- |
+| `X has no Event ID for form submit: write the rule's settings.eventId as { "value": "tw-..." }` | **The event is lost.** The `eventId` of the rule resolves to nothing. |
+| `X may not count this event: eventId is no Event ID of the pixel in settings (tw-<pixelId>-...)` | The event was sent as you mapped it. The Event ID belongs to another pixel, or it is a name like `Purchase`. |
+| `X Pixel left out email (not a field of the pixel)` | The event counts, without this key. An email belongs under `user_data`. |
+| `X Pixel left out user_data.phone (no country code, or not E.164)` | The event counts, without the phone number. |
+
+`walkeros validate --strict` names most mistakes in the flow file before you go
+live: a missing or misspelled `pixelId`, an Event ID written as a plain text, and a
+rule with `settings` but without `eventId`. A well-formed Event ID with a typing
+error in its last part is named by nobody, so compare it with Events Manager.
+
+An amount like `"25,42"`, an amount without a currency, a currency in lower case or
+items with other keys are sent as you mapped them, and X does not say what it makes
+of them. A WARN line names the key. If your dataLayer has no currency, write it into
+the rule:
+
+<CodeSnippet code={`"currency": { "value": "EUR" }`} language="json" />
+
+By default, walkerOS prints only errors. To see WARN and DEBUG lines while you test,
+set the [log level](/docs/collector/logger#log-levels) in your flow file, beside
+`destinations`:
+
+<CodeSnippet
+  code={`"collector": {
+  "logger": { "level": "DEBUG" }
+}`}
+  language="json"
+/>
+
+An event without a rule then shows as `X Pixel skipped an event no rule maps`.
+
+## Together with the server destination
+
+The [server destination](/docs/destinations/server/twitter) can send the same
+conversions from your server, for visitors whose browser blocks the pixel. X counts
+the pair once when the Event ID and the `conversion_id` are equal. It does not say
+which copy it keeps, so give both everything:
+
+- **The same `mapping`** works on both sides, as long as `value`, `currency` and
+  `description` stand in `settings` and `data` holds only `conversion_id`, `contents`
+  and `user_data`. If you change a rule here, change it there too.
+- **The same `conversion_id`.** Both send the walkerOS event id by default. That fits
+  when the browser sends the event on to your server. For an order, map the order id
+  on both sides, as the flow above does. If your shop gives it as a number, both
+  sides send that same number, and a WARN line names `conversion_id`, because X
+  documents a text there.
+- **The ad click.** The pixel finds it by itself, your server does not. The two
+  snippets below send it along. An event without a click, an email or a phone number
+  fails on the server with the code `missing-input`, because X cannot match it.
+- **The visitor's email or phone.** A browser that blocks the pixel never gets the
+  pixel's cookie, so there the click is known only on the landing page. An order on a
+  later page then fails on the server, unless the rule maps an email or a phone number
+  under [`user_data`](#visitor-data).
+
+The first snippet goes into the `config` of the web flow's
+[API destination](/docs/destinations/api), which sends the events to your server. It
+reads the click from the address or from the pixel's cookie. Its `consent` is the key
+of this destination, so the click stays in the browser after a no, even when the API
+destination waits for another key:
+
+<CodeSnippet
+  code={`"policy": {
+  "custom.twclid": {
+    "consent": { "marketing": true },
+    "fn": "$code:() => new URLSearchParams(location.search).get('twclid') || JSON.parse(decodeURIComponent(/_twclid=([^;]*)/.exec(document.cookie)?.[1] ?? '{}')).twclid"
+  }
+}`}
+  language="json"
+/>
+
+The second one goes into the `settings` of the X destination in your server flow:
+
+<CodeSnippet
+  code={`"user_data": { "twclid": "custom.twclid" }`}
+  language="json"
+/>
+
+Some fields exist on one side only. The pixel takes `search_string`, `status` and
+`twsid`. The server takes `price_currency`, `number_items`, `event_source_url` and
+`conversion_time`.
+
+## Moving from Google Tag Manager
+
+1. **List your conversions first.** In Events Manager, note which events are active
+   and which ones your campaigns use. Three kinds stop with the old tags: events X
+   took from the dataLayer by itself, events sent with `twq('track', ...)`, and
+   events of the older single event tag. Create an event with code for each, give it
+   a rule here, and choose it in your campaigns when you switch.
+2. **Switch off the X tags in the same release** that starts walkerOS, and a server
+   container that sends to X too. While an old tag runs, its events reach X as well,
+   and each action without a shared Event ID and order id counts twice.
+3. **For several pixels,** add one destination for each, with its own `pixelId` and
+   its own rules.
+4. **A pixel that ran only on some pages** counts every page here. If its page view
+   stood for a sign-up or a lead, create an event with code for it and use the rule
+   for [a page that stands for a conversion](#a-page-that-stands-for-a-conversion).
+   If it stood for an order, use the purchase rule. A second pixel that you kept only
+   for this can go.
+5. **If the old tag picks the ids by host,** write the choice into the flow, the
+   pixel id into `settings`:
+
+<CodeSnippet
+  code={`"pixelId": "$code:location.hostname === 'www.shop.example' ? 'o8z6j' : 'p9a7k'"`}
+  language="json"
+/>
+
+And the Event ID into the `settings` of each rule:
+
+<CodeSnippet
+  code={`"eventId": {
+  "fn": "$code:() => location.hostname === 'www.shop.example' ? 'tw-o8z6j-o8z21' : 'tw-p9a7k-p9a21'"
+}`}
+  language="json"
+/>
+
+You may see fewer page views than before: a tag that ran before consent also
+counted visitors who never agreed.
+
+## Check that it works
+
+A push result with `done` means that walkerOS handed the event to the pixel. X never
+says whether it counted it, not even for a wrong id. Check the first events in one of
+these places:
+
+- **In the network view of your browser's developer tools.** Agree in the banner,
+  place a test order and filter for `adsct`. Each event makes two requests, one to
+  `t.co` and one to `analytics.twitter.com`. `txn_id` holds the Event ID, `event`
+  holds the order id as `conversion_id` and the amount as `value`. If they differ or
+  are missing, the paths in the rule
+  [do not fit your dataLayer](#how-your-shop-reports-a-purchase).
+- **In X's Events Manager.** Open the menu of the event and choose View Activity. It
+  shows a sample of what X received in the past hours, so a missing event alone
+  proves nothing. Test events count like all others.
+- **With the X Pixel Helper,** X's extension for Chrome. It lists the pixels of a
+  page.
+
+Conversions are final in X's reports after 24 to 48 hours.
+
+When something fails, the code in the ERROR line says why:
+
+| Code | It means |
+| --- | --- |
+| `config` | `settings.pixelId` is missing. |
+| `vendor-not-loaded` | X's script was blocked or did not load. The line comes only with an event after that. If the order was the last event of the page, it is lost and nothing is printed. |
+| `vendor-not-ready` | `loadScript` is not set, and X's snippet has not run on the page. Or an older X tag ran first and keeps X's script from listening; the line then names `oct.js`. Remove that tag. |
+| `missing-input` | The rule gives the event no Event ID. |
+| `unconfirmed` | X may not count the event, see [Wrong values](#wrong-values). |
+| `not-sent` | A key was left out, see [Wrong values](#wrong-values). |
+
+If your site sets a Content Security Policy, allow `https://static.ads-twitter.com`
+in `script-src`, and `https://t.co` and `https://analytics.twitter.com` in `img-src`
+and `connect-src`.
+
+## Related
+
+- [X server destination](/docs/destinations/server/twitter): the same conversions
+  from your server
+- [Consent management](/docs/guides/consent#gate-a-destination-with-consent)
+- [Bundled mode](/docs/getting-started/modes/bundled)

@@ -1,0 +1,331 @@
+{
+  "facts": [
+    {
+      "id": "version-used",
+      "claim": "The script has no version in its address and may be cached for four hours, so a change reaches every site within that time. The version of December 17, 2026 names itself 0.1.106.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "ke=\"0.1.106\""
+      },
+      "recheck": "2027-06-27"
+    },
+    {
+      "id": "script-loads-once",
+      "claim": "A second copy of the script leaves the running one in place, and a second init with the same pixel id sends no second start event.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "if(i!=null&&i.__oaiqInitialized||o!=null&&o.__oaiqInitialized)return"
+      }
+    },
+    {
+      "id": "loaded-property",
+      "claim": "The running script sets oaiq.loaded to true and oaiq.version to its number. Neither property is documented.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "a.loaded=!0,a.version=ke"
+      }
+    },
+    {
+      "id": "init-options",
+      "claim": "init takes pixelId (required the first time), user and debug. The script also takes oppref, which OpenAI does not document.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "pixelId is required."
+      }
+    },
+    {
+      "id": "init-errors-silent",
+      "claim": "An init without a usable pixel id, or with a field the script does not know, writes to the console only with debug on.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "n.length===0||e===\"init\"&&!t||Do({command:e,issues:n,eventName:i},{details:t})"
+      }
+    },
+    {
+      "id": "pixel-config-file",
+      "claim": "For every pixel the script fetches a small settings file from bzrcdn.openai.com and again about every five minutes while the page is visible. When it cannot, events still go out and automatic matching stays off.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "/pixel-config/v1/${encodeURIComponent(e)}.json"
+      }
+    },
+    {
+      "id": "automatic-requests",
+      "claim": "With consent the script sends two events of its own: openai::sdk_init on every page load, and oai::diagnostic with the consent state, the state of automatic matching and the number of events it refused.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "Hs(\"openai::sdk_init\",{type:\"sdk_lifecycle\"},void 0,[e])"
+      }
+    },
+    {
+      "id": "event-address",
+      "claim": "Every event carries the address of the page and of the referrer as origin and path, without the query. The site cannot set either.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "`${n.origin}${n.pathname}`"
+      }
+    },
+    {
+      "id": "batching",
+      "claim": "Events wait for one second of quiet, four seconds at most, and leave together in one POST to bzr.openai.com/v1/sdk/events. When the visitor leaves or hides the page, waiting events go out by sendBeacon.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "It timestamps each event and batches closely grouped measure calls."
+      }
+    },
+    {
+      "id": "leave-before-script",
+      "claim": "A visitor who leaves before the script has arrived sends nothing.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "Put the script near the top of your <head> to ensure early conversions aren't lost while other content loads."
+      }
+    },
+    {
+      "id": "custom-event-no-optimization",
+      "claim": "A custom event can be measured, but a campaign cannot optimize for it.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "Custom events cannot be used for conversion optimization."
+      }
+    },
+    {
+      "id": "one-bad-field-drops-event",
+      "claim": "The script checks each event and drops the whole event for one wrong field: an unknown key (also with the value undefined), a decimal or text amount or quantity, an amount without a currency, a currency that is not three letters, an item id that is a number or empty, or an event_id that is not text.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "is not a documented field."
+      }
+    },
+    {
+      "id": "dropped-event-warning",
+      "claim": "For a dropped event the script writes one console warning per kind of fault, \"validation failed; event dropped\". Only with debug on does it name the fault.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "e.command===\"measure\"?\"validation failed; event dropped\":\"validation warning\""
+      }
+    },
+    {
+      "id": "dedup-first-wins",
+      "claim": "OpenAI keeps the first event it receives for a matching key and ignores later ones, so a later copy never adds an amount or user data. OpenAI names no time limit for the match.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "OpenAI uses the first event it receives for a matching key and ignores later duplicates."
+      }
+    },
+    {
+      "id": "event-id-default",
+      "claim": "Without an event_id the script makes a random one, which no server event can match. The script itself removes no duplicates.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "generate the event_id yourself and reuse it on the same pixel and server-sent event."
+      }
+    },
+    {
+      "id": "user-data-stays",
+      "claim": "User data belongs to the page: it goes with every later event of that pixel, also after a withdrawal and a new grant, until init brings another user object. That one replaces all fields, an empty object clears them, and init without user keeps them.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "po(e,o.user)"
+      }
+    },
+    {
+      "id": "user-data-wrong-values",
+      "claim": "A clear email or phone the script cannot use is left out without a message and the event still goes. A national phone number passes and is hashed without its country code (040 12345678 as 4012345678), which matches nobody.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "let n=e.trim().replace(Xs,\"\");if(!Qs.test(n)||n.startsWith(\"+0\"))return"
+      }
+    },
+    {
+      "id": "automatic-matching",
+      "claim": "Automatic advanced matching reads email, phone, name and place from forms, from page elements, from window.dataLayer and from globals of other tools, hashes email, phone and names and sends them with events. It is on by default outside Japan.",
+      "source": {
+        "url": "https://help.openai.com/en/articles/20001409-measuring-conversions-for-chatgpt-ads",
+        "read": "2026-12-27",
+        "quote": "For Web pixels, automatic advanced matching is enabled by default outside Japan."
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "automatic-matching-switch",
+      "claim": "No call in the page turns automatic matching off. The switch is in Ads Manager for ad accounts in Japan, and in the Advertiser API as automatic_advanced_matching_enabled for accounts that have the control.",
+      "source": {
+        "url": "https://help.openai.com/en/articles/20001409-measuring-conversions-for-chatgpt-ads",
+        "read": "2026-12-27",
+        "quote": "The advertiser option to enable or disable AAM in Ads Manager is available for ad accounts in Japan."
+      },
+      "recheck": "2027-03-27"
+    },
+    {
+      "id": "click-reference",
+      "claim": "The script takes oppref from the page address, stores it in the first-party cookie __oppref for 30 days and sends it with every event. A new value in the address replaces it and starts the 30 days again.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "It stores oppref in a first-party __oppref cookie so later page views can reuse it."
+      }
+    },
+    {
+      "id": "browser-reference",
+      "claim": "__obref is a random UUID the script writes at init, for 365 days, and sends with every event.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "__obref stores a randomly generated browser reference for your website."
+      }
+    },
+    {
+      "id": "references-for-server",
+      "claim": "The Conversions API takes both references: the original oppref on the event, and the __obref cookie unchanged as user.obref. Both cookies can be read by the page and by a server on the same site; __oppref holds the value URL-encoded.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversions-api",
+        "read": "2026-12-27",
+        "quote": "read the __obref first-party cookie in the browser, send it to your server, and include it unchanged as events[].user.obref when available."
+      }
+    },
+    {
+      "id": "storage-written",
+      "claim": "Besides the documented cookies __oppref and __obref the script writes the consent choice (cookie __oaiq_consent for 30 days and local storage oaiq_consent, only once consent was called), a session marker per pixel (session storage oaiq_cs:<pixel id>) and __oppcref for 30 days when the address carries oppcref.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "__oppref stores the oppref attribution identifier from the landing page URL."
+      }
+    },
+    {
+      "id": "consent-denied-events-lost",
+      "claim": "Events measured while consent is false are dropped, not kept: a later grant does not send them.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "Setting it to true allows future measurement events; blocked events aren't replayed."
+      }
+    },
+    {
+      "id": "consent-denied-still-pings",
+      "claim": "With consent false the script still sends one diagnostic per pixel and session that says so, without cookies, references, address or user data. The script itself also loads.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "credentials:\"omit\",mode:\"no-cors\",referrerPolicy:\"no-referrer\""
+      }
+    },
+    {
+      "id": "consent-one-per-page",
+      "claim": "Consent holds for all pixels on the page and, through the stored value, for the whole site. There is no switch per pixel.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "oaiq_consent"
+      }
+    },
+    {
+      "id": "consent-needed-from-visitor",
+      "claim": "The advertiser has to inform visitors and hold their consent where the law asks for it, for the pixel and the Conversions API alike.",
+      "source": {
+        "url": "https://openai.com/policies/conversion-terms/",
+        "read": "2026-12-27",
+        "quote": "you have provided all required notices and obtained and will maintain all rights, consents, permissions, and legal bases"
+      }
+    },
+    {
+      "id": "prohibited-data",
+      "claim": "Data about children, health and other sensitive information must not be sent.",
+      "source": {
+        "url": "https://openai.com/policies/ad-tools-terms/",
+        "read": "2026-12-27",
+        "quote": "(a) data relating to, or collected from services directed to children, as defined by applicable law"
+      }
+    },
+    {
+      "id": "opt-out",
+      "claim": "The option opt_out marks an event as not to be used for future personalization. It does not stop the event and is no consent switch.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "Set to true to opt out the event from future user-level personalization. Defaults to false."
+      }
+    },
+    {
+      "id": "measure-single-needs-init",
+      "claim": "measureSingle for a pixel id that is not initialized yet drops the event with a console warning; it does not wait for the init.",
+      "source": {
+        "url": "https://developers.openai.com/ads/multiple-pixels",
+        "read": "2026-12-27",
+        "quote": "Initialize the target Pixel ID before calling measureSingle."
+      }
+    },
+    {
+      "id": "two-pixels-share",
+      "claim": "Pixels on one page share the script, consent, the two references and debug lines; user data and automatic matching are per pixel. An init for user data must name the pixel id once the page has more than one.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "If a page initializes more than one pixel, always include the intended pixelId when updating user data."
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "The script cannot read OpenAI's answer: a refused event looks sent and is not tried again. A request that fails on the network is tried again after 5 seconds and then at growing intervals, as long as the page is open.",
+      "source": {
+        "url": "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+        "read": "2026-12-27",
+        "quote": "mode:\"no-cors\"};if(a.omitCredentials"
+      }
+    },
+    {
+      "id": "test-mode",
+      "claim": "There is no switch that keeps test events out of the reports. A person sees them in Ads Manager (Conversions, Data source, Test), which labels the events of one tab for up to 30 minutes, or in the console with debug: true.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "Test labeling lasts up to 30 minutes and applies to the selected Pixel in the opened tab on the same website origin."
+      }
+    },
+    {
+      "id": "event-stream-sampled",
+      "claim": "The event stream shows a sample of recent events: an event missing there does not prove a failure. Attributed conversions take 24 to 48 hours to appear in reports.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "At higher test-event volumes, Event Stream may show only a sample of events."
+      }
+    },
+    {
+      "id": "csp",
+      "claim": "Content Security Policy: script-src https://bzrcdn.openai.com; connect-src https://bzr.openai.com and https://bzrcdn.openai.com; img-src https://bzr.openai.com for an image fallback.",
+      "source": {
+        "url": "https://developers.openai.com/ads/measurement-pixel",
+        "read": "2026-12-27",
+        "quote": "Fetch per-pixel configuration."
+      }
+    },
+    {
+      "id": "goal-setting",
+      "claim": "An event counts as a conversion only when a conversion event setting in the account names it and is attached to a campaign.",
+      "source": {
+        "url": "https://developers.openai.com/ads/conversion-tracking",
+        "read": "2026-12-27",
+        "quote": "Sending an event and creating a setting are separate steps: a setting selects an event from a source; it does not send events itself."
+      }
+    }
+  ]
+}

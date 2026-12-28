@@ -159,16 +159,25 @@ async function startWalker() {
         },
       },
 
-      // GA4 - requires analytics consent
+      // GA4 - requires marketing consent
       ga4: {
         code: destinationGtag,
         config: {
           loadScript: true,
           settings: {
+            // Tells Google that marketing consent covers GA4
+            como: {
+              marketing: [
+                'ad_storage',
+                'ad_user_data',
+                'ad_personalization',
+                'analytics_storage',
+              ],
+            },
             ga4: { measurementId: 'G-XXXXXXXXXX', pageview: false },
           },
           consent: {
-            analytics: true,
+            marketing: true,
           },
         },
       },
@@ -183,7 +192,6 @@ export async function handleConsentAccept() {
   await initializeWalker();
   return window.elb('walker consent', {
     functional: true,
-    analytics: true,
     marketing: true,
   });
 }
@@ -192,12 +200,14 @@ export async function handleConsentDeny() {
   await initializeWalker();
   return window.elb('walker consent', {
     functional: true,
-    analytics: false,
     marketing: false,
   });
 }`}
   language="javascript"
 />
+
+Why GA4 waits for `marketing`, what `como` does and how to choose another key:
+[GA4 and marketing consent](/docs/guides/consent#ga4-and-marketing-consent).
 
 ## See your event
 

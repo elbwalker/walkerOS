@@ -16,7 +16,6 @@ import {
   retryDelayBudget,
 } from '../config';
 import { eventToRow } from '../eventToRow';
-import type { InsertRow } from '../eventToRow';
 import { deduplicationToken, insertRows } from '../insert';
 import type { InsertEntry } from '../insert';
 import type { ClickHouseClientSurface, Settings } from '../types';
@@ -34,7 +33,7 @@ function entriesFor(...ids: string[]): InsertEntry[] {
 }
 
 /** The rows of a set of entries, as the insert sends them. */
-function rowsOf(entries: readonly InsertEntry[]): InsertRow[] {
+function rowsOf(entries: readonly InsertEntry[]): InsertEntry['row'][] {
   return entries.map((entry) => entry.row);
 }
 

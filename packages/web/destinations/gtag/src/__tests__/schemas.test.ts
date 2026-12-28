@@ -1,11 +1,19 @@
-import type { AdsSettings, GA4Settings, GTMSettings } from '../types';
+import type {
+  AdsSettings,
+  FloodlightSettings,
+  GA4Settings,
+  GTMSettings,
+} from '../types';
 import { isObject } from '@walkeros/core';
 import {
   AdsSettingsSchema,
+  FloodlightSettingsSchema,
   GA4SettingsSchema,
   GTMSettingsSchema,
+  MappingSchema,
   SettingsSchema,
   ads,
+  floodlight,
   ga4,
   gtm,
   mapping,
@@ -40,6 +48,11 @@ const ga4Keys: Record<keyof GA4Settings, true> = {
 const adsKeys: Record<keyof AdsSettings, true> = {
   conversionId: true,
   currency: true,
+  enhancedConversions: true,
+  data: true,
+};
+const floodlightKeys: Record<keyof FloodlightSettings, true> = {
+  advertiserId: true,
   enhancedConversions: true,
   data: true,
 };
@@ -78,10 +91,27 @@ describe('settings schema', () => {
     });
   });
 
-  it('covers every GA4, Ads and GTM setting of the types', () => {
+  it('covers every GA4, Ads, Floodlight and GTM setting of the types', () => {
     expect(sorted(GA4SettingsSchema.shape)).toEqual(sorted(ga4Keys));
     expect(sorted(AdsSettingsSchema.shape)).toEqual(sorted(adsKeys));
+    expect(sorted(FloodlightSettingsSchema.shape)).toEqual(
+      sorted(floodlightKeys),
+    );
     expect(sorted(GTMSettingsSchema.shape)).toEqual(sorted(gtmKeys));
+  });
+
+  it.each([
+    ['DC-1234567', 'sales/purch0+transactions', true],
+    ['DC-1234567', ['a-_/B1+standard', 'g/a+per_session'], true],
+    ['1234567', 'sales/purch0+every', false],
+    ['dc-1234567', 'sales/purch0', false],
+    ['AW-1234567', 'purch0+standard', false],
+    ['DC-1234567/sales', 'sales/purch0+Transactions', false],
+    ['DC-', [], false],
+  ])('answers %s and %j with %s', (advertiserId, activity, valid) => {
+    const id = SettingsSchema.safeParse({ floodlight: { advertiserId } });
+    const rule = MappingSchema.safeParse({ floodlight: { activity } });
+    expect([id.success, rule.success]).toEqual([valid, valid]);
   });
 
   // The container id is appended to `domain`, so it is a URL up to `?id=`.
@@ -96,6 +126,18 @@ describe('settings schema', () => {
       /E\.164/,
     ],
     ['ads.label', mapping, 'ads.label', /Only a rule with a label/],
+    [
+      'floodlight.advertiserId',
+      floodlight,
+      'advertiserId',
+      /not the advertiser ID of Display & Video 360/,
+    ],
+    [
+      'floodlight.activity',
+      mapping,
+      'floodlight.activity',
+      /Only a rule with an activity/,
+    ],
   ])('describes %s as the destination uses it', (_, schema, path, text) => {
     expect(described(schema, path)).toMatch(text);
   });

@@ -1,0 +1,297 @@
+---
+title: Microsoft Ads (UET)
+description: Send page views, conversions with revenue and the visitor's consent to Microsoft Ads from the browser
+path: /docs/destinations/web/bing
+sidebar_position: 5
+package: '@walkeros/web-destination-bing'
+---
+
+import data from '@walkeros/web-destination-bing/walkerOS.json';
+import Configuration from '@site/src/components/snippets/_configuration.mdx';
+import Quickstart from '@site/src/components/snippets/_quickstart.mdx';
+
+import WhereThisFits from '@site/src/components/snippets/_where-this-fits.mdx';
+
+# Microsoft Ads (UET)
+
+<PackageLink
+  env="web"
+  github="packages/web/destinations/bing"
+  npm="@walkeros/web-destination-bing"
+  status="beta"
+/>
+
+Microsoft Ads (formerly Bing Ads) counts conversions and builds audiences from
+its Universal Event Tracking (UET) tag, a script on your pages. This destination
+runs that tag for you: it sends your page views, your conversions with their
+revenue, and the visitor's consent.
+
+<WhereThisFits
+  pre={<>Microsoft Ads is a <strong>web destination</strong> in the walkerOS flow:</>}
+  flowMap={{
+    destinations: { default: { label: 'Destination', text: 'Microsoft Ads', highlight: true } },
+  }}
+/>
+
+## Installation
+
+<Quickstart data={data} />
+
+`tagId` is the number of your UET tag. You find it in Microsoft Advertising
+under Conversions, UET tag.
+
+`loadScript: true` makes walkerOS add Microsoft's script. Without it, your page
+has to load `https://bat.bing.com/bat.js` itself, with `charset="utf-8"` on the
+script tag. An event that comes before the script has loaded then fails with the
+code `vendor-not-ready` and is not sent later.
+
+The tag needs up to 1.5 seconds to start. Events wait for it and leave in their
+order. A visitor who leaves the page before that is not counted.
+
+## A complete web flow
+
+This [flow](/docs/getting-started/flow) sends every page view, and each purchase
+your shop already pushes to the
+[dataLayer](/docs/sources/web/dataLayer) as
+`dataLayer.push({ event: 'purchase', ecommerce: {...} })`:
+
+<CodeSnippet
+  code={`{
+  "version": 4,
+  "flows": {
+    "default": {
+      "config": { "platform": "web" },
+      "sources": {
+        "browser": {
+          "package": "@walkeros/web-source-browser",
+          "config": { "settings": { "history": true } }
+        },
+        "dataLayer": {
+          "package": "@walkeros/web-source-datalayer"
+        }
+      },
+      "destinations": {
+        "bing": {
+          "package": "@walkeros/web-destination-bing",
+          "config": {
+            "loadScript": true,
+            "consent": { "marketing": true },
+            "settings": { "tagId": "12345678" },
+            "mapping": {
+              "dataLayer": {
+                "purchase": {
+                  "name": "purchase",
+                  "data": {
+                    "map": {
+                      "revenue_value": "data.ecommerce.value",
+                      "currency": "data.ecommerce.currency",
+                      "transaction_id": "data.ecommerce.transaction_id"
+                    }
+                  }
+                },
+                "*": { "ignore": true }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`}
+  language="json"
+/>
+
+The flow sends nothing until it knows that the visitor agreed, and a consent
+banner that talks only to Google Tag Manager does not tell walkerOS. Add the
+[source for your consent banner](/docs/sources/web/cmps), or call
+`elb('walker consent', { marketing: true })` yourself: when the visitor agrees, and
+again on each page load while that yes stands. walkerOS does not carry the yes from
+one page to the next. Without the call, a later page sends nothing, and no message
+tells you so.
+
+The rule `"*": { "ignore": true }` keeps every other dataLayer entry, such as
+`gtm.dom`, away from Microsoft. A shop that calls
+`gtag('event', 'purchase', {...})` instead has the same values one level higher:
+map `data.value`, `data.currency` and `data.transaction_id`.
+
+If your shop pushes `ecommerce` and something on the page also calls `gtag`, such
+as a Google tag or a GA4 or Google Ads destination in this flow, one purchase
+becomes two or more. Beside a GA4 or Google Ads destination it comes back without
+end, until the page stands still. Set this
+[`filter`](/docs/sources/web/dataLayer#custom-filtering) on the dataLayer source,
+which skips those calls:
+
+<CodeSnippet
+  code={`"dataLayer": {
+  "package": "@walkeros/web-source-datalayer",
+  "config": {
+    "settings": {
+      "filter": "$code:(entry) => !!entry && (entry[0] === 'event' || entry[0] === 'set')"
+    }
+  }
+}`}
+  language="json"
+/>
+
+## Page views
+
+Each walkerOS `page view` is one page load in Microsoft Ads, with the path, the
+query and the hash of the page. Microsoft's own automatic page view is off, so
+nothing is counted twice.
+
+In a single-page app, `history: true` on the
+[browser source](/docs/sources/web/browser#single-page-apps) sends a page view
+for each route. A router that changes only the hash needs `history: false` and a
+call of `elb('walker run')` on each route.
+
+Microsoft keeps only `page_title`, `page_path`, `page_location` and `pid` of a
+page view. It also asks you not to use `page_view` as the action of a conversion
+goal or a remarketing list when page views are sent this way.
+
+## Conversions
+
+Microsoft Ads counts a conversion when an event meets a conversion goal in your
+account. A [mapping rule](/docs/mapping/rule) says what an event sends: its `name`
+is the action the goal looks for, its `data` holds the fields under Microsoft's
+names. An event without a rule goes out under its walkerOS name.
+
+| Field | What it is for |
+| --- | --- |
+| `revenue_value`, `currency` | The amount of the conversion. Without an amount, Microsoft uses the default value of the goal. |
+| `transaction_id` | Your order id |
+| `event_category`, `event_label`, `event_value` | More values a goal can look for |
+| `ecomm_prodid`, `ecomm_pagetype` | Product id and page type for remarketing. The product id needs the page type, which is `home`, `category`, `searchresults`, `product`, `cart`, `purchase` or `other`. |
+| `pid` | Email and phone for [enhanced conversions](#enhanced-conversions) |
+
+Give the rule an empty name (`"name": ""`) in two cases: for the revenue of a
+goal that counts by page address, and for remarketing fields that belong to no
+conversion, such as the page type of your home page. Microsoft wants nothing but
+`revenue_value` and `currency` beside the revenue of such a goal, so the event id
+is left out.
+
+Do not put such a rule on `page view`. A rule with another name replaces the page
+view, and Microsoft no longer counts the page. Send a second walkerOS event for
+these fields.
+
+<Configuration type="destination" data={data} />
+
+## Consent
+
+The quickstart waits for the walkerOS consent key `marketing`; use the key your
+consent banner sets. Until the visitor agrees, walkerOS loads no Microsoft script
+and holds the events. When the visitor agrees, the tag is told `granted` and the
+held events are sent. When the visitor withdraws, sending stops and the tag is
+told `denied`, so its last request when the visitor leaves carries no visitor id.
+
+- An event from before the withdrawal that still waits for the tag to start is
+  sent, marked as denied.
+- Microsoft's cookies, such as `_uetsid` and `_uetvid`, stay in the browser after
+  a withdrawal. Microsoft's tag does not delete them.
+- Google's consent mode on the same page does not change what Microsoft is told.
+
+**Without `consent` in `config`** the script loads at once and walkerOS sends no
+consent signal. Microsoft then counts visitors from the European Economic Area,
+the UK and Switzerland as denied, unless Google's consent mode or a TCF banner on
+the page says otherwise. No message tells you so.
+
+**Microsoft Clarity:** a checkbox at the tag in your Microsoft Advertising
+account lets the same tag record sessions with Clarity. Clarity has a consent
+setting of its own, and walkerOS neither sees nor controls it.
+
+## Enhanced conversions
+
+With enhanced conversions, Microsoft also matches a conversion by the visitor's
+email or phone. Switch them on at the conversion goal, then map both under `pid`,
+in a rule or in `config.data` for every event:
+
+<CodeSnippet
+  code={`"data": {
+  "map": {
+    "pid": {
+      "map": { "em": "user.email", "ph": "user.phone" }
+    }
+  }
+}`}
+  language="json"
+/>
+
+Map them as they are: Microsoft's script hashes both in the browser before it
+sends them. A value that is missing is left out. Write the phone with its country
+code, like `+14255551234`.
+
+## Values Microsoft changes or refuses
+
+Microsoft refuses the whole event, with its revenue, for one of these values:
+
+- `ecomm_prodid` without `ecomm_pagetype`, or a page type that is not in the list
+  above
+- An amount that is negative, empty or no number, like `"12.50 EUR"`
+- A `currency` that is not a three-letter code
+- An empty `items` list
+
+The event fails with the code `transport`, and the events after it are sent as
+usual. The log line does not name the value. Microsoft's own reason is in the
+result of the push, at `failed.bing.error.cause`, where `bing` is the name of the
+destination in your flow.
+
+Other values Microsoft changes or drops without a message. For the ones in this
+table, walkerOS sends the value as you mapped it and writes one WARN that names
+the field:
+
+| You map | Microsoft |
+| --- | --- |
+| An amount with a comma, like `"12,50"` | reads 1250. Use a period. |
+| `value` | drops it. The amount is `revenue_value`. |
+| `page_path` without a leading slash | does not take it as a path. Start it with `/`. |
+| `pid.ph` with fewer than 11 digits | drops it |
+| Another field on a page view | drops it. Send it with an event of its own. |
+
+## Together with the server destination
+
+The [server destination](/docs/destinations/server/bing) can send the same
+conversion from your server, for visitors whose browser blocks the tag. Microsoft
+counts the pair once when the tag id, the event id and the event name are equal:
+
+- Use the same `tagId` and the same rule `name`, never an empty one, on both
+  sides.
+- Both send the walkerOS event id by default. That fits when the browser sends the
+  event on to your server. When the order reaches your server another way, map
+  your order id on both sides: `event_id` here, `eventId` there.
+- Send page views from one side only.
+
+## Moving from Google Tag Manager
+
+1. Switch off the Microsoft Ads tags in Google Tag Manager in the same release
+   that starts walkerOS. With the same tag id in both, every page view counts
+   twice, and walkerOS writes an ERROR that says so.
+2. To compare first, create a second UET tag in Microsoft Advertising and use its
+   id in walkerOS. Both tags then run side by side without touching each other.
+3. Look for code on your pages that calls `window.uetq.push(...)`. walkerOS does
+   not read it, so without the old tag nobody sends it. Send a walkerOS event
+   there instead.
+
+You may see fewer page views than before: a tag that ran before consent also sent
+the page views of visitors who never agreed.
+
+## Check that it works
+
+A delivered event was handed to a running tag. Microsoft's script never says
+whether Microsoft accepted it, so check the first events in one of two places:
+
+- "Test your tag" at your UET tag in Microsoft Advertising
+- Microsoft's UET Tag Helper, a browser extension
+
+A new tag or goal can take 24 hours to show data. A browser with the cookie
+`_uetmsdns=1` has opted out: the tag sends nothing there.
+
+If your site sets a Content Security Policy, allow `https://bat.bing.com` in
+`script-src`, and `https://bat.bing.com` and `https://bat.bing.net` in `img-src`
+and `connect-src`. A blocked script fails each event with the code
+`vendor-not-loaded`.
+
+## Related
+
+- [Microsoft Ads server destination](/docs/destinations/server/bing): the same
+  conversions from your server
+- [Consent management](/docs/guides/consent#gate-a-destination-with-consent)
+- [Bundled mode](/docs/getting-started/modes/bundled)

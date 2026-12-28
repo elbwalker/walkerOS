@@ -7,7 +7,7 @@
  */
 
 import type { Flow } from './types';
-import { resolveContracts } from './contract';
+import { resolveContracts, type ResolveContractsOptions } from './contract';
 import {
   REF_CONTRACT,
   REF_ENV,
@@ -519,6 +519,36 @@ export function getFlowSettings(
   flowName?: string,
   options?: ResolveOptions,
 ): Flow {
+  return withFlow(config, flowName, options, (settings, resolveFlow) =>
+    resolveFlowSettings(config, settings, options, resolveFlow),
+  );
+}
+
+/**
+ * Get the contract rules as a named flow sees them: `$var`, `$env` and `$flow`
+ * resolved with the flow's variables, `extend` and wildcards merged.
+ *
+ * Selects the flow and throws as {@link getFlowSettings} does.
+ *
+ * @returns The resolved rules by name, or undefined without a contract
+ */
+export function getFlowContract(
+  config: Flow.Json,
+  flowName?: string,
+  options?: ResolveOptions & ResolveContractsOptions,
+): Record<string, Flow.ContractRule> | undefined {
+  return withFlow(config, flowName, options, (settings, resolveFlow) =>
+    resolveFlowContract(config, settings, options, resolveFlow),
+  );
+}
+
+/** Selects a flow and resolves it with access to its sibling flows. */
+function withFlow<T>(
+  config: Flow.Json,
+  flowName: string | undefined,
+  options: ResolveOptions | undefined,
+  resolve: (settings: Flow, resolveFlow: FlowConfigResolver) => T,
+): T {
   // Per-call shared state for cross-flow resolution.
   const resolvedFlowConfigs = new Map<string, unknown>();
   const visiting = new Set<string>();
@@ -589,7 +619,7 @@ export function getFlowSettings(
   visitOrder.push(flowName);
 
   try {
-    return resolveFlowSettings(config, settings, options, resolveFlowConfig);
+    return resolve(settings, resolveFlowConfig);
   } finally {
     visiting.delete(flowName);
     visitOrder.pop();
@@ -630,6 +660,24 @@ function resolveStepEntry(
   }
 }
 
+function resolveFlowContract(
+  config: Flow.Json,
+  settings: Flow,
+  options: (ResolveOptions & ResolveContractsOptions) | undefined,
+  resolveFlow: FlowConfigResolver,
+): Record<string, Flow.ContractRule> | undefined {
+  if (!config.contract) return undefined;
+  // References first: a parent or a wildcard merges what they stand for.
+  const contract = resolvePatterns(
+    config.contract,
+    mergeVariables(config.variables, settings.variables),
+    options,
+    undefined,
+    resolveFlow,
+  );
+  return resolveContracts(contract, options);
+}
+
 function resolveFlowSettings(
   config: Flow.Json,
   settings: Flow,
@@ -639,21 +687,12 @@ function resolveFlowSettings(
   // Deep clone to avoid mutations
   const result = JSON.parse(JSON.stringify(settings)) as Flow;
 
-  // Pre-process contracts: resolve $var/$env inside contracts, then extend + wildcards
-  let resolvedContracts: Record<string, Flow.ContractRule> | undefined;
-  if (config.contract) {
-    // Two-pass: resolve $var/$env inside contract first
-    const vars = mergeVariables(config.variables, settings.variables);
-    const resolvedContractInput = resolvePatterns(
-      config.contract,
-      vars,
-      options,
-      undefined,
-      resolveFlow,
-    ) as Flow.Contract;
-
-    resolvedContracts = resolveContracts(resolvedContractInput);
-  }
+  const resolvedContracts = resolveFlowContract(
+    config,
+    settings,
+    options,
+    resolveFlow,
+  );
 
   // Process the flow's own config block so $flow/$env/$var refs inside
   // it (e.g. settings.url = '$flow.server.url') are resolved.

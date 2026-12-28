@@ -1,7 +1,8 @@
 /**
  * Creates a deep clone of a value.
  * Supports primitive values, objects, arrays, dates, and regular expressions.
- * Handles circular references and skips a `__proto__` key.
+ * Handles circular references and skips a `__proto__` key. A list keeps its
+ * places, a hole included.
  *
  * @template T
  * @param org - The value to clone.
@@ -37,11 +38,13 @@ export function clone<T>(
   }
 
   if (type === '[object Array]') {
-    const clonedArray = [] as unknown[];
+    const list = org as unknown[];
+    // Made at its size: a list that grows keeps room for more.
+    const clonedArray = new Array<unknown>(list.length);
     visited.set(org as object, clonedArray); // Remember the reference
 
-    (org as unknown[]).forEach((item) => {
-      clonedArray.push(clone(item, visited));
+    list.forEach((item, i) => {
+      clonedArray[i] = clone(item, visited);
     });
 
     return clonedArray as T;

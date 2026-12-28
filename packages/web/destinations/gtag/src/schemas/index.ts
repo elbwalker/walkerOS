@@ -4,6 +4,7 @@ import { MappingSchema } from './mapping';
 import {
   GA4SettingsSchema,
   AdsSettingsSchema,
+  FloodlightSettingsSchema,
   GTMSettingsSchema,
 } from './primitives';
 
@@ -19,4 +20,5 @@ export const mapping = zodToSchema(MappingSchema);
 // Nested JSON Schemas for sub-pages
 export const ga4 = zodToSchema(GA4SettingsSchema);
 export const ads = zodToSchema(AdsSettingsSchema);
+export const floodlight = zodToSchema(FloodlightSettingsSchema);
 export const gtm = zodToSchema(GTMSettingsSchema);

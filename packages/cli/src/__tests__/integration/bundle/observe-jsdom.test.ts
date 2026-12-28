@@ -4,7 +4,9 @@
  * A web flow's own `collector.observe` never reports from the visitors of a
  * site: its production bundle sends nothing and names the block it ignores.
  * A preview wrap sends preview rows to the route and token the wrap was given,
- * never usage, whatever the flow file's own block says.
+ * never usage, whatever the flow file's own block says. The one exception is
+ * `observe.shape`: event shapes, only with the visitor's consent, once as the
+ * page is left.
  */
 import { readFile, mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -37,6 +39,25 @@ const OBSERVED_FLOW = withLocalPackages({
   },
 });
 
+/** The minimal flow, naming only the shapes sent at a page leave. */
+const SHAPED_FLOW = withLocalPackages({
+  ...MINIMAL_FLOW,
+  flows: {
+    default: {
+      ...MINIMAL_FLOW.flows.default,
+      collector: {
+        observe: {
+          shape: {
+            url: `${INGEST}/shape`,
+            token: 'wos_shape_t1_flow',
+            consent: { analytics: true },
+          },
+        },
+      },
+    },
+  },
+});
+
 interface FetchCall {
   url: string;
   authorization?: string;
@@ -48,6 +69,8 @@ interface Page {
   errors: string[];
   elb: (event: string, data?: Record<string, unknown>) => Promise<unknown>;
   wait: (ms: number) => Promise<void>;
+  /** Both signals a browser may give for one leave. */
+  leave: () => void;
   close: () => void;
 }
 
@@ -86,6 +109,8 @@ async function load(script: string): Promise<Page> {
     return new Response('{}', { status: 200 });
   };
   Reflect.set(dom.window, 'fetch', fetch);
+  // jsdom has none; every browser has.
+  Reflect.set(dom.window, 'TextEncoder', TextEncoder);
 
   const wait = (ms: number) =>
     new Promise<void>((resolve) => dom.window.setTimeout(resolve, ms));
@@ -99,7 +124,24 @@ async function load(script: string): Promise<Page> {
     return Promise.resolve(fn(event, data));
   };
 
-  return { fetchCalls, errors, elb, wait, close: () => dom.window.close() };
+  const leave = () => {
+    const { document, Event } = dom.window;
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    dom.window.dispatchEvent(new Event('pagehide'));
+  };
+
+  return {
+    fetchCalls,
+    errors,
+    elb,
+    wait,
+    leave,
+    close: () => dom.window.close(),
+  };
 }
 
 function ingestCalls(page: Page): FetchCall[] {
@@ -184,6 +226,47 @@ describe('Observe in browser builds', () => {
     expect(rows).toContainEqual(
       expect.objectContaining({ kind: 'event', name: 'page view' }),
     );
+    expect(page.errors).toEqual([]);
+    page.close();
+  }, 120000);
+
+  it('a production bundle of a flow that names observe.shape sends the shapes of consented events, once at a leave', async () => {
+    const out = join(tmpDir, 'shaped.js');
+    await bundle(SHAPED_FLOW, {
+      target: 'cdn',
+      silent: true,
+      cache: false,
+      buildOverrides: { output: out },
+    });
+    const page = await load(await readFile(out, 'utf8'));
+
+    // The page view of the load itself comes before the consent.
+    page.leave();
+    await page.wait(50);
+    expect(ingestCalls(page)).toEqual([]);
+
+    await page.elb('walker consent', { analytics: true });
+    await page.elb('order complete', { total: 918273 });
+    page.leave();
+    await page.wait(50);
+
+    const calls = ingestCalls(page);
+    expect(calls.map(({ url }) => url)).toEqual([`${INGEST}/shape`]);
+    expect(calls[0].authorization).toBeUndefined();
+    expect(calls[0].body).not.toContain('918273');
+    expect(JSON.parse(calls[0].body)).toEqual({
+      token: 'wos_shape_t1_flow',
+      release: expect.any(String),
+      shapes: {
+        collector: {
+          'order complete': expect.objectContaining({
+            '': 1,
+            'data.total:number': 1,
+          }),
+        },
+        'source.browser': { 'order complete': expect.any(Object) },
+      },
+    });
     expect(page.errors).toEqual([]);
     page.close();
   }, 120000);

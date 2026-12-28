@@ -37,7 +37,7 @@ const OPTIONS = {
 export const purchase: Flow.StepExample = {
   title: 'Purchase',
   description:
-    'A completed order is sent to the Reddit Conversions API as a Purchase event with value, currency, and items.',
+    'A completed order is sent to the Reddit Conversions API as a Purchase event with order id, value, currency, and items.',
   in: getEvent('order complete', {
     id: 'ev-1700000900',
     timestamp: 1700000900000,
@@ -63,6 +63,7 @@ export const purchase: Flow.StepExample = {
       map: {
         event_metadata: {
           map: {
+            conversion_id: 'data.id',
             value_decimal: 'data.value',
             currency: { key: 'data.currency', value: 'EUR' },
             item_count: {
@@ -105,7 +106,7 @@ export const purchase: Flow.StepExample = {
             event_type: { tracking_type: 'Purchase' },
             user: {},
             event_metadata: {
-              conversion_id: 'ev-1700000900',
+              conversion_id: 'ORD-300',
               value_decimal: 249.99,
               currency: 'EUR',
               item_count: 1,

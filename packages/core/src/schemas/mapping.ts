@@ -388,7 +388,7 @@ export const RuleSchema = z
         'Run side effects (settings.identify, ...) but suppress the destination default push call.',
       ),
     extend: RulePatchSchema.optional().describe(
-      'Merge mode, only inside the settings.mapping of a package that ships default rules (@walkeros/transformer-ga4): a partial rule deep-merged onto the package-shipped default at this key instead of replacing it. A null value clears an inherited field. Validate rejects it in any other rule.',
+      'Merge mode, only inside the settings.mapping of a package that ships default rules, such as @walkeros/transformer-ga4: a partial rule deep-merged onto the package-shipped default at this key instead of replacing it. A null value clears an inherited field. Validate rejects it in any other rule.',
     ),
     remove: z
       .array(z.string())

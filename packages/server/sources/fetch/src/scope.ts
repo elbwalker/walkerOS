@@ -13,12 +13,17 @@ import type { Source } from '@walkeros/core';
  *
  * @param request The incoming request.
  * @param body The already read and normalized body, or undefined.
+ * @param rawBody The body text as read, or undefined.
  * @returns The normalized scope.
  */
-export function buildScope(request: Request, body: unknown): Source.Scope {
+export function buildScope(
+  request: Request,
+  body: unknown,
+  rawBody?: string,
+): Source.Scope {
   const url = new URL(request.url);
 
-  return {
+  const scope: Source.Scope = {
     method: request.method.toUpperCase(),
     url: request.url,
     path: url.pathname,
@@ -29,4 +34,8 @@ export function buildScope(request: Request, body: unknown): Source.Scope {
     // x-forwarded-for would be a platform guess. The header is in `headers`.
     raw: request,
   };
+
+  if (rawBody) scope.rawBody = rawBody;
+
+  return scope;
 }

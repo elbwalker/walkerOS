@@ -10,6 +10,5 @@ import type { PushFn } from './types';
  */
 export const push: PushFn = async (event, context) => {
   const { data, rule } = context;
-  // A silent rule has no insert of its own: nothing to send.
-  if (!rule?.silent) await deliver([{ event, rule, data }], context);
+  await deliver([{ event, rule, data }], context);
 };

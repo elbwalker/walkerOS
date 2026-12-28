@@ -71,8 +71,8 @@ export interface WrapSkeletonOptions {
   /**
    * Browser-only: Observe preview reporting, the preview route and its token.
    * Present, it replaces the flow's own `collector.observe` and turns the
-   * reporter on; absent, the build carries no reporter. A node wrap refuses
-   * it: a server flow reads `collector.observe` from its own config.
+   * reporter on; absent, the build reports no usage or preview. A node wrap
+   * refuses it: a server flow reads `collector.observe` from its own config.
    */
   observe?: WrapEntryObserve;
 

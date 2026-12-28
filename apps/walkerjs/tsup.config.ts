@@ -19,6 +19,7 @@ const version = readVersion();
 // `walker destination`.
 const buildFlags: Record<Exclude<BuildFlag, '__WALKEROS_STATE__'>, string> = {
   __WALKEROS_OBSERVE__: 'false',
+  __WALKEROS_SHAPES__: 'false',
   __WALKEROS_STORES__: 'false',
   __WALKEROS_VALIDATE__: 'false',
 };

@@ -355,9 +355,10 @@ The conformance kit and `runExamples` start the destination with these settings
 and compare the calls `init` makes on the paths `examples.env.simulation` names
 with `out`. They keep init calls out of every other example's `out`.
 
-**Multi-tool packages** (like `gtag`, which drives GA4, Google Ads, and GTM)
-ship **per-tool init examples** (`examples.step.ga4Init`, `adsInit`, `gtmInit`)
-instead of a single `init`, each with its sub-tool's `settings`.
+**Multi-tool packages** (like `gtag`, which drives GA4, Google Ads, Floodlight,
+and GTM) ship **per-tool init examples** (`examples.step.ga4Init`, `adsInit`,
+`floodlightInit`, `gtmInit`) instead of a single `init`, each with its
+sub-tool's `settings`.
 
 #### Failure, silent and consent examples
 
@@ -816,12 +817,15 @@ Use these templates as your starting point:
    default) and reports `vendor-not-loaded`, `vendor-not-ready` and
    `vendor-timeout`. For tests and examples, `mockScriptDocument()` from
    `@walkeros/web-core/dev` provides a document. For a vendor that replays its
-   own stub, call `check()` in `push`; for any other, `await ready()`. Pass
-   attributes the tag needs (`data-domain`) through `options.attributes`; a
-   marked script already on the page with other values fails with `config`. A
-   second account never goes silently to the first: where the vendor has a call
-   scoped to one account (`trackSingle`, `ttq.instance(id)`), use it on every
-   send; where it runs one account per page, call
+   own stub, call `check()` in `push`; for any other, `await ready()`. A vendor
+   that only queues for a while after its script loaded (the web bing
+   destination) also needs a wait for its own started state before the first
+   push, or a value it refuses is lost unseen. Pass attributes the tag needs
+   (`data-domain`) through `options.attributes`; a marked script already on the
+   page with other values fails with `config`. A second account never goes
+   silently to the first: where the vendor has a call scoped to one account
+   (`trackSingle`, `ttq.instance(id)`), use it on every send; where it runs one
+   account per page, call
    `claimVendorAccount(vendor, account, getEnv(env).document, options)` in
    `init`, after its own config checks, with every option the vendor reads once
    as `options`, so another account or other options fail with `config`. The
@@ -860,8 +864,11 @@ Use these templates as your starting point:
     destination's own config (the server segment destination:
     `{ size: 15, wait: 10_000 }`); each entry has its own outcome, and
     `config.batch: { size: 1 }` is the per-event setting. It resolves a
-    `BatchOutcome` only where the vendor's answer names the refused entry;
-    otherwise it throws. See
+    `BatchOutcome` only where the vendor's answer names the refused entry, or
+    where the batch went out as several requests and some of them failed;
+    otherwise it throws. It settles once the vendor answered: `walker flush` and
+    the shutdown wait for a batch on its way, and one without an answer at the
+    shutdown's deadline counts as failed. See
     [batch scheduling](https://www.walkeros.io/docs/mapping/rule#batch-scheduling)
     for `size`, `wait` and `age`.
 13. **Hash identity fields the vendor's way** (server destinations). The event

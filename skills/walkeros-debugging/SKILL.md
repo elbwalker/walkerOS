@@ -226,6 +226,26 @@ directly) makes `startFlow` throw this `TypeError`, which names neither the
 destination nor `code`. Put the destination instance under `code`, as in
 "Console Logging" above.
 
+### Value Missing or Changed in the Event
+
+**Problem:** the event arrives without a value that was pushed, or its
+`timestamp` is the time of the push instead of the one that was sent.
+
+**Cause:** an event holds text, finite numbers, booleans, `null`, and lists and
+objects of these, up to 100 levels deep. The collector leaves out any other
+value (a function, a DOM element, a BigInt), and an object that leads back to
+itself with everything in it, without a log line. It corrects an unusable
+`timestamp`, `timing`, `trigger`, `entity` or `action`, and a `data`, `context`,
+`globals`, `custom`, `user`, `nested` or `source` that is no object (`nested`:
+no list) or leads back to itself, and logs one WARN line per field and minute,
+for example `event timestamp corrected`. An empty list in place of an object
+counts as an empty object, as PHP writes one, and an `id` that is not text gets
+a new one, both without a line.
+
+**Fix:** push the value as text or a number, and the `timestamp` in
+milliseconds. Set the log level to `WARN` to see the corrected fields; the
+`event` in the push result shows the event as the collector built it.
+
 ### Vendor SDK Not Loaded
 
 **Problem:** the push fails with `vendor-not-loaded`

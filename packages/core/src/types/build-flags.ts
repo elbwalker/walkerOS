@@ -23,6 +23,8 @@
 declare global {
   /** Observe: the usage and preview reporter. */
   var __WALKEROS_OBSERVE__: boolean | undefined;
+  /** Observe: the event shapes a page sends as it is left. */
+  var __WALKEROS_SHAPES__: boolean | undefined;
   /** Declared flow stores. The default `__cache` store always exists. */
   var __WALKEROS_STORES__: boolean | undefined;
   /** Declarative step `state`. */
@@ -34,6 +36,7 @@ declare global {
 /** Names of the build-time feature flags a bundler may `define`. */
 export type BuildFlag =
   | '__WALKEROS_OBSERVE__'
+  | '__WALKEROS_SHAPES__'
   | '__WALKEROS_STORES__'
   | '__WALKEROS_STATE__'
   | '__WALKEROS_VALIDATE__';

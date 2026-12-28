@@ -1,0 +1,418 @@
+{
+  "facts": [
+    {
+      "id": "data-center-move",
+      "claim": "After an account moves to another data center the site needs the new embed code.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/account-management/migrate-your-account-data-to-another-regional-data-center",
+        "read": "2026-12-27",
+        "quote": "Without using new embed codes, data will continue to pass through the old data location"
+      }
+    },
+    {
+      "id": "account-decides-scripts",
+      "claim": "The account decides what the loader brings: besides analytics and the banner script also chat, forms, surveys, pop-ups and the pixels of connected ad networks.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/install-the-hubspot-tracking-code",
+        "read": "2026-12-27",
+        "quote": "can track HubSpot and non-HubSpot form submissions, and may enable features such as live chat widgets"
+      }
+    },
+    {
+      "id": "one-code-per-page",
+      "claim": "One page can report to one HubSpot account. With two tracking codes the one that arrives first wins, and the events of both go to its account.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/install-the-hubspot-tracking-code",
+        "read": "2026-12-27",
+        "quote": "If there are multiple HubSpot tracking codes installed, the first one to load on the page will fire; any subsequent HubSpot tracking codes will not load."
+      }
+    },
+    {
+      "id": "no-amp",
+      "claim": "The tracking code does not run on AMP pages.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/install-the-hubspot-tracking-code",
+        "read": "2026-12-27",
+        "quote": "The tracking code is not supported on AMP sites."
+      }
+    },
+    {
+      "id": "start-at-window-load",
+      "claim": "Nothing is sent before the window load event. Who leaves earlier is not counted, and events that waited are lost.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "hstc.utils.addEventListener(e,\"load\",n,!0)"
+      }
+    },
+    {
+      "id": "page-view-data",
+      "claim": "A page view carries the full page address with query and fragment, the full referrer, title, canonical address, language and screen size, and a device fingerprint as soon as the script has computed it.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/data-collected-by-the-hubspot-tracking-code",
+        "read": "2026-12-27",
+        "quote": "The HubSpot tracking code collects visitor data, such as website activity data, IP addresses, and other online identifiers"
+      }
+    },
+    {
+      "id": "referrer-first-page",
+      "claim": "The referrer is always that of the browser page, also after a route change; the path before goes along in a field of its own.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "this.context.getReferrer()"
+      }
+    },
+    {
+      "id": "landing-query-added",
+      "claim": "The query of the first address is added to the address and the path of every later page view on the page.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "o.forEach(((t,e)=>{s.has(e)||s.set(e,t)"
+      }
+    },
+    {
+      "id": "event-must-exist",
+      "claim": "The event must be defined in the account before it is sent.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/events/define-events/guide.md",
+        "read": "2026-12-27",
+        "quote": "Before you can send event data into HubSpot, you need to define your custom event."
+      }
+    },
+    {
+      "id": "event-name-unchecked",
+      "claim": "The browser accepts any event name and says nothing. An unknown one is only seen in the account.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "hstc.utils.isDefined(t.name)&&(e.n=hstc.utils.safeString(t.name))"
+      }
+    },
+    {
+      "id": "old-calls-dead",
+      "claim": "trackEvent does nothing any more. trackCustomEvent does not exist in the script.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/track-event.md",
+        "read": "2026-12-27",
+        "quote": "`trackEvent` has been deprecated and no longer works."
+      }
+    },
+    {
+      "id": "account-tier",
+      "claim": "Custom events need a Professional or Enterprise subscription. For page views and identify no such limit is named.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/track-event",
+        "read": "2026-12-27",
+        "quote": "marketingLevel:`professional`"
+      }
+    },
+    {
+      "id": "property-limits",
+      "claim": "A value holds 256 characters (1,024 for addresses) and an event 50 properties. HubSpot cuts what is longer when it arrives; the script sends it whole.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/create-custom-events",
+        "read": "2026-12-27",
+        "quote": "If these limits are exceeded when making a JS API request, HubSpot will truncate any property name values to the allowed length and/or update only 50 properties per event occurrence."
+      }
+    },
+    {
+      "id": "answers-none",
+      "claim": "Each page view and event is one image request, __ptq.gif and __ptbe.gif on track.hubspot.com. The script looks at no answer, so nothing on the page can report a refusal.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "r.onload=function(){n&&n()};r.src=t"
+      }
+    },
+    {
+      "id": "no-event-id",
+      "claim": "The browser script has no event ID, so an action sent by browser and by server cannot be recognised as the same one.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/events/send-event-data/guide.md",
+        "read": "2026-12-27",
+        "quote": "When multiple events have the same ID within a year, the first will be accepted and all others will be rejected."
+      }
+    },
+    {
+      "id": "identify-creates-contact",
+      "claim": "identify with an email updates the contact with that email or creates a new one.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/identify.md",
+        "read": "2026-12-27",
+        "quote": "allowing HubSpot to update an existing contact record or create a new one."
+      }
+    },
+    {
+      "id": "identify-no-placeholder",
+      "claim": "A placeholder email ties all unknown visitors to one contact.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/overview",
+        "read": "2026-12-27",
+        "quote": "This means that all unknown visitors would be linked with that single placeholder contact moving forward."
+      }
+    },
+    {
+      "id": "identify-clear-text",
+      "claim": "The email leaves in clear, in the address of the image request. HubSpot documents no hashed form.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/identify.md",
+        "read": "2026-12-27",
+        "quote": "email: \"visitor@example.com\""
+      }
+    },
+    {
+      "id": "identify-keys",
+      "claim": "HubSpot's examples send email, firstname and lastname. The script sends any key; HubSpot does not document which other contact properties it accepts.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/identify.md",
+        "read": "2026-12-27",
+        "quote": "lastname: \"Doe\""
+      }
+    },
+    {
+      "id": "identity-page-only",
+      "claim": "The person is not stored in the browser: the next page needs identify again to send it. Once it was sent, HubSpot has tied the visitor cookie to the email.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/tracking-code/overview",
+        "read": "2026-12-27",
+        "quote": "the analytics system ties that email to the `usertoken`"
+      }
+    },
+    {
+      "id": "identity-same-browser",
+      "claim": "Two people on one browser share the visitor cookie, and one can overwrite the contact of the other.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/account/how-does-hubspot-track-visitors",
+        "read": "2026-12-27",
+        "quote": "if two people share a single computer, HubSpot can associate their HubSpot or non-HubSpot form submissions with the same contact record."
+      }
+    },
+    {
+      "id": "utk-for-server",
+      "claim": "The value of the cookie hubspotutk is the visitor token the server call takes as utk.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/events/send-event-data/guide.md",
+        "read": "2026-12-27",
+        "quote": "[contact usertoken]"
+      }
+    },
+    {
+      "id": "marketing-contact",
+      "claim": "Contacts from collected non-HubSpot forms are marketing contacts by default, those from an integration or the API are not. HubSpot does not say which holds for identify.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/records/default-marketing-statuses-for-created-contacts",
+        "read": "2026-12-27",
+        "quote": "set contacts as marketing by default."
+      }
+    },
+    {
+      "id": "source-of-contact",
+      "claim": "HubSpot files a contact without a tracked visit under Offline sources, and a visit without a sign of its source under Direct traffic.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/understand-hubspots-traffic-sources-in-the-traffic-analytics-tool",
+        "read": "2026-12-27",
+        "quote": "Offline sources is the catch-all original source for traffic that HubSpot can't attribute to a tracked digital session"
+      }
+    },
+    {
+      "id": "cookies",
+      "claim": "After consent the script sets hubspotutk and __hstc (six months), __hssc (30 minutes) and __hssrc (session) on the site domain.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser",
+        "read": "2026-12-27",
+        "quote": "It is passed to HubSpot on form submission and used when deduplicating contacts."
+      }
+    },
+    {
+      "id": "cookies-need-banner-script",
+      "claim": "The banner script says whether cookies may be set, also when no banner is shown. Without it nothing is stored and every request says \"no consent\".",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/how-do-i-know-if-my-hubspot-tracking-code-is-working",
+        "read": "2026-12-27",
+        "quote": "the script is responsible for placing HubSpot's cookies in your visitors' browsers."
+      }
+    },
+    {
+      "id": "consent-default-granted",
+      "claim": "Without a banner set up in the account every visitor counts as agreed: cookies are set and all is sent.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/account/settings/consent-banner/consent-banner-api.md",
+        "read": "2026-12-27",
+        "quote": "is not enabled, or is enabled in notify-only mode."
+      }
+    },
+    {
+      "id": "consent-denied-still-sends",
+      "claim": "Denied does not mean silent: page views and events still go out with the full address, a visitor id for the page, a device fingerprint and the email of identify.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "this.privacyConsent&&this.privacyConsent.allowed||(t.ce=!1)"
+      }
+    },
+    {
+      "id": "do-not-track-not-forms",
+      "claim": "doNotTrack and a denied consent do not stop the script that reads forms.",
+      "source": {
+        "url": "https://js.hscollectedforms.net/collectedforms.js",
+        "read": "2026-12-27",
+        "quote": ".addEventListener(\"submit\",(()=>e(t)),!1)"
+      }
+    },
+    {
+      "id": "fingerprint",
+      "claim": "The device fingerprint is held back only by HubSpot's own opt-in or category banner without a yes, and by doNotTrack. A refusal passed with setHubSpotConsent does not hold it back.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "_isFingerprintAllowed=function(){return!this._hasDoNotTrack()&&"
+      }
+    },
+    {
+      "id": "clicks-automatic",
+      "claim": "With analytics consent the script sends the first press on every button and link of a page, with its text, address and position in the page. HubSpot documents no switch for the page.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "if(t&&t.some(e)){var n=this;hstc.autotrack.initClickListeners("
+      }
+    },
+    {
+      "id": "clicks-account-events",
+      "claim": "Events and scripts set up in the account come with the tracking code and are sent by it, as clicks on chosen elements or own JavaScript.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/create-custom-events",
+        "read": "2026-12-27",
+        "quote": "Creating events with a Javascript code snippet allows you to add Javascript to your HubSpot tracking code automatically."
+      }
+    },
+    {
+      "id": "forms-read",
+      "claim": "If the account collects non-HubSpot forms, a script reads every form with an email field at submit and sends its fields to HubSpot, which creates or updates a contact.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/forms/use-non-hubspot-forms",
+        "read": "2026-12-27",
+        "quote": "This setting applies across all domains using your account's tracking code."
+      }
+    },
+    {
+      "id": "forms-opt-out",
+      "claim": "A form with the attribute data-hs-do-not-collect or the class hs-do-not-collect is not read.",
+      "source": {
+        "url": "https://js.hscollectedforms.net/collectedforms.js",
+        "read": "2026-12-27",
+        "quote": "ke=\"hs-do-not-collect\""
+      }
+    },
+    {
+      "id": "ad-pixels",
+      "claim": "If ad accounts are connected, the tracking code loads the pixels of Meta, Google, LinkedIn, TikTok, Microsoft, OpenAI and Reddit after advertisement consent, page views included. Beside a pixel already on the page every view is sent twice.",
+      "source": {
+        "url": "https://js.hsadspixel.net/pixels.js",
+        "read": "2026-12-27",
+        "quote": "window._hsp.push([\"addPrivacyConsentListener\",function(n){n.categories.advertisement?"
+      }
+    },
+    {
+      "id": "ad-pixels-off",
+      "claim": "window.disabledHsPopups with \"ADS\" keeps these pixels away. LIVE_CHAT, FEEDBACK, CTAS and LEADFLOW do the same for chat, surveys and pop-ups, PRIVACY for the banner.",
+      "source": {
+        "url": "https://js.hsadspixel.net/pixels.js",
+        "read": "2026-12-27",
+        "quote": "window.disabledHsPopups&&window.disabledHsPopups.indexOf(\"ADS\")>-1"
+      }
+    },
+    {
+      "id": "withdrawal-reloads",
+      "claim": "A withdrawal reloads the page if the account has a LinkedIn or Reddit pixel.",
+      "source": {
+        "url": "https://js.hsadspixel.net/pixels.js",
+        "read": "2026-12-27",
+        "quote": "n=(()=>window.location.reload())){if(e.hasOwnProperty(\"LINKEDIN\")||e.hasOwnProperty"
+      }
+    },
+    {
+      "id": "collected-forms-submissions",
+      "claim": "For non-HubSpot forms the account collects, HubSpot keeps each submission, on all plans: they can be viewed, exported and sent as a notification email. identify makes no submission.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/forms/use-non-hubspot-forms",
+        "read": "2026-12-27",
+        "quote": "View submissions: review the details page of your form and an overview of the form's submissions."
+      }
+    },
+    {
+      "id": "form-sent-event",
+      "claim": "The page hears of a sent HubSpot form by the event hs-form-event:on-submission:success on window.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/api-reference/latest/marketing/forms/global-form-events.md",
+        "read": "2026-12-27",
+        "quote": "| `hs-form-event:on-submission:success` | The form has been submitted successfully. |"
+      }
+    },
+    {
+      "id": "form-sent-message",
+      "claim": "A form of the older editor sends the page a message instead, with the event name onFormSubmitted.",
+      "source": {
+        "url": "https://developers.hubspot.com/docs/cms/start-building/features/forms/legacy-forms.md",
+        "read": "2026-12-27",
+        "quote": "Called after the form has been submitted and the submission has persisted."
+      }
+    },
+    {
+      "id": "limit-to-domains",
+      "claim": "An account can limit tracking to its listed domains. On another domain the script then sends nothing and says nothing.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/set-up-sources-tracking",
+        "read": "2026-12-27",
+        "quote": "Click to toggle the Limit tracking to these domains switch on."
+      }
+    },
+    {
+      "id": "check-network",
+      "claim": "A person checks in the Network tab: __ptq.gif for page views and __ptbe.gif for events, with status 200.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/how-do-i-know-if-my-hubspot-tracking-code-is-working",
+        "read": "2026-12-27",
+        "quote": "Next to __ptq.gif you should see 200 OK in the Status column."
+      }
+    },
+    {
+      "id": "debug-switch",
+      "claim": "#hsdbg in the page address writes every request to the console, for the browser session.",
+      "source": {
+        "url": "https://js-na2.hs-analytics.net/analytics/0/0.js",
+        "read": "2026-12-27",
+        "quote": "document.location.hash.indexOf(\"#hsdbg\")>-1;if(hstc.debug||n||\"1\"===t.get(e))"
+      }
+    },
+    {
+      "id": "delivery-errors",
+      "claim": "Events that did not fit their definition are listed in the account: Data Management, Event Management, Monitor, Delivery errors.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/create-custom-events",
+        "read": "2026-12-27",
+        "quote": "In the left sidebar of the Monitor tab, select Delivery errors."
+      }
+    },
+    {
+      "id": "validator-consent",
+      "claim": "HubSpot's validator can fail when a consent tool holds the tracking code back.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/reports/how-do-i-know-if-my-hubspot-tracking-code-is-working",
+        "read": "2026-12-27",
+        "quote": "A cookie consent tool may prevent the pixel from firing during the test if consent has not been accepted."
+      }
+    },
+    {
+      "id": "csp",
+      "claim": "For page views and events a page allows *.hs-scripts.com, *.hs-analytics.net and *.hs-banner.com as script sources and *.hubspot.com as image source. Forms, chat, ads and surveys need more hosts.",
+      "source": {
+        "url": "https://knowledge.hubspot.com/domains-and-urls/ssl-and-domain-security-in-hubspot",
+        "read": "2026-12-27",
+        "quote": "*.hs-analytics.net"
+      }
+    }
+  ]
+}

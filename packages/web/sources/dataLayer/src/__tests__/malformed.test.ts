@@ -145,6 +145,60 @@ describe('dataLayer source with malformed pushes', () => {
     expect(Array.from(dataLayer)).toStrictEqual([{ event: 'first' }]);
   });
 
+  // Each read of a link makes a new object, as between lazy neighbours. The
+  // count ends a walk that goes every way.
+  test('delivers an entry without the value that has no end', async () => {
+    const captured = await startCapture();
+    let links = 0;
+    const page = (n: number): object => ({
+      rows: Array(100).fill(n),
+      get next() {
+        return links++ < 100_000 ? page(n + 1) : undefined;
+      },
+      get before() {
+        return links++ < 100_000 ? page(n - 1) : undefined;
+      },
+    });
+
+    getDataLayer().push({ event: 'cta', page: page(1), id: 'buy' });
+    await flush();
+
+    expect(captured.map(({ data }) => Object.keys(data))).toEqual([['id']]);
+  });
+
+  // The page's list has gaps; the server's mapping reads the event as JSON,
+  // where a gap is `null` and a list that holds one has no value.
+  test('every known item of a list with gaps reaches a mapping on the server', async () => {
+    const captured = await startCapture();
+    const items: unknown[] = [{ sku: 'a' }, undefined, () => 1];
+    // The place before it stays empty, as after a double comma.
+    items[4] = { sku: 'b' };
+    const mapped: unknown[] = [];
+    const server = await startFlow({
+      destinations: {
+        vendor: {
+          code: {
+            type: 'vendor',
+            config: {
+              data: {
+                map: {
+                  items: { loop: ['data.items', { map: { id: 'sku' } }] },
+                },
+              },
+            },
+            push: (_event, { data }) => void mapped.push(data),
+          },
+        },
+      },
+    });
+
+    getDataLayer().push({ event: 'purchase', items });
+    await flush();
+    await server.collector.push(JSON.parse(JSON.stringify(captured[0])));
+
+    expect(mapped).toStrictEqual([{ items: [{ id: 'a' }, { id: 'b' }] }]);
+  });
+
   test('gtag arguments still arrive', async () => {
     const captured = await startCapture();
     function gtag(..._args: unknown[]) {

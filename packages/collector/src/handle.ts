@@ -19,12 +19,18 @@ import {
 } from './destination';
 import {
   assign,
+  filterValues,
   getSpanId,
   getTraceId,
   InvalidEventError,
+  isArray,
   isFunction,
+  isNumber,
+  isSameType,
   isString,
+  reportCause,
   SHUTDOWN_DEADLINE_MS,
+  tryCatch,
 } from '@walkeros/core';
 import { isObject } from '@walkeros/core';
 import { processConsent } from './consent';
@@ -32,10 +38,14 @@ import { on, onApplyDeferred, startRunRedelivery, enterCascade } from './on';
 import type { DestinationDelivery } from './on';
 import { reconcilePending } from './pending';
 import { destroyAllSteps, flushDestinationBatches } from './shutdown';
+import { inTimeRange } from './time';
 import type { RunState } from './types/collector';
 
 // Replaced at build time by tsup's `define` (see packages/config/tsup).
 declare const __VERSION__: string;
+
+/** What a shutdown keeps for the last report, however long its steps hang. */
+const REPORT_RESERVE_MS = 1000;
 
 /**
  * Record a reactive-state mutation: bump the global `stateVersion` and stamp the
@@ -140,18 +150,26 @@ export async function commonHandleCommand(
         }
         break;
 
-      case Const.Commands.Flush:
-        // The waiting preview rows go first, with keepalive so the request
-        // outlives the page: a destination's flush can take a round trip,
-        // and by then the page may be gone. Never awaited: no flush waits on
-        // ingest. The rows the flushes below make go with the next window
-        // if the page stays.
-        if (typeof __WALKEROS_OBSERVE__ === 'undefined' || __WALKEROS_OBSERVE__)
-          void collector.reporter?.flush(true);
+      case Const.Commands.Flush: {
         // Deliver every pending destination batch now (a page going away),
         // through the same flush shutdown uses. The collector keeps running.
-        result = await flushDestinationBatches(collector);
+        const flushed = flushDestinationBatches(collector);
+        // The waiting preview rows and event shapes go in the same task, with
+        // keepalive so the request outlives the page: a destination's flush can
+        // take a round trip, and by then the page may be gone. After the
+        // batches started, since a browser refuses what exceeds its 64 KiB of
+        // keepalive bodies: rows may be refused, events may not. Never awaited:
+        // no flush waits on ingest.
+        if (
+          typeof __WALKEROS_OBSERVE__ === 'undefined' ||
+          __WALKEROS_OBSERVE__ ||
+          typeof __WALKEROS_SHAPES__ === 'undefined' ||
+          __WALKEROS_SHAPES__
+        )
+          void collector.reporter?.flush(true);
+        result = await flushed;
         break;
+      }
 
       case Const.Commands.Hook:
         if (
@@ -208,13 +226,18 @@ export async function commonHandleCommand(
         if (!collector.hasShutdown) {
           collector.hasShutdown = true;
           const deadlineAt = Date.now() + SHUTDOWN_DEADLINE_MS;
-          result = await destroyAllSteps(collector, deadlineAt);
+          result = await destroyAllSteps(
+            collector,
+            deadlineAt - REPORT_RESERVE_MS,
+          );
           // The last report goes after every destination flushed, so its
           // counters are final; it takes what is left of the deadline, at
           // most its own 3 s.
           if (
             typeof __WALKEROS_OBSERVE__ === 'undefined' ||
-            __WALKEROS_OBSERVE__
+            __WALKEROS_OBSERVE__ ||
+            typeof __WALKEROS_SHAPES__ === 'undefined' ||
+            __WALKEROS_SHAPES__
           )
             await collector.reporter?.stop(deadlineAt);
         }
@@ -274,6 +297,11 @@ export async function commonHandleCommand(
   }
 }
 
+/** Seconds since the collector started: an event's default `timing`. */
+function elapsed(collector: Collector.Instance): number {
+  return Math.round((Date.now() - collector.timing) / 10) / 100;
+}
+
 /**
  * Builds the partial event handed to `createEvent`, injecting the default
  * `timing` (elapsed since the collector started) and the collector `source`
@@ -288,7 +316,7 @@ export function prepareEvent(
   event: WalkerOS.DeepPartialEvent,
 ): WalkerOS.PartialEvent {
   return {
-    timing: Math.round((Date.now() - collector.timing) / 10) / 100,
+    timing: elapsed(collector),
     source: { type: 'collector', schema: '4' },
     ...event,
   } as WalkerOS.PartialEvent;
@@ -306,8 +334,7 @@ interface EventFloors {
 
 /**
  * Creates a full event from a partial event, floored with the collector's
- * current state (globals, user, consent). An event JSON cannot carry is
- * refused as invalid input.
+ * current state (globals, user, consent).
  *
  * @param collector The walkerOS collector instance.
  * @param partialEvent The partial event to transform.
@@ -318,30 +345,11 @@ export function createEvent(
   partialEvent: WalkerOS.PartialEvent,
   ingest?: Ingest,
 ): WalkerOS.Event {
-  const event = buildEvent(collector, partialEvent, ingest, {
+  return buildEvent(collector, partialEvent, ingest, {
     globals: collector.globals,
     user: collector.user,
     consent: collector.consent,
   });
-  assertSerializable(event);
-  return event;
-}
-
-/**
- * Checked once per incoming event: an event JSON cannot carry (a cycle, a
- * BigInt, a throwing getter or `toJSON`) fails in every step that serializes
- * it (a request body, the server transport). Refused here, it is
- * reported once, as the producer's invalid input.
- */
-function assertSerializable(event: WalkerOS.Event): void {
-  try {
-    JSON.stringify(event);
-  } catch (error) {
-    throw new InvalidEventError(
-      'Event cannot be serialized: ' +
-        (error instanceof Error ? error.message : String(error)),
-    );
-  }
 }
 
 /**
@@ -362,7 +370,70 @@ export function completeEvent(
   });
 }
 
-/** Shape completion shared by `createEvent` and `completeEvent`. */
+/**
+ * An object with only the values an event can hold; nothing for no object. An
+ * empty list counts as an empty object: PHP writes one as the other.
+ */
+export function usableObject<T extends object>(
+  value: T | undefined,
+): T | undefined {
+  const values =
+    isArray(value) && !Object.keys(value).length ? {} : filterValues(value);
+  return isObject(values) && isSameType(values, value) ? values : undefined;
+}
+
+/**
+ * As `usableObject`, for `user`, which lies over the collector's: a key left
+ * without a value, here or by the collector's `under` it, stays as `undefined`,
+ * or a value the collector gets later would come in its place.
+ */
+function usableOver(
+  value: WalkerOS.User | undefined,
+  under: WalkerOS.User = {},
+): WalkerOS.User | undefined {
+  const values = usableObject(value);
+  const removed = Object.keys(under).filter((key) => under[key] === undefined);
+  if (value && values)
+    for (const key of [...Object.keys(value), ...removed])
+      if (!(key in values)) values[key] = undefined;
+  return values;
+}
+
+function usableList<T>(value: T[] | undefined): T[] | undefined {
+  const values = filterValues(value);
+  return isArray<T>(values) ? values : undefined;
+}
+
+/**
+ * Text UTF-8 can carry: a half surrogate becomes the replacement character. A
+ * number arrives as sent, whatever the type says.
+ */
+function usableText(value: string | undefined): string | undefined {
+  if (isString(value)) return value.replace(/[\ud800-\udfff]/gu, '\ufffd');
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** A number, also one sent as text. */
+function usableNumber(value: unknown): number | undefined {
+  const number = isString(value) && value.trim() ? Number(value) : value;
+  return isNumber(number) && Number.isFinite(number) ? number : undefined;
+}
+
+/**
+ * A time a store can hold: a `Date` as its milliseconds, text that reads as a
+ * time as sent, other text as the number it reads as.
+ */
+function usableTime(value: number | undefined): number | undefined {
+  if (isString(value) && inTimeRange(new Date(value).getTime())) return value;
+  const ms = usableNumber(filterValues(value));
+  return ms !== undefined && inTimeRange(ms) ? ms : undefined;
+}
+
+/**
+ * Shape completion shared by `createEvent` and `completeEvent`. A value an
+ * event cannot hold is left out, a field that stores read by type is
+ * corrected; only a bad name refuses the event.
+ */
 function buildEvent(
   collector: Collector.Instance,
   partialEvent: WalkerOS.PartialEvent,
@@ -380,77 +451,94 @@ function buildEvent(
         ? 'Event name is required'
         : 'Event name is invalid',
     );
-  if (!rawName) throw new InvalidEventError('Event name is required');
+  const name = usableText(rawName);
+  if (!name) throw new InvalidEventError('Event name is required');
 
-  const [entityValue, actionValue] = rawName.split(' ');
+  const [entityValue, actionValue] = name.split(' ');
   if (!entityValue || !actionValue)
     throw new InvalidEventError('Event name is invalid');
 
-  const {
-    timestamp = Date.now(),
-    name = `${entityValue} ${actionValue}`,
-    data = {},
-    context = {},
-    globals = {},
-    custom = {},
-    user = floors.user,
-    nested = [],
-    consent = floors.consent,
-    // A supplied id is preserved: sources and the push wrap mint the span
-    // early so pre-enrichment records can carry it.
-    id = getSpanId(),
-    trigger = '',
-    entity = entityValue,
-    action = actionValue,
-    timing = 0,
-    source = { type: 'collector', schema: '4' },
-  } = partialEvent;
+  // A value replaced or corrected, one that throws when read included, leaves
+  // one WARN naming its field, never the value. A missing or `null` one takes
+  // the default without a line, and what an object leaves out has none either.
+  const checked = <Field extends keyof WalkerOS.PartialEvent>(
+    field: Field,
+    usable: (
+      value: WalkerOS.PartialEvent[Field],
+    ) => WalkerOS.PartialEvent[Field],
+    missing: WalkerOS.Event[Field],
+  ): WalkerOS.Event[Field] => {
+    const sent = partialEvent[field] ?? undefined;
+    const value = tryCatch(usable)(sent);
+    if (value !== sent && (value === undefined || typeof sent !== 'object'))
+      reportCause(
+        collector,
+        collector.logger,
+        { step: 'collector', code: `${field}-corrected` },
+        `event ${field} corrected`,
+        { event: name },
+        'warn',
+      );
+    return value ?? missing;
+  };
+  checked('name', usableText, name);
 
   // Stamp the per-run sequence and trace, but only when absent so forwarded
   // events (web -> api -> server) keep their origin identity. Trace precedence:
   // a payload trace wins; a header-derived ingest trace fills the gap; the
   // run-scoped collector trace is the final fallback.
-  // A destructuring default fills `undefined` only, so an explicit null source
-  // arrives as null and must be normalized before it is dereferenced.
-  const sourceValue: WalkerOS.Source = source ?? {
+  const source = checked('source', usableObject, {
     type: 'collector',
     schema: '4',
-  };
-  const count = sourceValue.count ?? (collector.count += 1);
+  });
+  const count = source.count ?? (collector.count += 1);
   // Must match journeyFields' trace precedence (observerEmit.ts).
-  const trace = sourceValue.trace ?? ingest?._meta.trace ?? collector.trace;
-  const stampedSource: WalkerOS.Source = { ...sourceValue, count };
+  const trace = source.trace ?? ingest?._meta.trace ?? collector.trace;
+  const stampedSource: WalkerOS.Source = { ...source, count };
   if (trace !== undefined) stampedSource.trace = trace;
 
   // Spread the incoming map so entries from upstream flows survive the crossing
   // and the local flow's release is appended; release thus accumulates across a
   // full-event walkerOS→walkerOS crossing.
-  const releaseKey = collector.name ?? sourceValue.platform ?? 'default';
+  const releaseKey = collector.name ?? source.platform ?? 'default';
   const releaseValue = collector.release ?? __VERSION__;
   stampedSource.release = {
-    ...sourceValue.release,
+    ...source.release,
     [releaseKey]: releaseValue,
   };
 
-  // The collector's globals (config statics plus `walker globals`) are the
-  // floor for every created event; values the event carries win per key.
-  const mergedGlobals = assign(floors.globals, globals);
-
   return {
     name,
-    data,
-    context,
-    globals: mergedGlobals,
-    custom,
-    user,
-    nested,
-    consent,
-    id,
-    trigger,
-    entity,
-    action,
-    timestamp,
-    timing,
+    data: checked('data', usableObject, {}),
+    context: checked('context', usableObject, {}),
+    // The collector's globals (config statics plus `walker globals`) are the
+    // floor for every created event; values the event carries win per key.
+    // Merged before they are copied, or a list both hold arrives twice.
+    globals: checked(
+      'globals',
+      (own) => usableObject(own) && usableObject(assign(floors.globals, own)),
+      usableObject(floors.globals) || {},
+    ),
+    custom: checked('custom', usableObject, {}),
+    user: checked(
+      'user',
+      (own) => usableOver(own, floors.user),
+      usableOver(floors.user) || {},
+    ),
+    nested: checked('nested', usableList, []),
+    // The collector's own state object, by which a delivery knows an event
+    // without consent of its own.
+    // shortcut: not filtered, so one nested thousands of levels deep fails its
+    // own event, filter it when a real sender does this.
+    consent: partialEvent.consent ?? floors.consent,
+    // A supplied id is preserved: sources and the push wrap mint the span
+    // early so pre-enrichment records can carry it.
+    id: checked('id', usableText, '') || getSpanId(),
+    trigger: checked('trigger', usableText, ''),
+    entity: checked('entity', usableText, entityValue),
+    action: checked('action', usableText, actionValue),
+    timestamp: checked('timestamp', usableTime, Date.now()),
+    timing: checked('timing', usableNumber, elapsed(collector)),
     source: stampedSource,
   };
 }

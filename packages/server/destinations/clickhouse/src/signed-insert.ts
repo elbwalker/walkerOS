@@ -102,8 +102,9 @@ function errnoUnder(error: unknown): string | undefined {
  *
  * Each attempt asks `authorize` anew, so a retry carries a fresh signature;
  * the body is built and gzipped once per insert, which the insert path
- * sends as one parameter object on every attempt. It sends no
- * `Authorization` and follows no redirect, since a signature names one
+ * sends as one parameter object on every attempt. Its values are the rows'
+ * JSON lines, which `deliver` has made already to count their bytes. It sends
+ * no `Authorization` and follows no redirect, since a signature names one
  * target. A failed answer throws `AnswerError` for `classify`, a 2xx with an
  * exception code included, as the client reads it; a refused signature throws
  * a terminal `StepError` naming the signer's reason.
@@ -130,10 +131,8 @@ export function createSignedClient(
 
       let insert = prepared.get(params);
       if (!insert) {
-        const rows: readonly unknown[] = values;
-        const text = rows.map((row) => `${JSON.stringify(row)}\n`).join('');
         insert = {
-          body: new Uint8Array(gzipSync(text)),
+          body: new Uint8Array(gzipSync(values.join(''))),
           query: `INSERT INTO ${params.table.trim()} FORMAT ${FORMAT}`,
           settings: params.clickhouse_settings ?? {},
         };

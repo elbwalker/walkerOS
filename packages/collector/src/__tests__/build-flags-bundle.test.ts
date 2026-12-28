@@ -20,6 +20,7 @@ const collectorEntry = path.resolve(__dirname, '../index.ts');
 
 const FLAGS: BuildFlag[] = [
   '__WALKEROS_OBSERVE__',
+  '__WALKEROS_SHAPES__',
   '__WALKEROS_STORES__',
   '__WALKEROS_STATE__',
   '__WALKEROS_VALIDATE__',
@@ -27,11 +28,23 @@ const FLAGS: BuildFlag[] = [
 
 /** Strings only the code behind each flag carries. */
 const MARKERS: Record<BuildFlag, string[]> = {
-  __WALKEROS_OBSERVE__: ['report failed', 'not an observe option'],
+  __WALKEROS_OBSERVE__: [
+    'application/x-ndjson',
+    'dropped_consent',
+    'page-leave',
+    'not a whole number of seconds',
+  ],
+  __WALKEROS_SHAPES__: ['no-cors', 'names no consent key as true'],
   __WALKEROS_STORES__: ['caches with namespace', 'Cycle in cache.store chain'],
   __WALKEROS_STATE__: ['[state] operation failed'],
   __WALKEROS_VALIDATE__: ['OBSOLETE_CODE_STRING'],
 };
+
+/**
+ * What usage and the page-leave shapes share: the option check, and the count
+ * on the event path (`keyLength` is one of its bounds).
+ */
+const OBSERVE_SHARED = ['not an observe option', 'keyLength'];
 
 /** Lean-path warnings that must stay in the bundle when a flag is false. */
 const WARNINGS: Partial<Record<BuildFlag, string>> = {
@@ -124,6 +137,23 @@ describe('build flags fold out of a browser bundle', () => {
     }
   });
 
+  it.each<[string, Partial<Record<BuildFlag, string>>, boolean]>([
+    ['only usage', { __WALKEROS_SHAPES__: 'false' }, true],
+    ['only the page-leave shapes', { __WALKEROS_OBSERVE__: 'false' }, true],
+    [
+      'neither',
+      { __WALKEROS_OBSERVE__: 'false', __WALKEROS_SHAPES__: 'false' },
+      false,
+    ],
+  ])(
+    'has the shared shape code with %s as it should',
+    (_, define, isCounted) => {
+      const bundle = browserBundle(define);
+      for (const marker of OBSERVE_SHARED)
+        expect(bundle.includes(marker)).toBe(isCounted);
+    },
+  );
+
   it('true behaves like absent', () => {
     const enabled = browserBundle(
       Object.fromEntries(FLAGS.map((flag) => [flag, 'true'])),
@@ -136,7 +166,7 @@ describe('build flags fold out of a browser bundle', () => {
   });
 
   it('records the lean saving', () => {
-    // A floor, not a budget: all four flags false must cut real weight.
+    // A floor, not a budget: every flag false must cut real weight.
     expect(absent.length - lean.length).toBeGreaterThan(10_000);
   });
 });
