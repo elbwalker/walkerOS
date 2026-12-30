@@ -63,6 +63,8 @@ describe('start of the tag', () => {
   });
 
   it('nor when the tag starts right after the timeout', async () => {
+    // A slow machine would start the push, and so its timeout, after the tag's
+    jest.useFakeTimers();
     const sent: unknown[][] = [];
     let startsAt = Infinity;
     class UET implements Tag {
@@ -76,9 +78,10 @@ describe('start of the tag', () => {
     const { elb } = await start(UET, { timeout: 100 });
 
     startsAt = Date.now() + 101;
-    expect(reason(await elb(event('late')))).toEqual(LATE);
-    await wait(50);
+    const late = elb(event('late'));
+    await jest.advanceTimersByTimeAsync(150);
 
+    expect(reason(await late)).toEqual(LATE);
     expect(sent).toEqual([]);
   });
 
