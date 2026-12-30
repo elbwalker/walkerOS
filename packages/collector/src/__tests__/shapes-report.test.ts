@@ -453,7 +453,8 @@ it('shows no key as absent when the second body of a report is refused', async (
     seen,
   );
   const facts = events.flatMap(({ keys }) => keys.flatMap((key) => key.facts));
-  expect(facts).toContain('undeclared');
+  // The rule was applied: its required keys are declared, without a type.
+  expect(facts).toContain('untyped');
   expect(facts).not.toContain('required-absent');
   expect(latest.get('shape,page view,custom:overflow')?.value).toBe(2);
 });
