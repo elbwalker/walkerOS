@@ -7,6 +7,9 @@ import { isString, type Flow } from '@walkeros/core';
 // this package and of core.
 const root = join(__dirname, '../../../../..');
 const walkerjs = readFileSync(join(root, 'apps/walkerjs/dist/walker.js'));
+const { version }: { version: string } = JSON.parse(
+  readFileSync(join(root, 'apps/walkerjs/package.json'), 'utf8'),
+);
 const builds: [string, string][] = [
   ['dist/walker.js', walkerjs.toString('utf8')],
   ...['index.mjs', 'index.js'].map((name): [string, string] => [
@@ -24,7 +27,9 @@ const BEFORE_LOADER_GZIP_BYTES = 43_016;
 const LOADER_BUDGET_BYTES = 700;
 
 it('keeps the Tag Mode loader within its budget', () => {
-  expect(gzipSync(walkerjs, { level: 9 }).length).toBeLessThanOrEqual(
+  // A `next` version is longer than a stable one, which is no growth.
+  const code = walkerjs.toString('utf8').split(version).join('0.0.0');
+  expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(
     BEFORE_LOADER_GZIP_BYTES + LOADER_BUDGET_BYTES,
   );
 });
