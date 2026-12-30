@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { mcpResult, mcpError } from '@walkeros/core';
 import { redactNestedStrings, keepStructural } from '../user-data.js';
 
+import { HintsField } from '../schemas/output.js';
 import type { ToolSpec } from '../tool-spec.js';
 import { parseToolInput } from './parse-input.js';
 import { RuntimeRefusal, type FlowRuntime } from '../runtime/types.js';
@@ -51,10 +52,13 @@ const inputSchema = {
     ),
 };
 
-const outputSchema = {
+// A loaded config is answered as it is, so its other root keys (`$schema`,
+// `variables`, `contract`, ...) must stay allowed.
+const outputSchema = z.looseObject({
   version: z.number().describe('Flow config version'),
   flows: z.record(z.string(), z.unknown()).describe('Flow entries'),
-};
+  _hints: HintsField,
+});
 
 const annotations = {
   readOnlyHint: true,

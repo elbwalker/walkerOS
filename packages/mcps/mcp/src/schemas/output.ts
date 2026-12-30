@@ -1,5 +1,18 @@
 import { z } from 'zod';
 
+/**
+ * The `_hints` that `mcpResult` adds to the structured content. The SDK
+ * publishes a shape as a closed object, so every shape of a tool that answers
+ * with hints declares it.
+ */
+export const HintsField = z
+  .object({
+    next: z.array(z.string()).optional(),
+    warnings: z.array(z.string()).optional(),
+  })
+  .optional()
+  .describe('Suggested next steps');
+
 // CLI tool output shapes
 const ValidateIssueFields = {
   path: z.string(),
@@ -68,13 +81,7 @@ export const ValidateOutputShape = {
     })
     .catchall(z.unknown())
     .describe('Additional validation details'),
-  _hints: z
-    .object({
-      next: z.array(z.string()).optional(),
-      warnings: z.array(z.string()).optional(),
-    })
-    .optional()
-    .describe('Suggested next steps'),
+  _hints: HintsField,
 };
 
 export const BundleOutputShape = {
@@ -94,6 +101,7 @@ export const BundleOutputShape = {
     .optional()
     .describe('Whether tree-shaking was effective'),
   message: z.string().optional().describe('Status message'),
+  _hints: HintsField,
 };
 
 export const SimulateOutputShape = {
@@ -138,6 +146,7 @@ export const SimulateOutputShape = {
       'Why the destination sent nothing: a consent skip, or waiting for its require',
     ),
   duration: z.number().optional().describe('Simulation duration in ms'),
+  _hints: HintsField,
 };
 
 export const PushOutputShape = {
@@ -224,4 +233,5 @@ export const ExamplesListOutputShape = {
       }),
     )
     .describe('Step examples'),
+  _hints: HintsField,
 };
